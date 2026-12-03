@@ -22,6 +22,8 @@ Local passkeys require Umbra to be signed with Apple's approved browser entitlem
 
 The window lists your sites and whether each is signed in, without loading any of them. For a site Umbra can check (a cookie or probe in `sites.json`), it shows only the login page: a site you're signed in to is never loaded, and the page closes the moment the sign-in lands. A site with neither is asked by its login page, loaded where you don't see it: if the site moves it on into itself, you're signed in and nothing opens; if not, the page opens and closes once the site lets you in (or click Done). An added account's first sign-in ends with Done, which is when Umbra learns its cookie. Umbra is a way to sign in, not a browser for you: a site you're signed in to can't become another place to scroll Instagram. While the window is open, Umbra has a Dock icon; Quit closes the window, and agents keep working throughout. Each row shows the site's own logo, and its status is checked again every time the window is shown. A row's **…** menu has **Keep Signed In**, **Check Again** and **Sign Out…**; the command line has `umbra sign-out Canvas` too, for a sign-in the site has dropped. **Add Account** takes a link to any site's login page: you sign in once and click Done, Umbra learns which cookie marks you as signed in, and from then on the account is checked like the others and agents can use it.
 
+Choose **Remove Account…** in a saved account’s **…** menu and confirm to remove its entry from the sites file and stop its scheduled visits. Your current sign-in and website data stay in Umbra.
+
 <!-- umbra-figure: docs-sessions-facts-db61963c60 -->
 <picture>
   <source media="(max-width: 600px)" srcset="../assets/docs/docs-sessions-facts-db61963c60-1-mobile-d41b406b9d.svg">

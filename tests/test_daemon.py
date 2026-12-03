@@ -1471,6 +1471,84 @@ class SignInWindowTests(SessionCase):
         self.assertFalse(base.agent_loaded(self.profile))
         self.assertEqual(json.loads(self.sites.read_text()), [site])
 
+    def choose_removal(self, pid, name, button):
+        self.pick(pid, f'More for {name}', 'Remove Account…')
+        prompt = f'Remove {name} from Umbra?'
+        self.assertTrue(wait_for(lambda: ('AXStaticText', prompt) in texts(pid), 5), 'confirmation did not name the account')
+        self.assertTrue(any('Your current sign-in and website data stay in Umbra.' in text for _, text in texts(pid)))
+        self.assertTrue(press(pid, button), f'could not press {button} in the confirmation')
+        self.assertTrue(wait_for(lambda: ('AXStaticText', prompt) not in texts(pid), 5), 'confirmation did not close')
+
+    def test_remove_account_keeps_website_data_and_only_removes_its_own_schedule(self):
+        first = {'name': 'First', 'domain': '127.0.0.1', 'login': self.srv.url('/login-never'), 'cookie': 'sess'}
+        second = {'name': 'Second', 'domain': 'localhost', 'login': self.srv.url('/login-never', 'localhost'),
+                  'cookie': 'sess', 'keepSession': True, 'metadata': {'note': 'preserve this field'}}
+        self.sites = base.write_sites([first, second])
+        self.addCleanup(base.bootout, self.profile)
+        plist = base.AGENTS / f'{base.agent_label(self.profile)}.plist'
+        for site in (first, second):
+            self.assertExit(self.run_umbra('open', self.srv.url('/set', site['domain'])), 0)
+        self.assertExit(self.run_umbra('keep-signed-in', 'First', 'Second'), 0)
+        self.assertExit(self.run_umbra(), 0)  # the app bundle opens Accounts with no arguments
+        [pid] = daemon_pids(self.profile)
+        self.assertShows(pid, 'First', 'Signed in', False)
+        self.assertShows(pid, 'Second', 'Signed in', False)
+
+        before = self.sites.read_bytes()
+        self.choose_removal(pid, 'First', 'Cancel')
+        self.assertEqual(self.sites.read_bytes(), before)
+        self.assertShows(pid, 'First', 'Signed in', False)
+
+        self.choose_removal(pid, 'First', 'Remove Account')
+        self.assertTrue(wait_for(lambda: self.row(pid, 'First') is None, 5))
+        self.assertEqual(json.loads(self.sites.read_text()), [{**second, 'keepSignedIn': True}])
+        self.assertShows(pid, 'Second', 'Signed in', False)
+        self.assertTrue(plist.exists())
+        self.assertTrue(base.agent_loaded(self.profile))
+        visits = self.run_umbra('keep-signed-in')
+        self.assertExit(visits, 0)
+        self.assertEqual(len(visits.text.splitlines()), 1)
+        self.assertIn('Second: signed in', visits.text)
+        self.assertExit(self.run_umbra('sign-in', 'First'), 64)
+        self.assertShows(pid, 'Second', 'Signed in', False)
+        self.assertIn('sess\t', self.run_umbra('cookies', first['domain']).text)
+
+        self.choose_removal(pid, 'Second', 'Remove Account')
+        self.assertTrue(wait_for(lambda: not plist.exists(), 10))
+        self.assertFalse(base.agent_loaded(self.profile))
+        self.assertEqual(json.loads(self.sites.read_text()), [])
+        self.assertTrue(wait_for(lambda: any('No sites yet.' in text for _, text in texts(pid)), 5))
+        self.assertIn('sess\t', self.run_umbra('cookies', second['domain']).text)
+        self.assertTrue(quit_app(pid))
+        self.assertTrue(wait_for(lambda: not shown([pid]), 5))
+        self.assertExit(self.run_umbra(), 0)
+        self.assertTrue(wait_for(lambda: any('No sites yet.' in text for _, text in texts(pid)), 5))
+
+    def test_remove_account_uses_the_file_where_the_row_came_from(self):
+        site = {'name': 'First', 'domain': '127.0.0.1', 'login': self.srv.url('/login-never'), 'cookie': 'sess'}
+        original = base.write_sites([site])
+        self.sites = original.with_suffix('.link.json')
+        self.sites.symlink_to(original.name)
+        other = base.write_sites([site, {**site, 'name': 'Second'}])
+        self.addCleanup(base.bootout, self.profile)
+        self.assertExit(self.run_umbra('sign-in'), 0)
+        self.assertExit(self.umbra('sign-in', sites=other, guard=False), 0)
+        self.assertExit(self.umbra('keep-signed-in', 'Second', sites=other, guard=False), 3)
+        self.assertTrue(base.agent_loaded(self.profile))
+        [pid] = daemon_pids(self.profile)
+        self.assertShows(pid, 'First', 'Signed out', True)
+        self.assertShows(pid, 'Second', 'Signed out', True)
+        conflict = self.umbra('sign-in', 'First', '--timeout', '3', sites=other, guard=False)
+        self.assertExit(conflict, 1)
+        self.assertIn('A different account named First is already open', conflict.err)
+
+        self.choose_removal(pid, 'First', 'Remove Account')
+        self.assertTrue(wait_for(lambda: self.row(pid, 'First') is None, 5))
+        self.assertTrue(self.sites.is_symlink())
+        self.assertEqual(json.loads(original.read_text()), [])
+        self.assertEqual(json.loads(other.read_text()), [site, {**site, 'name': 'Second', 'keepSignedIn': True}])
+        self.assertTrue(base.agent_loaded(self.profile))
+
 
 if __name__ == '__main__':
     base.main()

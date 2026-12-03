@@ -25,6 +25,15 @@ extension Site {
     func owns(_ url: URL?) -> Bool {
         url?.host.map { $0 == domain || $0.hasSuffix("." + domain) } ?? false
     }
+
+    func matches(_ site: Site) -> Bool {
+        name == site.name && domain == site.domain && login == site.login
+    }
+}
+
+private func loginURL(_ name: String) -> URL? {
+    guard let url = URL(string: name), ["http", "https"].contains(url.scheme ?? ""), url.host != nil else { return nil }
+    return url
 }
 
 /// Sites by name from the sites file, read again (it may have changed since the daemon started),
@@ -36,7 +45,7 @@ func resolveSites(_ names: [String], file: URL = sitesFile) -> Result<[Site], Um
     if names.isEmpty { return .success(known) }  // none yet: the window opens empty, with Add Account
     var chosen: [Site] = []
     for name in names {
-        if let url = URL(string: name), ["http", "https"].contains(url.scheme ?? ""), let host = url.host {
+        if let url = loginURL(name), let host = url.host {
             chosen.append(Site(name: host, domain: host, login: name))
         } else if let site = known.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
             chosen.append(site)
@@ -69,9 +78,31 @@ func account(link: String, name: String?, file: URL = sitesFile) -> Result<Site,
 
 /// Adds a site to the sites file, or updates the entry with its name, leaving every other entry as
 /// it was. One site per line, name first, as the file is written by hand.
-func saveSite(_ site: Site, to file: URL = sitesFile) throws {
+func saveSite(_ site: Site, to file: URL = sitesFile, onlyIfSaved: Bool = false) throws {
+    try withSitesFileLock(file) { try saveSiteWhileLocked(site, to: $0, onlyIfSaved: onlyIfSaved) }
+}
+
+/// Profiles may share a sites file. Lock its canonical path across reads and atomic replacements.
+func withSitesFileLock<T>(_ file: URL, _ edit: (URL) throws -> T) throws -> T {
+    let file = file.resolvingSymlinksInPath()
+    let directory = file.deletingLastPathComponent()
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let lock = directory.appendingPathComponent(".\(file.lastPathComponent).lock")
+    let fd = open(lock.path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
+    guard fd >= 0 else { throw UmbraError(1, "could not open the sites lock for \(file.path): \(String(cString: strerror(errno)))") }
+    defer { close(fd) }
+    while flock(fd, LOCK_EX) != 0 {
+        guard errno == EINTR else { throw UmbraError(1, "could not lock \(file.path): \(String(cString: strerror(errno)))") }
+    }
+    return try edit(file)
+}
+
+func saveSiteWhileLocked(_ site: Site, to file: URL, onlyIfSaved: Bool) throws {
     var list: [[String: Any]] = []
-    if let data = try? Data(contentsOf: file), !data.allSatisfy({ [9, 10, 13, 32].contains($0) }) {
+    let data: Data
+    do { data = try Data(contentsOf: file) }
+    catch let error as CocoaError where error.code == .fileReadNoSuchFile { data = Data() }
+    if !data.allSatisfy({ [9, 10, 13, 32].contains($0) }) {
         guard let parsed = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             throw UmbraError(78, "\(file.path) is not a list of sites")
         }
@@ -83,23 +114,49 @@ func saveSite(_ site: Site, to file: URL = sitesFile) throws {
     entry["probeScript"] = site.probeScript
     entry["keepSession"] = site.keepSession
     entry["keepSignedIn"] = site.keepSignedIn == true ? true : nil
-    if let index = list.firstIndex(where: { ($0["name"] as? String)?.caseInsensitiveCompare(site.name) == .orderedSame }) {
+    let index = list.firstIndex { entry in
+        let name = entry["name"] as? String
+        if onlyIfSaved {
+            return name == site.name && (entry["domain"] as? String) == site.domain && (entry["login"] as? String) == site.login
+        }
+        return name?.caseInsensitiveCompare(site.name) == .orderedSame
+    }
+    if let index {
         list[index].merge(entry) { $1 }
         if site.keepSignedIn == false { list[index]["keepSignedIn"] = nil }  // turned off: the key goes
     } else {
+        guard !onlyIfSaved else { return }
         list.append(entry)
     }
+    try writeSites(list, to: file)
+}
+
+private func writeSites(_ list: [[String: Any]], to file: URL) throws {
     let order = ["name", "domain", "login", "cookie", "probe", "probeScript", "keepSession", "keepSignedIn"]
     let lines = try list.map { item -> String in
         let keys = order.filter { item[$0] != nil } + item.keys.filter { !order.contains($0) }.sorted()
         let fields = try keys.map { key -> String in
-            let value = try JSONSerialization.data(withJSONObject: item[key]!, options: [.fragmentsAllowed, .withoutEscapingSlashes])
-            return "\"\(key)\": " + String(decoding: value, as: UTF8.self)
+            let pair = try [key, item[key]!].map {
+                String(decoding: try JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed, .withoutEscapingSlashes]), as: UTF8.self)
+            }
+            return pair.joined(separator: ": ")
         }
         return "  {" + fields.joined(separator: ", ") + "}"
     }
-    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     try Data(("[\n" + lines.joined(separator: ",\n") + "\n]\n").utf8).write(to: file, options: .atomic)
+}
+
+/// Removes exactly the row that was confirmed, even if the sites file has changed since it was shown.
+private func removeSite(_ site: Site, from file: URL) throws {
+    let data = try Data(contentsOf: file)
+    let saved = try JSONDecoder().decode([Site].self, from: data)
+    let positions = saved.indices.filter { site.matches(saved[$0]) }
+    guard positions.count == 1, let position = positions.first,
+          var entries = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+        throw UmbraError(1, "Couldn't find a unique saved entry for \(site.name) in \(file.path). Reopen Umbra to reload your accounts.")
+    }
+    entries.remove(at: position)
+    try writeSites(entries, to: file)
 }
 
 /// The cookie a first sign-in set, to recognise the account by from then on: one that appeared on
@@ -412,6 +469,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 400),
                                   styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
     private var sites: [Site] = []
+    private var savedFiles: [String: URL] = [:]  // one-off URLs have no entry here
     private var states: [String: Signed] = [:]
     private var pending: [String] = []         // named sites still to sign in, in order
     private var waiters: [Waiter] = []
@@ -438,33 +496,44 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     /// With no names, shows every site for the person, who closes the window when done. With names,
     /// signs in to each one still signed out and answers once all are; the window closes then
     /// unless the person had it open. Signed-in sites are never shown, and alone open nothing.
-    static func request(_ chosen: [Site], named: Bool, save: String? = nil, file: URL = sitesFile, timeout: Double,
+    static func request(_ chosen: [Site], names: [String] = [], save: String? = nil, file: URL = sitesFile, timeout: Double,
                         onWaiter: ((UUID) -> Void)? = nil, reply: @escaping Reply) {
         var chosen = chosen
+        let source = file.resolvingSymlinksInPath()
+        var sources: [URL?] = names.isEmpty ? chosen.map { _ in source } : names.map { loginURL($0) == nil ? source : nil }
         if let save {  // a new account: remembered now, its cookie learned as the person signs in
             guard chosen.count == 1, !chosen[0].checkable else { return reply(.failure(UmbraError(64, "--save takes one login URL"))) }
             switch account(link: chosen[0].login, name: save, file: file) {
             case .failure(let error): return reply(.failure(error))
             case .success(let site):
+                if let error = shown?.rowConflict(site, from: source) { return reply(.failure(error)) }
                 do { try saveSite(site, to: file) } catch { return reply(.failure(error as? UmbraError ?? UmbraError(1, "could not save \(file.path): \(error)"))) }
                 chosen = [site]
-                (shown ?? SignInWindow()).learning.insert(site.name)
+                sources = [source]
             }
         }
-        (shown ?? SignInWindow()).file = file  // the caller's: what it learns or keeps is saved there
-        if !named {
+        (shown ?? SignInWindow()).file = file  // the caller's: new accounts go there
+        if names.isEmpty {
             let sign = shown ?? SignInWindow()
-            sign.add(chosen)
+            sign.add(chosen, sources: sources)
             sign.refresh()
             sign.pinned = true
             sign.present()
             return reply(.success(["text": "Umbra's sign-in window is open"]))
         }
+        let requested = Array(zip(chosen, sources))
+        var byName: [String: (Site, URL?)] = [:]
+        for (site, source) in requested {
+            if let (first, firstSource) = byName[site.name], !first.matches(site) || firstSource != source {
+                return reply(.failure(UmbraError(64, "More than one requested account is named \(site.name)")))
+            }
+            byName[site.name] = (site, source)
+        }
         let group = DispatchGroup()
         var found: [String: Signed] = [:]
-        for site in chosen {
+        for (site, source) in requested {
             // An account being added opens its login page: its sign-in is what Umbra learns from.
-            if shown?.learning.contains(site.name) == true {
+            if save != nil || (shown?.matchesRow(site, from: source) == true && shown?.learning.contains(site.name) == true) {
                 found[site.name] = .no
                 continue
             }
@@ -472,20 +541,32 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             Check.run(site) { found[site.name] = $0; group.leave() }
         }
         group.notify(queue: .main) {
+            let saved = requested.compactMap { $1 == nil ? nil : $0 }
+            if !saved.isEmpty {
+                let listed = (try? readSites(file)) ?? []
+                if let missing = saved.first(where: { site in !listed.contains(where: site.matches) }) {
+                    return reply(.failure(UmbraError(3, "\(missing.name) is no longer saved in \(file.path)")))
+                }
+            }
+            let visible = Set(requested.compactMap { site, source in shown?.matchesRow(site, from: source) == true ? site.name : nil })
             if chosen.allSatisfy({ found[$0.name] == .yes }) {
-                shown?.update(found)
+                shown?.update(found.filter { visible.contains($0.key) })
                 return reply(.success(answer(chosen, found)))
             }
             // Can't tell (the site answered 503, or didn't answer): opening its page could show a site
             // that is signed in after all, so nothing opens.
             let unclear = chosen.filter { $0.checkable && found[$0.name] == .unknown }
             if !unclear.isEmpty {
-                shown?.update(found)
+                shown?.update(found.filter { visible.contains($0.key) })
                 return reply(.failure(UmbraError(4, "couldn't tell whether \(unclear.map(\.name).joined(separator: ", ")) is signed in: "
                                                  + "the site didn't answer as expected, so nothing was opened. Try again shortly.")))
             }
             let sign = shown ?? SignInWindow()
-            sign.add(chosen, known: found)
+            for (site, source) in requested {
+                if let error = sign.rowConflict(site, from: source) { return reply(.failure(error)) }
+            }
+            if save != nil { sign.learning.insert(chosen[0].name) }
+            sign.add(chosen, sources: sources, known: found)
             sign.update(found)
             let waiter = Waiter(names: chosen.map(\.name), reply: reply)
             sign.waiters.append(waiter)
@@ -519,13 +600,23 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         store.httpCookieStore.add(self)
     }
 
-    private func add(_ chosen: [Site], known: [String: Signed] = [:]) {
-        for site in chosen where !sites.contains(where: { $0.name == site.name }) {
+    private func add(_ chosen: [Site], sources: [URL?], known: [String: Signed] = [:]) {
+        for (site, source) in zip(chosen, sources) where !sites.contains(where: { $0.name == site.name }) {
             sites.append(site)
+            savedFiles[site.name] = source
             states[site.name] = known[site.name] ?? .checking
             if known[site.name] == nil { check(site) }
         }
         if page == nil { showList() }
+    }
+
+    private func matchesRow(_ site: Site, from file: URL?) -> Bool {
+        savedFiles[site.name] == file && sites.contains(where: site.matches)
+    }
+
+    private func rowConflict(_ site: Site, from file: URL?) -> UmbraError? {
+        guard states[site.name] != nil, !matchesRow(site, from: file) else { return nil }
+        return UmbraError(1, "A different account named \(site.name) is already open. Close the Accounts window and try again.")
     }
 
     /// Checks every listed site again: a window left open, or opened again, shows what is true now.
@@ -537,7 +628,9 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     private func check(_ site: Site) {
         states[site.name] = .checking
         paint(site)
-        Check.run(site) { self.update([site.name: $0]) }
+        Check.run(site) { state in
+            if self.sites.contains(where: site.matches) { self.update([site.name: state]) }
+        }
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
@@ -622,14 +715,14 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     /// it gets keepSession, in the file and here.
     private func keepIfSessionOnly(_ site: Site, then done: @escaping () -> Void) {
         guard let name = site.cookie, site.keepSession != true, site.keepSignedIn != true,
-              ((try? readSites(file)) ?? []).contains(where: { $0.name == site.name }) else { return done() }
+              let file = savedFiles[site.name] else { return done() }
         store.httpCookieStore.getAllCookies { cookies in
             if cookies.contains(where: { $0.name == name && $0.within(site.domain) && $0.isSessionOnly }),
-               let index = self.sites.firstIndex(where: { $0.name == site.name }) {
+               let index = self.savedIndex(of: site, in: file) {
                 self.sites[index].keepSession = true
                 var kept = self.sites[index]
                 kept.keepSignedIn = nil
-                try? saveSite(kept, to: self.file)
+                try? saveSite(kept, to: file, onlyIfSaved: true)
             }
             done()
         }
@@ -777,9 +870,9 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     private func learn(_ site: Site?, then done: @escaping () -> Void) {
         // Only a cookie that came with a page after the login page: a login page can set session-like
         // cookies of its own while nobody signs in.
-        guard let site, learning.contains(site.name), let baseline, navigated else { return done() }
+        guard let site, learning.contains(site.name), let file = savedFiles[site.name], let baseline, navigated else { return done() }
         store.httpCookieStore.getAllCookies { cookies in
-            if let name = learnedCookie(cookies, site, since: baseline), let index = self.sites.firstIndex(where: { $0.name == site.name }) {
+            if let name = learnedCookie(cookies, site, since: baseline), let index = self.savedIndex(of: site, in: file) {
                 self.sites[index].cookie = name
                 // A session-only cookie dies with the daemon: keep it, or the sign-in is gone by tomorrow.
                 if cookies.contains(where: { $0.name == name && $0.within(site.domain) && $0.isSessionOnly }) { self.sites[index].keepSession = true }
@@ -787,12 +880,17 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
                 self.states[site.name] = .yes
                 var learned = self.sites[index]
                 learned.keepSignedIn = nil  // the file's own, which the checkbox or command line may have set since
-                try? saveSite(learned, to: self.file)
+                try? saveSite(learned, to: file, onlyIfSaved: true)
                 self.paint(self.sites[index])
                 persist {}
             }
             done()
         }
+    }
+
+    private func savedIndex(of site: Site, in file: URL) -> Int? {
+        guard savedFiles[site.name] == file, ((try? readSites(file)) ?? []).contains(where: site.matches) else { return nil }
+        return sites.firstIndex(where: site.matches)
     }
 
     /// Keep the provided configuration and opener: OAuth popups use window.opener/postMessage.
@@ -906,7 +1004,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             finished.insert(site.name)
             closePage()
             return learn(site) {
-                let now = self.sites.first { $0.name == site.name } ?? site  // with the cookie just learned, if any
+                guard let now = self.sites.first(where: site.matches) else { return }
                 self.states[site.name] = .checking
                 self.paint(now)
                 Check.run(now) { state in
@@ -939,22 +1037,28 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         alert.addButton(withTitle: "Add")
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = link
+        let file = self.file.resolvingSymlinksInPath()
         alert.beginSheetModal(for: window) { response in
             guard response == .alertFirstButtonReturn else { return }
-            switch account(link: link.stringValue, name: name.stringValue, file: self.file) {
+            switch account(link: link.stringValue, name: name.stringValue, file: file) {
             case .failure(let error):
                 let problem = NSAlert()
                 problem.messageText = "Couldn't add that account"
                 problem.informativeText = error.message
                 problem.beginSheetModal(for: self.window)
             case .success(let site):
-                do { try saveSite(site, to: self.file) } catch {
-                    let problem = NSAlert(error: error)
+                do {
+                    if let error = self.rowConflict(site, from: file) { throw error }
+                    try saveSite(site, to: file)
+                } catch {
+                    let problem = NSAlert()
+                    problem.messageText = "Couldn't add that account"
+                    problem.informativeText = (error as? UmbraError)?.message ?? error.localizedDescription
                     return problem.beginSheetModal(for: self.window)
                 }
                 self.learning.insert(site.name)
                 self.pinned = true
-                self.add([site], known: [site.name: .unknown])
+                self.add([site], sources: [file], known: [site.name: .unknown])
                 self.begin(site)
             }
         }
@@ -967,6 +1071,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         states[site.name] = .checking
         paint(site)
         Check.run(site) { state in
+            guard self.sites.contains(where: site.matches) else { return }
             self.update([site.name: state])
             if state != .yes { self.begin(site) }
         }
@@ -992,9 +1097,64 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         }
     }
 
+    @objc private func removeAccount(_ sender: NSMenuItem) {
+        guard let site = site(sender), let file = savedFiles[site.name] else { return }
+        let alert = NSAlert()
+        alert.messageText = "Remove \(site.name) from Umbra?"
+        alert.informativeText = "This removes the saved account and stops scheduled visits for it. Your current sign-in and website data stay in Umbra."
+        if file != self.file.resolvingSymlinksInPath() { alert.informativeText += "\n\nSaved in \(file.path)." }
+        let remove = alert.addButton(withTitle: "Remove Account")
+        remove.hasDestructiveAction = true
+        remove.keyEquivalent = ""
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        alert.beginSheetModal(for: window) { response in
+            guard response == .alertFirstButtonReturn else { return }
+            let cleanupError: Error?
+            do {
+                cleanupError = try withSitesFileLock(file) { file in
+                    try removeSite(site, from: file)
+                    do { try removeUnusedAgent(for: file) }
+                    catch { return error }
+                    return nil
+                }
+            } catch {
+                let problem = NSAlert()
+                problem.messageText = "Couldn't remove \(site.name)"
+                problem.informativeText = (error as? UmbraError)?.message ?? error.localizedDescription
+                return problem.beginSheetModal(for: self.window)
+            }
+
+            let name = site.name
+            self.pinned = true
+            self.sites.removeAll(where: site.matches)
+            self.savedFiles.removeValue(forKey: name)
+            self.states.removeValue(forKey: name)
+            self.pending.removeAll { $0 == name }
+            self.finished.remove(name)
+            self.learning.remove(name)
+            let affected = self.waiters.filter { $0.names.contains(name) }
+            self.waiters.removeAll { $0.names.contains(name) }
+            self.prunePending()
+            affected.forEach { $0.reply(.failure(UmbraError(3, "\(name) was removed from Umbra"))) }
+            if self.current?.matches(site) == true {
+                self.closePage()
+                self.advance()
+            } else if self.page == nil {
+                self.showList()
+            }
+
+            if let error = cleanupError {
+                let problem = NSAlert()
+                problem.messageText = "Removed \(name), but couldn't remove the Keep Signed In schedule"
+                problem.informativeText = (error as? UmbraError)?.message ?? error.localizedDescription
+                problem.beginSheetModal(for: self.window)
+            }
+        }
+    }
+
     /// Saves the choice to the sites file, and installs or removes the launch agent that visits.
     @objc private func keepSignedIn(_ sender: NSMenuItem) {
-        guard let site = site(sender) else { return }
+        guard let site = site(sender), let file = savedFiles[site.name] else { return }
         if case .failure(let error) = keep([site.name], sender.state != .on, file: file) {
             let problem = NSAlert()
             problem.messageText = "Couldn't change \(site.name)"
@@ -1038,11 +1198,12 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         let list = NSStackView()
         list.orientation = .vertical
         list.spacing = 0
-        // The file says which sites are kept (the command line may have changed it); a one-off URL can't be.
-        let listed = Dictionary(((try? readSites(file)) ?? []).map { ($0.name, $0.keepSignedIn == true) }, uniquingKeysWith: { first, _ in first })
+        // The files say which sites are kept (the command line may have changed them).
+        let listed = Dictionary(uniqueKeysWithValues: Set(savedFiles.values).map { ($0, (try? readSites($0)) ?? []) })
         for (index, site) in sites.enumerated() {
             if index > 0 { list.addArrangedSubview(hairline(inset: 60)) }
-            list.addArrangedSubview(row(site, kept: listed[site.name]))
+            let saved = savedFiles[site.name].flatMap { listed[$0]?.first(where: site.matches) }
+            list.addArrangedSubview(row(site, kept: saved.map { $0.keepSignedIn == true }))
         }
         if sites.isEmpty {
             let empty = NSTextField(wrappingLabelWithString: "No sites yet. Click Add Account to sign in to one; Umbra keeps it in the file below.")
@@ -1202,6 +1363,9 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         menu.addItem(withTitle: "Check Again", action: #selector(checkAgain(_:)), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Sign Out…", action: #selector(signOut(_:)), keyEquivalent: "")
+        if kept != nil {
+            menu.addItem(withTitle: "Remove Account…", action: #selector(removeAccount(_:)), keyEquivalent: "")
+        }
         for item in menu.items.dropFirst() {
             item.target = self
             item.representedObject = site.name
@@ -1400,7 +1564,7 @@ func signInCommands() -> [Command] {
             switch resolveSites(names, file: file) {
             case .failure(let error): reply(.failure(error))
             case .success(let chosen):
-                SignInWindow.request(chosen, named: !names.isEmpty, save: args.string("save"), file: file,
+                SignInWindow.request(chosen, names: names, save: args.string("save"), file: file,
                                      timeout: args.number("timeout") ?? 900, onWaiter: { id in
                     engine.runtime.onCancel(args.operation ?? "") { SignInWindow.cancel(id) }
                 }, reply: reply)

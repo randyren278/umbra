@@ -71,33 +71,50 @@ func syncAgent(_ file: URL) throws {
     }
 }
 
+/// A running job rereads its sites file each visit. Only remove it if it used this file and
+/// the last kept account is gone. A different sites file can own this profile's schedule.
+func removeUnusedAgent(for file: URL) throws {
+    guard let data = try? Data(contentsOf: agentFile),
+          let job = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
+          let path = (job["EnvironmentVariables"] as? [String: String])?["UMBRA_SITES"],
+          URL(fileURLWithPath: path).resolvingSymlinksInPath() == file.resolvingSymlinksInPath(),
+          try !readSites(file).contains(where: { $0.keepSignedIn == true }) else { return }
+    try syncAgent(file)
+    if FileManager.default.fileExists(atPath: agentFile.path) || launchctl("print", "gui/\(getuid())/\(agentLabel)") {
+        throw UmbraError(1, "Could not remove \(agentLabel). The saved account was removed from \(file.path).")
+    }
+}
+
 /// Marks sites from the file as kept signed in, or not, and brings the launch agent in line.
 func keep(_ names: [String], _ on: Bool, file: URL) -> Result<[Site], UmbraError> {
     if let link = names.first(where: { ["http", "https"].contains(URL(string: $0)?.scheme ?? "") }) {
         return .failure(UmbraError(64, "\(link) is a URL: keep-signed-in takes site names from \(file.path) "
                                    + "(`umbra sign-in <login URL> --save NAME` adds one)"))
     }
-    switch resolveSites(names, file: file) {
-    case .failure(let error): return .failure(error)
-    case .success(let named):
-        let before = ((try? readSites(file)) ?? []).filter { site in named.contains { $0.name == site.name } }  // in file order, once each
-        var chosen = before
-        do {
-            for index in chosen.indices {
-                chosen[index].keepSignedIn = on
-                try saveSite(chosen[index], to: file)
+    do {
+        return try withSitesFileLock(file) { file in
+            let named = try resolveSites(names, file: file).get()
+            let before = try readSites(file).filter { site in named.contains(where: site.matches) }  // in file order, once each
+            var chosen = before
+            do {
+                for index in chosen.indices {
+                    chosen[index].keepSignedIn = on
+                    try saveSiteWhileLocked(chosen[index], to: file, onlyIfSaved: true)
+                }
+                try syncAgent(file)
+            } catch {
+                // The file goes back as it was, so it never claims sites are kept that nothing visits.
+                for var site in before {
+                    site.keepSignedIn = site.keepSignedIn ?? false
+                    try? saveSiteWhileLocked(site, to: file, onlyIfSaved: true)
+                }
+                try? syncAgent(file)
+                throw error
             }
-            try syncAgent(file)
-        } catch {
-            // The file goes back as it was, so it never claims sites are kept that nothing visits.
-            for var site in before {
-                site.keepSignedIn = site.keepSignedIn ?? false
-                try? saveSite(site, to: file)
-            }
-            try? syncAgent(file)
-            return .failure(error as? UmbraError ?? UmbraError(1, "could not save \(file.path): \(error)"))
+            return .success(chosen)
         }
-        return .success(chosen)
+    } catch {
+        return .failure(error as? UmbraError ?? UmbraError(1, "could not save \(file.path): \(error)"))
     }
 }
 

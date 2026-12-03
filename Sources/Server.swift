@@ -212,7 +212,7 @@ final class DaemonApp: NSObject, NSApplicationDelegate {
     init(_ daemon: Daemon) { self.daemon = daemon }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        SignInWindow.request((try? readSites()) ?? [], named: false, timeout: 0) { _ in }
+        SignInWindow.request((try? readSites()) ?? [], timeout: 0) { _ in }
         return false
     }
 
