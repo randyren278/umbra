@@ -101,11 +101,23 @@ func oneShotTime(_ deadline: Date, _ timeout: Double) -> Double {
 func oneShotDaemon(_ deadline: Date, _ timeout: Double) -> Bool {
     while true {
         _ = oneShotTime(deadline, timeout)
-        if let fd = connectDaemon(until: deadline) { close(fd); return true }
+        let connection = daemonConnection(until: deadline)
+        if let fd = connection.fd { close(fd); return true }
+        if !connection.retryable {
+            let error = connection.failure
+            fail(error.code, error.message)
+        }
         _ = oneShotTime(deadline, timeout)
         if takeLock(wait: false) != nil { return false }
         usleep(useconds_t(min(0.02, oneShotTime(deadline, timeout)) * 1_000_000))
     }
+}
+
+func daemonIsAbsent() -> Bool {
+    let connection = daemonConnection()
+    if let fd = connection.fd { close(fd); return false }
+    if connection.absent { return true }
+    show(.failure(connection.failure))
 }
 
 /// Prints a daemon reply the way the CLI shows it: its text, or JSON with --json.
@@ -241,7 +253,9 @@ case "keep-signed-in":
     // The store, or a daemon to ask, whichever comes first: a daemon starting meanwhile takes the store
     // for its whole life, and the agent's runs would wait behind it.
     while takeLock(wait: false) == nil {
-        if connectDaemon().map({ close($0) }) != nil { show(call(command, values, spawn: false)) }
+        let connection = daemonConnection()
+        if let fd = connection.fd { close(fd); show(call(command, values, spawn: false)) }
+        if !connection.retryable { show(.failure(connection.failure)) }
         usleep(100_000)
     }
     headless(timeout: values["timeout"] as? Double ?? 60) {
@@ -249,11 +263,9 @@ case "keep-signed-in":
         return NSNull()
     }
 
-case "status" where connectDaemon().map({ close($0) }) == nil:
+case "status" where daemonIsAbsent(), "stop" where daemonIsAbsent():
     print("no daemon running for profile \(profile ?? "default")")
-case "stop" where connectDaemon().map({ close($0) }) == nil:
-    print("no daemon running for profile \(profile ?? "default")")
-case "cookies" where connectDaemon().map({ close($0) }) == nil:
+case "cookies" where daemonIsAbsent():
     NSApplication.shared.setActivationPolicy(.prohibited)
     takeLock()
     silenceWebKit()
@@ -270,6 +282,7 @@ default:
         if found.name == "eval", values["script"] == nil || values["script"] as? String == "-" { values["script"] = stdinText() }
         values["cwd"] = FileManager.default.currentDirectoryPath  // relative paths mean the caller's directory
         values["sitesFile"] = sitesFile.path  // and the caller's sites file, which may not be the daemon's
-        show(call(found.name, values))
+        let spawn = !["status", "stop", "cookies"].contains(found.name)
+        show(call(found.name, values, spawn: spawn))
     }
 }

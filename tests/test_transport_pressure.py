@@ -1,5 +1,6 @@
 """A temporarily full UNIX listener must not be replaced by an auto-spawned daemon."""
 import errno
+import fcntl
 import json
 import socket
 import sys
@@ -15,6 +16,47 @@ from server import Server
 
 
 class TransportPressureTests(unittest.TestCase):
+    def test_denied_daemon_socket_fails_without_spawning_or_waiting_for_the_store(self):
+        profile = base.new_profile()
+        path = base.LOCKS / f'daemon-{profile}.sock'
+        daemon_log = base.LOCKS / f'daemon-{profile}.log'
+        with socket.socket(socket.AF_UNIX) as listener, \
+                (base.LOCKS / f'daemon-{profile}.lock').open('wb') as daemon_lock, \
+                (base.LOCKS / f'store-{profile}.lock').open('wb') as store_lock:
+            fcntl.flock(daemon_lock, fcntl.LOCK_EX)
+            fcntl.flock(store_lock, fcntl.LOCK_EX)
+            listener.bind(str(path))
+            listener.listen(1)
+            path.chmod(0)
+            with socket.socket(socket.AF_UNIX) as probe:
+                with self.assertRaises(PermissionError) as denied:
+                    probe.connect(str(path))
+                self.assertEqual(denied.exception.errno, errno.EACCES)
+
+            commands = [('status',), ('stop',), ('cookies',), ('keep-signed-in',),
+                        ('open', 'about:blank'), ('fetch', 'http://127.0.0.1:1/unreached')]
+            for args in commands:
+                with self.subTest(command=args[0]):
+                    result = base.umbra(*args, '--timeout', '3', profile=profile, timeout=5)
+                    self.assertEqual(result.code, 1, (result.text, result.err))
+                    self.assertEqual(result.text, '')
+                    self.assertIn(f"connect to Umbra's daemon for profile {profile}", result.err)
+                    self.assertIn(f'errno {errno.EACCES}', result.err)
+                    self.assertLess(result.elapsed, 1.5)
+            self.assertFalse(daemon_log.exists(), 'the denied client tried to start a daemon')
+
+    def test_failed_daemon_spawn_reports_the_start_error(self):
+        profile = base.new_profile()
+        log = base.LOCKS / f'daemon-{profile}.log'
+        log.mkdir()  # posix_spawn cannot open a directory for its child's stdout
+        result = base.umbra('open', 'about:blank', '--timeout', '3', '--json', profile=profile, timeout=5)
+        self.assertEqual(result.code, 1, (result.text, result.err))
+        error = json.loads(result.err)['error']
+        self.assertEqual(error['operation'], 'spawn')
+        self.assertEqual(error['errno'], errno.EISDIR)
+        self.assertIn(f"start Umbra's daemon for profile {profile}", error['message'])
+        self.assertLess(result.elapsed, 1.5)
+
     def test_authoritative_failure_can_arrive_during_delivery_grace(self):
         profile = base.new_profile()
         path = base.LOCKS / f'daemon-{profile}.sock'

@@ -267,18 +267,31 @@ func installMenus() {
 
 // MARK: Client
 
-private func daemonConnection() -> (fd: Int32?, error: Int32) {
-    let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-    guard fd >= 0 else { return (nil, errno) }
-    if withAddress({ connect(fd, $0, $1) }) == 0 { return (fd, 0) }
-    let error = errno
-    close(fd)
-    return (nil, error)
+private func daemonError(_ operation: String, action: String, _ error: Int32) -> UmbraError {
+    let name = profile ?? "default"
+    return UmbraError(1, "could not \(action) Umbra's daemon for profile \(name): \(String(cString: strerror(error))) (errno \(error))",
+                      details: ["operation": operation, "errno": error, "profile": name])
 }
 
-func connectDaemon() -> Int32? { daemonConnection().fd }
+struct DaemonConnection {
+    let fd: Int32?
+    let error: Int32
 
-private func daemonConnection(until limit: Date) -> (fd: Int32?, error: Int32) {
+    var absent: Bool { error == ENOENT || error == ECONNREFUSED }
+    var retryable: Bool { absent || error == EAGAIN || error == EINTR }
+    var failure: UmbraError { daemonError("connect", action: "connect to", error) }
+}
+
+func daemonConnection() -> DaemonConnection {
+    let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+    guard fd >= 0 else { return DaemonConnection(fd: nil, error: errno) }
+    if withAddress({ connect(fd, $0, $1) }) == 0 { return DaemonConnection(fd: fd, error: 0) }
+    let error = errno
+    close(fd)
+    return DaemonConnection(fd: nil, error: error)
+}
+
+func daemonConnection(until limit: Date) -> DaemonConnection {
     var connection = daemonConnection()
     // Darwin refuses a live UNIX listener when its accept backlog is full.
     let deadline = min(Date().addingTimeInterval(1), limit)
@@ -288,8 +301,6 @@ private func daemonConnection(until limit: Date) -> (fd: Int32?, error: Int32) {
     }
     return connection
 }
-
-func connectDaemon(until deadline: Date) -> Int32? { daemonConnection(until: deadline).fd }
 
 func requestDeadline(_ values: [String: Any], started: Date = Date()) -> Date? {
     let input = Args(values: values)
@@ -307,22 +318,28 @@ func requestDeadline(_ values: [String: Any], started: Date = Date()) -> Date? {
 }
 
 /// Starts `umbra serve` in its own session, so it outlives this process and the terminal.
-func spawnDaemon() {
+private func spawnDaemon() -> Int32 {
     let executable = Bundle.main.executableURL?.resolvingSymlinksInPath().path ?? CommandLine.arguments[0]
     var attributes: posix_spawnattr_t?
-    posix_spawnattr_init(&attributes)
-    posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID))
+    let attributesError = posix_spawnattr_init(&attributes)
+    guard attributesError == 0 else { return attributesError }
+    defer { posix_spawnattr_destroy(&attributes) }
+    let flagsError = posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID))
+    guard flagsError == 0 else { return flagsError }
     var files: posix_spawn_file_actions_t?
-    posix_spawn_file_actions_init(&files)
-    posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0)
-    posix_spawn_file_actions_addopen(&files, 1, daemonLog, O_WRONLY | O_CREAT | O_APPEND, 0o600)
-    posix_spawn_file_actions_adddup2(&files, 1, 2)
+    let filesError = posix_spawn_file_actions_init(&files)
+    guard filesError == 0 else { return filesError }
+    defer { posix_spawn_file_actions_destroy(&files) }
+    let inputError = posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0)
+    guard inputError == 0 else { return inputError }
+    let outputError = posix_spawn_file_actions_addopen(&files, 1, daemonLog, O_WRONLY | O_CREAT | O_APPEND, 0o600)
+    guard outputError == 0 else { return outputError }
+    let redirectError = posix_spawn_file_actions_adddup2(&files, 1, 2)
+    guard redirectError == 0 else { return redirectError }
     let argv: [UnsafeMutablePointer<CChar>?] = [strdup(executable), strdup("serve"), nil]
+    defer { argv.forEach { free($0) } }
     var pid: pid_t = 0
-    posix_spawn(&pid, executable, &files, &attributes, argv, environ)
-    argv.forEach { free($0) }
-    posix_spawn_file_actions_destroy(&files)
-    posix_spawnattr_destroy(&attributes)
+    return posix_spawn(&pid, executable, &files, &attributes, argv, environ)
 }
 
 /// Sends one command to this profile's daemon, starting it first when `spawn` is set.
@@ -331,14 +348,16 @@ func call(_ command: String, _ args: [String: Any], spawn: Bool = true) -> Resul
     func elapsed(_ phase: String = "before daemon connection") -> Result<[String: Any], UmbraError> { .failure(UmbraError(2, "request deadline elapsed \(phase)")) }
     guard Date() < requestUntil else { return elapsed() }
     var connection = daemonConnection(until: requestUntil)
-    if connection.fd == nil, spawn, Date() < requestUntil {
-        spawnDaemon()
+    if connection.fd == nil, connection.retryable, spawn, Date() < requestUntil {
+        let error = spawnDaemon()
+        guard error == 0 else { return .failure(daemonError("spawn", action: "start", error)) }
         let deadline = min(Date().addingTimeInterval(20), requestUntil)
-        while connection.fd == nil, Date() < deadline {
+        while connection.fd == nil, connection.retryable, Date() < deadline {
             usleep(20_000)
             connection = daemonConnection()
         }
     }
+    if connection.fd == nil, !connection.retryable { return .failure(connection.failure) }
     guard Date() < requestUntil else {
         if let fd = connection.fd { close(fd) }
         return elapsed()
