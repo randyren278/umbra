@@ -1,0 +1,40 @@
+{
+  "verifiedUTC": "2026-12-09T07:53:40.941291+00:00",
+  "version": "0.4.0",
+  "build": "5",
+  "tag": "v0.4.0",
+  "tagCommit": "8b6cdba",
+  "releaseUrl": "https://github.com/randyren278/umbra/releases/tag/v0.4.0",
+  "releaseArchive": "Umbra-0.4.0.zip",
+  "releaseArchiveSha256": "3f554987176aa8caeb1cc7d6c5c7ba9446ac8058b276ce28398cda04001d48a0",
+  "architectures": [
+    "x86_64",
+    "arm64"
+  ],
+  "signatureValid": true,
+  "identifier": "com.randyren.umbra",
+  "notarized": false,
+  "skillBundled": true,
+  "builtBy": "make release on the tagged commit (CI tests fail on hosted runners at this and the previous commit)",
+  "localSuite": {
+    "suites": 26,
+    "failed": 0,
+    "testUpdatePassed": 8
+  },
+  "ciHostedRunner": {
+    "thisRelease": "failure",
+    "previousCommit9b25a3a": "failure",
+    "sameDeterministicFailures": [
+      "KeepSignedInTests.test_a_missing_cookie_is_signed_out_without_asking_the_probe",
+      "KeepSignedInTests.test_naming_a_site_marks_it_and_installs_a_launch_agent_that_runs_at_once",
+      "HumanBrowserTests.test_native_scroll_shortcuts_and_handoff_cleanup"
+    ]
+  },
+  "realGitHub": {
+    "curlInstall": "0.4.0 installed, skill linked",
+    "updateCheck": "up to date",
+    "olderInstallUpdated": "0.3.9 -> 0.4.0 via umbra update through the ~/.local/bin link",
+    "installedBinaryMatchesPublished": true
+  },
+  "evaluation": "docs/evaluation/updates/README.md"
+}

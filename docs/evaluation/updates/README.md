@@ -14,6 +14,15 @@ Everything ran from scratch folders: app, `bin`, skills folders, launch agents, 
 
 The first sandbox pass found a bug the tests had missed: through the `~/.local/bin` link, `Bundle.main` is the link's folder, so a release build said it was built from source and refused to update. Umbra now finds its app from the real path of the running binary, and `tests/test_update.py` runs every command through a link, as people do.
 
+## The published release
+
+After `v0.4.0` was published, the same checks ran against GitHub itself, from scratch folders with a throwaway profile:
+
+- `curl -fsSL https://raw.githubusercontent.com/randyren278/umbra/main/install.sh | sh` installed 0.4.0 and linked the skill; `umbra update --check` said it is up to date.
+- That app, marked 0.3.9 and signed again, played an older install: its daemon asked GitHub by itself, the CLI printed the notice, and `umbra update` downloaded the release and swapped it in (signature valid, arm64 and x86_64). The installed binary's SHA-256 matched the published build's.
+
+CI's tests failed on GitHub's runners for this release, and equally for the commit before it, so the zip was built locally from the tag; see [Releasing](../../releasing.md).
+
 ## Independent review
 
 A separate Claude Opus reviewer read the change before it shipped and found no ship-blocker. Fixed before release:
