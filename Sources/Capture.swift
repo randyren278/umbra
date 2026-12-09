@@ -240,6 +240,8 @@ let screenshotCommand: Command = Command(
             guard let data = encode(shot.image, jpeg: jpeg, quality: quality) else {
                 return reply(.failure(UmbraError(1, "could not encode the screenshot")))
             }
+            // Encoding a tall page can outlast the deadline or a cancel: then nothing is written.
+            guard operation.map({ tab.operation == $0 && engine.runtime.isActive($0) }) ?? true else { return }
             let (width, height) = (shot.image.width, shot.image.height)
             let label = "\(width)×\(height) \(jpeg ? "JPEG" : "PNG")" + (shot.cut ? " (cut at \(Int(tallest)) px)" : "")
             var result: [String: Any] = ["width": Int((CGFloat(width) / shot.scale).rounded()),

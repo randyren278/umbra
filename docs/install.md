@@ -8,7 +8,9 @@ curl -fsSL https://raw.githubusercontent.com/randyren278/umbra/main/install.sh |
 
 The script downloads the latest release from GitHub, checks it against its SHA-256 checksum and its code signature, installs `Umbra.app` in `~/Applications` and links `~/.local/bin/umbra` to the binary inside it. If a daemon from an older copy is running, it's stopped first. If Claude Code (`~/.claude`) or Codex (`~/.codex`) is installed, it also links the [agent skill](#teach-your-agent) into its skills folder, leaving alone any `umbra` skill that's already there. Put `~/.local/bin` on your `PATH` if it isn't already, and check with `umbra --version`.
 
-To install elsewhere, set the directories: `curl -fsSL … | APPDIR=~/Apps BINDIR=~/bin sh`. Running the script again reinstalls the latest release.
+If Umbra is already installed, the script updates that copy where it is: the one your `umbra` command runs, else one in `/Applications` or `~/Applications`, and it names any other copy it finds instead of adding a third. Every daemon of the old copy stops first. An install that is already current downloads nothing. Skill links that point at an old clone of this repository move to the skill inside the app (the script prints how to undo it); a checkout with changes of its own stays linked, and a copied skill folder is kept aside. Running the script again is always safe.
+
+To choose the place yourself, set the directories: `curl -fsSL … | APPDIR=~/Apps BINDIR=~/bin sh`.
 
 Releases are universal and signed ad hoc, not notarized. The script and `umbra update` download outside a browser, so the app gets no quarantine flag and macOS runs it as is. If you download the zip from the Releases page in a browser instead, clear the flag before opening it: `xattr -dr com.apple.quarantine Umbra.app`.
 

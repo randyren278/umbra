@@ -494,13 +494,26 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
             popup.handoffParent = nil
             if popup.handoff != nil { popup.endHandoff() }
         }
+        let trace = { (step: String) in  // DEBUG-HANDOFF: temporary, CI diagnosis
+            if let path = environment["UMBRA_DEBUG_HANDOFF"], let out = FileHandle(forWritingAtPath: path) {
+                out.seekToEndOfFile()
+                out.write(Data("handoff-debug \(step): window \(self.window.frame) content \(self.window.contentView?.frame ?? .zero) web \(self.web.frame) screen \(NSScreen.main?.frame ?? .zero) visible \(NSScreen.main?.visibleFrame ?? .zero) style \(self.window.styleMask.rawValue) max \(self.window.maxSize) contentMax \(self.window.contentMaxSize)\n".utf8))
+            }
+        }
+        trace("start")
         browser?.finish()
         browser = nil
+        trace("finished")
         window.contentView = web
+        trace("contentView")
         conceal()
+        trace("concealed")
         if let hiddenSize {
             window.setContentSize(hiddenSize)
+            trace("setContentSize")
             web.frame = NSRect(origin: .zero, size: hiddenSize)  // a small screen shrank it, and the window may not grow it back
+            trace("webFrame")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { trace("later") }
         }
         hiddenSize = nil
         let finished = handoff

@@ -414,7 +414,11 @@ func runtimeCommands() -> [Command] {
             reply(.success(["pending": engine.runtime.jobs.map(\.json), "history": engine.runtime.history, "text": "\(engine.runtime.jobs.count) pending requests"]))
         },
         Command(name: "cancel", help: "Cancel a request by its --request identifier; requires matching agent/task.", params: [Param(name: "id", kind: .string, help: "Request identifier", required: true, positional: true)], usesTab: false) { args, engine, reply in
-            reply(engine.runtime.cancel(args.string("id") ?? "", args: args))
+            let tab = engine.runtime.jobs.first { $0.id == args.string("id") && $0.started != nil }?.tab
+            let result = engine.runtime.cancel(args.string("id") ?? "", args: args)
+            // Keys and clicks the request already sent reach the page before the answer, never after it.
+            guard case .success = result, let tab, engine.tabs.contains(where: { $0 === tab }) else { return reply(result) }
+            tab.deliverInput { reply(result) }
         },
         Command(name: "lease", help: "Acquire or renew exclusive agent/task ownership of a tab; release with --release.", params: [Param(name: "seconds", kind: .number, help: "Lease duration, 1–86400 seconds (default 300)"), Param(name: "release", kind: .boolean, help: "Release this agent/task's lease")]) { args, engine, reply in
             guard case .success(let tab) = engine.tab(args) else { return reply(.failure(UmbraError(64, "no target tab"))) }

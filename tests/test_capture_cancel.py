@@ -62,7 +62,8 @@ class CaptureCancellationTests(unittest.TestCase):
             request = f'capture-{attempt}'
             future = self.pool.submit(self.call, command, tab='capture', path=str(file), request=request, **args)
             self.running(request)
-            time.sleep(.1 if command == 'screenshot' else .02)
+            # A fast machine can finish the capture first: each attempt cancels sooner after it starts.
+            time.sleep((.1 if command == 'screenshot' else .02) / 2 ** attempt)
             cancelled = self.call('cancel', id=request)
             if not cancelled.get('ok'):
                 self.assertTrue(future.result().get('ok'), cancelled)

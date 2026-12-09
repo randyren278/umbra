@@ -136,6 +136,19 @@ extension Tab {
     }
 
     /// Runs `done` once WebKit has delivered every queued mouse or key event to the page.
+    /// Runs once WebKit has handed the page every key and mouse event already sent, whoever sent them;
+    /// at most a second later if it doesn't say.
+    func deliverInput(_ done: @escaping () -> Void) {
+        var called = false
+        let once = { if !called { called = true; done() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: once)
+        let selectors = ["_doAfterProcessingAllPendingKeyEvents:", "_doAfterProcessingAllPendingMouseEvents:"].map(NSSelectorFromString)
+        guard selectors.allSatisfy(web.responds) else { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: once) }
+        let mouse: @convention(block) () -> Void = once
+        let keys: @convention(block) () -> Void = { [web] in web.perform(selectors[1], with: mouse) }
+        web.perform(selectors[0], with: keys)
+    }
+
     func afterInput(_ kind: String, _ done: @escaping () -> Void) {
         let operation = self.operation
         let guarded = { if operation == self.operation { done() } }
