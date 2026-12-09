@@ -365,7 +365,9 @@ final class Runtime {
         return true
     }
 
-    func isActive(_ operation: String) -> Bool { jobs.contains { $0.operation == operation && !$0.finished } }
+    /// Whether a request may still act: unfinished and inside its deadline. Its deadline timer can lag a
+    /// native callback that is already queued, and that callback must not write or type late.
+    func isActive(_ operation: String) -> Bool { jobs.contains { $0.operation == operation && !$0.finished && $0.deadline > Date() } }
 
     func run(command name: String, args: [String: Any], reply: @escaping Reply) {
         guard let command = lookup(name) else { return reply(.failure(UmbraError(64, "unknown command: \(name)"))) }

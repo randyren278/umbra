@@ -58,17 +58,30 @@ class TransportPressureTests(unittest.TestCase):
         self.assertLess(result.elapsed, 1.5)
 
     def test_authoritative_failure_can_arrive_during_delivery_grace(self):
+        # The fixture means to answer 40 ms into the client's 100 ms grace. A loaded machine can run its
+        # timer later than the grace; that attempt says nothing about Umbra, so it runs again.
+        for attempt in range(3):
+            sent, deadline, out, err, code = self.deliver_during_grace()
+            if sent <= deadline + .1:
+                break
+        self.assertLessEqual(sent, deadline + .1, 'the fixture never answered inside the grace')
+        self.assertEqual(code, 2, (out, err))
+        self.assertEqual(json.loads(err)['error']['message'], 'fixture execution deadline settled')
+
+    def deliver_during_grace(self):
         profile = base.new_profile()
         path = base.LOCKS / f'daemon-{profile}.sock'
         listener = socket.socket(socket.AF_UNIX)
         listener.bind(str(path)); listener.listen(1); listener.settimeout(2)
         process = timer = None
+        sent = [float('inf')]
         try:
             process = base.spawn('eval', 'return 7', '--json', '--timeout', '.12', profile=profile)
             conn, request = self.receive(listener)
             conn.sendall(b'{"ok":false,"error":')
             def finish():
                 try:
+                    sent[0] = time.time()
                     conn.sendall(b'{"code":2,"message":"fixture execution deadline settled"}}\n')
                 except OSError:
                     pass
@@ -77,8 +90,8 @@ class TransportPressureTests(unittest.TestCase):
             timer = threading.Timer(max(0, request['args']['deadline'] - time.time() + .04), finish)
             timer.start()
             out, err = process.communicate(timeout=2)
-            self.assertEqual(process.returncode, 2, (out, err))
-            self.assertEqual(json.loads(err)['error']['message'], 'fixture execution deadline settled')
+            timer.join(1)
+            return sent[0], request['args']['deadline'], out, err, process.returncode
         finally:
             if timer:
                 timer.join(1)

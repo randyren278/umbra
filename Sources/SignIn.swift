@@ -210,6 +210,26 @@ func learnedCookie(_ cookies: [HTTPCookie], _ site: Site, since baseline: Set<St
     return httpOnly.count == 1 ? httpOnly[0].name : nil
 }
 
+private var cookiesLoaded = false
+private var waitingForCookies: [() -> Void] = []
+private var warming: Page?
+
+/// Runs once this process's store has read its cookies from disk. A store no web view has used yet
+/// may not have (seen on fresh CI runners: a cookie set by the last run looked absent), so a blank
+/// page loads first, once per process.
+func withCookiesLoaded(_ done: @escaping () -> Void) {
+    if cookiesLoaded { return done() }
+    waitingForCookies.append(done)
+    guard warming == nil else { return }
+    warming = Page(URL(string: "about:blank")!) { _ in
+        cookiesLoaded = true
+        warming = nil
+        let waiting = waitingForCookies
+        waitingForCookies = []
+        waiting.forEach { $0() }
+    }
+}
+
 /// Whether the store is signed in to a site, found without showing or rendering anything: its
 /// cookie, and a top-level request for its probe, cancelled as soon as the status is known. With
 /// both, the cookie answers "signed out" cheaply and the probe catches a session the site ended
@@ -241,17 +261,21 @@ final class Check: NSObject, WKNavigationDelegate {
                     done(result)
                 }
             }
-            return store.httpCookieStore.getAllCookies { cookies in
-                done(cookies.contains { $0.name == name && $0.within(site.domain) } ? .yes : .no)
+            return withCookiesLoaded {
+                store.httpCookieStore.getAllCookies { cookies in
+                    done(cookies.contains { $0.name == name && $0.within(site.domain) } ? .yes : .no)
+                }
             }
         }
         guard let name = site.cookie else {
             running.insert(Check(url, site.name, done))
             return
         }
-        store.httpCookieStore.getAllCookies { cookies in
-            guard cookies.contains(where: { $0.name == name && $0.within(site.domain) }) else { return done(.no) }
-            running.insert(Check(url, site.name, done))
+        withCookiesLoaded {
+            store.httpCookieStore.getAllCookies { cookies in
+                guard cookies.contains(where: { $0.name == name && $0.within(site.domain) }) else { return done(.no) }
+                running.insert(Check(url, site.name, done))
+            }
         }
     }
 

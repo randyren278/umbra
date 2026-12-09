@@ -5,6 +5,7 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  workflow_dispatch:  # gh workflow run CI --ref <branch>: CI for a branch before it lands
 
 permissions:
   contents: read

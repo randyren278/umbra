@@ -498,7 +498,10 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         browser = nil
         window.contentView = web
         conceal()
-        if let hiddenSize { window.setContentSize(hiddenSize) }
+        if let hiddenSize {
+            window.setContentSize(hiddenSize)
+            web.frame = NSRect(origin: .zero, size: hiddenSize)  // a small screen shrank it, and the window may not grow it back
+        }
         hiddenSize = nil
         let finished = handoff
         handoff = nil

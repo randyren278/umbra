@@ -496,6 +496,7 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
     func keys() {
         guard operation == tab.operation else { return }
         tab.umbra("fillStart", ["ref": ref, "clear": clear]) { _ in
+            guard operation == tab.operation else { return }  // cancelled meanwhile: not a key more
             if text.isEmpty { tab.press(parseKey("Backspace")!) } else { text.forEach { tab.press(characterKey($0)) } }
             tab.afterInput("Key") { check("keys", retry: true, next: setter) }
         }
@@ -508,6 +509,7 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
             if !clear || start.isEmpty { return done(.success(["method": "none", "value": start])) }
             return keys()
         }
+        guard operation == tab.operation else { return }
         tab.web.insertText(text)
         check("insertText", retry: true, next: keys)
     }
