@@ -50,6 +50,8 @@ An invisibility guard runs after every daemon command in the suite. It fails the
 
 The suite never takes your focus, so you can keep working while it runs. It sets `UMBRA_UNSEEN=1` for every Umbra it starts. The sign-in and handoff windows then open transparent and click-through, Umbra never comes forward or shows a Dock icon, and the tests still read and press those windows. `UMBRA_TEST_GUI=1 make test` shows them for real instead, as CI does. In that mode the windows take focus, and the tests also check the Dock icon and that each window is opaque on screen.
 
+`UMBRA_SHARD=i/N tests/run.sh` runs share `i` (from 0) of `N`: every Nth test of `test_umbra` and `test_daemon`, and whole smaller suites dealt out by their time on a CI runner. CI runs four shares on four runners at once. `python3 tests/test_daemon.py --durations 20` lists a suite's slowest tests.
+
 [`bench/`](../bench/README.md) adds the proving-ground app behind the [agent eval](evaluation/README.md) and the [benchmarks](evaluation/latency/README.md).
 
 

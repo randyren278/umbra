@@ -2,6 +2,20 @@
 
 All notable changes to Umbra are recorded here. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Fixed
+
+- After a handoff on a screen shorter than the tab (1024×768), the tab kept the handoff window's height: Umbra noted the tab's size after giving the window a title bar, which AppKit fits to the screen.
+- keep-signed-in on a Mac where no web view had used the store yet read cookies before WebKit had loaded them, and said signed out.
+- A screenshot or PDF whose deadline passed while it was being encoded no longer writes the file; nothing a request does after its deadline takes effect.
+- A cancelled `fill` no longer leaves keys arriving after the cancel: the fallback types one key at a time, and a cancel's answer waits for input already sent.
+- install.sh updates Umbra where it is (the copy `umbra` runs, `/Applications` or `~/Applications`) instead of adding a copy in `~/Applications`, stops every profile's daemon of the old copy, downloads nothing when already current, and moves agent skill links from an untouched old clone to the installed app.
+
+### Changed
+
+- CI runs on four macOS runners at once (about 8 minutes, from about 25) and passes on GitHub's runners again.
+
 ## 0.4.0 - 2026-12-09
 
 ### Added
