@@ -1649,12 +1649,26 @@ class CliTests(UmbraCase):
                 self.assertEqual(r.out, b'')
 
 
+class ShareLoader(unittest.TestLoader):
+    """With UMBRA_SHARD=i/N, only every Nth test (by name, from the ith), so N machines split a suite."""
+    def loadTestsFromModule(self, module, *args, **kwargs):
+        index, count = map(int, os.environ.get('UMBRA_SHARD', '0/1').split('/'))
+        tests, stack = [], [super().loadTestsFromModule(module, *args, **kwargs)]
+        while stack:
+            item = stack.pop()
+            if isinstance(item, unittest.TestSuite):
+                stack.extend(item)
+            else:
+                tests.append(item)
+        return self.suiteClass(sorted(tests, key=lambda test: test.id())[index::count])
+
+
 def main(module='__main__'):
     """Runs a test module, then proves its profiles left nothing behind: no store, file or daemon."""
     if not os.access(UMBRA, os.X_OK):
         sys.exit(f'no umbra binary at {UMBRA}: run make build (or set UMBRA)')
     try:
-        passed = unittest.main(module=module, exit=False).result.wasSuccessful()
+        passed = unittest.main(module=module, exit=False, testLoader=ShareLoader()).result.wasSuccessful()
     finally:
         cleanup()
     left = [str(path) for name in profiles for path in profile_files(name) if path.exists()]

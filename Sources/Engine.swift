@@ -99,7 +99,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     var window: NSWindow {
         if let renderWindow { return renderWindow }
         let frame = NSRect(origin: .zero, size: web.frame.size).offsetBy(dx: -30000, dy: -30000)
-        let made = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        let made = TabWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         made.isReleasedWhenClosed = false
         made.hasShadow = false
         made.alphaValue = 0
@@ -494,26 +494,14 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
             popup.handoffParent = nil
             if popup.handoff != nil { popup.endHandoff() }
         }
-        let trace = { (step: String) in  // DEBUG-HANDOFF: temporary, CI diagnosis
-            if let path = environment["UMBRA_DEBUG_HANDOFF"], let out = FileHandle(forWritingAtPath: path) {
-                out.seekToEndOfFile()
-                out.write(Data("handoff-debug \(step): window \(self.window.frame) content \(self.window.contentView?.frame ?? .zero) web \(self.web.frame) screen \(NSScreen.main?.frame ?? .zero) visible \(NSScreen.main?.visibleFrame ?? .zero) style \(self.window.styleMask.rawValue) max \(self.window.maxSize) contentMax \(self.window.contentMaxSize)\n".utf8))
-            }
-        }
-        trace("start")
         browser?.finish()
         browser = nil
-        trace("finished")
         window.contentView = web
-        trace("contentView")
         conceal()
-        trace("concealed")
         if let hiddenSize {
             // setFrame, not setContentSize: that one keeps the window inside the screen, so on a screen
             // shorter than the tab (a 1024×768 one) the page stayed as short as the handoff window was.
             window.setFrame(NSRect(origin: window.frame.origin, size: hiddenSize), display: false)
-            trace("setFrame")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { trace("later") }
         }
         hiddenSize = nil
         let finished = handoff
@@ -532,6 +520,14 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if handoff != nil { endHandoff() }
         return false  // the tab lives on, hidden again
+    }
+}
+
+/// A tab's window. Hidden, it keeps the tab's own size: AppKit otherwise fits a window to the screen
+/// when it changes size, so a 1280×900 tab came back from a handoff on a 1024×768 screen 653 tall.
+final class TabWindow: NSWindow {
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        styleMask == [.borderless] ? frameRect : super.constrainFrameRect(frameRect, to: screen)
     }
 }
 
