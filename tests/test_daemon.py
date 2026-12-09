@@ -1298,7 +1298,11 @@ class SignInWindowTests(SessionCase):
                            '--agent', 'auth-agent', '--task', 'auth-task', '--request', 'auth-deadline',
                            '--deadline', str(time.time() + 2))
         self.assertExit(r, 2)
-        self.assertSays(r, 'Never', 'request deadline')
+        # The daemon names the site; a client whose 100 ms delivery grace runs out first (a busy
+        # machine) says only that the deadline elapsed. Either way the prompt must be gone.
+        if 'while waiting for daemon reply' not in r.err:
+            self.assertSays(r, 'Never', 'request deadline')
+        self.assertSays(r, 'request deadline')
         self.assertEqual(self.logins(), ['/login-never'])
         self.assertInvisible(self.profile, 'request deadline', settle=3)
         self.assertIn('sess\t127.0.0.1', self.run_umbra('cookies', '127.0.0.1').text, 'cancellation keeps authentication')

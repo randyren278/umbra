@@ -99,7 +99,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     var window: NSWindow {
         if let renderWindow { return renderWindow }
         let frame = NSRect(origin: .zero, size: web.frame.size).offsetBy(dx: -30000, dy: -30000)
-        let made = TabWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        let made = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         made.isReleasedWhenClosed = false
         made.hasShadow = false
         made.alphaValue = 0
@@ -496,13 +496,15 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         }
         browser?.finish()
         browser = nil
-        window.contentView = web
+        // A new hidden window, as a new tab gets: AppKit keeps the one the person used within the
+        // screen, so on a screen shorter than the tab (1024×768) the page came back that short.
+        let shown = renderWindow
+        shown?.delegate = nil
+        shown?.orderOut(nil)
+        shown?.close()
+        if let hiddenSize { web.frame = NSRect(origin: .zero, size: hiddenSize) }
+        renderWindow = nil
         conceal()
-        if let hiddenSize {
-            // setFrame, not setContentSize: that one keeps the window inside the screen, so on a screen
-            // shorter than the tab (a 1024×768 one) the page stayed as short as the handoff window was.
-            window.setFrame(NSRect(origin: window.frame.origin, size: hiddenSize), display: false)
-        }
         hiddenSize = nil
         let finished = handoff
         handoff = nil
@@ -520,14 +522,6 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if handoff != nil { endHandoff() }
         return false  // the tab lives on, hidden again
-    }
-}
-
-/// A tab's window. Hidden, it keeps the tab's own size: AppKit otherwise fits a window to the screen
-/// when it changes size, so a 1280×900 tab came back from a handoff on a 1024×768 screen 653 tall.
-final class TabWindow: NSWindow {
-    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
-        styleMask == [.borderless] ? frameRect : super.constrainFrameRect(frameRect, to: screen)
     }
 }
 
