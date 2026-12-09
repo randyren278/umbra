@@ -2,7 +2,7 @@
 
 All notable changes to Umbra are recorded here. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.4.1 - 2026-12-09
 
 ### Fixed
 
