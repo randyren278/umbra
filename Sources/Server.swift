@@ -119,8 +119,14 @@ final class Daemon {
             self.engine.rest(after: idleLimit)
             if !self.engine.tabs.isEmpty { self.engine.attend(knownSites().filter { $0.keepSignedIn == true }) }
             let busy = self.inFlight > 0 || SignInWindow.handingOff() || SignInWindow.shown != nil || self.engine.tabs.contains { $0.dirty || $0.activeDownloads > 0 || self.engine.runtime.lease($0) != nil }
-            if !busy, Date().timeIntervalSince(self.lastUsed) > idleLimit { self.shutdown() }
+            if !busy, Date().timeIntervalSince(self.lastUsed) > idleLimit {
+                unlink(socketPath)  // a command arriving now starts the next daemon instead of waiting on this one
+                Updates.installStaged()
+                self.shutdown()
+            }
         }
+        Updates.checkIfDue()
+        Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in Updates.checkIfDue() }
         // Cookies reach the disk on the network process's own schedule, and kept session cookies only
         // when persisted: a daemon that crashes or is killed would lose a day's sign-ins.
         Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { _ in persist {} }

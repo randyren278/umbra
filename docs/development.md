@@ -58,7 +58,7 @@ The suite never takes your focus, so you can keep working while it runs. It sets
 ```sh
 make build     # build/Umbra.app (BUILD=dir builds elsewhere), signed ad hoc as com.randyren.umbra
 make icon      # regenerate the logo, icon, banner and how-it-works diagram (assets/build.py)
-make release   # dist/Umbra-<version>.zip and its .sha256
+make release   # universal build-release/Umbra.app, zipped as dist/Umbra-<version>.zip with its .sha256
 make help      # list targets and overrides
 python3 assets/charts.py   # redraw the eval, speed, memory and sign-in pictures from docs/evaluation data
 python3 assets/doc_figures.py   # redraw all documentation figures and benchmark panels
@@ -68,7 +68,7 @@ python3 assets/verify_doc_figures.py  # check text bounds in real WebKit, using 
 
 The loop, WebKit, handoff and profile diagrams are hand-drawn SVGs in the same style; edit them directly.
 
-[AGENTS.md](../AGENTS.md) explains the architecture and the safety rules for working on Umbra, including never touching the default profile. [CHANGELOG.md](../CHANGELOG.md) has release notes.
+[AGENTS.md](../AGENTS.md) explains the architecture and the safety rules for working on Umbra, including never touching the default profile. [CHANGELOG.md](../CHANGELOG.md) has release notes, and [releasing.md](releasing.md) how to publish one.
 
 ## Editing documentation figures
 

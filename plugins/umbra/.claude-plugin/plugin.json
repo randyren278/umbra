@@ -1,0 +1,19 @@
+{
+  "name": "umbra",
+  "version": "0.1.0",
+  "description": "Help agents for Umbra, the signed-in headless browser for agents on macOS: umbra-doctor diagnoses problems and writes a redacted bug report; umbra-site-setup adds a new signed-in site.",
+  "author": {
+    "name": "Randy Ren",
+    "url": "https://github.com/randyren278"
+  },
+  "homepage": "https://github.com/randyren278/umbra",
+  "repository": "https://github.com/randyren278/umbra",
+  "license": "MIT",
+  "keywords": [
+    "umbra",
+    "browser",
+    "sign-in",
+    "webkit",
+    "macos"
+  ]
+}

@@ -77,6 +77,7 @@ Use `frames` then an explicit frame ID for cross-origin DOM. Handles change on n
 - Never print or save cookie values or tokens. `umbra cookies` shows names only.
 - Respect the site's pace. Use one tab per task, and don't hammer accounts (LinkedIn and Instagram reads are rate-limited in FIRST).
 - Close your tab when the task is done: `umbra tab close NAME`. Every open tab holds a web process (hundreds of MB for a busy site). A tab nothing has used for 15 minutes closes by itself; after that, `open --tab NAME <url>` opens it again.
+- If Umbra says a newer version is available (on stderr, or in its MCP instructions), tell the user once, and suggest `umbra update` or the Update button in Umbra's Accounts window. Don't run `umbra update` yourself unless they ask: it restarts Umbra under any other agent's work.
 - For experiments and tests, use `--profile scratch-<name>` so the real signed-in store is untouched. Run `umbra --profile scratch-<name> stop` when done.
 
 ## Common mistakes

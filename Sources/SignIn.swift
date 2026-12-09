@@ -31,9 +31,45 @@ extension Site {
     }
 }
 
+/// A login URL named on the command line: one with a scheme, read as a pasted link is.
 private func loginURL(_ name: String) -> URL? {
-    guard let url = URL(string: name), ["http", "https"].contains(url.scheme ?? ""), url.host != nil else { return nil }
-    return url
+    name.contains("://") ? webLink(name) : nil
+}
+
+/// The link in what a person pasted: the first word with "://", else the first that names a host
+/// ("canvas.ubc.ca/login", not "e.g." or an email address), less the quotes, brackets and punctuation
+/// around it, with a scheme typed twice ("https://https://…") taken once and https added when there
+/// is none. Nil unless it names a host.
+func webLink(_ text: String) -> URL? {
+    func link(_ word: String) -> URL? {
+        var word = word
+        if let scheme = word.range(of: "https?:/", options: [.regularExpression, .caseInsensitive]) {
+            word = String(word[scheme.lowerBound...])  // "[login](https://…)", "url:https://…"
+        }
+        word = word.trimmingCharacters(in: CharacterSet(charactersIn: "<>\"'“”‘’([{,;.!"))
+        while let last = word.last, ")]}".contains(last), !word.contains(["(": ")", "[": "]", "{": "}"].first { $0.value == last }!.key) {
+            word.removeLast()
+            word = word.trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”‘’,;.!"))
+        }
+        var scheme = "https"
+        while let prefix = word.range(of: "^https?(:/{0,2}|//)", options: [.regularExpression, .caseInsensitive]) {
+            scheme = word[prefix].lowercased().hasPrefix("https") ? "https" : "http"
+            word.removeSubrange(prefix)
+        }
+        guard let url = URL(string: "\(scheme)://\(word)"), let host = url.host,
+              host.contains(".") || host.contains(":") || host == "localhost" else { return nil }
+        return url
+    }
+    let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+    if let word = words.first(where: { $0.contains("://") }) { return link(word) }
+    // Without a scheme, a word counts only if it ends in a name like "ca" or "com", or is localhost.
+    return words.lazy.filter { !$0.contains("@") }.compactMap(link).first { url in
+        guard let host = url.host?.lowercased(), url.user == nil else { return false }
+        let top = host.split(separator: ".").last ?? ""
+        let labels = host.split(separator: ".")
+        return host == "localhost" || (labels.count == 4 && labels.allSatisfy { UInt8($0) != nil })
+            || (host.contains(".") && top.count >= 2 && top.allSatisfy(\.isLetter))
+    }
 }
 
 /// Sites by name from the sites file, read again (it may have changed since the daemon started),
@@ -46,7 +82,7 @@ func resolveSites(_ names: [String], file: URL = sitesFile) -> Result<[Site], Um
     var chosen: [Site] = []
     for name in names {
         if let url = loginURL(name), let host = url.host {
-            chosen.append(Site(name: host, domain: host, login: name))
+            chosen.append(Site(name: host, domain: host, login: url.absoluteString))
         } else if let site = known.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
             chosen.append(site)
         } else {
@@ -59,8 +95,7 @@ func resolveSites(_ names: [String], file: URL = sitesFile) -> Result<[Site], Um
 /// A site for a pasted login link: its host without "www." as the domain, and unless one is given,
 /// a name from the host ("github.com" → "Github", "app.slack.com" → "Slack").
 func account(link: String, name: String?, file: URL = sitesFile) -> Result<Site, UmbraError> {
-    guard let url = URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines)),
-          ["http", "https"].contains(url.scheme?.lowercased() ?? ""), let host = url.host?.lowercased(), !host.isEmpty else {
+    guard let url = webLink(link), let host = url.host?.lowercased() else {
         return .failure(UmbraError(64, "\(link) is not a web link: paste the site's login page, such as https://github.com/login"))
     }
     let domain = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
@@ -971,6 +1006,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             return window.orderFrontRegardless()
         }
         NSApp.setActivationPolicy(.regular)  // a Dock icon and a menu bar while the window is up
+        Updates.checkIfDue { [weak self] in if let self, self.page == nil, Updates.available != nil { self.showList() } }
         installMenus()
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
@@ -1025,11 +1061,29 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         link.placeholderString = "https://github.com/login"
         let name = NSTextField(string: "")
         name.placeholderString = "Name (optional)"
-        for field in [link, name] { field.widthAnchor.constraint(equalToConstant: 300).isActive = true }
-        let fields = NSStackView(views: [link, name])
+        let preview = NSTextField(labelWithString: "")
+        preview.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        preview.textColor = .secondaryLabelColor
+        preview.lineBreakMode = .byTruncatingMiddle
+        for field in [link, name, preview] { field.widthAnchor.constraint(equalToConstant: 300).isActive = true }
+        let fields = NSStackView(views: [link, name, preview])
         fields.orientation = .vertical
+        fields.alignment = .leading
         fields.spacing = 8
-        fields.frame = NSRect(x: 0, y: 0, width: 300, height: 56)
+        fields.frame = NSRect(x: 0, y: 0, width: 300, height: 78)
+        let file = self.file.resolvingSymlinksInPath()
+        // As the person types, says what Add will list, or why it can't.
+        let show = {
+            if link.stringValue.allSatisfy(\.isWhitespace) { return preview.stringValue = "" }
+            guard webLink(link.stringValue) != nil else { return preview.stringValue = "Not a link yet: paste the login page's address" }
+            switch account(link: link.stringValue, name: name.stringValue, file: file) {
+            case .success(let site): preview.stringValue = "Adds \(site.name) · \(site.domain)"
+            case .failure(let error): preview.stringValue = error.message
+            }
+        }
+        let watchers = [link, name].map {
+            NotificationCenter.default.addObserver(forName: NSControl.textDidChangeNotification, object: $0, queue: .main) { _ in show() }
+        }
         let alert = NSAlert()
         alert.messageText = "Add an account"
         alert.informativeText = "Paste the link to the site's login page. You sign in once; Umbra remembers it, and agents can use it."
@@ -1037,8 +1091,8 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         alert.addButton(withTitle: "Add")
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = link
-        let file = self.file.resolvingSymlinksInPath()
         alert.beginSheetModal(for: window) { response in
+            watchers.forEach(NotificationCenter.default.removeObserver)
             guard response == .alertFirstButtonReturn else { return }
             switch account(link: link.stringValue, name: name.stringValue, file: file) {
             case .failure(let error):
@@ -1062,6 +1116,38 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
                 self.begin(site)
             }
         }
+    }
+
+    /// Installs the latest release, then opens the new app in place of this one.
+    @objc private func installUpdate(_ sender: NSButton) {
+        guard let source = releasesURL(asked: false) else { return }
+        sender.isEnabled = false
+        sender.title = "Updating…"
+        DispatchQueue.global().async {
+            let result = Updates.update(source)
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let result) where !result.installed:
+                    self.showList()  // nothing newer after all
+                case .success:
+                    if let app = appBundle?.path {
+                        _ = try? Process.run(URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", "sleep 2; open \"$0\"", app])
+                    }
+                    kill(getpid(), SIGTERM)  // the daemon saves its cookies and goes; the new app starts a new one
+                case .failure(let error):
+                    sender.isEnabled = true
+                    sender.title = "Update"
+                    let problem = NSAlert()
+                    problem.messageText = "Couldn't update Umbra"
+                    problem.informativeText = error.message
+                    problem.beginSheetModal(for: self.window)
+                }
+            }
+        }
+    }
+
+    @objc private func toggleAuto(_ sender: NSButton) {
+        Updates.setAuto(sender.state == .on)
     }
 
     @objc private func signIn(_ sender: NSButton) {
@@ -1234,7 +1320,32 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         footer.alignment = .centerY
 
         let card = group(list)
-        let root = NSStackView(views: [top, card, footer])
+        var views = [top, card, footer]
+        if let version = Updates.available, installable {
+            let label = NSTextField(labelWithString: "Umbra \(version) is available")
+            label.font = .systemFont(ofSize: 13, weight: .medium)
+            let note = quiet("You have \(thisVersion). Sign-ins stay.")
+            let text = NSStackView(views: [label, note])
+            text.orientation = .vertical
+            text.alignment = .leading
+            text.spacing = 2
+            let update = NSButton(title: "Update", target: self, action: #selector(installUpdate(_:)))
+            glass(update, prominent: true)
+            let gap = NSView()
+            gap.setContentHuggingPriority(.init(1), for: .horizontal)
+            let banner = NSStackView(views: [text, gap, update])
+            banner.alignment = .centerY
+            banner.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: 12, right: 12)
+            views.insert(group(banner), at: 1)
+        }
+        if releasesURL(asked: false) != nil, installable {
+            let auto = NSButton(checkboxWithTitle: "Install updates automatically", target: self, action: #selector(toggleAuto(_:)))
+            auto.state = Updates.auto ? .on : .off
+            auto.font = .systemFont(ofSize: 11)
+            auto.toolTip = "Umbra installs a new release by itself once agents have left it idle"
+            views.append(auto)
+        }
+        let root = NSStackView(views: views)
         root.orientation = .vertical
         root.alignment = .leading
         root.spacing = 20

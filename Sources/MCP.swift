@@ -165,11 +165,10 @@ func runMCP() -> Never {
         switch method {
         case "initialize":
             let asked = params["protocolVersion"] as? String ?? ""
-            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
             send(rpcResult(id, ["protocolVersion": mcpVersions.contains(asked) ? asked : mcpVersions[0],
                                 "capabilities": ["tools": ["listChanged": false]],
-                                "serverInfo": ["name": "umbra", "title": "Umbra", "version": version],
-                                "instructions": mcpInstructions]))
+                                "serverInfo": ["name": "umbra", "title": "Umbra", "version": thisVersion],
+                                "instructions": mcpInstructions + (Updates.notice.map { "\n\n" + $0 } ?? "")]))
         case "ping":
             send(rpcResult(id, [:]))
         case "tools/list":

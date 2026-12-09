@@ -2,6 +2,21 @@
 
 All notable changes to Umbra are recorded here. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.4.0 - 2026-12-09
+
+### Added
+
+- Install from GitHub Releases with one line (`install.sh`); releases are universal (Apple Silicon and Intel) and carry the agent skill inside the app.
+- `umbra update` installs the latest release in place after checking its sha256, signature and version; `--check` only asks, `--auto on|off` (or the Accounts window's checkbox) lets an idle daemon install new releases.
+- A release build checks for a new release once a day and says so in the Accounts window (with an Update button), in the MCP server's instructions and once a day on the CLI's stderr. `UMBRA_UPDATES=off` turns this off.
+- A Claude Code plugin with two help agents: umbra-doctor and umbra-site-setup.
+
+An install made from a clone never checks for releases: run the install script once to move to releases (sign-ins stay, since they belong to the app's identifier).
+
+### Fixed
+
+- Add Account and `sign-in --save` read the link out of a messy paste: a scheme typed twice (`https://https://…`), no scheme, quotes, brackets or surrounding words. A doubled scheme used to save the site with the domain `https`, so it never loaded or checked. The dialog shows the site it will add as you type.
+
 ## 0.3.1 - 2026-10-23
 
 ### Fixed

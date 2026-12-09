@@ -172,7 +172,8 @@ def environment(profile, sites, env=None):
     starts idles out in a minute."""
     assert profile in profiles, 'tests must use new_profile(): never the default store, always cleaned up'
     return {**os.environ, 'UMBRA_PROFILE': profile, 'UMBRA_SITES': str(sites or NO_SITES), 'UMBRA_IDLE': '60',
-            'UMBRA_AGENTS': str(AGENTS), 'UMBRA_LOGOS': str(LOGOS), **({} if GUI else {'UMBRA_UNSEEN': '1'}), **(env or {})}
+            'UMBRA_AGENTS': str(AGENTS), 'UMBRA_LOGOS': str(LOGOS), 'UMBRA_UPDATES': 'off',
+            **({} if GUI else {'UMBRA_UNSEEN': '1'}), **(env or {})}
 
 
 def spawn(*args, profile, input=None, sites=None, stdin=subprocess.DEVNULL, binary=UMBRA, cwd=None, env=None):
@@ -1031,6 +1032,25 @@ class SignInTests(UmbraCase):
                 r = self.umbra(*args, sites=sites)
                 self.assertExit(r, 64)
                 self.assertSays(r, '--save')
+        umbra('stop', profile=self.profile)
+
+    def test_save_reads_a_messy_link_as_its_site(self):
+        # Taken as-is, "https://https://canvas.ubc.ca/login" is host "https": it would never load or check.
+        # Each link here is 127.0.0.1's, so --save meets the site already listed and opens no window.
+        entry = {'name': 'Local', 'domain': '127.0.0.1', 'login': 'http://127.0.0.1:9/login'}
+        sites = write_sites([entry])
+        for link in ['https://https://127.0.0.1:9/login', 'https://https//127.0.0.1:9/login', 'http://HTTP://127.0.0.1:9/',
+                     ' <https://127.0.0.1:9/login>. ', 'Log in at https://127.0.0.1:9/login, then', '[log in](https://127.0.0.1:9/login)']:
+            with self.subTest(link):
+                r = self.umbra('sign-in', link, '--save', 'New', '--timeout', '5', sites=sites)
+                self.assertExit(r, 64)
+                self.assertSays(r, 'Local (127.0.0.1) is already one of your sites')
+        for link in ['https://https://', 'https://https/login', 'ftp://127.0.0.1/']:
+            with self.subTest(link):
+                r = self.umbra('sign-in', link, '--save', 'New', '--timeout', '5', sites=sites)
+                self.assertExit(r, 64)
+                self.assertNotIn('already', r.err)
+        self.assertEqual(json.loads(sites.read_text()), [entry])
         umbra('stop', profile=self.profile)
 
     def test_a_malformed_sites_file_exits_78_for_every_command(self):

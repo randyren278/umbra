@@ -57,15 +57,13 @@ Tabs stay alive between calls. Read the page as a compact outline, click or fill
 
 ## Install
 
-**macOS 14 or later**, with the Xcode Command Line Tools (`xcode-select --install`).
+**macOS 14 or later**, Apple Silicon or Intel.
 
 ```sh
-git clone https://github.com/randyren278/umbra.git
-cd umbra
-make install
+curl -fsSL https://raw.githubusercontent.com/randyren278/umbra/main/install.sh | sh
 ```
 
-Installs `~/Applications/Umbra.app` and links `~/.local/bin/umbra`. [Installation and agent skill setup](docs/install.md).
+Installs `~/Applications/Umbra.app`, links `~/.local/bin/umbra` and links the agent skill for Claude Code and Codex. `umbra update` installs new releases. [Updating, building from source and agent skill setup](docs/install.md).
 
 ## Start browsing
 

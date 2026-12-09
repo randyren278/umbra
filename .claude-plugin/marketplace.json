@@ -1,0 +1,17 @@
+{
+  "name": "umbra",
+  "owner": {
+    "name": "Randy Ren",
+    "url": "https://github.com/randyren278"
+  },
+  "metadata": {
+    "description": "Help agents for Umbra, the signed-in headless browser for agents on macOS."
+  },
+  "plugins": [
+    {
+      "name": "umbra",
+      "source": "./plugins/umbra",
+      "description": "Help agents for Umbra users: diagnose problems and write a bug report, or add a new signed-in site."
+    }
+  ]
+}

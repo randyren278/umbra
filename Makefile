@@ -1,11 +1,14 @@
 # Builds Umbra.app, installs it to ~/Applications and links `umbra` into ~/.local/bin.
 # APPDIR and BINDIR move the install (make install APPDIR=/tmp/a BINDIR=/tmp/b); `make help` lists targets.
 # BUILD gives a parallel lane its own output (make build BUILD=build-x), signed the same way.
+# ARCHS lists the slices to build: this Mac's by default, both for `make release`.
 BUILD ?= build
+ARCHS ?= $(shell uname -m)
 APPDIR ?= $(HOME)/Applications
 BINDIR ?= $(HOME)/.local/bin
 APP := $(BUILD)/Umbra.app
 BIN := $(APP)/Contents/MacOS/umbra
+SKILL := $(APP)/Contents/Resources/skill
 SIGNED := $(BUILD)/.signed
 INSTALLED := $(APPDIR)/Umbra.app
 LINK := $(BINDIR)/umbra
@@ -14,6 +17,7 @@ ID := $(call plist,CFBundleIdentifier)
 VERSION := $(call plist,CFBundleShortVersionString)
 MINOS := $(call plist,LSMinimumSystemVersion)
 ZIP := dist/Umbra-$(VERSION).zip
+RELEASE := build-release
 
 .PHONY: build install uninstall test icon release clean help
 
@@ -21,12 +25,18 @@ build: $(SIGNED)
 
 # The bundle identifier is embedded in the binary as well, so the cookie store is the same
 # however umbra is launched (from the app, a symlink or a copy). Without -target, swiftc would
-# require the macOS it was built on rather than Info.plist's minimum.
-$(BIN): $(wildcard Sources/*.swift) Info.plist Makefile
+# require the macOS it was built on rather than Info.plist's minimum. DEFINES is empty except for
+# the release build, which sets UMBRA_RELEASE so only downloaded copies check for updates.
+$(BUILD)/umbra-%: $(wildcard Sources/*.swift) Info.plist Makefile
 	mkdir -p $(@D)
-	xcrun swiftc -O -swift-version 5 -target $(shell uname -m)-apple-macos$(MINOS) \
+	xcrun swiftc -O -swift-version 5 -target $*-apple-macos$(MINOS) $(DEFINES) \
 		-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker Info.plist \
 		-o $@.tmp $(wildcard Sources/*.swift)
+	mv $@.tmp $@
+
+$(BIN): $(foreach arch,$(ARCHS),$(BUILD)/umbra-$(arch))
+	mkdir -p $(@D)
+	lipo -create -output $@.tmp $^
 	mv $@.tmp $@
 
 $(APP)/Contents/Info.plist: Info.plist
@@ -37,9 +47,14 @@ $(APP)/Contents/Resources/AppIcon.icns: assets/AppIcon.icns
 	mkdir -p $(@D)
 	cp $< $@
 
-# The linker signs only the binary, as "umbra.tmp". Signing the bundle seals Info.plist and the
-# icon under the bundle identifier; the check stops the build if the identifier ever drifts.
-$(SIGNED): $(BIN) $(APP)/Contents/Info.plist $(APP)/Contents/Resources/AppIcon.icns
+# The agent skill ships inside the app, so an install or update brings the matching SKILL.md.
+$(SKILL): $(shell find skill -type f)
+	rm -rf $@
+	ditto skill $@
+
+# The linker signs only each slice. Signing the bundle seals Info.plist, the icon and the skill
+# under the bundle identifier; the check stops the build if the identifier ever drifts.
+$(SIGNED): $(BIN) $(APP)/Contents/Info.plist $(APP)/Contents/Resources/AppIcon.icns $(SKILL)
 	codesign --force --sign - --identifier $(ID) $(APP)
 	codesign -dv $(APP) 2>&1 | grep -qxF 'Identifier=$(ID)' || { echo 'codesign: identifier is not $(ID)' >&2; exit 1; }
 	touch $@
@@ -74,7 +89,9 @@ test: build
 icon:
 	python3 assets/build.py
 
-release: $(ZIP).sha256
+# A universal build in its own folder, so it never replaces the native one in build/.
+release:
+	$(MAKE) BUILD=$(RELEASE) ARCHS='arm64 x86_64' DEFINES='-D UMBRA_RELEASE' $(ZIP).sha256
 
 # No resource forks or extended attributes, so any unzip tool leaves the signature intact.
 $(ZIP): $(SIGNED)
@@ -87,14 +104,14 @@ $(ZIP).sha256: $(ZIP)
 	cd $(@D) && shasum -a 256 $(notdir $<) > $(notdir $@)
 
 clean:
-	rm -rf $(BUILD) dist
+	rm -rf $(BUILD) $(RELEASE) dist
 
 help:
 	@echo 'make build      compile $(APP) and sign it ad hoc as $(ID)'
 	@echo 'make test       run tests/run.sh against $(APP)'
 	@echo 'make install    copy the app to $(APPDIR) and link umbra into $(BINDIR)'
 	@echo 'make uninstall  remove that app and link (cookie stores are kept)'
-	@echo 'make release    write $(ZIP) and $(ZIP).sha256'
+	@echo 'make release    build $(RELEASE)/Umbra.app universal and write $(ZIP) and $(ZIP).sha256'
 	@echo 'make icon       regenerate the artwork in assets/'
-	@echo 'make clean      remove $(BUILD)/ and dist/'
+	@echo 'make clean      remove $(BUILD)/, $(RELEASE)/ and dist/'
 	@echo 'Set APPDIR=... BINDIR=... to install or uninstall somewhere else, BUILD=... to build elsewhere.'

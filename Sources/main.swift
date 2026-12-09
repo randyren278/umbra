@@ -44,6 +44,7 @@ let oneShots = """
            umbra sign-in [site or URL ...] [--save NAME]
            umbra cookies [domain]
            umbra keep-signed-in [site ...] [--off]
+           umbra update [--check] [--auto on|off]
            umbra --version
            umbra <command> [args]  (session commands below; `umbra help <command>` for details)
     """
@@ -143,12 +144,15 @@ func show(_ result: Result<[String: Any], UmbraError>) -> Never {
     }
 }
 
+if !["update", "mcp", "serve", "help", "-h", "--help", "version", "--version", "schema"].contains(command) { Updates.tellOnce() }
+
 switch command {
 case "help", "-h", "--help":
     let special = [
         "sign-in": "usage: umbra sign-in [site or URL ...] [--save NAME] [--timeout SECONDS]\n\nShows the person Umbra's sign-in window; opening Umbra.app does the same. With no sites it lists every site in ~/.config/umbra/sites.json (or $UMBRA_SITES: [{name, domain, login, cookie | probe, keepSession}]) and whether each is signed in, and returns at once. With site names or login URLs, it opens the login page of each one still signed out and returns once all are signed in (exit 0), or exits 3 if the window is closed first, 2 after --timeout (default 900). A signed-in site is never loaded: its page closes the moment the sign-in lands, so the window can't be used to browse. A URL has no check: the person clicks Done. An unknown site name exits 64. With --save NAME (refused, exit 64, if the name or domain is already listed), a login URL becomes a site in the sites file (as the window's Add Account does): Umbra learns the cookie its sign-in sets, so from then on it is checked like the others and agents can use it. The daemon shows the window, so other commands keep working meanwhile.",
         "mcp": "usage: umbra mcp [--print-config]\n\nServes every command as an MCP tool over stdio (JSON-RPC), sharing live tabs with the CLI through this profile's daemon. --print-config prints setup snippets for Claude Code, Codex, Claude Desktop and Cursor.",
         "schema": "usage: umbra schema\n\nEvery daemon command with its description, usage line and JSON Schema for its parameters, as JSON.",
+        "update": "usage: umbra update [--check] [--auto on|off]\n\nInstalls the latest Umbra from GitHub Releases in place of this one (its daemons stop first; sign-ins and keep-signed-in jobs stay), after checking the download's sha256, signature and version. --check only says whether a newer release exists. --auto on lets an idle daemon install a new release by itself (the Accounts window's checkbox), --auto off stops that. A release build checks once a day and says so here, to agents over MCP and in the Accounts window; UMBRA_UPDATES=off turns all of it off. A build from source updates with git pull && make install.",
         "serve": "usage: umbra serve\n\nRuns this profile's daemon in the foreground. Normally it starts by itself on the first session command and exits after UMBRA_IDLE seconds (default 900) without commands.",
     ]
     if let name = args.first, let text = special[name] {
@@ -162,7 +166,36 @@ case "help", "-h", "--help":
         print(overview)
     }
 case "version", "--version":
-    print("umbra " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"))
+    print("umbra " + thisVersion)
+case "update":
+    if let mode = option("--auto") {
+        guard ["on", "off"].contains(mode) else { fail(64, "usage: umbra update [--check] [--auto on|off]") }
+        Updates.setAuto(mode == "on")
+        print(mode == "on" ? "Umbra installs new releases by itself when idle" : "Umbra installs new releases only when asked (umbra update)")
+        exit(0)
+    }
+    let check = args.contains("--check")
+    args.removeAll { $0 == "--check" }
+    guard args.isEmpty else { fail(64, "usage: umbra update [--check] [--auto on|off]") }
+    guard let source = releasesURL(asked: true) else { fail(1, "updates are off (UMBRA_UPDATES=off)") }
+    if check {
+        var answer: Result<Updates.Release, UmbraError>!
+        let done = DispatchSemaphore(value: 0)
+        Updates.check(source) { answer = $0; done.signal() }
+        done.wait()
+        switch answer! {
+        case .failure(let error): fail(error.code, error.message)
+        case .success(let release):
+            print(isNewer(release.version, than: thisVersion) ? "Umbra \(release.version) is available (this is \(thisVersion)): run umbra update"
+                  : "Umbra \(thisVersion) is up to date")
+        }
+        exit(0)
+    }
+    guard installable else { fail(1, "This Umbra was built from source: update it with git pull && make install, or switch to releases with install.sh") }
+    switch Updates.update(source) {
+    case .success(let result): print(result.text)
+    case .failure(let error): fail(error.code, error.message)
+    }
 case "schema":
     let data = try! JSONSerialization.data(withJSONObject: schemaJSON(), options: [.prettyPrinted, .sortedKeys])
     print(String(decoding: data, as: UTF8.self))
