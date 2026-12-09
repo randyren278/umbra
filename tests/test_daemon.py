@@ -291,12 +291,14 @@ class LifecycleTests(SessionCase):
 
     def test_an_idle_daemon_exits(self):
         # UMBRA_IDLE=3, checked by a 15 s timer: the daemon goes between 3 and about 18 s after its last command.
+        # Its idle time starts as it replies, somewhere between the command starting and the CLI exiting.
+        sent = time.monotonic()
         self.assertExit(self.umbra('tabs', env={'UMBRA_IDLE': '3'}), 0)
         last = time.monotonic()
         [pid] = daemon_pids(self.profile)
         gone = wait_for(lambda: not base.alive(pid) and time.monotonic(), 25, step=0.1)
         self.assertTrue(gone, 'the idle daemon did not exit within 25 s')
-        self.assertGreaterEqual(gone - last, 3)
+        self.assertGreaterEqual(gone - sent, 3)
         self.assertLessEqual(gone - last, 3 + 15 + 2.5)
         self.assertFalse(socket_file(self.profile).exists())
 

@@ -469,12 +469,14 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         // A window the person can use, still no Dock icon (unless the sign-in window has one up).
         if SignInWindow.shown == nil && !unseen { NSApp.setActivationPolicy(.accessory) }
         installMenus()
+        // Before the window gets a title bar: AppKit then fits it to the screen's height, and on a
+        // short screen (1024×768) the tab came back from the handoff that short.
+        hiddenSize = web.frame.size
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.title = "Umbra · \(message)"
         window.collectionBehavior = unseen ? [.canJoinAllSpaces] : []  // unseen, it is up on whatever Space the person is on
         window.ignoresMouseEvents = unseen
         window.alphaValue = unseen ? 0 : 1
-        hiddenSize = web.frame.size
         let browser = BrowserView(web, headless: true)
         self.browser = browser
         browser.present(in: window)
@@ -496,15 +498,9 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         }
         browser?.finish()
         browser = nil
-        // A new hidden window, as a new tab gets: AppKit keeps the one the person used within the
-        // screen, so on a screen shorter than the tab (1024×768) the page came back that short.
-        let shown = renderWindow
-        shown?.delegate = nil
-        shown?.orderOut(nil)
-        shown?.close()
-        if let hiddenSize { web.frame = NSRect(origin: .zero, size: hiddenSize) }
-        renderWindow = nil
+        window.contentView = web
         conceal()
+        if let hiddenSize { window.setContentSize(hiddenSize) }
         hiddenSize = nil
         let finished = handoff
         handoff = nil
