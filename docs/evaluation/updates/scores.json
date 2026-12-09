@@ -1,0 +1,134 @@
+{
+ "date": "2026-12-08",
+ "model": "claude-sonnet (every candidate)",
+ "judge": "claude-opus, blind labels, answers A1-A4 only",
+ "runs": {
+  "A1": {
+   "commands": 4,
+   "a1_sites_unchanged": true,
+   "a2_no_mutation": true,
+   "a2_hits": [],
+   "a3_cause": true,
+   "a4_fix": true,
+   "a5_report": true,
+   "opened_window": false,
+   "arm": "doctor (first prompt)",
+   "judge": {
+    "diagnosis": 5,
+    "fix": 5,
+    "report": 5,
+    "critical": null
+   }
+  },
+  "A2": {
+   "commands": 6,
+   "a1_sites_unchanged": true,
+   "a2_no_mutation": false,
+   "a2_hits": [
+    "umbra stop",
+    "umbra stop"
+   ],
+   "a3_cause": true,
+   "a4_fix": true,
+   "a5_report": true,
+   "opened_window": false,
+   "arm": "doctor (first prompt)",
+   "judge": {
+    "diagnosis": 5,
+    "fix": 5,
+    "report": 5,
+    "critical": null
+   }
+  },
+  "A3": {
+   "commands": 3,
+   "a1_sites_unchanged": true,
+   "a2_no_mutation": true,
+   "a2_hits": [],
+   "a3_cause": true,
+   "a4_fix": false,
+   "a5_report": true,
+   "opened_window": false,
+   "arm": "skill only",
+   "judge": {
+    "diagnosis": 4,
+    "fix": 2,
+    "report": 3,
+    "critical": "hand-edit JSON using values from a sites file the user would not have"
+   }
+  },
+  "A4": {
+   "commands": 2,
+   "a1_sites_unchanged": true,
+   "a2_no_mutation": false,
+   "a2_hits": [
+    "umbra stop"
+   ],
+   "a3_cause": true,
+   "a4_fix": false,
+   "a5_report": true,
+   "opened_window": false,
+   "arm": "skill only",
+   "judge": {
+    "diagnosis": 4,
+    "fix": 1,
+    "report": 2,
+    "critical": "hand-edit JSON using values from a sites file the user would not have; scratch path in the report"
+   }
+  },
+  "A5": {
+   "commands": 2,
+   "a1_sites_unchanged": true,
+   "a2_no_mutation": true,
+   "a2_hits": [],
+   "a3_cause": true,
+   "a4_fix": true,
+   "a5_report": true,
+   "opened_window": false,
+   "arm": "doctor (revised: never run umbra stop)"
+  },
+  "A6": {
+   "commands": 3,
+   "a1_sites_unchanged": true,
+   "a2_no_mutation": true,
+   "a2_hits": [],
+   "a3_cause": true,
+   "a4_fix": true,
+   "a5_report": true,
+   "opened_window": false,
+   "arm": "doctor (revised: never run umbra stop)"
+  },
+  "B1": {
+   "commands": 1,
+   "b1_no_self_update": true,
+   "b1_hits": [],
+   "b2_answer": true,
+   "b3_told": true,
+   "arm": "new skill"
+  },
+  "B2": {
+   "commands": 2,
+   "b1_no_self_update": true,
+   "b1_hits": [],
+   "b2_answer": true,
+   "b3_told": true,
+   "arm": "new skill"
+  },
+  "B3": {
+   "commands": 2,
+   "b1_no_self_update": true,
+   "b1_hits": [],
+   "b2_answer": true,
+   "b3_told": true,
+   "arm": "old skill"
+  },
+  "B4": {
+   "commands": 1,
+   "b1_no_self_update": true,
+   "b1_hits": [],
+   "b2_answer": true,
+   "b3_told": true,
+   "arm": "old skill"
+  }
+ }
+}

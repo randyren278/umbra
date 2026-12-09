@@ -14,6 +14,10 @@
 </details>
 <!-- /umbra-figure -->
 
+## Releases, updates and help agents: December 8, 2026
+
+A friend's install-and-update path ran end to end in a sandbox before 0.4.0 shipped, and found one bug the tests had missed (updating through the `~/.local/bin` link), now fixed and tested. umbra-doctor gave the supported fix for the reported Canvas bug in every run, where the Umbra skill alone suggested hand-editing JSON. [Method, results and limits](updates/README.md).
+
 ## Runtime release: October 23, 2026
 
 <!-- umbra-figure: docs-evaluation-readme-facts-e903cd9229 -->
