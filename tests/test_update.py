@@ -100,6 +100,26 @@ class UpdateTests(unittest.TestCase):
         self.assertIn(f'Umbra {NEXT} is available', reply['result']['instructions'])
         self.assertIn('umbra update', reply['result']['instructions'])
 
+    @unittest.skipUnless(base.window_server(), 'no window server (not in an Aqua session): skipping the sign-in window')
+    def test_opening_the_accounts_window_asks_again_after_an_hour(self):
+        # The daemon asks once a day; a person opening the window gets an answer at most an hour old.
+        for age, asks in [(600, False), (7200, True)]:
+            with self.subTest(age=age):
+                self.state.write_text(json.dumps({'latest': version(BUILD), 'checked': time.time() - age}))
+                asked = len(self.srv.requests('/latest'))
+                r = self.umbra('sign-in', sites=base.write_sites([]))  # opens the window, empty, and returns
+                self.assertEqual(r.code, 0, r.err)
+                if asks:
+                    self.srv.wait_for('/latest', count=asked + 1, timeout=10)
+                    deadline = time.monotonic() + 5
+                    while json.loads(self.state.read_text())['latest'] != NEXT and time.monotonic() < deadline:
+                        time.sleep(0.1)
+                    self.assertEqual(json.loads(self.state.read_text())['latest'], NEXT)  # so the banner shows
+                else:
+                    time.sleep(1.5)
+                    self.assertEqual(len(self.srv.requests('/latest')), asked)
+                self.umbra('stop')
+
     def test_updates_off_says_nothing_and_installs_nothing(self):
         self.state.write_text(json.dumps({'latest': NEXT, 'checked': time.time()}))
         off, asked = {'UMBRA_UPDATES': 'off'}, len(self.srv.requests('/latest'))

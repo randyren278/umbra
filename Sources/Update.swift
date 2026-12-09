@@ -119,10 +119,11 @@ enum Updates {
         }.resume()
     }
 
-    /// Asks again when a day has passed; with auto on, gets a newer release ready to swap in. For the daemon.
-    static func checkIfDue(then done: @escaping () -> Void = {}) {
+    /// Asks again once `every` seconds have passed since the last answer (a day for the daemon, an hour
+    /// when a person opens the Accounts window); with auto on, gets a newer release ready to swap in.
+    static func checkIfDue(every: TimeInterval = 86_400, then done: @escaping () -> Void = {}) {
         guard let source = releasesURL(asked: false), !checking,
-              Date().timeIntervalSince1970 - (state()["checked"] as? Double ?? 0) > 86_400 else { return done() }
+              Date().timeIntervalSince1970 - (state()["checked"] as? Double ?? 0) > every else { return done() }
         checking = true
         check(source) { result in
             DispatchQueue.main.async {

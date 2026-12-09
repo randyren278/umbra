@@ -1023,6 +1023,8 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     // MARK: Window
 
     func present() {
+        // Someone opening the window sees an answer at most an hour old, not the daemon's daily one.
+        Updates.checkIfDue(every: 3600) { [weak self] in if let self, self.page == nil, Updates.available != nil { self.showList() } }
         if unseen {
             window.alphaValue = 0
             window.ignoresMouseEvents = true
@@ -1030,7 +1032,6 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             return window.orderFrontRegardless()
         }
         NSApp.setActivationPolicy(.regular)  // a Dock icon and a menu bar while the window is up
-        Updates.checkIfDue { [weak self] in if let self, self.page == nil, Updates.available != nil { self.showList() } }
         installMenus()
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()

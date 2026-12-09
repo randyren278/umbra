@@ -2,6 +2,12 @@
 
 All notable changes to Umbra are recorded here. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Changed
+
+- Opening the Accounts window asks GitHub for a new release unless it asked within the last hour, so the Update banner doesn't wait for the daemon's daily check.
+
 ## 0.4.1 - 2026-12-09
 
 ### Fixed
