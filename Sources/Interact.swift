@@ -509,9 +509,16 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
     func keys() {
         guard operation == tab.operation else { return }
         tab.umbra("fillStart", ["ref": ref, "clear": clear]) { _ in
-            guard operation == tab.operation else { return }  // cancelled meanwhile: not a key more
-            if text.isEmpty { tab.press(parseKey("Backspace")!) } else { text.forEach { tab.press(characterKey($0)) } }
-            tab.afterInput("Key") { check("keys", retry: true, next: setter) }
+            // One key at a time, each once the page has the last: a cancel stops the rest, rather than
+            // leaving a queue of them to arrive after it.
+            var rest = text.isEmpty ? [parseKey("Backspace")!] : text.map { characterKey($0) }
+            func next() {
+                guard operation == tab.operation else { return }
+                guard !rest.isEmpty else { return check("keys", retry: true, next: setter) }
+                tab.press(rest.removeFirst())
+                tab.afterInput("Key", next)
+            }
+            next()
         }
     }
     if info["kind"] as? String == "setter" { return setter() }

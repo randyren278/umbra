@@ -509,10 +509,10 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         conceal()
         trace("concealed")
         if let hiddenSize {
-            window.setContentSize(hiddenSize)
-            trace("setContentSize")
-            web.frame = NSRect(origin: .zero, size: hiddenSize)  // a small screen shrank it, and the window may not grow it back
-            trace("webFrame")
+            // setFrame, not setContentSize: that one keeps the window inside the screen, so on a screen
+            // shorter than the tab (a 1024×768 one) the page stayed as short as the handoff window was.
+            window.setFrame(NSRect(origin: window.frame.origin, size: hiddenSize), display: false)
+            trace("setFrame")
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { trace("later") }
         }
         hiddenSize = nil
