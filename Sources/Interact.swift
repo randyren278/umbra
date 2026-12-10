@@ -9,13 +9,50 @@ private var eventNumber = 0
 
 /// The library with this launch's name for forwarded navigate events, which pages can't guess.
 let navigateEvent = "umbra-" + UUID().uuidString.prefix(8).lowercased()
-let interactLibrary = interactJS.replacingOccurrences(of: "NAV_EVENT", with: navigateEvent)
+/// The name of the query the page-world listener script answers (see listenJS), also unguessable.
+let listenEvent = "umbra-" + UUID().uuidString.prefix(8).lowercased()
+let timerEvents = (0..<3).map { _ in "umbra-" + UUID().uuidString.prefix(8).lowercased() }  // begin, end and query of the timer watch
+let interactLibrary = interactJS.replacingOccurrences(of: "NAV_EVENT", with: navigateEvent).replacingOccurrences(of: "LISTEN_EVENT", with: listenEvent)
+    .replacingOccurrences(of: "TIMER_BEGIN", with: timerEvents[0]).replacingOccurrences(of: "TIMER_END", with: timerEvents[1]).replacingOccurrences(of: "TIMER_QUERY", with: timerEvents[2])
 
 /// Page world, before page scripts: forwards each navigate event (link, form, location.href, reload)
 /// to the umbraWorld library as a DOM event, using built-ins captured before the page can replace them.
 let navigateJS = """
     (() => { if (!window.navigation) return; const fire = EventTarget.prototype.dispatchEvent, Event = CustomEvent, json = JSON.stringify, doc = document;
     navigation.addEventListener('navigate', e => fire.call(doc, new Event('\(navigateEvent)', { detail: json({ url: e.destination.url, same: e.destination.sameDocument, download: e.downloadRequest != null }) }))); })();
+    """
+
+/// Page world, before page scripts: remembers which elements the page gave a click-like listener
+/// (addEventListener or an onclick property) in a WeakSet the page can't reach, and answers the library's
+/// query event, sent to an element, by cancelling it if the element is in the set.
+let listenJS = """
+    (() => {
+    const proto = EventTarget.prototype, add = proto.addEventListener, marked = new WeakSet(), Elem = Element;
+    const types = new Set(['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend']);
+    Object.defineProperty(proto, 'addEventListener', { configurable: true, writable: true, value: { addEventListener(type, listener) {
+        if (types.has(type) && this instanceof Elem) marked.add(this);
+        return add.apply(this, arguments);
+    } }.addEventListener });
+    for (const name of ['onclick', 'onmousedown', 'onpointerdown', 'onmouseup']) {
+        const d = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+        if (d && d.set) Object.defineProperty(HTMLElement.prototype, name, { configurable: true, enumerable: d.enumerable, get: d.get,
+            set(value) { if (typeof value === 'function') marked.add(this); d.set.call(this, value); } });
+    }
+    // Timers of up to 600 ms that the page sets while an action is being watched: the library waits for them.
+    const st = window.setTimeout, ct = window.clearTimeout, live = new Set();
+    let on = false;
+    window.setTimeout = { setTimeout(fn, delay, ...args) {
+        if (!on || typeof fn !== 'function' || !(delay <= 600 || delay === undefined)) return st.apply(this, arguments);
+        const id = st.call(window, function () { live.delete(id); return fn.apply(this, args); }, delay);
+        live.add(id);
+        return id;
+    } }.setTimeout;
+    window.clearTimeout = { clearTimeout(id) { live.delete(id); return ct.apply(this, arguments); } }.clearTimeout;
+    add.call(window, '\(timerEvents[0])', () => { on = true; live.clear(); }, true);
+    add.call(window, '\(timerEvents[1])', () => { on = false; live.clear(); }, true);
+    add.call(window, '\(timerEvents[2])', e => { if (live.size) e.preventDefault(); }, true);
+    add.call(window, '\(listenEvent)', e => { const t = e.composedPath()[0]; if (t && marked.has(t)) e.preventDefault(); }, true);
+    })();
     """
 
 extension Tab {
@@ -295,6 +332,7 @@ func locate(_ tab: Tab, _ args: [String: Any], until deadline: Date, absent: Dou
     let started = Date(), operation = tab.operation
     var args = args
     if let learn = tab.extras["learn"] { args["learn"] = learn }  // an agent's action Umbra is learning from (Recipes)
+    if tab.extras["track"] != nil { args["track"] = true }  // an action that will report what it changed
     func attempt() {
         guard operation == tab.operation else { return }
         tab.umbra("prepare", args) { result in
@@ -648,6 +686,7 @@ func interactCommands() -> [Command] {
         let scripts = tab.web.configuration.userContentController
         guard !scripts.userScripts.contains(where: { $0.source == interactLibrary }) else { return }  // pop-ups share it
         scripts.addUserScript(WKUserScript(source: navigateJS, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+        scripts.addUserScript(WKUserScript(source: listenJS, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         scripts.addUserScript(WKUserScript(source: interactLibrary, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: umbraWorld))
     }
     let commands = [
@@ -662,11 +701,12 @@ func interactCommands() -> [Command] {
                 params: [Param(name: "interactive", kind: .boolean, help: "Only elements with refs, plus headings: compact"),
                          Param(name: "scope", kind: .string, help: "Only this part of the page: a ref, text=…, or CSS selector"),
                          Param(name: "max", kind: .number, help: "Outline character budget, 1–100000 (default 25000)"),
-                         Param(name: "depth", kind: .number, help: "Maximum outline nesting depth, 0–100 (default 100)")]) { args, engine, reply in
+                         Param(name: "depth", kind: .number, help: "Maximum outline nesting depth, 0–100 (default 100)"),
+                         Param(name: "boxes", kind: .boolean, help: "Add each ref's box in the viewport as box=x,y,width,height (CSS pixels)")]) { args, engine, reply in
             guard let tab = withTab(engine, args, reply) else { return }
-            let a: [String: Any]
+            var a: [String: Any]
             switch observationOptions(args) {
-            case .success(let options): a = options
+            case .success(let options): a = options; a["boxes"] = args.bool("boxes")
             case .failure(let error): return reply(.failure(error))
             }
             settled(tab) { tab.umbra("snapshot", a) { result in
@@ -1096,7 +1136,9 @@ func interactCommands() -> [Command] {
             guard case .success(let tab) = engine.tab(args) else { return c.run(args, engine, reply) }
             let limit = args.number("timeout").flatMap { $0.isFinite ? max(0, $0) : nil } ?? c.timeout
             serial(tab, limit: limit + 1, reply) { done in
-                let done = formActionReply(tab, c.name, done)
+                let done = withChanges(tab, formActionReply(tab, c.name, done))
+                if args.string("target") == nil { tab.umbra("begin") { _ in } }  // no locate to start it
+                tab.extras["track"] = true
                 if !args.bool("receipt") {
                     return c.run(args, engine) { result in
                         guard case .success(var value) = result else { return done(result) }
@@ -1133,6 +1175,36 @@ func interactCommands() -> [Command] {
     }
 }
 
+/// What an action changed in the page, appended to its reply as `changed` (lines) and to its text:
+/// waits for the DOM to go quiet (and the page's own requests to finish), at most 0.8 s (it also waits for timers of up to 600 ms the action made the page set). A navigation
+/// leaves nothing to compare, and the new page is already reported.
+func withChanges(_ tab: Tab, _ reply: @escaping Reply) -> Reply {
+    { result in
+        tab.extras["track"] = nil
+        guard case .success(let value) = result, value["navigated"] as? Bool != true, value["newTab"] == nil, !tab.web.isLoading else { return reply(result) }
+        let operation = tab.operation, started = Date()
+        func poll() {
+            guard operation == tab.operation else { return }
+            tab.umbra("changed") { state in
+                guard case .success(let now) = state, let quiet = now["quiet"] as? Double else { return reply(result) }
+                guard (quiet >= 40 && now["timers"] as? Bool != true && inflightRequests(tab) == 0) || Date().timeIntervalSince(started) > 0.8 else {
+                    return DispatchQueue.main.asyncAfter(deadline: .now() + 0.01, execute: poll)
+                }
+                tab.umbra("changed", ["final": true]) { summary in
+                    guard operation == tab.operation else { return }
+                    var value = value
+                    if case .success(let found) = summary, let lines = found["lines"] as? [String], !lines.isEmpty {
+                        value["changed"] = lines
+                        value["text"] = (value["text"] as? String ?? "") + "\nchanged:\n" + lines.map { "  " + $0 }.joined(separator: "\n")
+                    }
+                    reply(.success(value))
+                }
+            }
+        }
+        poll()
+    }
+}
+
 /// check and uncheck: click only when the state differs, then confirm it changed.
 func checkCommand(_ name: String, _ want: Bool) -> Command {
     Command(name: name, help: want
@@ -1145,7 +1217,7 @@ func checkCommand(_ name: String, _ want: Bool) -> Command {
             guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
             if info["checked"] as? Bool == want {
                 tab.umbra("observed") { _ in }
-                return reply(.success(["ref": info["ref"] ?? "", "checked": want, "changed": false, "text": "\(label(info)) was already \(name)ed"]))
+                return reply(.success(["ref": info["ref"] ?? "", "checked": want, "toggled": false, "text": "\(label(info)) was already \(name)ed"]))
             }
             if !want, (info["desc"] as? String ?? "").hasPrefix("radio") {
                 return reply(.failure(UmbraError(64, "\(label(info)) is a radio button: check another option instead")))
@@ -1162,7 +1234,7 @@ func checkCommand(_ name: String, _ want: Bool) -> Command {
                         var fields = fields
                         fields["ref"] = info["ref"]
                         fields["checked"] = want
-                        fields["changed"] = true
+                        fields["toggled"] = true
                         reply(.success(outcome(tab, before, "\(name)ed \(label(info))", fields)))
                     }
                 }

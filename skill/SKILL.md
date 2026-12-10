@@ -27,6 +27,8 @@ umbra snapshot --interactive          # refs change after navigation: snapshot a
 
 When you already know several steps, send them as one `batch`: a target still missing once the page settles fails in about a second with the page to choose from, and a finished batch answers with the page's change.
 
+An action's reply ends with `changed:` lines when the page changed (`+` appeared, with refs you can use at once; `-` gone; `~` text or state changed): after `hover` over a menu you get its items, after a click you get the new rows or dialog, so you rarely need another snapshot. An icon-only control named `"trash" (hint)` is named from its class, id or data attributes, not from the page's own label: check the row it sits in. `snapshot --boxes` adds `box=x,y,width,height` for each ref when position matters.
+
 Targets are a ref from the latest snapshot (`e12`), `text=Visible text`, or a CSS selector. Wait for conditions instead of sleeping: `umbra wait --text Saved`, `--selector`, `--url`, `--gone`, `--idle`, `--js`.
 
 ## Quick reference

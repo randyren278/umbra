@@ -160,14 +160,52 @@ function labelText(n) {
 function contentName(el) {
   let n = norm(el.innerText);
   if (!n) {
-    const i = el.querySelector('img[alt]:not([alt=""]), [aria-label], svg title');
-    if (i) n = norm(i.getAttribute('alt') || i.getAttribute('aria-label') || i.textContent);
+    const i = el.querySelector('img[alt]:not([alt=""]), [aria-label], svg title, [title]');
+    if (i) n = norm(i.getAttribute('alt') || i.getAttribute('aria-label') || i.getAttribute('title') || i.textContent);
   }
   return n;
 }
 
-function nameOf(el, role) {
+// Icon-font glyphs live in the Unicode private use area: they are not text anyone can read.
+const unglyph = s => norm(s.replace(/[\ue000-\uf8ff]/g, ''));
+const hinted = new WeakSet();
+// Class and id words that say how a control looks, not what it does.
+const LOOK = new Set(['fa', 'fas', 'far', 'fab', 'fal', 'fad', 'fat', 'fw', 'material', 'icons', 'icon', 'glyphicon', 'bi', 'mdi', 'ion', 'ti',
+  'btn', 'svg', 'js', 'ng', 'xs', 'sm', 'md', 'lg', 'xl', 'active', 'disabled', 'hover', 'focus', 'selected', 'open', 'ui', 'el', 'is', 'has',
+  'item', 'wrapper', 'container', 'outline', 'default', 'primary', 'secondary', 'small', 'large', 'solid', 'regular', 'outlined', 'rounded',
+  'sharp', 'twotone', 'symbols', 'round', 'glyph', 'glyphs', 'font', 'the', 'and']);
+const HINTED = new Set(['button', 'link', 'clickable', 'draggable', 'menuitem', 'tab', 'switch', 'checkbox', 'radio', 'treeitem', 'menuitemcheckbox', 'menuitemradio']);
+
+// What an icon control with no accessible name is probably for, from the words in its id, classes and
+// data-* attributes (or those of the icon inside it): class="fa fa-trash" gives "trash". Only a hint.
+function hintOf(el) {
+  const found = [];
+  const add = text => {
+    for (const t of String(text || '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/)) {
+      if (t.length > 1 && t.length < 20 && !LOOK.has(t) && !found.includes(t)) found.push(t);
+    }
+  };
+  const scan = n => {
+    add(n.id);
+    for (const c of n.classList || []) if (!/\d|^(sc|css|jsx|svelte)-/.test(c)) add(c);
+    for (const a of n.attributes) {
+      if (!a.name.startsWith('data-') || a.name.startsWith('data-umbra')) continue;
+      add(a.name.slice(5));
+      if (/^[a-z][a-z _-]{1,24}$/i.test(a.value)) add(a.value);
+    }
+    if (n.localName === 'use') add((n.getAttribute('href') || n.getAttribute('xlink:href') || '').split('#')[1]);
+  };
+  scan(el);
+  for (let queue = [...el.children], i = 0; i < queue.length && i < 8 && found.length < 3; i++) {
+    scan(queue[i]);
+    if (queue.length < 8) queue.push(...queue[i].children);
+  }
+  return found.slice(0, 3).join(' ');
+}
+
+function nameOf(el, role, hints = true) {
   let n = '';
+  hinted.delete(el);
   const by = el.getAttribute('aria-labelledby');
   if (by) {
     const root = el.getRootNode();
@@ -185,9 +223,11 @@ function nameOf(el, role) {
     else if (t === 'svg') n = norm(el.querySelector(':scope > title')?.textContent);
     else if (t === 'dialog' || role === 'dialog' || role === 'alertdialog') n = norm(el.querySelector('h1, h2, h3, h4, h5, h6')?.textContent);
   }
-  if (!n && (role === 'clickable' || role === 'draggable')) n = norm(inlineText(kids(el))[0]);
+  if (!n && (role === 'clickable' || role === 'draggable')) n = norm(inlineText(kids(el))[0]) || (norm(el.innerText) ? '' : contentName(el));
   else if (!n && CONTENT.has(role)) n = contentName(el);
   if (!n) n = norm(el.getAttribute('title') || el.getAttribute('placeholder') || el.getAttribute('aria-placeholder'));
+  n = unglyph(n);
+  if (!n && hints && HINTED.has(role) && !unglyph(el.textContent)) { n = hintOf(el); if (n) hinted.add(el); }
   return clip(n, 100);
 }
 
@@ -265,14 +305,23 @@ function clickableRole(el) {
   if (/^(html|body)$/.test(el.localName)) return '';
   if (el.getAttribute('draggable') === 'true') return 'draggable';
   const p = up(el);
-  return el.hasAttribute('onclick') || style(el).cursor === 'pointer' && !(p && p.nodeType === 1 && style(p).cursor === 'pointer') ? 'clickable' : '';
+  return el.hasAttribute('onclick') || style(el).cursor === 'pointer' && !(p && p.nodeType === 1 && style(p).cursor === 'pointer') || listens(el) ? 'clickable' : '';
+}
+
+// Whether the page added a click-like listener to this very element (addEventListener, or an onclick
+// property): the page-world script answers by cancelling a query event it sees on a marked element.
+// Only elements with no role of their own qualify, and not one that fills the page (a delegating wrapper).
+const WEAK = new Set(['', 'listitem', 'cell']);
+function listens(el) {
+  return WEAK.has(roleOf(el)) && !/^(html|body)$/.test(el.localName) && !el.dispatchEvent(new Event('LISTEN_EVENT', { cancelable: true, composed: true }))
+    && area(el) < win(el).innerWidth * win(el).innerHeight / 2;
 }
 
 function describe(el) {
   if (!el || el.nodeType !== 1) return 'nothing';
   const role = roleOf(el) || clickableRole(el);
   const name = nameOf(el, role) || (ACTIVE.has(role) ? '' : clip(norm(el.innerText || el.textContent), 50));
-  if (role) return role + (name ? ' ' + quote(name) : el.id ? '#' + el.id : '');
+  if (role) return role + (name ? ' ' + quote(name) + (hinted.has(el) ? ' (hint)' : '') : el.id ? '#' + el.id : '');
   const tag = el.localName + (el.id ? '#' + el.id : '') + (el.classList && el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : '');
   return tag + (name ? ' ' + quote(name) : '');
 }
@@ -406,12 +455,19 @@ function push(cx, depth, s) {
   return true;
 }
 
+// An element's box in the top viewport's CSS pixels: x,y,width,height.
+function boxOf(el) {
+  const r = el.getBoundingClientRect(), o = frameOffset(el);
+  return [r.left + o.x, r.top + o.y, r.width, r.height].map(Math.round).join(',');
+}
+
 function emit(cx, depth, el, role, proxy) {
   const c = proxy || el;
   const name = proxy ? nameOf(el, 'label') || nameOf(proxy, role) : nameOf(el, role);
   const r = ref(el);
   prints.set(r, printOf(el, role, proxy ? nameOf(el, role) : name));
-  let s = `- ${role}${name ? ' ' + quote(name) : ''} [ref=${r}]`;
+  let s = `- ${role}${name ? ' ' + quote(name) + (hinted.has(el) || hinted.has(c) ? ' (hint)' : '') : ''} [ref=${r}]`;
+  if (cx.boxes) { const b = boxOf(el); if (b) s += ` box=${b}`; }
   const st = states(c, role, cx.active);
   if (st) s += ' ' + st;
   const v = norm(valueOf(c, role));
@@ -439,9 +495,10 @@ function visit(el, depth, cx, ia, inl, pc, inside) {
     proxy = el.control;
     role = roleOf(proxy);
   } else if (proxied(el)) return;
-  if (!ACTIVE.has(role) && !inside && tag !== 'body' && tag !== 'html') {
-    if (el.getAttribute('draggable') === 'true') role = 'draggable';
-    else if (el.hasAttribute('onclick') || cursor === 'pointer' && pc !== 'pointer') role = 'clickable';
+  if (!ACTIVE.has(role) && tag !== 'body' && tag !== 'html') {
+    if (inside) { if (WEAK.has(role) && listens(el)) role = 'clickable'; }  // a control with its own listener inside a clickable row
+    else if (el.getAttribute('draggable') === 'true') role = 'draggable';
+    else if (el.hasAttribute('onclick') || cursor === 'pointer' && pc !== 'pointer' || WEAK.has(role) && listens(el)) role = 'clickable';
   }
 
   if (ACTIVE.has(role)) {
@@ -535,7 +592,7 @@ function outline(a) {
     const modal = [...document.querySelectorAll('dialog, [aria-modal="true"]')].reverse().find(d => (d.localName !== 'dialog' || d.matches(':modal')) && visible(d));
     if (modal) { root = modal; note = `- note: a modal dialog is open, so only it is shown (--scope body shows the page behind it)\n`; }
   }
-  const cx = { lines: [], size: 0, max: Math.max(1, Math.min(100000, a.max ?? 25000)), depth: Math.max(0, Math.min(100, a.depth ?? 100)), depthLimited: false, full: false, refs: 0, active: deepActive() };
+  const cx = { lines: [], size: 0, max: Math.max(1, Math.min(100000, a.max ?? 25000)), depth: Math.max(0, Math.min(100, a.depth ?? 100)), depthLimited: false, full: false, refs: 0, active: deepActive(), boxes: !!a.boxes };
   if (root) visit(root, 0, cx, !!a.interactive, false, '', false);
   let text = note + (cx.lines.join('\n') || (a.interactive ? '(nothing interactive is visible)' : '(nothing visible)'));
   if (cx.full) text += `\n… cut at ${cx.max} characters; narrow it with --scope <css>${a.interactive ? '' : ' or --interactive'}, or raise --max`;
@@ -568,7 +625,7 @@ function byText(raw) {
     // Cheap first: the text must be in the subtree, unless an attribute names the element.
     if (!(el.textContent || '').toLowerCase().includes(low) && !(active && (el.attributes.length || labelsOf(el).length))) continue;
     let text;
-    if (active) text = nameOf(el, role);
+    if (active) text = nameOf(el, role, false);
     else if ([...el.childNodes].some(n => n.nodeType === 3 && n.data.trim())) text = norm(el.innerText);
     else continue;
     let s;
@@ -603,6 +660,98 @@ function find(target) {
   if (!list.some(visible)) list = scopes(document).flatMap(r => [...r.querySelectorAll(t)]);
   if (!list.length) return { error: `nothing matches ${t}` };
   return { el: list.find(visible) || list[0], count: list.length };
+}
+
+// MARK: What an action changed
+
+// Which elements are on screen, before an action and after it, and what the DOM did in between. The
+// diff finds what CSS alone reveals (a :hover menu), where mutation records would see nothing.
+let track = null;
+const onScreen = el => el.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) && el.getClientRects().length > 0;
+
+function everything(root, out) {
+  for (const el of root.querySelectorAll('*')) {
+    if (out.length >= 4000) return out;
+    if (SKIP.has(el.localName)) continue;
+    out.push(el);
+    if (el.shadowRoot) everything(el.shadowRoot, out);
+  }
+  return out;
+}
+
+function end() {
+  if (!track) return null;
+  const t = track;
+  track = null;
+  clearTimeout(t.timer);
+  t.recs.push(...t.mo.takeRecords());
+  t.mo.disconnect();
+  window.dispatchEvent(new Event('TIMER_END'));
+  return t;
+}
+
+function begin() {
+  end();
+  fresh();
+  window.dispatchEvent(new Event('TIMER_BEGIN'));
+  const t = track = { at: performance.now(), last: 0, before: new Set(), recs: [], mo: null };
+  for (const el of everything(document, [])) if (onScreen(el)) t.before.add(el);
+  t.mo = new MutationObserver(rs => { t.last = performance.now(); for (const r of rs) if (t.recs.length < 2000) t.recs.push(r); });
+  t.mo.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  t.timer = setTimeout(end, 15000);
+  return {};
+}
+
+const STATE_ATTR = /^(aria-(expanded|checked|pressed|selected|disabled|current|hidden)|disabled|open)$/;
+const roots = (set, parent) => [...set].filter(el => { const p = parent(el); return !(p && set.has(p)); });
+
+// A line for something that left: removed or hidden, so only what it said.
+function leftLine(el) {
+  const text = clip(norm(el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent), 50);
+  const role = roleOf(el);
+  return text || role ? `- ${role || el.localName}${text ? ' ' + quote(text) : ''}` : '';
+}
+
+// The summary of what changed since begin(): new elements as an outline with refs, gone ones, text and state
+// changes. Without a.final, only how long the page has been quiet.
+function changed(a) {
+  if (!track) return {};
+  if (!a.final) return { quiet: performance.now() - Math.max(track.last, track.at), timers: !window.dispatchEvent(new Event('TIMER_QUERY', { cancelable: true })) };
+  const t = end();
+  fresh();
+  const now = new Set(), added = new Set();
+  for (const el of everything(document, [])) if (onScreen(el)) { now.add(el); if (!t.before.has(el)) added.add(el); }
+  const gone = new Set([...t.before].filter(el => !now.has(el)));
+  const out = [], limit = 20;
+  const room = () => out.length < limit;
+  const cx = { lines: [], size: 0, max: 700, depth: 4, depthLimited: false, full: false, refs: 0, active: null, boxes: false };
+  for (const el of roots(added, up).slice(0, 8)) {
+    cx.lines.length = 0;
+    visit(el, 0, cx, false, false, '', false);
+    for (const l of cx.lines) if (room()) out.push('+ ' + l.replace(/^(\s*)- /, '$1'));
+  }
+  if (cx.full && room()) out.push('+ …');
+  for (const el of roots(gone, up).slice(0, 8)) { const l = leftLine(el); if (l && room()) out.push('- ' + l.slice(2)); }
+  const moved = new Set(), flips = new Set();
+  for (const r of t.recs) {
+    if (r.type === 'attributes') { if (STATE_ATTR.test(r.attributeName) && r.target.isConnected) flips.add(r.target); continue; }
+    const el = r.type === 'characterData' ? r.target.parentElement : r.target;
+    if (!el || !now.has(el) || added.has(el) || (r.type === 'childList' && ![...r.addedNodes, ...r.removedNodes].some(n => n.nodeType === 3))) continue;
+    let inside = false;
+    for (let n = up(el); n && !inside; n = up(n)) inside = added.has(n);
+    if (!inside) moved.add(el);
+  }
+  for (const el of [...moved].filter(el => ![...moved].some(o => o !== el && el.contains(o))).slice(0, 6)) {
+    const text = clip(norm(el.innerText || el.textContent), 80), role = roleOf(el) || clickableRole(el);
+    if (text && room()) out.push(`~ ${role || el.localName} ${quote(text)}${ACTIVE.has(role) ? ` [ref=${ref(el)}]` : ''}`);
+  }
+  for (const el of [...flips].slice(0, 6)) {
+    const role = roleOf(el) || clickableRole(el);
+    if (role && now.has(el) && room()) out.push(`~ ${role}${nameOf(el, role) ? ' ' + quote(nameOf(el, role)) : ''} [ref=${ref(el)}] ${states(el, role)}`.trimEnd());
+  }
+  let text = out.join('\n');
+  if (text.length > 1024) text = text.slice(0, text.lastIndexOf('\n', 1000)) + '\n…';
+  return { lines: text ? text.split('\n') : [] };
 }
 
 // MARK: Actions
@@ -679,6 +828,12 @@ function quietFor() {
 }
 
 function prepare(a) {
+  const r = prepareTarget(a);
+  if (a.track && r.status === 'ok') begin();
+  return r;
+}
+
+function prepareTarget(a) {
   fresh();
   const f = find(a.target), act = a.action;
   if (!f.el) return { status: f.fatal ? 'error' : 'missing', message: f.error, quiet: quietFor() };
@@ -1173,7 +1328,7 @@ function learnPick(a) {
 }
 
 globalThis.__umbra = { learnFocus, learnPick, learnTake, learnStop, learnWait, learnQuiet, learnWatch: a => ({ prior: learnWatch(a.token) }),
-  find: t => { fresh(); return find(t); }, where: () => ({ title: document.title, url: location.href, doc }), snapshot, observe, extract, watch, cancelWatch, receipt: a => { const f = a.document && a.document !== doc ? {} : a.target ? find(a.target) : { el: deepActive() }; let el = f.el; if (el?.localName === 'label' && el.control) el = el.control; return { state: receiptState(el), url: location.href, document: doc }; }, prepare, observed, fillStart, fillCheck, setValue, focused, armKeys, keyPrevented, selectOptions, stateOf,
+  find: t => { fresh(); return find(t); }, where: () => ({ title: document.title, url: location.href, doc }), snapshot, observe, extract, watch, cancelWatch, receipt: a => { const f = a.document && a.document !== doc ? {} : a.target ? find(a.target) : { el: deepActive() }; let el = f.el; if (el?.localName === 'label' && el.control) el = el.control; return { state: receiptState(el), url: location.href, document: doc }; }, prepare, begin, changed, observed, fillStart, fillCheck, setValue, focused, armKeys, keyPrevented, selectOptions, stateOf,
   scrollState, syntheticDrag, setFiles, filesOf, get };
 })();
 """#
