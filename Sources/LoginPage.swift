@@ -108,6 +108,12 @@ enum LoginPage {
         site.owns(url) || URL(string: site.login).map { $0.host == url.host && $0.path == url.path } == true
     }
 
+    /// The site's login page: its origin and path, whatever the query or fragment.
+    static func isLoginPage(_ site: Site, _ url: URL) -> Bool {
+        guard let login = URL(string: site.login) else { return false }
+        return login.scheme == url.scheme && login.host == url.host && login.port == url.port && login.path == url.path
+    }
+
     /// Whether a landed page of a listed site is a sign-in wall, as far as the page itself shows: a
     /// password field on a sign-in page (or anywhere, when the site has a cookie or probe to confirm
     /// it), or the site's login page when the site can say whether anyone is signed in and the load was

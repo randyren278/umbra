@@ -80,13 +80,16 @@ class SignedOutTests(base.UmbraCase):
         self.assertExit(self.open('/sso-app', sites=sites), 3)
         self.assertExit(self.open('/sso', sites=sites), 0)
 
-    def test_a_single_page_app_at_the_login_address_shows_its_wall_by_its_password_field(self):
+    def test_a_single_page_app_at_the_login_address_says_when_it_shows_its_sign_in(self):
         sites = self.site('/spa')
-        self.assertExit(self.open('/spa', '--until', 'document.querySelector("input")', sites=sites), 3)
+        r = self.open('/spa', '--until', 'document.querySelector("input")', '--json', sites=sites)
+        self.assertExit(r, 0)  # asked for the login address: not a failure, but flagged
+        self.assertEqual((json.loads(r.out)['signInWall'], json.loads(r.out)['site']), (True, 'Shop'))
         self.sign_in_cookie(sites)
-        r = self.open('/spa', sites=sites)
+        r = self.open('/spa', '--json', sites=sites)
         self.assertExit(r, 0)
-        self.assertIn('Dashboard', r.text)
+        self.assertEqual(json.loads(r.out)['title'], 'Dashboard')
+        self.assertNotIn('signInWall', json.loads(r.out))
 
     def test_a_signed_in_site_may_show_a_password_field(self):
         sites = self.site()
@@ -105,9 +108,23 @@ class SignedOutTests(base.UmbraCase):
         self.assertNotIn('signInWall', json.loads(r.out))
 
     def test_a_listed_site_that_cannot_be_checked_fails_only_on_a_sign_in_page(self):
-        sites = base.write_sites([{'name': 'Bare', 'domain': '127.0.0.1', 'login': self.srv.url('/login')}])
-        self.assertExit(self.open('/login', sites=sites, timeout=20), 3)
+        sites = base.write_sites([{'name': 'Bare', 'domain': '127.0.0.1', 'login': self.srv.url('/signin-static')}])
+        self.srv.page('/signin-static', '<title>Log in</title><input type=password>')
+        self.srv.route('/bare-app')(lambda h: h.redirect('/login'))
+        self.assertExit(self.open('/bare-app', sites=sites), 3)  # sent to a sign-in step
         self.assertExit(self.open('/form', sites=sites), 0)  # a password field on a page that is no sign-in step
+
+    def test_opening_the_login_page_itself_is_how_an_agent_signs_in(self):
+        for name, extra, path in [('cookie', {'cookie': 'sess'}, '/signin-static'), ('bare', {}, '/signin-static')]:
+            with self.subTest(name):
+                self.srv.page('/signin-static', '<title>Log in</title><input type=password>')
+                sites = base.write_sites([{'name': 'Shop', 'domain': '127.0.0.1', 'login': self.srv.url(path), **extra}])
+                for url in [path, path + '?next=/app#top']:
+                    r = self.open(url, '--json', sites=sites)
+                    self.assertExit(r, 0)
+                    out = json.loads(r.out)
+                    self.assertEqual((out['signInWall'], out['site'], out['loginURL']), (True, 'Shop', self.srv.url(path)))
+                self.assertExit(self.umbra('reload', sites=sites), 0)
 
     def test_navigations_after_open_say_signed_out_too(self):
         sites = self.site()

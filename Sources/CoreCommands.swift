@@ -58,9 +58,12 @@ func landed(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply
                 }
             }
             if wall { info["signInWall"] = true }
+            if wall, let site = found?.1 { info["site"] = site.name; info["loginURL"] = site.login }
             reply(.success(info))
         }
-        guard let (url, site) = found, LoginPage.looksSignedOut(site, url, passwordShown: wall, redirected: requested.map { $0.host != url.host || $0.path != url.path } ?? false) else { return ok() }
+        // Asking for a site's login page, or staying on the one the tab is on, is how an agent signs in: no failure.
+        if let (url, site) = found, LoginPage.isLoginPage(site, url), requested.map({ LoginPage.isLoginPage(site, $0) }) ?? true { return ok() }
+        guard let (url, site) = found,LoginPage.looksSignedOut(site, url, passwordShown: wall, redirected: requested.map { $0.host != url.host || $0.path != url.path } ?? false) else { return ok() }
         let out = { (state: Signed) in
             guard state == .no || state == .unknown && wall else { return ok() }
             let error = UmbraError(3, "signed out of \(site.name): run `umbra sign-in \(site.name)`", details: ["site": site.name, "loginURL": site.login])
