@@ -130,6 +130,7 @@ def cleanup():
             child.wait()
     for name in profiles:  # before the stores go: a loaded agent would run umbra against them again
         bootout(name)
+        launchctl('bootout', f'gui/{os.getuid()}/com.randyren.umbra.triggers.{name}')
     stop_daemons(profiles)
     # A WebKit helper can outlive its umbra by a moment, so check the stores stay gone.
     for _ in range(3):

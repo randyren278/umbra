@@ -44,7 +44,8 @@ VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
 CORE = {'open', 'back', 'forward', 'reload', 'tabs', 'tab', 'eval', 'wait', 'status', 'handoff', 'cookies',
         'downloads', 'fetch'}
 READ_ONLY = {'dom', 'snapshot', 'text', 'markdown', 'screenshot', 'tabs', 'status', 'cookies', 'links', 'html', 'info',
-             'console', 'network', 'downloads', 'get', 'observe', 'extract', 'watch', 'capabilities', 'frames', 'events', 'tasks', 'processes'}
+             'console', 'network', 'downloads', 'get', 'observe', 'extract', 'watch', 'capabilities', 'frames', 'events', 'tasks', 'processes',
+             'call'}
 TYPES = {'string', 'number', 'integer', 'boolean', 'array', 'object', 'null'}
 PAGE = '<!doctype html><title>Umbra MCP</title><h1>Hello from MCP</h1>'
 
@@ -405,7 +406,7 @@ class Calls(unittest.TestCase):
         self.assertIn(BASE + '/page', text(result))
         fields = result['structuredContent']
         self.assertEqual((fields['title'], fields['url'], fields['status']), ('Umbra MCP', BASE + '/page', 200))
-        self.assertNotIn('text', fields)
+        self.assertEqual(fields['text'], text(result), 'Claude Code reads only structured content')
         result = self.server.call('eval', {'script': 'return document.querySelector("h1").textContent'})
         self.assertEqual(result, {'content': [{'type': 'text', 'text': 'Hello from MCP'}]})  # value == text
         result = self.server.call('eval', {'script': 'return {h1: document.querySelector("h1").textContent}'})
@@ -422,9 +423,21 @@ class Calls(unittest.TestCase):
         self.assertEqual(result, {'content': [{'type': 'text', 'text': '{"value":null}'}],
                                   'structuredContent': {'value': None}})
 
-    def test_structured_content_does_not_repeat_the_text(self):
-        result = self.server.call('fetch', {'url': BASE + '/api'})  # the reply's body is also its text
+    def test_structured_content_is_the_whole_result_once(self):
+        # Claude Code shows a model only the structured content when there is some, so it must hold
+        # the text; fetch's body is that text, so it isn't in structured content a second time.
+        result = self.server.call('fetch', {'url': BASE + '/api'})
+        self.assertEqual(result, {'content': [{'type': 'text', 'text': PAGE}], 'structuredContent': {'status': 200, 'text': PAGE}})
+
+    def test_codex_gets_the_text_once(self):
+        # Codex shows a model content and structuredContent both, so the text isn't repeated for it.
+        server = Server(PROFILE)
+        server.request('initialize', {'protocolVersion': VERSIONS[0], 'capabilities': {},
+                                      'clientInfo': {'name': 'codex-mcp-client', 'version': '0.174.0'}})
+        server.notify('notifications/initialized')
+        result = server.call('fetch', {'url': BASE + '/api'})
         self.assertEqual(result, {'content': [{'type': 'text', 'text': PAGE}], 'structuredContent': {'status': 200}})
+        self.assertEqual(server.close(), 0)
 
     def test_relative_paths_resolve_in_the_clients_directory(self):
         self.server.call('status')  # the daemon runs elsewhere, so its own directory can't stand in

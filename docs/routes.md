@@ -1,0 +1,46 @@
+# Learned site APIs and triggers
+
+## Learned routes
+
+A signed-in page gets its data from its own JSON endpoints. `learn` saves the ones a tab's page called, so the next read is one request with the browser's session instead of a page load, a snapshot and clicks.
+
+```sh
+umbra open canvas.ubc.ca/courses/123/assignments --tab canvas
+umbra learn canvas --tab canvas            # prints each route: SITE ROUTE  GET URL with {params}
+umbra routes canvas
+umbra call canvas courses_assignments --params '{"course_id": 456}'
+```
+
+- Only `fetch` and `XMLHttpRequest` GETs that answered 2xx with a JSON type, on the page's own site (the same host, or the same last two labels), are learned. Nothing that writes is learned or replayed.
+- Only the tab's current page counts: the network log starts again at each page load, so `learn` on each page whose data you want, before moving on. Paths containing log-out or sign-out are never learned.
+- Path segments that look like IDs (numbers, long hex or long mixed tokens) become `{param}`s named after the segment before them; the rest of the path names the route. A long ID is never kept, since it may be a token: `call` then needs it but can't show an example. Query values are kept as the page sent them (repeats such as Canvas's `include[]=a&include[]=b` included), except names containing a credential stem (token, secret, passw, csrf, xsrf, sessid, sessionid, apikey, credential, signature, nonce, jwt, verifier), with the word sig, sid, auth, ticket or session, or that are just code, state, key, pass, otp or `_`.
+- `call` needs every `{param}` (`.` and `..` are refused); other `--params` keys replace the learned query values of that name (`include` also stands for `include[]`), an array giving one value each, and new keys are added. JSON guards (`while(1);`, `for(;;);`, `)]}'`) are stripped. Exit 3 for 401/403 (sign in again), 5 for another HTTP error, 4 when the answer is not JSON (signed out, or the site changed: use it in a tab and `learn` again).
+- Routes live in `~/Library/Application Support/Umbra/routes[-PROFILE].json` (mode 0600); `routes SITE --forget` deletes a site's.
+
+### MCP: Claude Code and Codex
+
+`umbra mcp` lists every learned route as a read-only tool named `SITE_ROUTE` (letters, digits, `_` and `-`, at most 64 characters), whose parameters are the route's `{param}`s (required) and learned query values (optional; an array for a repeated one). Parameter names keep to letters, digits, `_`, `.` and `-`, as the Anthropic API requires (Claude Code drops a tool with any other): `include[]` is offered as `include`, and a query name that can't be one is still sent but not offered. Clients read the tool list when a session starts, and Umbra doesn't announce changes, so a route learned mid-session becomes a tool in the next session; the `call` tool reaches it at once.
+
+Learned routes are not [declared API sessions](api.md): those use a contract you write and a private cookie jar, never the profile's sign-ins. Learned routes are only GETs the site's own page already made, replayed with that page's session as [`fetch`](commands.md) does.
+
+## Triggers
+
+A trigger watches a page (its text, or one element's with `--select`) or a learned route's JSON, and when it changes (or, with `--contains`, when that text appears) runs a command or starts Claude Code or Codex.
+
+```sh
+umbra trigger add grades --route canvas/courses_assignments --params '{"course_id": 123}' \
+    --wake claude --prompt "A grade or assignment changed. Summarize what is new."
+umbra trigger add answers --url https://piazza.com/class/abc?cid=42 --select .instructor-answer \
+    --wake codex --prompt "Summarize the instructor's answer."
+umbra trigger add lab --url https://example.com/notices --contains "lab moved" --run 'say "lab moved"'
+umbra trigger list
+umbra trigger check            # what the launch agent runs every five minutes
+umbra trigger remove grades
+```
+
+- Adding reads it once: what is there now never fires. A failed first read refuses the trigger. A `--url` on a site in the sites file with a `cookie` is read with `read --cookie`, so a signed-out page is reported (exit 3) instead of counted as a change; on other sites a login or error page in place of the content counts as a change.
+- Commands that change triggers take turns (a lock), so two checks at once fire a change once, and a removed trigger never fires.
+- The first trigger installs a per-profile launch agent, `com.randyren.umbra.triggers[.PROFILE]`, that runs `umbra trigger check` every five minutes by the clock; removing the last one removes it. Each check reads through `umbra read` or `umbra fetch`, so it uses the daemon when one runs and never starts one.
+- A fired command runs with `/bin/sh -c` in the folder the trigger was added from, with the PATH it was added with (launchd's has no `claude`, `codex` or `node`), and these variables: `UMBRA_TRIGGER`, `UMBRA_TRIGGER_SOURCE`, `UMBRA_TRIGGER_FILE` (the new content, mode 0600) and `UMBRA_TRIGGER_PROMPT` (the prompt, why it fired and the first 16,000 characters of the content). It isn't waited for and outlives the check. Output goes to `triggers[-PROFILE].log`.
+- `--wake claude` runs `claude -p --restricted --strict-mcp-config --tools Read,Grep,Glob -- "$UMBRA_TRIGGER_PROMPT"`. `--wake codex` runs `codex exec --ignore-user-config --sandbox read-only --skip-git-repo-check`, with Codex's `apps` (account connectors such as Gmail and Slack), `plugins`, `remote_plugin`, `browser_use`, `browser_use_external`, `computer_use`, `multi_agent` and `image_generation` features disabled and web search off. Each uses the CLI's absolute path, found on PATH when the trigger is added. The prompt holds page text, which whoever can write on the page controls, so the agent runs locked down whatever your own settings allow: no user settings, no MCP servers (Umbra's included), Claude with only Read, Grep and Glob (not even messages to your other sessions), and Codex's shell in a read-only sandbox without network. It can read and answer; the answer goes to the triggers log. For an agent that should act (post, edit, use Umbra), give its exact command with `--run`, knowing a page can try to steer it.
+- `trigger` is a CLI command, not an MCP tool: it installs a background job that runs commands, so an agent adds one through its shell when the user asks. Its `--wake` is not the global `--agent` owner label.

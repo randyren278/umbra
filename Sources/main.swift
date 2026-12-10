@@ -25,6 +25,7 @@ registry += frameCommands()
 registry += eventCommands()
 registry += processCommands()
 registry += apiCommands() + semanticCommands()
+registry += routeCommands() + triggerCommands()
 _ = sites  // a malformed sites file stops every command (exit 78), before anything else runs
 let json = args.contains("--json")
 args.removeAll { $0 == "--json" }
@@ -45,6 +46,7 @@ let oneShots = """
            umbra sign-in [site or URL ...] [--save NAME]
            umbra cookies [domain]
            umbra keep-signed-in [site ...] [--off]
+           umbra trigger add|remove|list|check [NAME] [--url URL [--select CSS] | --route SITE/ROUTE [--params JSON]] [--contains TEXT] (--run CMD | --wake claude|codex --prompt TEXT)
            umbra update [--check] [--auto on|off]
            umbra --version
            umbra <command> [args]  (session commands below; `umbra help <command>` for details)
@@ -298,6 +300,9 @@ case "keep-signed-in":
         keepSignedIn(Args(values: values)) { show($0) }
         return NSNull()
     }
+
+case "trigger":
+    triggerMain(args)
 
 case "status" where daemonIsAbsent(), "stop" where daemonIsAbsent():
     print("no daemon running for profile \(profile ?? "default")")

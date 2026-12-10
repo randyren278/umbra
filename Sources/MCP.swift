@@ -16,13 +16,14 @@ let mcpInstructions = """
     instead of sleeping. For 2FA, CAPTCHA or consent, use `handoff` for the human step. Give each task \
     a named `tab` and close it when done; idle tabs close after 15 minutes. Use `screenshot` for layout; \
     `text` or `markdown` for reading. For signed-in JSON APIs, `fetch` directly with the browser's cookies; \
-    no tab needed.
+    no tab needed. After using a site in a tab, `learn` saves the JSON reads its page made; each becomes a \
+    SITE_ROUTE tool in later sessions, and `call` reaches them now.
     """
 
 /// Tools that only look, unless they write a file where the caller says (a `path` or `file`
 /// param), which may replace one. Every tool may reach any site.
 let readOnlyTools: Set = ["dom", "snapshot", "text", "markdown", "screenshot", "tabs", "status", "cookies", "links",
-                          "html", "info", "console", "network", "downloads", "get", "observe", "extract", "watch", "capabilities", "frames", "events", "tasks", "processes"]
+                          "html", "info", "console", "network", "downloads", "get", "observe", "extract", "watch", "capabilities", "frames", "events", "tasks", "processes", "call"]
 
 let errorHints: [Int32: String] = [
     1: "Umbra itself failed; the next call starts it again.",
@@ -40,6 +41,9 @@ func mcpTools() -> [[String: Any]] {
         return ["name": command.name, "description": command.help, "inputSchema": schema,
                 "annotations": ["readOnlyHint": readOnlyTools.contains(command.name) && !writes, "destructiveHint": writes,
                                 "openWorldHint": true]]
+    } + routeTools().sorted { $0.key < $1.key }.map { name, tool in
+        ["name": name, "description": "GET \(tool.value.url) with the browser's signed-in session and return its JSON (a route learned for \(tool.site); same as `call \(tool.site) \(tool.route)`).",
+         "inputSchema": routeSchema(tool.value), "annotations": ["readOnlyHint": true, "destructiveHint": false, "openWorldHint": true]]
     }
 }
 
@@ -56,20 +60,35 @@ func argumentProblem(_ command: Command, _ arguments: [String: Any]) -> UmbraErr
     return nil
 }
 
+/// Codex shows a model the whole result, text and structured content both; Claude Code (and, per
+/// the spec, any client) may show only the structured content. Set from `initialize`.
+var clientShowsText = false
+
 /// A daemon reply as a tools/call result: its text (or JSON), a screenshot as an image, and the
 /// other fields as structured content, minus any copy of the text (html, markdown, fetch's body)
-/// so a big page isn't sent twice. Failures are tool errors the model can read and act on.
+/// so a big page isn't sent twice. Structured content carries the text too, so it is the whole
+/// result, except for a client known to show the text anyway. Failures are tool errors the model
+/// can read and act on.
 func toolResult(_ result: Result<[String: Any], UmbraError>) -> [String: Any] {
     switch result {
     case .failure(let error):
         let text = [error.message, errorHints[error.code]].compactMap { $0 }.joined(separator: "\n")
         var value: [String: Any] = ["content": [["type": "text", "text": text]], "isError": true]
-        if !error.details.isEmpty { value["structuredContent"] = error.json }
+        if !error.details.isEmpty {
+            var structured = error.json
+            structured["hint"] = errorHints[error.code]  // Claude Code reads only this
+            value["structuredContent"] = structured
+        }
         return value
     case .success(let raw):
         let value = raw.filter { $0.key != "request" }
         var text = value["text"] as? String ?? ""
-        let fields = value.filter { $0.key != "text" && $0.key != "data" && (text.isEmpty || $0.value as? String != text) }
+        // A long field the text ends with (snapshot's outline under its header) is a copy too.
+        let fields = value.filter { field in
+            guard field.key != "text", field.key != "data" else { return false }
+            guard !text.isEmpty, let string = field.value as? String else { return true }
+            return string != text && !(string.utf8.count >= 1024 && text.hasSuffix(string))
+        }
         if text.isEmpty {
             let data = try? JSONSerialization.data(withJSONObject: jsonSafe(fields), options: [.sortedKeys, .withoutEscapingSlashes])
             text = data.map { String(decoding: $0, as: UTF8.self) } ?? ""
@@ -79,7 +98,8 @@ func toolResult(_ result: Result<[String: Any], UmbraError>) -> [String: Any] {
             content.append(["type": "image", "data": data, "mimeType": mime])
         }
         var answer: [String: Any] = ["content": content]
-        if !fields.isEmpty { answer["structuredContent"] = fields }
+        let said = !clientShowsText && (value["text"] as? String).map { !$0.isEmpty && rendered(fields["value"]) != $0 } ?? false  // not just eval's value as JSON
+        if !fields.isEmpty { answer["structuredContent"] = said ? fields.merging(["text": text]) { old, _ in old } : fields }
         return answer
     }
 }
@@ -165,6 +185,7 @@ func runMCP() -> Never {
         switch method {
         case "initialize":
             let asked = params["protocolVersion"] as? String ?? ""
+            clientShowsText = ((params["clientInfo"] as? [String: Any])?["name"] as? String ?? "").hasPrefix("codex")
             send(rpcResult(id, ["protocolVersion": mcpVersions.contains(asked) ? asked : mcpVersions[0],
                                 "capabilities": ["tools": ["listChanged": false]],
                                 "serverInfo": ["name": "umbra", "title": "Umbra", "version": thisVersion],
@@ -174,13 +195,18 @@ func runMCP() -> Never {
         case "tools/list":
             send(rpcResult(id, ["tools": mcpTools()]))
         case "tools/call":
-            let name = params["name"] as? String ?? ""
-            guard let command = registry.first(where: { $0.mcp && $0.name == name }) else {
-                send(rpcError(id, -32602, name.isEmpty ? "tools/call needs a tool name" : "Unknown tool: \(name)"))
+            var name = params["name"] as? String ?? ""
+            guard var arguments = (params["arguments"] ?? [String: Any]()) as? [String: Any] else {
+                send(rpcError(id, -32602, "arguments must be an object"))
                 continue
             }
-            guard let arguments = (params["arguments"] ?? [String: Any]()) as? [String: Any] else {
-                send(rpcError(id, -32602, "arguments must be an object"))
+            // A learned route's tool is `call` with its site, route and the arguments as params.
+            if !registry.contains(where: { $0.mcp && $0.name == name }), let tool = routeTools()[name] {
+                arguments = ["site": tool.site, "route": tool.route, "params": arguments.filter { !($0.value is NSNull) }]
+                name = "call"
+            }
+            guard let command = registry.first(where: { $0.mcp && $0.name == name }) else {
+                send(rpcError(id, -32602, name.isEmpty ? "tools/call needs a tool name" : "Unknown tool: \(name)"))
                 continue
             }
             let key = mcpKey(id)

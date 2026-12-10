@@ -48,6 +48,8 @@ Targets are a ref from the latest snapshot (`e12`), `text=Visible text`, or a CS
 | Inspect explicitly | `inspector [--stop]`, `record start\|stop\|status`, `diagnose --path FILE` |
 | Files | `downloads` (page downloads land in ~/Downloads/Umbra/), `download <url> <file>` |
 | One-shot in scripts | `fetch <api-url>`, `read <url> < script.js` (exit codes, no session needed) |
+| Learned site APIs | after using a site in a tab: `learn SITE --tab NAME`, then `routes`, `call SITE ROUTE --params JSON` |
+| React to changes | `trigger add NAME --url URL [--select CSS] --wake claude\|codex --prompt TEXT` (or `--route SITE/ROUTE --params JSON`, `--run CMD`) |
 
 Every command has `umbra help <command>`. `umbra schema` is the parameter source; page commands accept `--tab`, all daemon commands accept agent/task/request/deadline metadata. `deadline` is absolute Unix seconds. [Runtime guide](../docs/runtime/README.md) and [persistent SDKs](../sdk/README.md) cover the details. Add `--json` for structured output. `umbra mcp` serves the same commands as MCP tools.
 
@@ -64,6 +66,12 @@ Put each target tab in a batch/workflow step’s `args`; coordinators do not tak
 Resource presets replace the tab’s blocked-resource rules until changed; task/lease completion does not restore them. With `--reload --until`, readiness failure restores prior rules, while cancellation can leave applied rules in place.
 
 Use `frames` then an explicit frame ID for cross-origin DOM. Handles change on navigation; native frame input refuses unsupported geometry. Closed shadow roots and semantic canvas extraction are unsupported. Coordinates alone do not prove application success.
+
+## Learned site APIs and triggers
+
+When you will read the same signed-in data again (assignments, grades, an inbox), use the site once in a named tab, then `umbra learn SITE --tab NAME` on each page whose data you want, before navigating away (only the current page's requests are seen). It saves the JSON GETs that page made as routes; `umbra call SITE ROUTE --params '{"course_id": 123}'` then returns the same JSON in one request, with no page or snapshot. Over MCP each route is also a tool named `SITE_ROUTE`, listed when an MCP session starts: in a session that began before `learn`, use the `call` tool. Exit 3 from `call` means signed out. Exit 4 (not JSON) means signed out or the site changed, and exit 5 with HTTP 404 means it changed: check the sign-in, then use the site in a tab and `learn` again. Only reads are learned; do writes in the page. Details: [docs/routes.md](../docs/routes.md).
+
+When the user wants to hear about a change later ("tell me when a grade is posted"), add a trigger: `umbra trigger add grades --route canvas/courses_assignments --params '{"course_id": 123}' --wake AGENT --prompt "Summarize what changed"`, where AGENT is `claude` if you are Claude Code and `codex` if you are Codex (`--url URL --select CSS` watches a page, `--contains TEXT` waits for specific text, `--run CMD` runs any command). A launch agent checks every five minutes and starts that agent, locked down (it can read and answer, not act; the answer goes to the triggers log), with the new content in its prompt. `umbra trigger list` shows them, `umbra trigger remove NAME` stops one. A trigger runs unattended until removed, so add one only when the user asks for it.
 
 ## Sign-in and humans
 
