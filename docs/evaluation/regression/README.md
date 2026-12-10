@@ -10,6 +10,8 @@
 
 Can a fresh agent get real work done with Umbra? The harness, [`bench/eval/eval.py`](../../../bench/eval/eval.py), gives each of the proving ground's 14 unattended tasks to a fresh, isolated agent: a Claude Code subagent, or a `codex exec` run. Each one gets its own instance of the site, its own working directory and its own Umbra profile, and never sees the graders. The tasks include password and one-time-code sign-in, paginated and filtered tables, a refund behind `confirm()`, a CSV export, a hidden file input, a validated wizard, infinite scroll, a React-controlled input, a contenteditable, shadow DOM, an iframe, a pop-up and late-loading content. Each is graded from the site's server-side state, the answer and any output files.
 
+Scope: the 14 tasks are the project's own Northwind Ops fixture on 127.0.0.1. The Claude arms ran against Umbra 0eecdd3 and the Codex arms against 30c0835, on 2026-10-13, and the suite has not been re-run since. It shows that agents can use the commands on a site built for them, not that they succeed on real sites. [Observation tasks](../observation-tasks/README.md) test the UI shapes it leaves out, and the [external MiniWoB++ run](../miniwob/2026-10-13/RESULTS.md) found Umbra behind Playwright on email-inbox, calendar, menu, text-editor and drag tasks, with score intervals that include zero.
+
 | Agent | Guidance | Passed | Median tool calls | `umbra help` lookups, all runs | Runs that used `sleep` | Median time per task |
 |---|---|:-:|:-:|:-:|:-:|:-:|
 <!-- umbra-figure: docs-evaluation-regression-readme-facts-f84d07f5ae -->

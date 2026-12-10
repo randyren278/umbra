@@ -76,7 +76,7 @@ A JSON array with one object per site. [examples/sites.example.json](../examples
 
 - **Field:** `keepSignedIn`
 - **Required:** no
-- **Meaning:** `true` visits the site every 10 minutes so its session never sits idle, and implies `keepSession`. Defaults to `false`.
+- **Meaning:** `true` visits the site every 10 minutes so an idle timeout does not end its session, and implies `keepSession`. Defaults to `false`.
 
 </details>
 <!-- /umbra-figure -->
@@ -149,7 +149,7 @@ With `"keepSession": true`, Umbra rewrites that site's session-only cookies as o
 <details>
 <summary>Read the text, values and source links</summary>
 
-With `"keepSignedIn": true`, Umbra visits the site every 10 minutes, so the session is never idle long enough to end. It implies `keepSession`: the site's session-only cookies are kept for 30 days whether or not `keepSession` is set.
+With `"keepSignedIn": true`, Umbra visits the site every 10 minutes, so an idle timeout does not end the session. A cap the site sets still does. It implies `keepSession`: the site's session-only cookies are kept for 30 days whether or not `keepSession` is set.
 
 </details>
 <!-- /umbra-figure -->
@@ -234,7 +234,7 @@ tail -f ~/Library/Application\ Support/Umbra/keep-signed-in.log
 <details>
 <summary>Read the text, values and source links</summary>
 
-**The trade-off:** every 10 minutes Umbra sends the site a request with your cookies, for as long as the agent runs, and the site sees a session that is never idle. The cookies sit on disk as they do with `keepSession`. Turn it on only for the sites that sign you out too soon, and only on a Mac you trust.
+**The trade-off:** every 10 minutes Umbra sends the site a request with your cookies, for as long as the agent runs, and the site sees regular activity on the session. The cookies sit on disk as they do with `keepSession`. Turn it on only for the sites that sign you out too soon, and only on a Mac you trust.
 
 </details>
 <!-- /umbra-figure -->

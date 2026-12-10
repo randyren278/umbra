@@ -1,0 +1,64 @@
+{
+  "umbra": "umbra 0.5.2",
+  "date": "2026-12-10",
+  "machine": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "runs": 20,
+  "results": {
+    "cold first command (open)": {
+      "cli": {
+        "median": 935.5,
+        "p95": 1118.0,
+        "n": 3
+      },
+      "socket": null
+    },
+    "open (warm)": {
+      "cli": {
+        "median": 56.6,
+        "p95": 106.0,
+        "n": 20
+      },
+      "socket": {
+        "median": 14.5,
+        "p95": 61.1,
+        "n": 20
+      }
+    },
+    "snapshot": {
+      "cli": {
+        "median": 40.9,
+        "p95": 86.5,
+        "n": 20
+      },
+      "socket": {
+        "median": 2.7,
+        "p95": 8.2,
+        "n": 20
+      }
+    },
+    "click": {
+      "cli": {
+        "median": 36.8,
+        "p95": 107.5,
+        "n": 20
+      },
+      "socket": {
+        "median": 6.9,
+        "p95": 30.0,
+        "n": 20
+      }
+    },
+    "read": {
+      "cli": {
+        "median": 206.5,
+        "p95": 475.4,
+        "n": 20
+      },
+      "socket": {
+        "median": 109.3,
+        "p95": 431.4,
+        "n": 20
+      }
+    }
+  }
+}

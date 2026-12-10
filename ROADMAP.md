@@ -64,13 +64,13 @@ live state.
 - **Result:** Invisibility guard after every session command in the test suite; zero violations. Daemon runs with the prohibited activation policy; focus regression test fails before 16c35ab
 
 - **#:** 3
-- **Result:** All speed targets met at p50 and p95 (docs/evaluation/latency/RESULTS.md): snapshot 0.9 ms socket / 14 ms CLI, click 1.5 / 15 ms, navigate 13 / 27 ms, cold start 408 ms, one-shot read 385 ms
+- **Result:** All speed targets met at p50 and p95 (docs/evaluation/latency/RESULTS.md): snapshot 0.9 ms socket / 14 ms CLI, click 1.5 / 15 ms, navigate 13 / 27 ms, cold start 408 ms, one-shot read 385 ms, all on local fixture pages; CLI against socket on a busy machine in docs/evaluation/observation-tasks/latency.md
 
 - **#:** 4
 - **Result:** Lifecycle tests: auto-spawn, idle exit, stale socket, racing spawns, concurrent clients, SIGTERM, one-shots through a live daemon
 
 - **#:** 5
-- **Result:** Agent eval 14/14 in each of five arms (Claude Opus and Sonnet in Claude Code, GPT-6 Sol in Codex), zero critical failures (docs/evaluation/regression/RESULTS.md)
+- **Result:** Agent eval 14/14 in each of five arms (Claude Opus and Sonnet in Claude Code, GPT-6 Sol in Codex), zero critical failures (docs/evaluation/regression/RESULTS.md). The 14 tasks are the project's own Northwind Ops fixture on 127.0.0.1, run 2026-10-13 on builds 0eecdd3 (Claude arms) and 30c0835 (Codex arms) and not re-run since; real sites are not covered
 
 - **#:** 6
 - **Result:** FIRST (110 tests; live Instagram and LinkedIn reads) and UBC (Canvas pulls, downloads, Kaltura, ubccheck) verified on the installed build

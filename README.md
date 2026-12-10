@@ -70,7 +70,9 @@ clicked link "Orders →" (e1) → Orders · Northwind Ops · http://127.0.0.1:8
 </picture>
 <!-- /runtime-panel -->
 
-[Speed benchmarks](docs/evaluation/latency/README.md) · [Token benchmark, method and raw results](docs/evaluation/observation-tokens/README.md)
+[Speed benchmarks](docs/evaluation/latency/README.md) · [Token benchmark, method and raw results](docs/evaluation/observation-tokens/README.md) · [CLI against socket latency](docs/evaluation/observation-tasks/latency.md)
+
+The speed figures are local pages measured over the daemon socket. A CLI call costs more, and a real site adds its own load time.
 
 <!-- runtime-panel: low-memory-comparison -->
 <picture>

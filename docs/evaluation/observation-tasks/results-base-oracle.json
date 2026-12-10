@@ -1,0 +1,129 @@
+{
+  "label": "base-oracle",
+  "umbra": "umbra 0.5.2",
+  "date": "2026-12-10",
+  "machine": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "solver": "oracle (CSS selectors)",
+  "results": [
+    {
+      "task": "email-inbox-delete",
+      "family": "icon controls in a row",
+      "passed": true,
+      "reason": "",
+      "calls": 2,
+      "bytes": 91,
+      "ms": 214,
+      "errors": []
+    },
+    {
+      "task": "email-inbox-star",
+      "family": "icon controls in a row",
+      "passed": true,
+      "reason": "",
+      "calls": 2,
+      "bytes": 89,
+      "ms": 150,
+      "errors": []
+    },
+    {
+      "task": "click-menu",
+      "family": "hover menu",
+      "passed": true,
+      "reason": "",
+      "calls": 4,
+      "bytes": 132,
+      "ms": 722,
+      "errors": []
+    },
+    {
+      "task": "daily-calendar",
+      "family": "listener-only cells",
+      "passed": true,
+      "reason": "",
+      "calls": 2,
+      "bytes": 87,
+      "ms": 77,
+      "errors": []
+    },
+    {
+      "task": "text-editor",
+      "family": "icon toolbar + selection",
+      "passed": true,
+      "reason": "",
+      "calls": 4,
+      "bytes": 166,
+      "ms": 190,
+      "errors": []
+    },
+    {
+      "task": "drag",
+      "family": "mouse drag between plain elements",
+      "passed": true,
+      "reason": "",
+      "calls": 2,
+      "bytes": 140,
+      "ms": 100,
+      "errors": []
+    },
+    {
+      "task": "icon-toolbar",
+      "family": "icon-only buttons",
+      "passed": true,
+      "reason": "",
+      "calls": 2,
+      "bytes": 82,
+      "ms": 86,
+      "errors": []
+    },
+    {
+      "task": "listener-only",
+      "family": "clickable without pointer cursor",
+      "passed": true,
+      "reason": "",
+      "calls": 2,
+      "bytes": 102,
+      "ms": 62,
+      "errors": []
+    },
+    {
+      "task": "virtual-list",
+      "family": "virtualized list",
+      "passed": true,
+      "reason": "",
+      "calls": 3,
+      "bytes": 89,
+      "ms": 413,
+      "errors": []
+    },
+    {
+      "task": "shadow-dom",
+      "family": "open shadow root",
+      "passed": true,
+      "reason": "",
+      "calls": 2,
+      "bytes": 60,
+      "ms": 54,
+      "errors": []
+    },
+    {
+      "task": "iframe-form",
+      "family": "same-origin iframe",
+      "passed": true,
+      "reason": "",
+      "calls": 2,
+      "bytes": 61,
+      "ms": 65,
+      "errors": []
+    },
+    {
+      "task": "cookie-consent",
+      "family": "overlay over the page",
+      "passed": true,
+      "reason": "",
+      "calls": 3,
+      "bytes": 128,
+      "ms": 65,
+      "errors": []
+    }
+  ]
+}
