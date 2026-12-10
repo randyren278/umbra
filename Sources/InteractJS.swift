@@ -18,6 +18,33 @@ const ref = el => {
   return r;
 };
 const deref = r => { const el = refs.get(r)?.deref(); return el && el.isConnected ? el : null; };
+// What a ref pointed at, to find the same element again when the page re-renders and drops the node.
+const prints = new Map();
+const CELL = new Set(['li', 'tr', 'article', 'fieldset', 'dialog', 'form', 'section', 'nav']);
+function anchorOf(el) {
+  for (let n = up(el); n && n.nodeType === 1; n = up(n)) {
+    const label = n.getAttribute('aria-label') || (n.getAttribute('aria-labelledby') ? nameOf(n, roleOf(n)) : '');
+    if (label) return norm(label);
+    if (CELL.has(n.localName) || /^(row|listitem|group)$/.test(n.getAttribute('role'))) return clip(norm(n.textContent), 80);
+  }
+  return '';
+}
+const sample = el => clip(norm(el.textContent), 60);
+const printOf = (el, role, name) => ({ tag: el.localName, role, name, text: sample(el), anchor: anchorOf(el), page: location.href.split('#')[0] });
+// The one visible element that is what the ref was; nothing when none or several are (never a guess).
+function heal(r) {
+  const p = prints.get(r);
+  if (!p || !(p.name || p.text) || p.page !== location.href.split('#')[0]) return null;
+  let hits = [];
+  for (const root of scopes(document)) for (const el of root.querySelectorAll(p.tag)) {
+    const role = roleOf(el);
+    if (role === p.role && (p.name ? nameOf(el, role) === p.name : sample(el) === p.text) && visible(el)) hits.push(el);
+  }
+  if (hits.length > 1) hits = hits.filter(el => anchorOf(el) === p.anchor);
+  if (hits.length !== 1) return null;
+  refs.set(r, new WeakRef(hits[0]));
+  return hits[0];
+}
 let redactions = null;
 const clean = s => {
   if (!redactions) return s;
@@ -383,6 +410,7 @@ function emit(cx, depth, el, role, proxy) {
   const c = proxy || el;
   const name = proxy ? nameOf(el, 'label') || nameOf(proxy, role) : nameOf(el, role);
   const r = ref(el);
+  prints.set(r, printOf(el, role, proxy ? nameOf(el, role) : name));
   let s = `- ${role}${name ? ' ' + quote(name) : ''} [ref=${r}]`;
   const st = states(c, role, cx.active);
   if (st) s += ' ' + st;
@@ -565,6 +593,7 @@ function find(target) {
   if (m) {
     const el = deref(m[1]);
     if (el) return { el, count: 1 };
+    if (refs.has(m[1])) { const h = heal(m[1]); if (h) return { el: h, count: 1, healed: m[1] }; }
     return { fatal: true, error: refs.has(m[1]) ? `${m[1]} is no longer on the page; take a new snapshot` : `no element has ref ${m[1]} on this page; take a snapshot first (refs reset when the page changes)` };
   }
   if (/^text=/i.test(t)) return byText(t.slice(5));
@@ -664,6 +693,7 @@ function prepare(a) {
     if (inner.length === 1) el = inner[0];
   }
   const info = { ref: ref(el), desc: describe(el), count: f.count, url: location.href, doc };
+  if (f.healed) Object.assign(info, { healed: true, healedFrom: f.healed });
   if (a.learn) info.learn = learnOf(el, a.learn);
   const fail = (status, why) => Object.assign(info, { status, message: `${info.desc} (${info.ref}) ${why}` });
   const role = roleOf(el);

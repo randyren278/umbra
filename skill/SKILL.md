@@ -92,7 +92,7 @@ When the user wants to hear about a change later ("tell me when a grade is poste
 
 ## Common mistakes
 
-- Acting on refs from an old snapshot after the page changed. Snapshot again.
+- Acting on refs from an old snapshot after the page changed. Snapshot again. If a re-render replaced the element but exactly one element still has its role, name and row, Umbra acts on that one and says `healed`; with two candidates or after a navigation it fails and you snapshot again. After a web-process crash the tab reloads itself and the next command reports `recovered`.
 - `sleep 3` instead of `umbra wait …`.
 - Using `read` without stdin in a script. Give it a script or `< /dev/null`.
 - Expecting `read` to fail on a 404 page. It returns the page; `open` reports the HTTP status.

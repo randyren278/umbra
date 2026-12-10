@@ -134,6 +134,9 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     var activeDownloads: Int { saving.count }
     var busy = 0                                     // commands on it still running
     private var watchdog = 0                         // the live load watch; older timers and late answers stand down
+    var recovered: String?                           // what the next command reports: the web process crashed and the page reloaded
+    private var recovering = false                   // the reload after a crash is under way; commands wait for it
+    private var crashes: [Date] = []
     private var restarting = false                   // the web process was killed on purpose: not a crash
     private var saving: [ObjectIdentifier: (url: String, path: URL)] = [:]
     private var keysSent = 0, keysSeen = 0           // key presses sent to the page, and those a frame has had
@@ -213,6 +216,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
 
     /// Opted-in views stay windowless until native input or rendering is requested.
     func wake(render: Bool = true, then go: @escaping () -> Void) {
+        if recovering { return loading.append { [weak self] _ in self?.wake(render: render, then: go) } }
         if nonvisual && !windowCreated && !render { return go() }
         guard !rendered else { return go() }
         window.orderFrontRegardless()
@@ -351,7 +355,23 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         if restarting { return restarting = false }
-        finishLoading(.failure(UmbraError(4, "the page's web process crashed; it will reload on the next navigation")))
+        let now = Date(), url = webView.url
+        crashes = crashes.filter { now.timeIntervalSince($0) < 60 } + [now]
+        let again = crashes.count > 1
+        finishLoading(.failure(UmbraError(4, again ? "the page's web process crashed again within a minute; open the page again" : "the page's web process crashed; reloading it")))
+        guard !again, let url, url.absoluteString != "about:blank" else {
+            recovered = again ? "web process crashed again within a minute; not reloaded (open the page again)" : nil
+            return
+        }
+        recovering = true
+        recovered = "web process restarted"
+        loading.append { [weak self] _ in self?.recovering = false }
+        webView.reload()
+        // A reload that never ends must not hold every later command.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+            guard let self, self.recovering else { return }
+            self.finishLoading(.failure(UmbraError(4, "the page did not reload after its web process crashed")))
+        }
     }
 
     // MARK: Downloads started by the page

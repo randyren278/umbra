@@ -282,6 +282,12 @@ final class Runtime {
             answer = .failure(UmbraError(error.code, error.message, details: details.merging(error.details) { _, actual in actual }))
         }
         job.failureDetails = nil
+        if case .success(var value) = answer, job.started != nil, let tab = job.tab, let why = tab.recovered {
+            tab.recovered = nil
+            value["recovered"] = why
+            if let text = value["text"] as? String { value["text"] = text + "\n(recovered: \(why))" }
+            answer = .success(value)
+        }
         job.timer?.setEventHandler {}; job.timer?.cancel(); job.timer = nil
         finishing += 1
         defer { finishing -= 1; if finishing == 0 { drain() } }
