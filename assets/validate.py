@@ -18,6 +18,8 @@ def main():
     generated = {
         "logo.svg": build.logo, "mark.svg": build.mark_svg, "icon.svg": build.icon,
         "banner.svg": build.banner, "how-it-works.svg": build.diagram,
+        "penumbra-header.svg": build.penumbra_header,
+        "penumbra-header-dark.svg": lambda: build.penumbra_header(dark=True),
         "how-it-works-mobile.svg": lambda: build.diagram(build.DIAGRAM_MOBILE),
         "showcase-v1.svg": charts.showcase, "showcase-mobile-v1.svg": charts.showcase_mobile,
         "speed.svg": charts.speed, "speed-mobile.svg": charts.speed_mobile,

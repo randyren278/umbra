@@ -1,18 +1,65 @@
-<p align="center">
-  <img src="assets/banner.svg" width="100%" alt="Umbra: the headless browser built for agents. Native WebKit, invisible, signed in.">
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/penumbra-header-dark.svg">
+  <img src="assets/penumbra-header.svg" width="100%" alt="Umbra wordmark beside the Penumbra eclipse, with violet braille streamlines and one amber trail.">
+</picture>
 
-<p align="center">
-  <strong>Sign in once. Let your agents do the browsing.</strong><br>
-  Umbra gives your agent a fast, persistent browser on your Mac. It uses native WebKit, keeps your accounts signed in, and works invisibly while your screen and focus stay yours.
-</p>
+**A signed-in browser for agents on your Mac.** Umbra runs native WebKit in the background. Sign in once in Umbra's Accounts window, then use the same session from your shell or an MCP client.
 
-<p align="center">
-  <a href="#install">Install</a> ·
-  <a href="#benchmarks">Benchmarks</a> ·
-  <a href="docs/mcp.md">MCP setup</a> ·
-  <a href="docs/README.md">Documentation</a>
-</p>
+[Install](#install) · [See a browsing session](#see-what-an-agent-sees) · [Benchmarks](#benchmarks) · [Documentation](docs/README.md)
+
+## Install
+
+**macOS 14 or later**, on Apple Silicon or Intel.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/randyren278/umbra/main/install.sh | sh
+```
+
+A fresh install puts Umbra in `~/Applications` and links `umbra` in `~/.local/bin`. Add that directory to your PATH if needed. The installer links the agent skill for Claude Code and Codex when it finds them. Use `umbra update` to upgrade an existing installation. [Installation and update options](docs/install.md)
+
+## Start browsing
+
+```sh
+umbra open https://example.com
+umbra snapshot --interactive
+umbra markdown --main
+```
+
+For signed-in work, open Umbra and add an account. Umbra keeps those sign-ins in its own store. A person can take over a tab with `umbra handoff`, then return it to the agent. Use Umbra for background browsing and when you request it by name. Use your normal browser for pages you want to see on screen. [Accounts and handoff](docs/sessions.md) · [Agent routing](docs/agents.md)
+
+To connect Codex, Claude Code, Claude Desktop or Cursor, print the MCP configuration:
+
+```sh
+umbra mcp --print-config
+```
+
+[MCP setup](docs/mcp.md) · [Command reference](docs/commands.md)
+
+## See what an agent sees
+
+A snapshot turns a page into a compact list of headings and controls. An agent can act on a ref such as `e1`, then snapshot again after navigation. The tab and its sign-in carry over between commands.
+
+From the [Northwind Ops fixture walkthrough](docs/walkthrough.md):
+
+```console
+$ umbra snapshot --interactive --scope main
+Dashboard · Northwind Ops · http://127.0.0.1:8765/app
+- heading "Dashboard" [level=1]
+- heading "Recent orders" [level=2]
+- link "Orders →" [ref=e1] → /app/orders
+
+$ umbra click e1
+clicked link "Orders →" (e1) → Orders · Northwind Ops · http://127.0.0.1:8765/app/orders
+```
+
+## In the Penumbra update
+
+- The redesigned Accounts window opens after a short welcome on first launch or after an update.
+- Activity shows up to 30 days of command history. Page habits can warm frequently used sites, and `umbra at-login on` starts the daemon at login.
+- Add Account can find a sign-in page from a site name or address. Batches report what changed on the page.
+- Automatic task learning and recipe replay are disabled by default after missing the repeat-task efficiency target.
+
+[Release notes](https://github.com/randyren278/umbra/releases/tag/v0.5.1) · [Penumbra design guide](docs/design.md)
 
 ## Benchmarks
 
@@ -34,8 +81,7 @@
 
 The hybrid keeps three supported API views and one live WebKit fallback. Measurements use the same signed-in-like local tasks on an M1 Pro, with new isolated profiles and all views retained. Physical footprint includes daemon and WebKit helpers; it is not summed RSS or globally deduplicated RAM. [Results, methodology and reproduction](docs/evaluation/low-memory/README.md).
 
-
-## Why Umbra
+## Runtime and clients
 
 <!-- runtime-panel: why-umbra -->
 <picture>
@@ -45,43 +91,6 @@ The hybrid keeps three supported API views and one live WebKit fallback. Measure
 <!-- /runtime-panel -->
 
 [Shared runtime](docs/runtime/README.md) · [Persistent clients](sdk/README.md) · [Accounts and handoff](docs/sessions.md)
-
-## One continuous browsing session
-
-<picture>
-  <source media="(max-width: 600px)" srcset="assets/the-loop-mobile.svg">
-  <img src="assets/the-loop.svg" width="100%" alt="Open a page, read its snapshot, act on an element ref, then read the updated page. Umbra keeps the same signed-in tab throughout.">
-</picture>
-
-Tabs stay alive between calls. Read the page as a compact outline, click or fill an element, and keep going. [See a complete workflow](docs/walkthrough.md).
-
-## Install
-
-**macOS 14 or later**, Apple Silicon or Intel.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/randyren278/umbra/main/install.sh | sh
-```
-
-Installs `~/Applications/Umbra.app`, links `~/.local/bin/umbra` and links the agent skill for Claude Code and Codex. `umbra update` installs new releases. [Updating, building from source and agent skill setup](docs/install.md).
-
-## Start browsing
-
-Use Umbra for background web work or when you explicitly request it. When you ask your agent to open, show or preview a website or local HTML file for you, it should use your normal browser. The [agent skill and MCP instructions](docs/agents.md) carry this routing rule.
-
-```sh
-umbra open example.com
-umbra snapshot --interactive
-umbra markdown --main
-```
-
-For Claude Code, Codex, Claude Desktop or Cursor:
-
-```sh
-umbra mcp --print-config
-```
-
-[Connect over MCP](docs/mcp.md) · [Teach your agent](docs/agents.md) · [Browse the commands](docs/commands.md)
 
 ## Opt-in low-memory sessions
 
@@ -107,6 +116,6 @@ The tab retains its WebKit view and JavaScript state. Native input and capture p
 
 ## Go deeper
 
-[Explicit no-render reads](docs/semantic.md) · [Runtime guide](docs/runtime/README.md) · [Recipes](docs/recipes.md) · [Accounts and handoff](docs/sessions.md) · [Architecture](docs/how-it-works.md) · [Security and limitations](docs/security.md) · [Testing and development](docs/development.md) · [FAQ](docs/faq.md)
+[Explicit no-render reads](docs/semantic.md) · [Runtime guide](docs/runtime/README.md) · [Workflow examples](docs/recipes.md) · [Accounts and handoff](docs/sessions.md) · [Architecture](docs/how-it-works.md) · [Security and limitations](docs/security.md) · [Testing and development](docs/development.md) · [FAQ](docs/faq.md)
 
 [MIT](LICENSE) © 2026 Randy Ren

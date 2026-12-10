@@ -293,6 +293,59 @@ def banner():
   <text x="435" y="350" font-family="{MONO}" font-size="24" fill="{BLUE}" fill-opacity="0.85">{COMMANDS}</text>""")
 
 
+def penumbra_header(dark=False):
+    """A still frame of the Penumbra prototype's braille field around a disc."""
+    width, height = 1200, 396
+    cx, cy, radius = 830, 198, 105
+    bayer = (0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
+    cosine, sine = math.cos(-0.5), math.sin(-0.5)
+    flow, rim, trail = [], [], []
+    for row in range(math.ceil(height / 13)):
+        for column in range(math.ceil(width / 7)):
+            for dot in range(8):
+                i, j = dot % 2, dot // 2
+                x, y = column * 7 + i * 2.6 + 1, row * 13 + j * 2.9 + 1
+                dx, dy = x - cx, y - cy
+                distance = math.hypot(dx, dy)
+                if distance < radius:
+                    continue
+                u, v = dx * cosine + dy * sine, -dx * sine + dy * cosine
+                ratio = (radius / distance) ** 2
+                stream = v * (1 - ratio)
+                edge = distance - radius
+                threshold = (bayer[(row * 4 + j) % 4 * 4 + (column * 2 + i) % 4] + 0.5) / 16
+                point = f'M{x:.1f} {y:.1f}h1.5v1.5h-1.5z'
+                if edge < 12 and math.exp(-edge / 4) > threshold:
+                    angle = math.atan2(dy, dx)
+                    (trail if abs(angle + 0.85) < 0.12 else rim).append(point)
+                    continue
+                line = abs(stream - round(stream / 11) * 11)
+                ink = max(0, 1 - line / 2)
+                visibility = min(1, 0.14 + (x / width) ** 2 + 0.35 * math.exp(-edge / 120))
+                if ink * visibility <= threshold:
+                    continue
+                (trail if abs(stream + 33) < 2 and u > 0 else flow).append(point)
+
+    ground, border, ink, dots, disc, amber = (
+        ("#0d0d10", "#2c2c31", "#ebe9f3", "#9a92d6", "#050507", "#ff9f43") if dark else
+        ("#f4f4f7", "#dddbe5", "#141318", "#6258b8", "#121116", "#d9700f")
+    )
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" aria-labelledby="title desc">
+  <title id="title">Umbra</title>
+  <desc id="desc">Violet braille streamlines bend around a dark eclipse, with an amber trail beside the Umbra wordmark.</desc>
+  <defs><clipPath id="field"><rect width="{width}" height="{height}" rx="24"/></clipPath></defs>
+  <rect x="1" y="1" width="{width - 2}" height="{height - 2}" rx="23" fill="{ground}" stroke="{border}" stroke-width="2"/>
+  <g clip-path="url(#field)">
+    <path fill="{dots}" fill-opacity="0.63" d="{' '.join(flow)}"/>
+    <circle cx="{cx}" cy="{cy}" r="{radius}" fill="{disc}"/>
+    <path fill="{ink}" fill-opacity="0.7" d="{' '.join(rim)}"/>
+    <path fill="{amber}" d="{' '.join(trail)}"/>
+  </g>
+  <text x="62" y="240" font-family="{SANS}" font-size="120" font-weight="600" fill="{ink}">Umbra</text>
+</svg>
+"""
+
+
 def social():
     return svg(1280, 640, "Umbra: " + TAGLINE[0].rstrip("."),
                f"The Umbra eclipse, the wordmark umbra and the lines '{TAGLINE[0]}' and '{TAGLINE[1]}'",
@@ -391,6 +444,8 @@ def main():
     for name, make in [("logo.svg", logo), ("mark.svg", mark_svg), ("icon.svg", icon), ("banner.svg", banner),
                        ("how-it-works.svg", diagram), ("how-it-works-mobile.svg", lambda: diagram(DIAGRAM_MOBILE))]:
         (HERE / name).write_text(make())
+    (HERE / "penumbra-header.svg").write_text(penumbra_header())
+    (HERE / "penumbra-header-dark.svg").write_text(penumbra_header(dark=True))
     if not shutil.which("rsvg-convert"):
         return print("rsvg-convert not found: skipped social-preview.png and AppIcon.icns")
     render(social(), HERE / "social-preview.png", 1280, 640)
