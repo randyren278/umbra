@@ -17,6 +17,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_umbra as base  # noqa: E402
 from server import Server  # noqa: E402
+from test_daemon import daemon_pids, press, texts, wait_for  # noqa: E402
 
 BUILD = Path(base.UMBRA).resolve().parent.parent.parent  # build/Umbra.app
 NEXT = '9.9.9'
@@ -55,6 +56,10 @@ class UpdateTests(unittest.TestCase):
         srv.route('/latest-bad')(lambda h: h.reply(200, json.dumps({'tag_name': f'v{NEXT}', 'assets': [
             {'name': f'Umbra-{NEXT}.zip', 'browser_download_url': srv.url('/zip')},
             {'name': f'Umbra-{NEXT}.zip.sha256', 'browser_download_url': srv.url('/bad-sha')}]}), 'application/json'))
+        this = version(BUILD)
+        srv.route('/latest-same')(lambda h: h.reply(200, json.dumps({'tag_name': f'v{this}', 'assets': [
+            {'name': f'Umbra-{this}.zip', 'browser_download_url': srv.url('/zip')},
+            {'name': f'Umbra-{this}.zip.sha256', 'browser_download_url': srv.url('/sha')}]}), 'application/json'))
 
     @classmethod
     def tearDownClass(cls):
@@ -118,6 +123,25 @@ class UpdateTests(unittest.TestCase):
                 else:
                     time.sleep(1.5)
                     self.assertEqual(len(self.srv.requests('/latest')), asked)
+                self.umbra('stop')
+
+    @unittest.skipUnless(base.window_server(), 'no window server (not in an Aqua session): skipping the sign-in window')
+    def test_check_for_updates_in_the_accounts_window_asks_now(self):
+        # Asked a minute ago, so opening the window doesn't ask; the button asks anyway.
+        for route, after in [('/latest-same', ('AXButton', f'Umbra {version(BUILD)} is up to date')),
+                             ('/latest', ('AXStaticText', f'Umbra {NEXT} is available'))]:
+            with self.subTest(route=route):
+                self.state.write_text(json.dumps({'latest': version(BUILD), 'checked': time.time() - 60}))
+                env = {'UMBRA_UPDATES': self.srv.url(route)}
+                self.assertEqual(self.umbra('sign-in', sites=base.write_sites([]), env=env).code, 0)
+                [pid] = daemon_pids(self.profile)
+                if texts(pid) is None:
+                    self.skipTest('native controls need Accessibility permission')
+                self.assertTrue(wait_for(lambda: ('AXButton', 'Check for Updates') in texts(pid), 10))
+                asked = len(self.srv.requests(route))
+                self.assertTrue(press(pid, 'Check for Updates'))
+                self.srv.wait_for(route, count=asked + 1, timeout=10)
+                self.assertTrue(wait_for(lambda: after in texts(pid), 10), texts(pid))
                 self.umbra('stop')
 
     def test_updates_off_says_nothing_and_installs_nothing(self):

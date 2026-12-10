@@ -20,7 +20,7 @@ Releases are universal and signed ad hoc, not notarized. The script and `umbra u
 umbra update
 ```
 
-It downloads and installs the latest release the same way, with the same checks, and stops the old daemon first. Umbra also checks for new releases itself, once a day, and whenever you open the Accounts window if it hasn't asked in the last hour: the window then shows an Update banner, and agents are told when an update exists. To have updates installed without asking, tick **Install updates automatically** in the Accounts window, or run `umbra update --auto on` (`--auto off` turns it back off). `UMBRA_UPDATES=off` turns off every check. The first time you open Umbra after installing or updating, a short welcome plays before the Accounts window; any key or click skips it, and `UMBRA_WELCOME=0` turns it off.
+It downloads and installs the latest release the same way, with the same checks, and stops the old daemon first. Umbra also checks for new releases itself, once a day, and whenever you open the Accounts window if it hasn't asked in the last hour: the window then shows an Update banner, and agents are told when an update exists. **Check for Updates** in the window's sidebar asks right away. To have updates installed without asking, tick **Install updates automatically** in the Accounts window, or run `umbra update --auto on` (`--auto off` turns it back off). `UMBRA_UPDATES=off` turns off every check. The first time you open Umbra after installing or updating, a short welcome plays before the Accounts window; any key or click skips it, and `UMBRA_WELCOME=0` turns it off.
 
 A build from source never checks by itself. There `umbra update` tells you to run `git pull && make install`, or to switch to releases by running the install script.
 

@@ -1228,6 +1228,32 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         }
     }
 
+    /// Asks GitHub now, whenever it last asked. A newer release shows the Update banner on Home;
+    /// otherwise the button says this one is current.
+    @objc private func checkForUpdates(_ sender: NSButton) {
+        guard let source = releasesURL(asked: false) else { return }
+        sender.isEnabled = false
+        sender.title = "Checking…"
+        Updates.check(source) { result in
+            DispatchQueue.main.async {
+                sender.isEnabled = true
+                switch result {
+                case .success(let release) where isNewer(release.version, than: thisVersion):
+                    self.section = .home
+                    if self.page == nil { self.showList() }
+                case .success:
+                    sender.title = "Umbra \(thisVersion) is up to date"
+                case .failure(let error):
+                    sender.title = "Check for Updates"
+                    let problem = NSAlert()
+                    problem.messageText = "Couldn't check for updates"
+                    problem.informativeText = error.message
+                    problem.beginSheetModal(for: self.window)
+                }
+            }
+        }
+    }
+
     @objc private func toggleAuto(_ sender: NSButton) {
         Updates.setAuto(sender.state == .on)
     }
@@ -1351,15 +1377,20 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         window.subtitle = ""
         let engine = SignInWindow.engine
 
-        let auto: NSButton? = releasesURL(asked: false) != nil && installable ? {
+        let updates: NSView? = releasesURL(asked: false) != nil && installable ? {
             let box = NSButton(checkboxWithTitle: "Install updates automatically", target: self, action: #selector(toggleAuto(_:)))
             box.state = Updates.auto ? .on : .off
             box.font = .systemFont(ofSize: 11)
             box.toolTip = "Umbra installs a new release by itself once agents have left it idle"
-            return box
+            let check = Pill("Check for Updates", target: self, action: #selector(checkForUpdates(_:)))
+            let both = NSStackView(views: [check, box])
+            both.orientation = .vertical
+            both.alignment = .leading
+            both.spacing = 8
+            return both
         }() : nil
         let counts: [Section: Int] = [.recipes: Recipes.all().count, .activity: Activity.count]
-        let side = Sidebar(selected: section, counts: counts, status: liveStatus(engine), extra: auto)
+        let side = Sidebar(selected: section, counts: counts, status: liveStatus(engine), extra: updates)
         side.pick = { [weak self] picked in self?.section = picked; self?.showList() }
         RecipeActions.shared.refresh = { [weak self] in if self?.page == nil { self?.showList() } }
 

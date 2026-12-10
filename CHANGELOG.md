@@ -4,6 +4,16 @@ All notable changes to Umbra are recorded here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+## 0.5.2 - 2026-12-10
+
+### Added
+
+- A **Check for Updates** button in the Accounts window's sidebar asks GitHub for a new release right away, whenever it last asked. A newer release brings up the Update banner on Home; otherwise the button says this Umbra is up to date.
+
+### Changed
+
+- The README and docs carry the Penumbra style through every diagram, and CI no longer fails on two timing-sensitive daemon tests.
+
 ## 0.5.1
 
 The first published release of the Penumbra update includes the changes listed in 0.5.0 below.
