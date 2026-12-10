@@ -32,17 +32,56 @@ func report(_ tab: Tab, _ reply: @escaping Reply) {
     }
 }
 
-/// Finishes a navigation-style command: optionally waits for `until`, then reports the page.
-func settle(_ tab: Tab, _ args: Args, _ reply: @escaping Reply) -> (Result<Void, UmbraError>) -> Void {
-    { result in
-        if case .failure(let error) = result { return reply(.failure(error)) }
-        guard let until = args.string("until") else { return report(tab, reply) }
-        tab.wait(until: until, timeout: args.number("timeout") ?? 30) { waited in
-            switch waited {
-            case .success: report(tab, reply)
-            case .failure(let error): reply(.failure(error))
+/// What a navigation's page looks like to someone who should be signed in: its title, URL, and whether a
+/// password field shows (the field may be drawn by scripts, so ask the page, not its HTML).
+private let landingJS = "return [document.title, location.href, [...document.querySelectorAll('input[type=password]')].some(e => e.getClientRects().length > 0)]"
+
+/// Replies with the page, or exit 3 when it is the sign-in wall of a site in the sites file (the person
+/// is signed out of it). With `again`, `--sign-in` shows the person the site's sign-in window, then
+/// navigates again and answers for that. A password form on any other page is flagged, not failed.
+/// A page that is no wall then waits for `until`, if given, and is looked at again: the wait may end on
+/// a redirect to one. The wait comes second because a wall never meets the condition, and the request's
+/// deadline would end the command before the wait did.
+func landed(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply,
+            again: ((@escaping (Result<Void, UmbraError>) -> Void) -> Void)? = nil, until: String? = nil, requested: URL? = nil) {
+    tab.run(landingJS, in: umbraWorld) { result in
+        let parts = (try? result.get()) as? [Any]
+        var info = pageInfo(tab, title: parts?[0] as? String, url: parts?[1] as? String)
+        let wall = parts?[2] as? Bool == true
+        let file = args.string("sitesFile").map { URL(fileURLWithPath: $0) } ?? sitesFile
+        let found = (parts?[1] as? String).flatMap(URL.init(string:)).flatMap { url in (try? readSites(file))?.first { LoginPage.lists($0, url) }.map { (url, $0) } }
+        let ok = {
+            if let until {
+                return tab.wait(until: until, timeout: args.number("timeout") ?? 30) { waited in
+                    if case .failure(let error) = waited { return reply(.failure(error)) }
+                    landed(tab, engine, args, reply, again: again, requested: requested)
+                }
+            }
+            if wall { info["signInWall"] = true }
+            reply(.success(info))
+        }
+        guard let (url, site) = found, LoginPage.looksSignedOut(site, url, passwordShown: wall, redirected: requested.map { $0.host != url.host || $0.path != url.path } ?? false) else { return ok() }
+        let out = { (state: Signed) in
+            guard state == .no || state == .unknown && wall else { return ok() }
+            let error = UmbraError(3, "signed out of \(site.name): run `umbra sign-in \(site.name)`", details: ["site": site.name, "loginURL": site.login])
+            guard args.bool("sign-in"), let again, let operation = args.operation else { return reply(.failure(error)) }
+            SignInWindow.request([site], names: [site.name], file: file, timeout: args.number("timeout") ?? 60,
+                                 active: { engine.runtime.isActive(operation) },
+                                 onWaiter: { id in engine.runtime.onCancel(operation) { SignInWindow.cancel(id) } }) { signed in
+                if case .failure(let failure) = signed { return reply(.failure(failure)) }
+                again(settle(tab, engine, args, reply, requested: requested))
             }
         }
+        site.checkable ? Check.run(site, done: out) : out(.no)
+    }
+}
+
+/// Finishes a navigation-style command: checks the page for a sign-in wall, optionally waits for `until`, then reports it.
+func settle(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply,
+            again: ((@escaping (Result<Void, UmbraError>) -> Void) -> Void)? = nil, requested: URL? = nil) -> (Result<Void, UmbraError>) -> Void {
+    { result in
+        if case .failure(let error) = result { return reply(.failure(error)) }
+        landed(tab, engine, args, reply, again: again, until: args.string("until"), requested: requested)
     }
 }
 
@@ -111,7 +150,8 @@ func coreCommands() -> [Command] {
                 params: [Param(name: "url", kind: .string, help: "URL, host name or file path", required: true, positional: true),
                          Param(name: "new", kind: .boolean, help: "Open in a new tab"),
                          Param(name: "nonvisual", kind: .boolean, help: "Create a windowless tab. Timers/animation frames may pause; native input and capture promote it, or use render explicitly. Chosen only when creating a tab."),
-                         Param(name: "until", kind: .string, help: "JavaScript condition to wait for after load, across redirects")],
+                         Param(name: "until", kind: .string, help: "JavaScript condition to wait for after load, across redirects"),
+                         Param(name: "sign-in", kind: .boolean, help: "If the page is the sign-in wall of a site in the sites file, show the person its sign-in window (waiting up to --timeout seconds, default 60), then open the URL again, instead of failing with exit 3")],
                 aliases: ["goto", "navigate"], timeout: 60) { args, engine, reply in
             guard let url = normalizeURL(args.string("url") ?? "") else { return reply(.failure(UmbraError(64, "not a URL: \(args.string("url") ?? "")"))) }
             let tab: Tab
@@ -121,11 +161,12 @@ func coreCommands() -> [Command] {
             guard !args.bool("nonvisual") || tab.nonvisual else { return reply(.failure(UmbraError(64, "nonvisual is chosen when a tab is created; use a new tab"))) }
             engine.current = tab
             tab.status = nil
+            let again = { (done: @escaping (Result<Void, UmbraError>) -> Void) in tab.load(url, done: done) }
             if url.isFileURL {
-                tab.loading.append(settle(tab, args, reply))
+                tab.loading.append(settle(tab, engine, args, reply, again: again, requested: url))
                 tab.web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
             } else {
-                tab.load(url, done: settle(tab, args, reply))
+                tab.load(url, done: settle(tab, engine, args, reply, again: again, requested: url))
             }
         },
         Command(name: "render", help: "Promote a windowless tab to normal offscreen rendering without reloading it. Resumes visibility-dependent work and animation frames; the view remains invisible to the person.") { args, engine, reply in
@@ -134,15 +175,15 @@ func coreCommands() -> [Command] {
         },
         Command(name: "back", help: "Go back in the tab's history.", timeout: 60) { args, engine, reply in
             guard let tab = pick(args, engine, reply) else { return }
-            tab.go({ $0.goBack() }, done: settle(tab, args, reply))
+            tab.go({ $0.goBack() }, done: settle(tab, engine, args, reply))
         },
         Command(name: "forward", help: "Go forward in the tab's history.", timeout: 60) { args, engine, reply in
             guard let tab = pick(args, engine, reply) else { return }
-            tab.go({ $0.goForward() }, done: settle(tab, args, reply))
+            tab.go({ $0.goForward() }, done: settle(tab, engine, args, reply))
         },
         Command(name: "reload", help: "Reload the page.", timeout: 60) { args, engine, reply in
             guard let tab = pick(args, engine, reply) else { return }
-            tab.go({ $0.reload() }, done: settle(tab, args, reply))
+            tab.go({ $0.reload() }, done: settle(tab, engine, args, reply))
         },
         Command(name: "tabs", help: "List open tabs; * marks the current one.", usesTab: false) { _, engine, reply in
             let list = engine.tabs.map { tab -> [String: Any] in tab.summary.merging(["current": tab === engine.current]) { $1 } }
