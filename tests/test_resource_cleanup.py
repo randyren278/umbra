@@ -112,21 +112,21 @@ button{position:absolute;height:36px;width:200px;left:0}</style>
 <div id=list><div id=spacer></div></div><script>
 const list=document.querySelector('#list');
 const rows=Array.from({length:6},()=>{const b=document.createElement('button');list.append(b);b.onclick=()=>window.selected=Number(b.dataset.row);return b});
-window.firstRow=rows[0];
+window.secondRow=rows[1];
 function render(){const start=Math.floor(list.scrollTop/40);rows.forEach((b,i)=>{const row=start+i;b.dataset.row=row;b.textContent='Select row '+row;b.style.top=(row*40)+'px'})}
 list.addEventListener('scroll',render);render();
 </script>''')
         self.result('open', self.server.url('/virtual'), '--tab', 'kept')
-        self.assertIn('Select row 0', self.result('snapshot', '--tab', 'kept')['snapshot'])
+        self.assertIn('Select row 1', self.result('snapshot', '--tab', 'kept')['snapshot'])
         self.result('scroll', '--target', '#list', '--dy', '900', '--tab', 'kept')
-        row = self.result('eval', 'return Number(window.firstRow.dataset.row)', '--tab', 'kept')['value']
-        self.assertGreater(row, 0)
-        self.assertTrue(self.result('eval', 'return window.firstRow===document.querySelector("button")', '--tab', 'kept')['value'])
+        self.result('wait', '--js', 'Number(window.secondRow.dataset.row) > 1', '--tab', 'kept', '--timeout', '5')
+        row = self.result('eval', 'return Number(window.secondRow.dataset.row)', '--tab', 'kept')['value']
+        self.assertTrue(self.result('eval', 'return window.secondRow===document.querySelectorAll("button")[1]', '--tab', 'kept')['value'])
         snapshot = self.result('snapshot', '--tab', 'kept')['snapshot']
         match = re.search(r'Select row ' + str(row) + r'\" \[ref=(e\d+)\]', snapshot)
         self.assertIsNotNone(match, snapshot)
         self.result('click', match[1], '--tab', 'kept')
-        self.assertEqual(self.result('eval', 'return window.selected', '--tab', 'kept')['value'], row)
+        self.result('wait', '--js', f'window.selected === {row}', '--tab', 'kept', '--timeout', '5')
 
     def test_pressure_policy_preserves_handoff_and_in_progress_page_download(self):
         release = threading.Event()

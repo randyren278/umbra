@@ -126,6 +126,8 @@ class LowMemoryTests(base.UmbraCase):
         self.api('browser', url=self.origin+'/app/js-only', tab='private')
         self.wait('private')
         self.rpc('render', tab='private')
+        # Give the engine's delayed spare-tab warmup a chance to run.
+        self.rpc('wait', tab='private', ms=750)
         self.assertFalse(self.rpc('status')['profileStoreUsed'])
         self.rpc('open', url=self.origin+'/login', tab='ordinary')
         self.assertTrue(self.rpc('status')['profileStoreUsed'])

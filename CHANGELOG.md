@@ -4,6 +4,15 @@ All notable changes to Umbra are recorded here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+## 0.5.1
+
+The first published release of the Penumbra update includes the changes listed in 0.5.0 below.
+
+### Fixed
+
+- Private API browser tabs leave the ordinary profile store untouched even after the spare-tab warmup delay.
+- Account discovery that finishes after a sign-in request expires cannot save an account or open a prompt.
+
 ## 0.5.0
 
 ### Added

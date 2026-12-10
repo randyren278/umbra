@@ -46,12 +46,14 @@ class CaptureCancellationTests(unittest.TestCase):
         self.assertTrue(result.get('ok'), result)
         return result['result']
 
-    def running(self, request):
+    def running(self, request, capture=None):
         until = time.monotonic() + 5
         while time.monotonic() < until:
             if any(job['request'] == request and job['state'] == 'running'
                    for job in self.ok('tasks')['pending']):
-                return
+                return True
+            if capture is not None and capture.done():
+                return False
             time.sleep(.005)
         self.fail(f'{request} never ran')
 
@@ -61,9 +63,9 @@ class CaptureCancellationTests(unittest.TestCase):
             file.write_bytes(b'SENTINEL')
             request = f'capture-{attempt}'
             future = self.pool.submit(self.call, command, tab='capture', path=str(file), request=request, **args)
-            self.running(request)
-            # A fast machine can finish the capture first: each attempt cancels sooner after it starts.
-            time.sleep((.1 if command == 'screenshot' else .02) / 2 ** attempt)
+            if not self.running(request, capture=future):
+                self.assertTrue(future.result().get('ok'))
+                continue
             cancelled = self.call('cancel', id=request)
             if not cancelled.get('ok'):
                 self.assertTrue(future.result().get('ok'), cancelled)

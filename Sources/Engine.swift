@@ -561,7 +561,9 @@ final class Engine {
         } else {
             tab = Tab(name: named, configuration: config ?? configuration(), engine: self, nonvisual: nonvisual)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.warm() }
+        if config == nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.warm() }
+        }
         tabs.append(tab)
         closedIdle.remove(tab.name)
         if select || current == nil { current = tab }

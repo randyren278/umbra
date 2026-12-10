@@ -1314,9 +1314,15 @@ class SignInWindowTests(SessionCase):
             self.assertTrue(wait_for(lambda: app_type(pid) == 'Foreground', 5))
 
     def test_a_request_that_times_out_hands_the_window_to_the_next(self):
-        never = base.spawn('sign-in', 'Never', '--timeout', '4', profile=self.profile, sites=self.sites)
-        self.srv.wait_for('/login-never')
-        xhr = base.spawn('sign-in', 'Xhr', '--timeout', '40', profile=self.profile, sites=self.sites)
+        self.assertExit(self.run_umbra('open', self.srv.url('/welcome')), 0)
+        never = base.spawn('sign-in', 'Never', '--timeout', '12', profile=self.profile, sites=self.sites)
+        self.assertTrue(wait_for(lambda: self.requests('/login-never'), 8))
+        xhr = base.spawn('sign-in', 'Xhr', '--timeout', '40', '--request', 'auth-xhr',
+                         profile=self.profile, sites=self.sites)
+        self.assertTrue(wait_for(lambda: any(item['request'] == 'auth-xhr'
+                                            for item in self.json('tasks', guard=False)['pending']), 5))
+        self.assertIsNone(never.poll(), 'the second request arrived after the first expired')
+        self.assertEqual(self.logins(), ['/login-never'])
         out, err = never.communicate(timeout=30)
         self.assertEqual(never.returncode, 2, err)
         out, err = xhr.communicate(timeout=40)
@@ -1422,7 +1428,8 @@ class SignInWindowTests(SessionCase):
         self.assertTrue(shown([pid]), 'the account window belongs to the person who opened it')
 
     def test_no_sign_in_in_time_hides_the_window_again(self):
-        r = self.run_umbra('sign-in', 'Never', '--timeout', '3')
+        self.assertExit(self.run_umbra('open', self.srv.url('/welcome')), 0)
+        r = self.run_umbra('sign-in', 'Never', '--timeout', '8')
         self.assertExit(r, 2)
         self.assertSays(r, 'Never')
         self.assertEqual(self.logins(), ['/login-never'])
@@ -1552,12 +1559,12 @@ class SignInWindowTests(SessionCase):
         self.assertTrue(wait_for(lambda: not plist.exists(), 10))
         self.assertFalse(base.agent_loaded(self.profile))
         self.assertEqual(json.loads(self.sites.read_text()), [])
-        self.assertTrue(wait_for(lambda: any('No sites yet.' in text for _, text in texts(pid)), 5))
+        self.assertTrue(wait_for(lambda: any('No accounts yet' in text for _, text in texts(pid)), 5))
         self.assertIn('sess\t', self.run_umbra('cookies', second['domain']).text)
         self.assertTrue(quit_app(pid))
         self.assertTrue(wait_for(lambda: not shown([pid]), 5))
         self.assertExit(self.run_umbra(), 0)
-        self.assertTrue(wait_for(lambda: any('No sites yet.' in text for _, text in texts(pid)), 5))
+        self.assertTrue(wait_for(lambda: any('No accounts yet' in text for _, text in texts(pid)), 5))
 
     def test_remove_account_uses_the_file_where_the_row_came_from(self):
         site = {'name': 'First', 'domain': '127.0.0.1', 'login': self.srv.url('/login-never'), 'cookie': 'sess'}

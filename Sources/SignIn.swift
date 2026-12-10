@@ -568,7 +568,8 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     /// signs in to each one still signed out and answers once all are; the window closes then
     /// unless the person had it open. Signed-in sites are never shown, and alone open nothing.
     static func request(_ chosen: [Site], names: [String] = [], save: String? = nil, file: URL = sitesFile,
-                        opensApp: Bool = false, timeout: Double, onWaiter: ((UUID) -> Void)? = nil, reply: @escaping Reply) {
+                        opensApp: Bool = false, timeout: Double, active: @escaping () -> Bool = { true },
+                        onWaiter: ((UUID) -> Void)? = nil, reply: @escaping Reply) {
         var chosen = chosen
         let welcome = opensApp && names.isEmpty && save == nil && shown == nil && !handingOff() ? Welcome.kind() : nil
         let source = file.resolvingSymlinksInPath()
@@ -619,6 +620,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             Check.run(site) { found[site.name] = $0; group.leave() }
         }
         group.notify(queue: .main) {
+            guard active() else { return }
             let saved = requested.compactMap { $1 == nil ? nil : $0 }
             if !saved.isEmpty {
                 let listed = (try? readSites(file)) ?? []
@@ -1971,14 +1973,18 @@ func signInCommands() -> [Command] {
             let names = args.strings("sites")
             let file = args.string("sitesFile").map { URL(fileURLWithPath: $0) } ?? sitesFile  // the caller's, like cwd
             requestSitesFiles.insert(file)  // its keepSession sites are kept too
+            guard let operation = args.operation else { return }
+            let active = { engine.runtime.isActive(operation) }
             let go = { (names: [String], site: String?) in
+                guard active() else { return }
                 switch resolveSites(names, file: file) {
                 case .failure(let error): reply(.failure(error))
                 case .success(var chosen):
                     if let site { chosen = chosen.map { Site(name: $0.name, domain: site, login: $0.login) } }
                     SignInWindow.request(chosen, names: names, save: args.string("save"), file: file,
-                                         opensApp: args.bool("_opensApp"), timeout: args.number("timeout") ?? 900, onWaiter: { id in
-                        engine.runtime.onCancel(args.operation ?? "") { SignInWindow.cancel(id) }
+                                         opensApp: args.bool("_opensApp"), timeout: args.number("timeout") ?? 900,
+                                         active: active, onWaiter: { id in
+                        engine.runtime.onCancel(operation) { SignInWindow.cancel(id) }
                     }, reply: reply)
                 }
             }

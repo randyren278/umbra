@@ -8,6 +8,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -61,6 +63,40 @@ class LoginPageTests(unittest.TestCase):
         self.srv.route('/')(lambda h: h.reply(200, '<title>Shop</title><a href="https://accounts.google.com/o/oauth2/auth?client_id=x&state=abc123">Sign in</a>'))
         _, saved = self.save(self.srv.url('/'))
         self.assertEqual(saved, [{'name': 'Shop', 'domain': '127.0.0.1', 'login': self.srv.url('/')}])
+
+    def test_expired_discovery_does_not_save_an_account(self):
+        sites = self.scratch / 'expired-sites.json'
+        sites.write_text('[]')
+        release = threading.Event()
+        sent = threading.Event()
+
+        @self.srv.route('/')
+        def home(h):
+            release.wait(10)
+            h.reply(200, '<title>Shop</title><a href="/late-login">Sign in</a>')
+            sent.set()
+
+        self.srv.page('/ready', '<title>Ready</title>')
+        self.srv.page('/late-login', '<title>Sign in</title><input type="password">')
+        warm = subprocess.run([BINARY, 'open', self.srv.url('/ready')], env=self.env, capture_output=True, timeout=30)
+        self.assertEqual(warm.returncode, 0, warm.stderr)
+        count = len(self.srv.requests('/'))
+        proc = subprocess.Popen([BINARY, 'sign-in', self.srv.url('/'), '--save', 'Late Shop', '--timeout', '2'],
+                                env={**self.env, 'UMBRA_SITES': str(sites)}, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            self.srv.wait_for('/', timeout=5, count=count + 1)
+            _, err = proc.communicate(timeout=10)
+            self.assertEqual(proc.returncode, 2, err)
+            self.assertIn(b'deadline', err)
+        finally:
+            release.set()
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        self.assertTrue(sent.wait(5), 'the discovery fixture never answered')
+        time.sleep(1)
+        self.assertEqual(json.loads(sites.read_text()), [])
+        self.assertEqual(self.srv.requests('/late-login'), [])
 
     def test_shared_providers_are_refused_however_typed(self):
         for address in ('https://okta.com/', 'https://auth0.com/', 'https://login.microsoft.com/', 'https://accounts.google.com./', 'https://acme.okta.com/'):
