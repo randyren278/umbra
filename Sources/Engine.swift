@@ -84,9 +84,11 @@ private final class FormState: NSObject, WKScriptMessageHandler {
     static let shared = FormState()
     let tabs = NSMapTable<WKWebView, Tab>.weakToWeakObjects()
     static let world = WKContentWorld.world(name: "umbra-form-state")
-    static let script = "addEventListener('input', e => { if (e.isTrusted) webkit.messageHandlers.umbraDirty.postMessage(true) }, true); addEventListener('change', e => { if (e.isTrusted) webkit.messageHandlers.umbraDirty.postMessage(true) }, true)"
+    // Also tells the tab each keydown a frame received (not a modifier's), so it knows its keys arrived.
+    static let script = "addEventListener('input', e => { if (e.isTrusted) webkit.messageHandlers.umbraDirty.postMessage(true) }, true); addEventListener('change', e => { if (e.isTrusted) webkit.messageHandlers.umbraDirty.postMessage(true) }, true); addEventListener('keydown', e => { if (e.isTrusted && !['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Fn'].includes(e.key)) webkit.messageHandlers.umbraKey.postMessage(true) }, true)"
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        if let web = message.webView { tabs.object(forKey: web)?.dirty = true }
+        guard let web = message.webView, let tab = tabs.object(forKey: web) else { return }
+        if message.name == "umbraKey" { tab.keySeen() } else { tab.dirty = true }
     }
 }
 
@@ -134,6 +136,8 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     private var watchdog = 0                         // the live load watch; older timers and late answers stand down
     private var restarting = false                   // the web process was killed on purpose: not a crash
     private var saving: [ObjectIdentifier: (url: String, path: URL)] = [:]
+    private var keysSent = 0, keysSeen = 0           // key presses sent to the page, and those a frame has had
+    private var keyWaiters: [() -> Void] = []
 
     init(name: String, configuration: WKWebViewConfiguration, engine: Engine, nonvisual: Bool = false) {
         self.name = name
@@ -154,10 +158,39 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         FormState.shared.tabs.setObject(self, forKey: web)
         controller.removeScriptMessageHandler(forName: "umbraDirty", contentWorld: FormState.world)
         controller.add(FormState.shared, contentWorld: FormState.world, name: "umbraDirty")
+        controller.removeScriptMessageHandler(forName: "umbraKey", contentWorld: FormState.world)
+        controller.add(FormState.shared, contentWorld: FormState.world, name: "umbraKey")
         if !controller.userScripts.contains(where: { $0.source == FormState.script }) {
             controller.addUserScript(WKUserScript(source: FormState.script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: FormState.world))
         }
         for setup in tabSetups { setup(self) }
+    }
+
+    func keySent() { keysSent += 1 }
+
+    /// A frame had a key; never counts past what was sent, so a person's typing isn't taken for Umbra's.
+    func keySeen() {
+        keysSeen = min(keysSeen + 1, keysSent)
+        guard keysSeen == keysSent else { return }
+        let waiting = keyWaiters
+        keyWaiters = []
+        waiting.forEach { $0() }
+    }
+
+    /// Runs `done` once the page has had every key sent so far. WebKit's queue of key events can be
+    /// empty while a key is still with the input method, on its way. At most a second: a key the page
+    /// never gets (it navigated away) is written off.
+    func afterKeysSeen(_ done: @escaping () -> Void) {
+        guard keysSeen < keysSent else { return done() }
+        let sent = keysSent
+        var called = false
+        let once = { if !called { called = true; done() } }
+        keyWaiters.append(once)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, !called else { return }
+            self.keysSeen = max(self.keysSeen, sent)
+            once()
+        }
     }
 
     func cancelOperation() {

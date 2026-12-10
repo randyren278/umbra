@@ -85,7 +85,7 @@ extension Tab {
                                            context: nil, characters: key.chars, charactersIgnoringModifiers: key.plain,
                                            isARepeat: false, keyCode: key.code)
         else { return }
-        if down { web.keyDown(with: event) } else { web.keyUp(with: event) }
+        if down { keySent(); web.keyDown(with: event) } else { web.keyUp(with: event) }
     }
 
     /// A whole key press: modifiers down, the key, modifiers up, as a keyboard sends them.
@@ -136,15 +136,15 @@ extension Tab {
     }
 
     /// Runs `done` once WebKit has delivered every queued mouse or key event to the page.
-    /// Runs once WebKit has handed the page every key and mouse event already sent, whoever sent them;
-    /// at most a second later if it doesn't say.
+    /// Runs once WebKit has handed the page every key and mouse event already sent, whoever sent them,
+    /// and the page has had Umbra's keys; at most a second later if it doesn't say.
     func deliverInput(_ done: @escaping () -> Void) {
         var called = false
         let once = { if !called { called = true; done() } }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: once)
         let selectors = ["_doAfterProcessingAllPendingKeyEvents:", "_doAfterProcessingAllPendingMouseEvents:"].map(NSSelectorFromString)
-        guard selectors.allSatisfy(web.responds) else { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: once) }
-        let mouse: @convention(block) () -> Void = once
+        guard selectors.allSatisfy(web.responds) else { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.afterKeysSeen(once) } }
+        let mouse: @convention(block) () -> Void = { self.afterKeysSeen(once) }
         let keys: @convention(block) () -> Void = { [web] in web.perform(selectors[1], with: mouse) }
         web.perform(selectors[0], with: keys)
     }
@@ -152,9 +152,10 @@ extension Tab {
     func afterInput(_ kind: String, _ done: @escaping () -> Void) {
         let operation = self.operation
         let guarded = { if operation == self.operation { done() } }
+        let delivered = kind == "Key" ? { self.afterKeysSeen(guarded) } : guarded
         let selector = NSSelectorFromString("_doAfterProcessingAllPending\(kind)Events:")
-        guard web.responds(to: selector) else { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: guarded) }
-        let block: @convention(block) () -> Void = guarded
+        guard web.responds(to: selector) else { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: delivered) }
+        let block: @convention(block) () -> Void = delivered
         web.perform(selector, with: block)
     }
 

@@ -4,6 +4,10 @@ All notable changes to Umbra are recorded here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+### Fixed
+
+- A cancelled `fill` could still type a key or two after the cancel was answered, on a slow Mac. WebKit says its key events are delivered while a key can still be with the input method, so Umbra now also counts the keydowns each frame receives: typing waits for the page to have each key before sending the next, and a cancel's answer waits for keys already sent (at most a second, as before).
+
 ## 0.5.2 - 2026-12-10
 
 ### Added
