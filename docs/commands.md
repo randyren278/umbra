@@ -339,8 +339,8 @@ Results go to stdout and messages to stderr. Over MCP, a failure comes back as a
 - **What to do:** Inspect actual state before retrying an action; use a condition or fix the script
 
 - **Exit:** `3`
-- **Meaning:** Signed out (`read --cookie`, `keep-signed-in`)
-- **What to do:** Run `umbra sign-in <site>`
+- **Meaning:** Signed out: `open`, `reload`, `back` and `forward` landed on the sign-in wall of a site in `sites.json` (the error names the `site` and its `loginURL`); also `read --cookie`, `call`, `keep-signed-in`
+- **What to do:** Run `umbra sign-in <site>`, or `umbra open URL --sign-in` to sign in and open the page again in one step
 
 - **Exit:** `4`
 - **Meaning:** Page/download failure, output bound or uncertain workflow step

@@ -102,5 +102,28 @@ enum LoginPage {
         return (1...3).lazy.compactMap { match.output[$0].substring.map(String.init) }.first
     }
 
+    /// Whether the page belongs to the site: on its domain, or on its login page's host and path (a
+    /// single sign-on page that is not the site's own).
+    static func lists(_ site: Site, _ url: URL) -> Bool {
+        site.owns(url) || URL(string: site.login).map { $0.host == url.host && $0.path == url.path } == true
+    }
+
+    /// The site's login page: its origin and path, whatever the query or fragment.
+    static func isLoginPage(_ site: Site, _ url: URL) -> Bool {
+        guard let login = URL(string: site.login) else { return false }
+        return login.scheme == url.scheme && login.host == url.host && login.port == url.port && login.path == url.path
+    }
+
+    /// Whether a landed page of a listed site is a sign-in wall, as far as the page itself shows: a
+    /// password field on a sign-in page (or anywhere, when the site has a cookie or probe to confirm
+    /// it), or the site's login page when the site can say whether anyone is signed in and the load was
+    /// sent there. Landing on the login page one asked for proves nothing: a single-page app has its
+    /// login and its app at one address.
+    static func looksSignedOut(_ site: Site, _ url: URL, passwordShown: Bool, redirected: Bool) -> Bool {
+        let atLogin = URL(string: site.login).map { $0.host == url.host && $0.path == url.path } == true
+        if site.checkable { return passwordShown || atLogin && redirected }
+        return passwordShown && (atLogin || url.path.firstMatch(of: #/log-?in|sign-?in|sign_in|sso|saml|oauth|auth|session|password/#.ignoresCase()) != nil)
+    }
+
     private static func bare(_ host: String) -> String { host.hasPrefix("www.") ? String(host.dropFirst(4)) : host }
 }
