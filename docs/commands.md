@@ -65,7 +65,7 @@ Commands that work on a page take `--tab NAME` (default: the current tab). Daemo
 <summary>Read the text, values and source links</summary>
 
 - **Command:** `snapshot`
-- **What it does:** One line per element with role, name, state, value and ref. `--interactive`, `--scope`, `--max` (outline characters) and `--depth` bound output.
+- **What it does:** One line per element with role, name, state, value and ref. `--interactive`, `--scope`, `--max` (outline characters) and `--depth` bound output. `--boxes` adds each ref's viewport box (`box=x,y,width,height`). An icon control with no accessible name gets a hint from its id, classes or data attributes, marked `(hint)`: `button "trash" (hint) [ref=e5]`. Elements the page gave a click listener with `addEventListener` appear as `clickable`.
 
 - **Command:** `observe`
 - **What it does:** Full observation or ordered line replacement patch with `--since BASELINE`; retains at most eight document-local baselines.
@@ -135,6 +135,8 @@ Native pointer and keyboard paths produce trusted input. Actions wait for action
 
 - **Command:** `hover`, `focus <target>`
 - **What it does:** Move the mouse over an element; move keyboard focus to it.
+
+Every action reply (`click`, `fill`, `type`, `press`, `select`, `check`, `uncheck`, `hover`, `scroll`, `drag`, `upload`, `focus`) ends with a `changed:` block (JSON `changed`, a list of lines) when the page changed in the 0.4 s after the action: `+` for what appeared (an outline with refs), `-` for what went away, `~` for text and state changes. Nothing changed, nothing is added; a navigation reports the new page instead. `check` and `uncheck` now report `toggled` (it was `changed`).
 
 - **Command:** `scroll`
 - **What it does:** Native wheel scrolling: `--dy`, `--dx`, `--to top` or `--to bottom`, or `--target` into view.
