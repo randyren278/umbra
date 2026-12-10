@@ -242,12 +242,20 @@ final class Check: NSObject, WKNavigationDelegate {
     private static var running: Set<Check> = []
     /// Why the latest check of each site couldn't tell ("HTTP 503"), for the window and the log.
     static var why: [String: String] = [:]
+    /// Sites (or, for a bare visit, URLs) whose latest request got an answer: the site was reached, even if the answer settled nothing.
+    static var heard: Set<String> = []
     private let web = WKWebView(frame: .zero, configuration: configuration())
     private let target: URL
     private let site: String?
     private var done: ((Signed) -> Void)?
 
+    /// One check of a site at a time: a refresh in progress (or another check) finishes first.
     static func run(_ site: Site, done: @escaping (Signed) -> Void) {
+        SiteLock.run(site.name) { release in runNow(site) { release(); done($0) } }
+    }
+
+    /// The check itself, for a caller already holding the site's lock.
+    static func runNow(_ site: Site, done: @escaping (Signed) -> Void) {
         let done = { (result: Signed) in
             if result != .unknown { why[site.name] = nil }
             done(result)
@@ -284,8 +292,8 @@ final class Check: NSObject, WKNavigationDelegate {
     }
 
     /// A request for the URL, cancelled once the site answers, whatever it answers.
-    static func visit(_ url: URL, done: @escaping () -> Void) {
-        running.insert(Check(url, nil) { _ in done() })
+    static func visit(_ url: URL, done: @escaping (_ reached: Bool) -> Void) {
+        running.insert(Check(url, nil) { _ in done(heard.remove(url.absoluteString) != nil) })
     }
 
     private init(_ url: URL, _ site: String?, _ done: @escaping (Signed) -> Void) {
@@ -312,6 +320,7 @@ final class Check: NSObject, WKNavigationDelegate {
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         let status = (navigationResponse.response as? HTTPURLResponse)?.statusCode ?? 0
         decisionHandler(.cancel)
+        Check.heard.insert(site ?? target.absoluteString)
         // Redirected (to a login page, say) or refused means signed out, whatever that page answered;
         // any other answer (a 503, a 429, a bot check) can't tell.
         let redirected = navigationResponse.response.url?.path != target.path
@@ -1731,7 +1740,9 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         switch state {
         case .checking: (text, mark, color) = ("Checking…", "◐", amber)
         case .yes: (text, mark, color) = ("Signed in", "●", .systemGreen)
-        case .no: text = "Signed out"
+        case .no:
+            text = "Signed out"
+            tip = Sessions.load()[site.name]?.signedOutAt.map { "Signed out since \(Date(timeIntervalSince1970: $0).formatted(date: .abbreviated, time: .shortened)). `umbra sign-in \(site.name)` signs in again." }
         case .unknown:
             (text, mark, color) = ("Couldn't check", "!", .systemOrange)
             tip = "The site didn't answer as expected" + (Check.why[site.name].map { ": \($0)" } ?? "") + ". Check Again in the … menu tries now."

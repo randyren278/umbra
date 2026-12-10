@@ -54,6 +54,7 @@ struct Site: Decodable {
     var probeScript: String? = nil // render probe (or login), then await this JS body returning a signed-in boolean
     var keepSession: Bool? = nil  // persist session-only cookies, which WebKit drops when a run ends
     var keepSignedIn: Bool? = nil // visited every ten minutes so the session never idles out; implies keepSession
+    var keepAlive: KeepAlive? = nil // ping, render, sso or remind; unset, Umbra learns which one this site needs
 }
 
 let sitesFile = environment["UMBRA_SITES"].map { URL(fileURLWithPath: $0) }
@@ -114,17 +115,27 @@ func knownSites() -> [Site] {
     ((try? readSites()) ?? sites) + requestSitesFiles.flatMap { (try? readSites($0)) ?? [] }
 }
 
+/// Gives the session-only cookies of kept sites a 30-day expiry, which WebKit would otherwise drop
+/// at the end of a run, and renews the ones given earlier (a site that never sets them again would
+/// otherwise end the session 30 days after the first stamp).
 func keepSessions(then done: @escaping () -> Void) {
     let kept = knownSites()
+    let converted = Converted.load()
     store.httpCookieStore.getAllCookies { cookies in
-        let lasting = cookies.filter { cookie in
-            cookie.isSessionOnly && kept.contains { ($0.keepSession == true || $0.keepSignedIn == true) && cookie.within($0.domain) }
-        }.compactMap { cookie -> HTTPCookie? in
+        var stamped: [String: Double] = [:]
+        let expiry = Date(timeIntervalSinceNow: 30 * 86400)
+        let lasting = cookies.compactMap { cookie -> HTTPCookie? in
+            guard kept.contains(where: { ($0.keepSession == true || $0.keepSignedIn == true) && cookie.within($0.domain) }) else { return nil }
+            let key = Converted.key(cookie)
+            let ours = converted[key].map { abs((cookie.expiresDate?.timeIntervalSince1970 ?? 0) - $0) < 5 } ?? false
+            guard cookie.isSessionOnly || ours else { return nil }
             var properties = cookie.properties ?? [:]
             properties[.discard] = nil
-            properties[.expires] = Date(timeIntervalSinceNow: 30 * 86400)
+            properties[.expires] = expiry
+            stamped[key] = expiry.timeIntervalSince1970
             return HTTPCookie(properties: properties)
         }
+        if stamped != converted { Converted.save(stamped) }
         let group = DispatchGroup()
         for cookie in lasting {
             group.enter()

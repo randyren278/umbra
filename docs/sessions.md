@@ -77,3 +77,25 @@ UMBRA_PROFILE=research umbra snapshot --interactive
 ```
 
 Give agents and experiments their own profiles, signed in only to the sites they need, so they can't disturb the store your scheduled jobs use. The same goes for agents working in parallel. The current tab and the cookies belong to the profile, so two agents on one profile change things under each other. Give each its own profile, or at least its own `--tab`. Cookies on `127.0.0.1` are shared across ports, so local test servers don't keep agents apart either. Each profile's files live in `~/Library/WebKit/com.randyren.umbra/WebsiteDataStore/`, `~/Library/Application Support/Umbra/` and `~/Downloads/Umbra/<profile>/`; [docs/how-it-works.md](how-it-works.md#profiles) shows how to find and delete one.
+
+## Keeping sessions alive
+
+Sites end sessions for different reasons, so `keepSignedIn` does not do one thing for every site. Each run of `umbra keep-signed-in` (the launch agent's every 10 minutes, or you) picks an action per site. Umbra chooses it from what it has seen of that site, or you set `keepAlive` in the [sites file](sites.md).
+
+| Strategy | What a run does | Chosen for |
+|---|---|---|
+| `ping` | A request to the site, as before. The first choice for every site. While signed in, a scheduled run skips a site visited within a third of its learned idle limit (between 10 and 60 minutes). | Sites that end idle sessions |
+| `render` | Loads the site's own page in a view that is never shown, so its JavaScript refreshes the session. It waits until the page's requests are done and never ends the page mid-refresh, writes the cookies to disk at once, and holds a per-site lock so a check, a refresh and the window's re-check never run at the same time. | A site that signed out despite pings, and refreshes through its page (a rotating refresh token) |
+| `sso` | When a session has just ended, loads the login URL with no credentials and follows its redirects. If it lands signed in (the identity provider's session is alive), the lapse is over and nothing is reported. | Sites behind single sign-on |
+| `remind` | When two sessions ended at the same age and `render` never moved a cookie's expiry, Umbra can't extend it. It notifies you a quarter of that age (at most a day) before the next one ends. | Fixed-lifetime sessions |
+
+When a session ends, a run first tries to get it back (the page, then the login URL). If that works, the strategy that worked is used from then on. If not, the site is signed out: a `ping` site moves to `render`, and a `render` site whose sessions end at a fixed age moves to `remind`.
+
+**What it remembers.** Per site, in `sessions-<profile>.json` (owner-only, in `~/Library/Application Support/Umbra/`): when the session was first seen signed in, the last confirmed time, the last request the site answered (a run with no network, or no answer, is not contact), each sign-out with the gap since the last contact and the age of the session, and the chosen strategy. From that:
+
+- The **idle limit** is above the longest gap a session survived and at most the shortest gap that ended one (`idleLimit: {over, upTo}` in `--json`). Contradicting gaps mean something else ended those sessions, and no limit is shown.
+- The **lifetime** is the age at which two sessions in a row ended, within 35% of each other.
+
+No cookie value is ever stored. `umbra keep-signed-in --json` returns, per site, `strategy`, `state`, `signedInAt`, `lastContact`, `lastSignedIn`, `signedOutAt`, `lapses`, `notified`, `interval` and the learned `idleLimit` and `lifetime` when there are any. A run that finds a site signed out exits 3, and still prints the same rows under `error.sites`.
+
+**Notices.** When a site goes from signed in to signed out, Umbra posts one macOS notification from Umbra.app (it asks for permission the first time) naming the site and `umbra sign-in <Site>`. It posts once per lapse; signing in again clears it. A `remind` site also gets one notice before a session ends. Each notice is also a line in `notifications-<profile>.log` (owner-only; tab separated: time, kind, site, text). Setting `UMBRA_NOTIFY=log` writes the line and posts nothing, which is what the tests do. The Accounts window shows when a site signed out in the tooltip of its status. A scheduled run checks a signed-out site once an hour, not every 10 minutes; running the command yourself always checks.

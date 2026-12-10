@@ -288,15 +288,16 @@ case "keep-signed-in":
     case .success(let parsed): values = parsed
     }
     values["sitesFile"] = sitesFile.path
+    values["scheduled"] = environment["XPC_SERVICE_NAME"] == agentLabel  // launchd names its job this way
     // The store, or a daemon to ask, whichever comes first: a daemon starting meanwhile takes the store
     // for its whole life, and the agent's runs would wait behind it.
     while takeLock(wait: false) == nil {
         let connection = daemonConnection()
-        if let fd = connection.fd { close(fd); show(call(command, values, spawn: false)) }
+        if let fd = connection.fd { close(fd); show(unreached(call(command, values, spawn: false), file: sitesFile)) }
         if !connection.retryable { show(.failure(connection.failure)) }
         usleep(100_000)
     }
-    headless(timeout: values["timeout"] as? Double ?? 60) {
+    headless(timeout: values["timeout"] as? Double ?? 180) {
         keepSignedIn(Args(values: values)) { show($0) }
         return NSNull()
     }

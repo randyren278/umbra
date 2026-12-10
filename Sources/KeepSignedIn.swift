@@ -29,6 +29,14 @@ func launchctl(_ arguments: String...) -> Bool {
     return status == 0
 }
 
+/// The log exists before launchd opens it, readable by its owner only.
+func ensurePrivate(_ path: String) {
+    let fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0o600)
+    guard fd >= 0 else { return }
+    fchmod(fd, 0o600)
+    close(fd)
+}
+
 /// Installs the launch agent while any site in the file is kept signed in, and removes it once none
 /// is. It is rewritten each time, so it always runs this copy of Umbra with this sites file.
 func syncAgent(_ file: URL) throws {
@@ -43,7 +51,8 @@ func syncAgent(_ file: URL) throws {
     }
     var variables = ["UMBRA_SITES": file.path]
     variables["UMBRA_PROFILE"] = profile
-    let log = supportDir.appendingPathComponent(profileFile("keep-signed-in", "log")).path
+    let log = privateFile("keep-signed-in", "log").path
+    ensurePrivate(log)  // launchd would create it readable by everyone
     var program = Bundle.main.executableURL?.path ?? CommandLine.arguments[0]
     if let resolved = realpath(program, nil) {
         program = String(cString: resolved)
@@ -120,24 +129,96 @@ func keep(_ names: [String], _ on: Bool, file: URL) -> Result<[Site], UmbraError
 
 /// A request to the site, so it counts you as active, that also says whether you're still signed
 /// in: the probe, or the login page loaded for a site with neither probe nor cookie. A site with only
-/// a cookie is visited at its root, then its cookie decides.
-func visit(_ site: Site, done: @escaping (Signed) -> Void) {
+/// a cookie is visited at its root, then its cookie decides. `reached` says the site answered at all.
+func probe(_ site: Site, done: @escaping (_ result: Signed, _ reached: Bool) -> Void) {
+    Check.heard.remove(site.name)
     guard site.probeScript == nil, site.probeURL == nil, site.cookie != nil, let root = site.base.flatMap({ URL(string: "/", relativeTo: $0)?.absoluteURL }) else {
-        return Check.run(site, done: done)
+        let viaPage = site.probeScript != nil || site.probeURL == nil && site.cookie == nil  // answered by what a page showed
+        return Check.runNow(site) { done($0, viaPage ? $0 != .unknown : Check.heard.remove(site.name) != nil) }
     }
-    Check.visit(root) { Check.run(site, done: done) }
+    Check.visit(root) { reached in Check.runNow(site) { done($0, reached) } }
 }
 
-/// Visits each site at once, keeps the cookies they set, and answers with a line per site.
-func visitAll(_ chosen: [Site], reply: @escaping Reply) {
+/// One site's turn: its strategy's action, the check, and, when a session has just ended, a try at
+/// getting it back with no credentials (the site's page refreshing it, then its login URL following
+/// an identity provider). What happened is remembered, and a lapse is told to the person once.
+func tend(_ site: Site, _ memory: Memory, done: @escaping (Memory, Signed) -> Void) {
+    SiteLock.run(site.name) { release in
+        var memory = memory
+        let strategy = site.keepAlive?.rawValue ?? memory.strategy ?? "ping"
+        var seen = Date().timeIntervalSince1970  // when the site answered, not after a recovery's page loads
+        let finish = { (result: Signed, reached: Bool, by: String?) in
+            let event = Sessions.record(&memory, result, contact: reached, strategy: strategy, recoveredBy: by,
+                                        override: site.keepAlive, at: seen)
+            let say = { (kind: String, title: String, body: String) in
+                Notify.post(kind, site: site.name, title: title, body: body) { release(); done(memory, result) }
+            }
+            switch event {
+            case .lapse where !memory.notified:
+                memory.notified = true
+                say("signed-out", "\(site.name) signed out",
+                    "Run `umbra sign-in \(site.name)` to sign in again" + (memory.strategy == "remind" ? "; it ends sessions at a fixed age, so Umbra will tell you before the next one ends" : ""))
+            case .recovered: say("recovered", "\(site.name) signed in", "\(site.name) is signed in again")
+            case .remind:
+                say("remind", "\(site.name) will sign out soon", "Its sessions last about \(Int((memory.lifetime ?? 0).rounded())) seconds; run `umbra sign-in \(site.name)` to start a new one")
+            default: release(); done(memory, result)
+            }
+        }
+        let recover = { (result: Signed, reached: Bool) in
+            seen = Date().timeIntervalSince1970
+            guard result == .no, memory.state == "signedIn" else { return finish(result, reached, nil) }
+            let steps = [(site.appPage.flatMap { site.checkedByRequest ? $0 : nil }, "render"), (site.checkedByRequest ? URL(string: site.login) : nil, "sso")]
+                .compactMap { url, how in url.map { ($0, how) } }
+            func attempt(_ steps: ArraySlice<(URL, String)>) {
+                guard let (url, how) = steps.first else { return finish(.no, reached, nil) }
+                Refresh.run(url) {
+                    probe(site) { again, heard in again == .yes ? finish(.yes, heard, how) : attempt(steps.dropFirst()) }
+                }
+            }
+            attempt(steps[...])
+        }
+        let check = { probe(site, done: recover) }
+        guard strategy == "render", let page = site.appPage else { return check() }
+        expiryMark(site) { before in
+            Refresh.run(page) {
+                expiryMark(site) { after in
+                    if after > before + 1 { memory.moved = true }
+                    check()
+                }
+            }
+        }
+    }
+}
+
+/// Visits each site at once, keeps the cookies they set, and answers with a line per site. A
+/// scheduled run leaves alone a site it visited recently and checks a signed-out one hourly.
+func visitAll(_ chosen: [Site], scheduled: Bool = false, reply: @escaping Reply) {
     let at = ISO8601DateFormatter().string(from: Date())
+    var memories = Sessions.load()
     var found: [String: Signed] = [:]
+    var skipped: Set<String> = []
     let group = DispatchGroup()
     for site in chosen {
+        let memory = memories[site.name] ?? Memory()
+        if scheduled, !Sessions.due(memory, at: Date().timeIntervalSince1970) {
+            skipped.insert(site.name)
+            found[site.name] = memory.state == "signedIn" ? .yes : memory.state == "signedOut" ? .no : .unknown
+            continue
+        }
         group.enter()
-        visit(site) { found[site.name] = $0; group.leave() }
+        var finished = false
+        let end = { (result: Signed) in
+            guard !finished else { return }
+            finished = true
+            found[site.name] = result
+            group.leave()
+        }
+        tend(site, memory) { memories[site.name] = $0; end($1) }
+        // The run is answered whatever a site does: a site never goes unreported.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 110) { Check.why[site.name] = "no answer in 110 seconds"; end(.unknown) }
     }
     group.notify(queue: .main) {
+        Sessions.save(memories)
         persist {
             let states = chosen.map { site -> (Site, String) in
                 (site, found[site.name] == .yes ? "signedIn" : found[site.name] == .no ? "signedOut" : "unknown")
@@ -145,12 +226,24 @@ func visitAll(_ chosen: [Site], reply: @escaping Reply) {
             let text = states.map { site, state in
                 "\(at) \(site.name): " + ["signedIn": "signed in",
                                           "signedOut": "signed out; `umbra sign-in \(site.name)` signs in again"][state, default: "couldn't check (\(Check.why[site.name] ?? "the site didn't answer as expected"))"]
+                    + (skipped.contains(site.name) ? " (not due; last checked \(memories[site.name]?.checkedAt.map { ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: $0)) } ?? "never"))" : "")
             }.joined(separator: "\n")
-            if states.contains(where: { $0.1 == "signedOut" }) { return reply(.failure(UmbraError(3, text))) }
-            if states.contains(where: { $0.1 == "unknown" }) { return reply(.failure(UmbraError(4, text))) }
-            reply(.success(["at": at, "sites": states.map { ["site": $0.0.name, "state": $0.1] }, "text": text]))
+            let rows = states.map { site, state in
+                ["site": site.name, "state": state].merging(Sessions.describe(memories[site.name] ?? Memory(), override: site.keepAlive)) { mine, _ in mine }
+            }
+            if states.contains(where: { $0.1 == "signedOut" }) { return reply(.failure(UmbraError(3, text, details: ["sites": rows]))) }
+            if states.contains(where: { $0.1 == "unknown" }) { return reply(.failure(UmbraError(4, text, details: ["sites": rows]))) }
+            reply(.success(["at": at, "sites": rows, "text": text]))
         }
     }
+}
+
+/// What a client prints when the daemon never ran its keep-signed-in request in time: a line for
+/// every kept site, so none goes unreported.
+func unreached(_ result: Result<[String: Any], UmbraError>, file: URL) -> Result<[String: Any], UmbraError> {
+    guard case .failure(let error) = result, error.code == 2, let kept = try? readSites(file).filter({ $0.keepSignedIn == true }), !kept.isEmpty else { return result }
+    let at = ISO8601DateFormatter().string(from: Date())
+    return .failure(UmbraError(4, kept.map { "\(at) \($0.name): couldn't check (\(error.message))" }.joined(separator: "\n")))
 }
 
 /// The command, in the daemon or in a one-shot run: `site` names mark (or with --off unmark) those
@@ -159,6 +252,7 @@ func keepSignedIn(_ args: Args, reply: @escaping Reply) {
     let names = args.strings("sites")
     let file = args.string("sitesFile").map { URL(fileURLWithPath: $0) } ?? sitesFile
     requestSitesFiles.insert(file)  // its kept sites' cookies are kept too
+    ensurePrivate(privateFile("keep-signed-in", "log").path)
     if args.bool("off") {
         if names.isEmpty { return reply(.failure(UmbraError(64, "--off needs the sites to stop keeping signed in"))) }
         return reply(keep(names, false, file: file).map { chosen in
@@ -176,15 +270,15 @@ func keepSignedIn(_ args: Args, reply: @escaping Reply) {
         return reply(.failure(UmbraError(78, "could not read \(file.path): \(error)")))
     }
     if kept.isEmpty { return reply(.success(["sites": [], "text": "no site is kept signed in; `umbra keep-signed-in <site>` turns it on"])) }
-    visitAll(kept, reply: reply)
+    visitAll(kept, scheduled: args.bool("scheduled"), reply: reply)
 }
 
 func keepSignedInCommands() -> [Command] {
     [
-        Command(name: "keep-signed-in", help: "Keep sites from signing you out for being idle: Umbra visits each site marked keepSignedIn in the sites file every ten minutes, from a launch agent that runs this command. With site names, marks them (installing the agent) and visits them now; with --off, unmarks them (the agent goes with the last one). With no names, visits every marked site now. Prints a line per site; exits 3 if one is signed out, 4 if one couldn't be checked.",
+        Command(name: "keep-signed-in", help: "Keep sites from signing you out for being idle: Umbra visits each site marked keepSignedIn in the sites file every ten minutes, from a launch agent that runs this command. With site names, marks them (installing the agent) and visits them now; with --off, unmarks them (the agent goes with the last one). With no names, visits every marked site now. Each site gets what keeps its session alive (a request, its page loaded so its JavaScript refreshes the session, a login-URL retry, or a reminder before a fixed-age session ends), learned from its history and overridable with keepAlive in the sites file; a sign-out is notified once. Prints a line per site (with --json, also each site's strategy, state and learned limits); exits 3 if one is signed out, 4 if one couldn't be checked.",
                 params: [Param(name: "sites", kind: .array, help: "Site names from the sites file", positional: true),
                          Param(name: "off", kind: .boolean, help: "Stop keeping these sites signed in")],
-                usesTab: false, mcp: false, timeout: 60) { args, _, reply in
+                usesTab: false, mcp: false, timeout: 180) { args, _, reply in
             keepSignedIn(args, reply: reply)
         },
     ]
