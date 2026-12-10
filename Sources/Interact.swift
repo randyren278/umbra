@@ -305,6 +305,7 @@ func locate(_ tab: Tab, _ args: [String: Any], until deadline: Date, absent: Dou
                 switch info["status"] as? String {
                 case "ok":
                     if let learned = info["learn"] { tab.extras["learned"] = learned }
+                    if info["healed"] as? Bool == true { tab.extras["healed"] = [info["healedFrom"] as? String ?? "", info["ref"] as? String ?? ""] }
                     return done(.success(info))
                 case "error": return done(.failure(UmbraError(64, info["message"] as? String ?? "can't act on that")))
                 default: why = info["message"] as? String ?? why
@@ -440,6 +441,11 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, deadline: Date, d
 func outcome(_ tab: Tab, _ before: Before, _ did: String, _ fields: [String: Any]) -> [String: Any] {
     var result = fields
     var text = did
+    if let healed = tab.extras.removeValue(forKey: "healed") as? [String] {
+        result["healed"] = true
+        result["healedFrom"] = healed[0]
+        text += " (healed: \(healed[0]) was gone; found the same element as \(healed[1]))"
+    }
     let title = fields["title"] as? String ?? "", url = fields["url"] as? String ?? ""
     let page = "\(title.isEmpty ? "(no title)" : title) · \(url)"
     if let name = fields["newTab"] as? String {
