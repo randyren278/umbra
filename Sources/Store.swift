@@ -78,7 +78,21 @@ extension HTTPCookie {
 
 let safariVersion = Bundle(path: "/Applications/Safari.app")?.infoDictionary?["CFBundleShortVersionString"] as? String ?? "26.0"
 
+// Typing into a page asks the system spell checker, grammar checker and candidate list about every
+// edit, and when its server is slow each ask waits out a timeout (670 "NSSpellServer ... timed out"
+// lines in a daemon log). The argument domain is read first and never written to disk, so the
+// owner's own settings stay as they are for every other app.
+private let quietText: Void = {
+    let off = ["NSAutomaticTextCompletionEnabled", "NSAutomaticSpellingCorrectionEnabled", "NSAutomaticQuoteSubstitutionEnabled",
+               "NSAutomaticDashSubstitutionEnabled", "NSAutomaticPeriodSubstitutionEnabled", "NSAutomaticCapitalizationEnabled",
+               "NSAutomaticTextReplacementEnabled", "WebContinuousSpellCheckingEnabled", "WebGrammarCheckingEnabled",
+               "WebAutomaticSpellingCorrectionEnabled", "WebAutomaticQuoteSubstitutionEnabled", "WebAutomaticDashSubstitutionEnabled",
+               "WebAutomaticTextReplacementEnabled", "WebAutomaticLinkDetectionEnabled"]
+    UserDefaults.standard.setVolatileDomain(Dictionary(uniqueKeysWithValues: off.map { ($0, false) }), forName: UserDefaults.argumentDomain)
+}()
+
 func configuration(dataStore: WKWebsiteDataStore? = nil) -> WKWebViewConfiguration {
+    quietText
     let config = WKWebViewConfiguration()
     config.websiteDataStore = dataStore ?? store
     // WebKit writes the rest of Safari's user agent around this, so sites see Safari.
