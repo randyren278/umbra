@@ -117,6 +117,8 @@ A batch runs 1–64 supported steps sequentially and stops at the first error. E
 </details>
 <!-- /umbra-figure -->
 
+A step whose target is missing once the page has settled (loaded, no fetch or XHR under way, no DOM change for 1 s; at most 3 s on a page that never settles) fails and returns the page's interactive snapshot and URL, so the caller can choose again instead of waiting out the deadline. An element the page renders shortly after a click is still found. For one that takes longer, give the step a `before` condition, as `#save` has above, or its own `timeout` in `args`; either waits as long as it says.
+
 For a reusable workflow, save this JSON as `workflow.json`:
 
 ```json

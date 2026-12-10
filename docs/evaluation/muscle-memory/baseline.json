@@ -1,0 +1,504 @@
+{
+ "date": "2026-12-09",
+ "machine": {
+  "model": "MacBookPro18,3",
+  "cpu": "Apple M1 Pro",
+  "cores": 8,
+  "memory_gb": 16,
+  "macos": "27.0.1",
+  "build": "26A434",
+  "python": "3.13.13",
+  "load_average": [
+   5.94,
+   3.74,
+   3.74
+  ],
+  "umbra_commit": "5391ef6"
+ },
+ "umbra": "umbra 0.4.1",
+ "tokenizer": "characters / 4 (tiktoken not installed)",
+ "runs": 10,
+ "levels": {
+  "0": {
+   "teach": [
+    {
+     "ms": 96.6,
+     "ok": true,
+     "collateral": [],
+     "decisions": 11,
+     "tokens": 1070,
+     "escalations": []
+    },
+    {
+     "ms": 90.7,
+     "ok": true,
+     "collateral": [],
+     "decisions": 11,
+     "tokens": 1070,
+     "escalations": []
+    },
+    {
+     "ms": 97.5,
+     "ok": true,
+     "collateral": [],
+     "decisions": 11,
+     "tokens": 1070,
+     "escalations": []
+    },
+    {
+     "ms": 87.3,
+     "ok": true,
+     "collateral": [],
+     "decisions": 11,
+     "tokens": 1070,
+     "escalations": []
+    },
+    {
+     "ms": 99.1,
+     "ok": true,
+     "collateral": [],
+     "decisions": 11,
+     "tokens": 1070,
+     "escalations": []
+    },
+    {
+     "ms": 91.5,
+     "ok": true,
+     "collateral": [],
+     "decisions": 11,
+     "tokens": 1070,
+     "escalations": []
+    },
+    {
+     "ms": 87.2,
+     "ok": true,
+     "collateral": [],
+     "decisions": 11,
+     "tokens": 1070,
+     "escalations": []
+    },
+    {
+     "ms": 97.4,
+     "ok": true,
+     "collateral": [],
+     "decisions": 11,
+     "tokens": 1070,
+     "escalations": []
+    },
+    {
+     "ms": 96.7,
+     "ok": true,
+     "collateral": [],
+     "decisions": 11,
+     "tokens": 1070,
+     "escalations": []
+    },
+    {
+     "ms": 142.8,
+     "ok": true,
+     "collateral": [],
+     "decisions": 11,
+     "tokens": 1070,
+     "escalations": []
+    }
+   ],
+   "blind": [
+    {
+     "ms": 80.7,
+     "ok": true,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 4,
+     "escalations": []
+    },
+    {
+     "ms": 79.9,
+     "ok": true,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 4,
+     "escalations": []
+    },
+    {
+     "ms": 81.6,
+     "ok": true,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 4,
+     "escalations": []
+    },
+    {
+     "ms": 82.0,
+     "ok": true,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 4,
+     "escalations": []
+    },
+    {
+     "ms": 79.0,
+     "ok": true,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 4,
+     "escalations": []
+    },
+    {
+     "ms": 80.0,
+     "ok": true,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 4,
+     "escalations": []
+    },
+    {
+     "ms": 81.0,
+     "ok": true,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 4,
+     "escalations": []
+    },
+    {
+     "ms": 83.1,
+     "ok": true,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 4,
+     "escalations": []
+    },
+    {
+     "ms": 79.8,
+     "ok": true,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 4,
+     "escalations": []
+    },
+    {
+     "ms": 101.3,
+     "ok": true,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 4,
+     "escalations": []
+    }
+   ]
+  },
+  "1": {
+   "teach": [],
+   "blind": [
+    {
+     "ms": 12002.0,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: batch exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12007.1,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: step 2/11 command: fill exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12002.2,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: step 2/11 command: fill exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12001.6,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: batch exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12004.3,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: step 2/11 command: fill exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12001.5,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: batch exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12003.0,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: step 2/11 command: fill exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12004.5,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: batch exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12006.5,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: batch exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12004.9,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: batch exceeded its request deadline"
+     ]
+    }
+   ]
+  },
+  "2": {
+   "teach": [],
+   "blind": [
+    {
+     "ms": 12003.0,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: batch exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12006.0,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: step 2/11 command: fill exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12003.8,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: step 2/11 command: fill exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12005.7,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: batch exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12003.7,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: batch exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12004.8,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: step 2/11 command: fill exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12004.2,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: step 2/11 command: fill exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12002.7,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: batch exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12006.1,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: step 2/11 command: fill exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12006.9,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: batch exceeded its request deadline"
+     ]
+    }
+   ]
+  },
+  "3": {
+   "teach": [],
+   "blind": [
+    {
+     "ms": 12005.8,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: batch exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12006.0,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: batch exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12002.7,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: step 2/11 command: fill exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12001.6,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: batch exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12003.6,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: step 2/11 command: fill exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12005.5,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: batch exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12002.1,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: step 2/11 command: fill exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12007.0,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: step 2/11 command: fill exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12003.2,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: step 2/11 command: fill exceeded its request deadline"
+     ]
+    },
+    {
+     "ms": 12007.4,
+     "ok": false,
+     "collateral": [],
+     "decisions": 1,
+     "tokens": 0,
+     "escalations": [
+      "batch: batch exceeded its request deadline"
+     ]
+    }
+   ]
+  }
+ }
+}

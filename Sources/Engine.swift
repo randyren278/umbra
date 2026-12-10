@@ -7,6 +7,9 @@ let umbraWorld = WKContentWorld.world(name: "umbra")
 
 /// Per-tab instrumentation (console, network, blocking…) that lanes install before a tab's first load.
 var tabSetups: [(Tab) -> Void] = []
+/// Brings the spare tab up to date when it is handed out: settings that changed since it was made
+/// (block --all) apply to it as to any new tab.
+var spareSyncs: [(Tab) -> Void] = []
 
 let downloadsDir: URL = {
     let dir = FileManager.default.homeDirectoryForCurrentUser
@@ -89,10 +92,10 @@ private final class FormState: NSObject, WKScriptMessageHandler {
 
 final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, NSWindowDelegate {
     let id = UUID()
-    let name: String
+    var name: String                                 // set once, when a spare becomes a tab
     var opener: UUID?
     let web: WKWebView
-    let nonvisual: Bool
+    var nonvisual: Bool
     private var renderWindow: NSWindow?
     var windowCreated: Bool { renderWindow != nil }
     var rendered: Bool { renderWindow?.isVisible ?? false }
@@ -529,11 +532,36 @@ final class Engine {
     private var counter = 0
     private var closedIdle: Set<String> = []  // so a command naming one hears why it is gone
 
+    /// One windowless web view with its web process already running, so a new tab skips the launch.
+    private var spare: Tab?
+
+    func warm() {
+        guard spare == nil, runtime.pressure != "critical" else { return }
+        let tab = Tab(name: "", configuration: configuration(), engine: self, nonvisual: true)
+        tab.web.loadHTMLString("", baseURL: nil)
+        spare = tab
+    }
+
+    func dropSpare() {
+        spare?.web.stopLoading()
+        spare = nil
+    }
+
     @discardableResult
     func open(name: String?, config: WKWebViewConfiguration? = nil, select: Bool = true, nonvisual: Bool = false) -> Tab {
         counter += 1
-        let tab = Tab(name: name ?? (tabs.isEmpty ? "main" : "tab-\(counter)"),
-                      configuration: config ?? configuration(), engine: self, nonvisual: nonvisual)
+        let named = name ?? (tabs.isEmpty ? "main" : "tab-\(counter)")
+        let tab: Tab
+        if config == nil, let spare, !spare.web.isLoading {  // a spare still loading its empty page could finish over the first real load
+            self.spare = nil
+            tab = spare
+            tab.name = named
+            for sync in spareSyncs { sync(tab) }
+            if !nonvisual { tab.nonvisual = false; tab.conceal() }
+        } else {
+            tab = Tab(name: named, configuration: config ?? configuration(), engine: self, nonvisual: nonvisual)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.warm() }
         tabs.append(tab)
         closedIdle.remove(tab.name)
         if select || current == nil { current = tab }
@@ -562,6 +590,7 @@ final class Engine {
     @discardableResult
     func reclaim(critical: Bool, pressured: Bool = true) -> Int {
         guard pressured else { return 0 }
+        if critical { dropSpare() }
         var reclaimed = 0
         for tab in tabs where tab.busy == 0 && tab.handoff == nil && tab.activeDownloads == 0 && !tab.dirty && tab.loading.isEmpty && runtime.lease(tab) == nil && !runtime.jobs.contains(where: { $0.tab === tab }) {
             guard Date().timeIntervalSince(tab.lastUsed) > (critical ? 5 : 30) else { continue }

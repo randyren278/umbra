@@ -241,6 +241,14 @@ func instrument(_ tab: Tab) {
     }
 }
 
+/// A spare tab made before a `block --all` change: blocks exactly what every tab now blocks.
+func syncBlocked(_ tab: Tab) {
+    let state = observed(tab), controller = tab.web.configuration.userContentController
+    for kind in state.blocked.subtracting(blockedEverywhere) { ruleLists[kind].map(controller.remove) }
+    for kind in blockedEverywhere.subtracting(state.blocked) { ruleLists[kind].map(controller.add) }
+    state.blocked = blockedEverywhere.filter { ruleLists[$0] != nil }
+}
+
 // MARK: Console and network
 
 let levels = ["debug": 0, "log": 1, "info": 1, "warn": 2, "error": 3]

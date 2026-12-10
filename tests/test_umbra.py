@@ -1053,6 +1053,24 @@ class SignInTests(UmbraCase):
         self.assertEqual(json.loads(sites.read_text()), [entry])
         umbra('stop', profile=self.profile)
 
+    def test_save_knows_well_known_sites_and_refuses_shared_sign_in_pages(self):
+        # Neither needs the network: a well-known site's login page is known, and a shared one is refused as typed.
+        entry = {'name': 'Code', 'domain': 'github.com', 'login': 'https://github.com/login'}
+        sites = write_sites([entry])
+        for name in ['github', 'GitHub', 'github.com', 'https://www.github.com/']:
+            with self.subTest(name):
+                r = self.umbra('sign-in', name, '--save', 'Gh', '--timeout', '5', sites=sites)
+                self.assertExit(r, 64)
+                self.assertSays(r, 'Code (github.com) is already one of your sites')
+        for link in ['https://accounts.google.com/o/oauth2/v2/auth?client_id=x', 'https://login.microsoftonline.com/common/oauth2/authorize',
+                     'https://ubc.okta.com/app/canvas/sso/saml']:
+            with self.subTest(link):
+                r = self.umbra('sign-in', link, '--save', 'Canvas', '--timeout', '5', sites=sites)
+                self.assertExit(r, 64)
+                self.assertSays(r, 'a sign-in page many sites share')
+        self.assertEqual(json.loads(sites.read_text()), [entry])
+        umbra('stop', profile=self.profile)
+
     def test_a_malformed_sites_file_exits_78_for_every_command(self):
         broken = TMP / 'broken-sites.json'
         broken.write_text('[{"name": "x", "domain": ')

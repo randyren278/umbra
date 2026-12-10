@@ -52,10 +52,20 @@ func observeCommands() -> [Command] {
     }
     return [
         Command(name: "observe", help: "Observe the page, or return a line replacement patch against --since baseline. Baselines are document-local, at most 8 and 512 KiB of serialized UTF-16 content per tab, including metadata. Missing/evicted/navigation baselines return full content and metadata. Apply patch.start and patch.delete to the requested baseline's snapshot lines, then insert patch.lines. Delta metadata (refs, url, title, truncated, depthLimited, doc) inherits from that baseline when omitted. changed reports outline changes only. Use identical scope/budgets for deltas.",
-                params: observationParams + [Param(name: "since", kind: .string, help: "Baseline token returned by an earlier observe")]) { args, engine, reply in
+                params: observationParams + [Param(name: "since", kind: .string, help: "Baseline token returned by an earlier observe, or last: this tab's previous observation with the same options (\"no change\" when nothing changed)")]) { args, engine, reply in
             switch observationOptions(args) {
             case .failure(let error): reply(.failure(error))
-            case .success(let options): run("observe", options, engine, args, reply)
+            case .success(var options):
+                // since=last: against this tab's previous observation with the same options, kept here
+                guard options["since"] as? String == "last", case .success(let tab) = engine.tab(args) else { return run("observe", options, engine, args, reply) }
+                let key = "observe:" + ["interactive", "scope", "max", "depth"].map { "\(options[$0] ?? "")" }.joined(separator: "|")
+                options["since"] = tab.extras[key] as? String ?? ""
+                run("observe", options, engine, args) { result in
+                    guard case .success(var value) = result else { return reply(result) }
+                    tab.extras[key] = value["baseline"]
+                    if value["mode"] as? String == "delta", value["changed"] as? Bool == false { value["text"] = "no change" }
+                    reply(.success(value))
+                }
             }
         },
         Command(name: "extract", help: "Deterministically extract table rows/cells, typed form fields, or list items with source refs. Password values are omitted. JSON Schema subset: type, properties, required, additionalProperties, items, bounds, enum and const. Unsupported constraints fail explicitly.",

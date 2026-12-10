@@ -19,7 +19,7 @@ if let index = args.firstIndex(of: "--profile"), index + 1 < args.count {
 }
 
 registry = coreCommands() + interactCommands() + captureCommands() + signInCommands() + keepSignedInCommands()
-registry += runtimeCommands() + observeCommands() + executionCommands() + resourceCommands() + inspectorCommands()
+registry += runtimeCommands() + observeCommands() + executionCommands() + recipeCommands() + habitCommands() + resourceCommands() + inspectorCommands()
 registry += recordingCommands()
 registry += frameCommands()
 registry += eventCommands()
@@ -34,6 +34,7 @@ while args.count >= 2, globalParams.map({ "--" + $0.name }).contains(args[0]) {
     leading += args.prefix(2)
     args.removeFirst(2)
 }
+let opensApp = args.isEmpty && leading.isEmpty
 let command = args.isEmpty ? "sign-in" : args.removeFirst()
 args += leading
 
@@ -149,7 +150,7 @@ if !["update", "mcp", "serve", "help", "-h", "--help", "version", "--version", "
 switch command {
 case "help", "-h", "--help":
     let special = [
-        "sign-in": "usage: umbra sign-in [site or URL ...] [--save NAME] [--timeout SECONDS]\n\nShows the person Umbra's sign-in window; opening Umbra.app does the same. With no sites it lists every site in ~/.config/umbra/sites.json (or $UMBRA_SITES: [{name, domain, login, cookie | probe, keepSession}]) and whether each is signed in, and returns at once. With site names or login URLs, it opens the login page of each one still signed out and returns once all are signed in (exit 0), or exits 3 if the window is closed first, 2 after --timeout (default 900). A signed-in site is never loaded: its page closes the moment the sign-in lands, so the window can't be used to browse. A URL has no check: the person clicks Done. An unknown site name exits 64. With --save NAME (refused, exit 64, if the name or domain is already listed), a login URL becomes a site in the sites file (as the window's Add Account does): Umbra learns the cookie its sign-in sets, so from then on it is checked like the others and agents can use it. The daemon shows the window, so other commands keep working meanwhile.",
+        "sign-in": "usage: umbra sign-in [site or URL ...] [--save NAME] [--timeout SECONDS]\n\nShows the person Umbra's sign-in window; opening Umbra.app does the same. With no sites it lists every site in ~/.config/umbra/sites.json (or $UMBRA_SITES: [{name, domain, login, cookie | probe, keepSession}]) and whether each is signed in, and returns at once. With site names or login URLs, it opens the login page of each one still signed out and returns once all are signed in (exit 0), or exits 3 if the window is closed first, 2 after --timeout (default 900). A signed-in site is never loaded: its page closes the moment the sign-in lands, so the window can't be used to browse. A URL has no check: the person clicks Done. An unknown site name exits 64. With --save NAME (refused, exit 64, if the name or domain is already listed), the one site named becomes a site in the sites file (as the window's Add Account does): a login URL as it is, or the site's address (github.com) or a well-known name (GitHub), whose login page Umbra finds: a known one, else the sign-in its home page links to, else the home page. A sign-in page many sites share (accounts.google.com, login.microsoftonline.com) is refused: name the site itself. Umbra learns the cookie its sign-in sets, so from then on it is checked like the others and agents can use it. The daemon shows the window, so other commands keep working meanwhile.",
         "mcp": "usage: umbra mcp [--print-config]\n\nServes every command as an MCP tool over stdio (JSON-RPC), sharing live tabs with the CLI through this profile's daemon. --print-config prints setup snippets for Claude Code, Codex, Claude Desktop and Cursor.",
         "schema": "usage: umbra schema\n\nEvery daemon command with its description, usage line and JSON Schema for its parameters, as JSON.",
         "update": "usage: umbra update [--check] [--auto on|off]\n\nInstalls the latest Umbra from GitHub Releases in place of this one (its daemons stop first; sign-ins and keep-signed-in jobs stay), after checking the download's sha256, signature and version. --check only says whether a newer release exists. --auto on lets an idle daemon install a new release by itself (the Accounts window's checkbox), --auto off stops that. A release build checks once a day and says so here, to agents over MCP and in the Accounts window; UMBRA_UPDATES=off turns all of it off. A build from source updates with git pull && make install.",
@@ -269,10 +270,12 @@ case "sign-in":
     let context = requestContext()
     let timeout = seconds("--timeout", default: 900)
     let save = option("--save")
-    if case .failure(let error) = resolveSites(args) { fail(error.code, error.message) }
+    // An account being added may be named by its address: the daemon finds its login page.
+    if save == nil || args.count != 1, case .failure(let error) = resolveSites(args) { fail(error.code, error.message) }
     var values: [String: Any] = ["sites": args, "timeout": timeout, "sitesFile": sitesFile.path]
     values.merge(context) { _, new in new }
     values["save"] = save
+    if opensApp { values["_opensApp"] = true }
     show(call("sign-in", values))
 
 case "keep-signed-in":

@@ -71,6 +71,7 @@ final class Daemon {
     func run() -> Never {
         // A client that hangs up mid-reply must not take every tab down with it.
         signal(SIGPIPE, SIG_IGN)
+        SignInWindow.engine = engine
         engine.runtime.connectionCount = { [weak self] in
             guard let self else { return 0 }
             self.connectionLock.lock(); defer { self.connectionLock.unlock() }
@@ -218,7 +219,7 @@ final class DaemonApp: NSObject, NSApplicationDelegate {
     init(_ daemon: Daemon) { self.daemon = daemon }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        SignInWindow.request((try? readSites()) ?? [], timeout: 0) { _ in }
+        SignInWindow.request((try? readSites()) ?? [], opensApp: true, timeout: 0) { _ in }
         return false
     }
 

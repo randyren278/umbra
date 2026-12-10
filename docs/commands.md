@@ -247,7 +247,13 @@ Native pointer and keyboard paths produce trusted input. Actions wait for action
 </details>
 <!-- /umbra-figure -->
 
-`batch` and `workflow` carry agent/task/deadline at the coordinator level; put each target `tab` in the step's `args`. See [recovery and safety limits](runtime/README.md#batch-known-steps-and-checkpoint-a-workflow).
+`batch` and `workflow` carry agent/task/deadline at the coordinator level; put each target `tab` in the step's `args`. See [recovery and safety limits](runtime/README.md#batch-known-steps-and-checkpoint-a-workflow). A step whose target is still missing once the page has settled (loaded, no fetch or XHR under way, no DOM change for 1 s; 3 s at most) fails with the page's interactive snapshot and URL (give the step its own `timeout` to wait longer), and a finished `batch` answers with the page's change.
+
+Automatic task learning and replay are deprecated for this release. Use `batch` for known steps and `workflow` for tracked, repeatable work.
+
+- `observe --since last`: only what changed since this tab's previous observation with the same options; `no change` when nothing did.
+- `at-login on|off`: a launch agent keeps this profile's daemon running from login (it runs `status` every 5 minutes).
+- `habits [--warm] [--schedule on|off] [--forget]`: shows which pages this profile opens and when, using the origin and path. `--warm` opens the pages usually used around the current hour in windowless tabs.
 
 ### Frames and coordinates
 

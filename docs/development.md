@@ -58,7 +58,7 @@ The suite never takes your focus, so you can keep working while it runs. It sets
 ## Development
 
 ```sh
-make build     # build/Umbra.app (BUILD=dir builds elsewhere), signed ad hoc as com.randyren.umbra
+make build     # build/Umbra.app (BUILD=dir builds elsewhere), signed as com.randyren.umbra (see below)
 make icon      # regenerate the logo, icon, banner and how-it-works diagram (assets/build.py)
 make release   # universal build-release/Umbra.app, zipped as dist/Umbra-<version>.zip with its .sha256
 make help      # list targets and overrides

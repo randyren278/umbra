@@ -25,7 +25,7 @@ shard=${UMBRA_SHARD:-0/1}
 index=${shard%/*} count=${shard#*/}
 export UMBRA_SHARD=$shard
 # Seconds each smaller suite took on a hosted CI runner, to deal them out evenly.
-weights=(test_runtime:85 test_execution:62 test_idle_cancel:29 test_observe:28 test_update:28 test_resource_cleanup:27
+weights=(test_runtime:85 test_execution:62 test_recipe_safety:45 test_learning_safety:40 test_recipes:25 test_learning:20 test_login_page:5 test_habits:10 test_activity:12 test_welcome:24 test_idle_cancel:29 test_observe:28 test_update:28 test_resource_cleanup:27
          test_condition_wait:26 test_semantic:26 test_capture_cancel:24 test_low_memory:22 mcp_conformance:21 test_frames:21
          test_process_metrics:20 test_request_identity:16 test_watch_cleanup:16 test_install:15 test_events:13
          test_observation_efficiency:12 test_benchmark_cleanup:10 test_mcp_runtime:9 test_transport_pressure:8

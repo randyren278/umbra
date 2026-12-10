@@ -5,6 +5,7 @@ import WebKit
 
 func captureCommands() -> [Command] {
     tabSetups.append(instrument)
+    spareSyncs.append(syncBlocked)
     var commands: [Command] = [screenshotCommand, pdfCommand]
     commands += readingCommands
     commands += [consoleCommand, networkCommand, blockCommand, viewportCommand, infoCommand]

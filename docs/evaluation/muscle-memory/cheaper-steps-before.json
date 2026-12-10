@@ -1,0 +1,48 @@
+{
+ "date": "2026-12-09",
+ "machine": {
+  "model": "MacBookPro18,3",
+  "cpu": "Apple M1 Pro",
+  "cores": 8,
+  "memory_gb": 16,
+  "macos": "27.0.1",
+  "build": "26A434",
+  "python": "3.13.13",
+  "load_average": [
+   1.75,
+   2.42,
+   3.83
+  ],
+  "umbra_commit": "5391ef6 + uncommitted Sources changes"
+ },
+ "umbra": "umbra 0.4.1",
+ "tokenizer": "characters / 4 (tiktoken not installed)",
+ "newTabRead/default": {
+  "p50": 104.5,
+  "p95": 118.7,
+  "n": 20
+ },
+ "newTabRead/nonvisual": {
+  "p50": 94.2,
+  "p95": 118.6,
+  "n": 20
+ },
+ "lookAgain": {
+  "full": {
+   "p50": 232.0,
+   "p95": 234,
+   "n": 60
+  },
+  "delta": {
+   "p50": 216.0,
+   "p95": 218,
+   "n": 60
+  },
+  "ratio": 1.07
+ },
+ "firstCommand/warmDaemon": {
+  "p50": 13.0,
+  "p95": 14.1,
+  "n": 20
+ }
+}

@@ -6,7 +6,18 @@ All notable changes to Umbra are recorded here. Versions follow [Semantic Versio
 
 ### Changed
 
+- The first time you open Umbra after installing or updating, the braille eclipse fades in before the Accounts window. Press a key or click to continue. Set `UMBRA_WELCOME=0` to skip it.
 - Opening the Accounts window asks GitHub for a new release unless it asked within the last hour, so the Update banner doesn't wait for the daemon's daily check.
+- A `batch` or `workflow` step whose target is missing fails once the page has settled (loaded, no fetch or XHR under way, no DOM change for 1 s; 3 s at most) instead of after a fixed 0.15 s. A target the page renders a moment after a click (a 700 ms timer) is found again, as before fail-fast; a step that needs longer still takes a `before` condition or its own `timeout`.
+
+### Fixed
+
+- Sign-in link discovery starts at the site’s home page when it links to a shared provider. Page warming skips likely one-time links, and habits omit path segments that look like tokens.
+- The spare tab follows `block --all`. Launch agents are written off the main thread. The Add Account sheet waits for a whole address before looking it up; a site whose home page redirects to another host starts its sign-in at the home page; okta.com, auth0.com, login.microsoft.com and hosts with a trailing dot count as shared sign-in pages. Warming habits never opens sign-out or delete-style pages. The Activity log holds at most 10,000 commands. The hero animation stops while the window is hidden and follows Reduce Motion as it changes.
+
+### Deprecated
+
+- Automatic task learning and recipe replay are disabled in the regular app and agent tools after missing the repeat-task efficiency target.
 
 ## 0.4.1 - 2026-12-09
 

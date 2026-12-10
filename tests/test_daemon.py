@@ -1225,6 +1225,35 @@ class SignInWindowTests(SessionCase):
         self.assertEqual(r.text, 'Learnt: signed in\n')
         self.assertEqual(self.logins(), ['/login-learn'])
 
+    def test_an_account_added_by_its_address_starts_at_its_sign_in(self):
+        # The person types the site's address: Umbra opens the sign-in its home page links to, or the
+        # home page when that is where signing in starts. The domain is always the site's.
+        idp = self.srv.url('/idp/authorize?client=shop', 'localhost')
+        self.srv.page('/idp/authorize', '<title>Sign in</title><input type=password>')
+        self.srv.page('/account/login', '<title>Log in</title><input type=password>')
+        home = '<title>Shop</title><a href="/pricing">Pricing</a><a href="/join">Sign up</a><a href="/help/login">Help logging in</a>'
+        cases = [
+            # (case, home page, login saved, the page the window opens, requests for it: the search's and the window's)
+            ('a sign-in link', lambda h: h.reply(200, home + '<a class=nav href="/account/login"><span>Log in</span></a>'), '/account/login', '/account/login', 1),
+            ('a sign-in on another host', lambda h: h.reply(200, home + f'<a href="{idp}" aria-label="Sign in"></a>'), idp, '/idp/authorize', 1),
+            ('a home page that redirects to single sign-on', lambda h: h.redirect(idp), '/', '/idp/authorize', 2),
+            ('a home page that is the sign-in', lambda h: h.reply(200, '<form><input name=u><input type="password"></form>'), '/', '/', 2),
+            ('no sign-in link', lambda h: h.reply(200, home), '/', '/', 2),
+        ]
+        for case, route, login, opened, times in cases:
+            with self.subTest(case):
+                self.sites = base.write_sites([])
+                self.srv.route('/')(route)
+                self.mark = len(self.srv.log)
+                r = self.run_umbra('sign-in', self.srv.url('/'), '--save', 'Shop', '--timeout', '3')
+                self.assertExit(r, 2)  # nobody signs in
+                login = login if login.startswith('http') else self.srv.url(login)
+                self.assertEqual(json.loads(self.sites.read_text()), [{'name': 'Shop', 'domain': '127.0.0.1', 'login': login}])
+                self.assertEqual(len(self.requests(opened)), times, 'the window opens the page saved')
+                self.assertEqual(self.requests('/pricing') + self.requests('/join'), [], 'only the sign-in link is followed')
+                self.assertExit(self.run_umbra('stop'), 0)
+        del self.srv.routes['/']
+
     def test_the_callers_sites_file_counts_not_the_daemons(self):
         self.assertExit(self.run_umbra('tabs'), 0)  # the daemon starts with self.sites
         other = base.write_sites([{'name': 'Other', 'domain': '127.0.0.1', 'login': self.srv.url('/login-xhr'), 'cookie': 'sess'}])

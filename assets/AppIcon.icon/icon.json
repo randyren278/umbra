@@ -1,0 +1,48 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "srgb:0.12157,0.12157,0.14510,1.00000",
+      "srgb:0.05098,0.05098,0.06275,1.00000"
+    ]
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "bead.svg",
+          "name": "bead",
+          "glass": false
+        },
+        {
+          "image-name": "moon.svg",
+          "name": "moon",
+          "glass": false
+        },
+        {
+          "image-name": "sun.svg",
+          "name": "sun",
+          "glass": false
+        },
+        {
+          "image-name": "corona.svg",
+          "name": "corona",
+          "glass": false,
+          "opacity": 0.75
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

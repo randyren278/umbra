@@ -32,7 +32,9 @@ def main():
     failures = []
     icon_receipt = json.loads((HERE / 'AppIcon.json').read_text())
     for key, source in [('source', build.icon().encode()), ('smallSource', build.icon(small=True).encode()),
-                        ('icns', (HERE / 'AppIcon.icns').read_bytes())]:
+                        ('icns', (HERE / 'AppIcon.icns').read_bytes()),
+                        ('layers', json.dumps([build.ICON_JSON, build.layers()], sort_keys=True).encode()),
+                        ('car', (HERE / 'Assets.car').read_bytes())]:
         if icon_receipt.get(key) != hashlib.sha256(source).hexdigest():
             failures.append(f'AppIcon.icns: stale {key}; regenerate with make icon')
     files = sorted(HERE.rglob("*.svg"))

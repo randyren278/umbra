@@ -285,10 +285,16 @@ func settled(_ tab: Tab, limit: Double = 5, _ then: @escaping () -> Void) {
 }
 
 /// Retries `prepare` until the target is actionable (attached, visible, enabled, in view, not
-/// covered) or the deadline passes, then answers with where to act.
-func locate(_ tab: Tab, _ args: [String: Any], until deadline: Date, done: @escaping (Result<[String: Any], UmbraError>) -> Void) {
+/// covered) or the deadline passes, then answers with where to act. With `absent`, a target still
+/// missing once the page has settled (loaded, no fetch or XHR under way, no DOM change for `absent`
+/// seconds) fails at once: a step of a batch or recipe. A page that never settles fails after three
+/// times that. A target the page renders a moment later (after a timer or a fetch) is still waited for.
+func locate(_ tab: Tab, _ args: [String: Any], until deadline: Date, absent: Double? = nil, done: @escaping (Result<[String: Any], UmbraError>) -> Void) {
     var tries = 0
+    var missing: Date?
     let started = Date(), operation = tab.operation
+    var args = args
+    if let learn = tab.extras["learn"] { args["learn"] = learn }  // an agent's action Umbra is learning from (Recipes)
     func attempt() {
         guard operation == tab.operation else { return }
         tab.umbra("prepare", args) { result in
@@ -297,10 +303,20 @@ func locate(_ tab: Tab, _ args: [String: Any], until deadline: Date, done: @esca
             switch result {
             case .success(let info):
                 switch info["status"] as? String {
-                case "ok": return done(.success(info))
+                case "ok":
+                    if let learned = info["learn"] { tab.extras["learned"] = learned }
+                    return done(.success(info))
                 case "error": return done(.failure(UmbraError(64, info["message"] as? String ?? "can't act on that")))
                 default: why = info["message"] as? String ?? why
                 }
+                if let absent, info["status"] as? String == "missing", !tab.web.isLoading {
+                    let since = missing ?? Date(), quiet = (info["quiet"] as? Double ?? 0) / 1000
+                    missing = since
+                    let still = Date().timeIntervalSince(since)
+                    if (still >= absent && quiet >= absent && inflightRequests(tab) == 0) || still >= absent * 3 {
+                        return done(.failure(UmbraError(4, why, details: ["missing": args["target"] ?? ""])))
+                    }
+                } else { missing = nil }
             case .failure(let error): why = error.message
             }
             guard Date() < deadline else {
@@ -538,7 +554,7 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
 /// fill and type: focus the field with a native click unless it has focus, then enter the text.
 func typeInto(_ tab: Tab, _ args: Args, target: String, text: String, clear: Bool, reply: @escaping Reply) {
     let (act, _) = deadlines(args)
-    locate(tab, ["target": target, "action": clear ? "fill" : "type"], until: act) { located in
+    locate(tab, ["target": target, "action": clear ? "fill" : "type"], until: act, absent: args.number("_absent")) { located in
         guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
         let start = { (clicked: Bool) in
             enter(text, tab, info, clear: clear, clicked: clicked) { result in
@@ -677,7 +693,7 @@ func interactCommands() -> [Command] {
             switch modifierFlags(args.string("modifiers")) { case .success(let f): flags = f; case .failure(let e): return reply(.failure(e)) }
             let count = max(1, min(3, Int(exactly: (args.number("count") ?? 1).rounded()) ?? 1))
             let (act, total) = deadlines(args)
-            locate(tab, ["target": args.string("target") ?? "", "action": "click", "arm": button == "right" ? "right" : "click"], until: act) { located in
+            locate(tab, ["target": args.string("target") ?? "", "action": "click", "arm": button == "right" ? "right" : "click"], until: act, absent: args.number("_absent")) { located in
                 guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
                 let before = Before(tab, engine, info)
                 tab.click(info, button: button, count: count, flags: flags)
@@ -796,7 +812,7 @@ func interactCommands() -> [Command] {
                 }
             }
             if let target = args.string("target") {
-                return locate(tab, ["target": target, "action": "focus", "arm": "keys"], until: act) { located in
+                return locate(tab, ["target": target, "action": "focus", "arm": "keys"], until: act, absent: args.number("_absent")) { located in
                     switch located { case .success(let info): go(info); case .failure(let e): reply(.failure(e)) }
                 }
             }
@@ -810,7 +826,7 @@ func interactCommands() -> [Command] {
                          Param(name: "values", kind: .array, help: "Option values or labels", required: true, positional: true)],
                 timeout: 30) { args, engine, reply in
             guard let tab = withTab(engine, args, reply) else { return }
-            locate(tab, ["target": args.string("target") ?? "", "action": "select"], until: deadlines(args).act) { located in
+            locate(tab, ["target": args.string("target") ?? "", "action": "select"], until: deadlines(args).act, absent: args.number("_absent")) { located in
                 guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
                 tab.umbra("selectOptions", ["ref": info["ref"] ?? "", "values": args.strings("values")]) { result in
                     guard case .success(let chosen) = result else { if case .failure(let e) = result { reply(.failure(e)) }; return }
@@ -825,7 +841,7 @@ func interactCommands() -> [Command] {
         Command(name: "hover", help: "Move the mouse over an element (a native mouse move), for menus and tooltips that open on hover.",
                 params: [targetParam()], timeout: 30) { args, engine, reply in
             guard let tab = withTab(engine, args, reply) else { return }
-            locate(tab, ["target": args.string("target") ?? "", "action": "hover", "arm": "hover"], until: deadlines(args).act) { located in
+            locate(tab, ["target": args.string("target") ?? "", "action": "hover", "arm": "hover"], until: deadlines(args).act, absent: args.number("_absent")) { located in
                 guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
                 tab.mouse(.mouseMoved, tab.windowPoint(info))
                 tab.afterInput("Mouse") {
@@ -884,7 +900,7 @@ func interactCommands() -> [Command] {
                 if let to { return tab.umbra("scrollState", ["to": to]) { result in report((try? result.get()) ?? [:], "scrolled") } }
                 return wheel(nil)
             }
-            locate(tab, ["target": target, "action": "scroll", "hitTest": false], until: deadlines(args).act) { located in
+            locate(tab, ["target": target, "action": "scroll", "hitTest": false], until: deadlines(args).act, absent: args.number("_absent")) { located in
                 guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
                 if let to { return tab.umbra("scrollState", ["ref": info["ref"] ?? "", "to": to]) { result in report((try? result.get()) ?? [:], "scrolled") } }
                 if args.number("dx") == nil && args.number("dy") == nil {
@@ -905,9 +921,9 @@ func interactCommands() -> [Command] {
                 timeout: 30) { args, engine, reply in
             guard let tab = withTab(engine, args, reply) else { return }
             let act = deadlines(args).act
-            locate(tab, ["target": args.string("from") ?? "", "action": "drag"], until: act) { from in
+            locate(tab, ["target": args.string("from") ?? "", "action": "drag"], until: act, absent: args.number("_absent")) { from in
                 guard case .success(let source) = from else { if case .failure(let e) = from { reply(.failure(e)) }; return }
-                locate(tab, ["target": args.string("to") ?? "", "action": "drop", "hitTest": false], until: act) { to in
+                locate(tab, ["target": args.string("to") ?? "", "action": "drop", "hitTest": false], until: act, absent: args.number("_absent")) { to in
                     guard case .success(let target) = to else { if case .failure(let e) = to { reply(.failure(e)) }; return }
                     let did = "dragged \(label(source)) to \(label(target))"
                     if source["draggable"] as? Bool == true {
@@ -952,7 +968,7 @@ func interactCommands() -> [Command] {
                 return reply(.failure(UmbraError(64, "can't read \(missing.path)")))
             }
             let (act, total) = deadlines(args)
-            locate(tab, ["target": args.string("target") ?? "", "action": "upload", "arm": "upload"], until: act) { located in
+            locate(tab, ["target": args.string("target") ?? "", "action": "upload", "arm": "upload"], until: act, absent: args.number("_absent")) { located in
                 guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
                 let done = { (got: [[String: Any]], method: String) in
                     let names = got.map { "\($0["name"] ?? "") (\($0["size"] ?? 0) bytes)" }.joined(separator: ", ")
@@ -1020,7 +1036,7 @@ func interactCommands() -> [Command] {
         Command(name: "focus", help: "Move keyboard focus to an element (for press or type without --target).",
                 params: [targetParam()], timeout: 30) { args, engine, reply in
             guard let tab = withTab(engine, args, reply) else { return }
-            locate(tab, ["target": args.string("target") ?? "", "action": "focus"], until: deadlines(args).act) { located in
+            locate(tab, ["target": args.string("target") ?? "", "action": "focus"], until: deadlines(args).act, absent: args.number("_absent")) { located in
                 switch located {
                 case .success(let info):
                     let ok = info["focused"] as? Bool == true
@@ -1118,7 +1134,7 @@ func checkCommand(_ name: String, _ want: Bool) -> Command {
             params: [targetParam()], timeout: 30) { args, engine, reply in
         guard let tab = withTab(engine, args, reply) else { return }
         let (act, total) = deadlines(args)
-        locate(tab, ["target": args.string("target") ?? "", "action": name, "arm": "click"], until: act) { located in
+        locate(tab, ["target": args.string("target") ?? "", "action": name, "arm": "click"], until: act, absent: args.number("_absent")) { located in
             guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
             if info["checked"] as? Bool == want {
                 tab.umbra("observed") { _ in }

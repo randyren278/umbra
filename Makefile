@@ -47,14 +47,20 @@ $(APP)/Contents/Resources/AppIcon.icns: assets/AppIcon.icns
 	mkdir -p $(@D)
 	cp $< $@
 
+# The layered icon macOS 26 draws in light, dark and tinted (CFBundleIconName); older macOS uses the .icns.
+$(APP)/Contents/Resources/Assets.car: assets/Assets.car
+	mkdir -p $(@D)
+	cp $< $@
+
 # The agent skill ships inside the app, so an install or update brings the matching SKILL.md.
 $(SKILL): $(shell find skill -type f)
 	rm -rf $@
 	ditto skill $@
+	touch $@
 
 # The linker signs only each slice. Signing the bundle seals Info.plist, the icon and the skill
 # under the bundle identifier; the check stops the build if the identifier ever drifts.
-$(SIGNED): $(BIN) $(APP)/Contents/Info.plist $(APP)/Contents/Resources/AppIcon.icns $(SKILL)
+$(SIGNED): $(BIN) $(APP)/Contents/Info.plist $(APP)/Contents/Resources/AppIcon.icns $(APP)/Contents/Resources/Assets.car $(SKILL)
 	codesign --force --sign - --identifier $(ID) $(APP)
 	codesign -dv $(APP) 2>&1 | grep -qxF 'Identifier=$(ID)' || { echo 'codesign: identifier is not $(ID)' >&2; exit 1; }
 	touch $@

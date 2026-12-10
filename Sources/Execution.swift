@@ -83,6 +83,9 @@ private final class Execution {
     var activeIndex = 0
     var stage = "ready"
     var lock: Int32 = -1
+    var baseline: String?
+    var first: [String: Any]?
+    var started = false
 
     init(_ engine: Engine, _ args: Args, _ plan: [Step], checkpoint: URL? = nil, digest: String = "", reply: @escaping Reply) {
         self.engine = engine; self.args = args; self.plan = plan; self.checkpoint = checkpoint; self.digest = digest; self.reply = reply
@@ -137,15 +140,47 @@ private final class Execution {
 
     func fail(_ error: UmbraError, at stage: String) {
         let step = min(activeIndex + 1, plan.count)
-        reply(.failure(UmbraError(error.code, "step \(step)/\(plan.count) \(stage): \(error.message)" + (checkpoint == nil ? "" : "; checkpoint \(phase)"), details: failureDetails(at: stage))))
+        var details = failureDetails(at: stage)
+        let message = "step \(step)/\(plan.count) \(stage): \(error.message)" + (checkpoint == nil ? "" : "; checkpoint \(phase)")
+        guard let target = error.details["missing"] else { return reply(.failure(UmbraError(error.code, message, details: details))) }
+        // A missing target hands back at once with what the caller needs to choose again.
+        details["missing"] = target
+        observe(plan[activeIndex].args["tab"], since: nil) { page in
+            details["url"] = page?["url"]; details["snapshot"] = page?["text"]
+            self.reply(.failure(UmbraError(error.code, message, details: details)))
+        }
+    }
+
+    /// The page as the caller would see it next (interactive, compact), or its change since `since`.
+    func observe(_ tab: Any?, since: String?, _ done: @escaping ([String: Any]?) -> Void) {
+        var values = context(["interactive": true, "max": 4000])
+        if let tab { values["tab"] = tab }
+        values["since"] = since
+        engine.runtime.run(command: "observe", args: values) { done(try? $0.get()) }
     }
 
     func start() {
         guard let parent = args.operation, engine.runtime.isActive(parent) else { return }
         guard index < plan.count else {
             do { try write("complete") } catch let error as UmbraError { return fail(error, at: "checkpoint") } catch { return }
-            return reply(.success(["completed": true, "count": plan.count, "results": receipts,
-                                   "checkpoint": checkpoint?.path ?? NSNull(), "text": "completed \(plan.count) steps"]))
+            let done: [String: Any] = ["completed": true, "count": plan.count, "results": receipts,
+                                       "checkpoint": checkpoint?.path ?? NSNull(), "text": "completed \(plan.count) steps"]
+            return observe(plan.last?.args["tab"], since: baseline) { page in
+                guard let page, let text = page["text"] as? String else { return self.reply(.success(done)) }
+                var out = done
+                let first = self.first ?? [:]  // a delta omits what didn't change
+                out["page"] = ["url": page["url"] ?? first["url"] ?? NSNull(), "title": page["title"] ?? first["title"] ?? NSNull(),
+                               "mode": page["mode"] ?? NSNull(), "text": text]
+                out["text"] = "completed \(self.plan.count) steps\n\(text)"
+                self.reply(.success(out))
+            }
+        }
+        if index == 0, baseline == nil, !started {
+            started = true
+            return observe(plan.last?.args["tab"], since: nil) { page in
+                self.baseline = page?["baseline"] as? String; self.first = page
+                self.start()
+            }
         }
         let step = plan[index]
         activeIndex = index
@@ -155,7 +190,9 @@ private final class Execution {
             self.stage = "checkpoint"
             do { try self.write("pending") } catch let error as UmbraError { return self.fail(error, at: "checkpoint") } catch { return }
             self.dispatched = true; self.stage = "command"
-            self.engine.runtime.run(command: step.command, args: self.context(step.args)) { result in
+            var values = self.context(step.args)
+            if step.args["timeout"] == nil { values["_absent"] = 1.0 }
+            self.engine.runtime.run(command: step.command, args: values) { result in
                 switch result {
                 case .failure(let error): self.fail(error, at: "command")
                 case .success(let value):

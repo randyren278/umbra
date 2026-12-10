@@ -106,7 +106,7 @@ Then tell the agent to pass `--profile agent` on every command, or set `UMBRA_PR
 
 - It acts as you. On a signed-in site the agent can read, click and submit as you would, so give it the profiles and sites you'd trust it with.
 - It never sees cookie values. `cookies` prints names and expiry dates only, and nothing in Umbra exports a value.
-- It can't sign in, pass two-factor prompts or solve CAPTCHAs on its own. Those stay with you, through `sign-in` and `handoff`.
+- It can't sign in, pass two-factor prompts or solve CAPTCHAs on its own. Those stay with you, through `sign-in` and `handoff`. Umbra keeps the resulting session cookies.
 - It cannot reach closed shadow roots. Use `frames`/`frame` for explicit cross-origin document work; IDs change on navigation. Transformed/zoomed/hidden/covered/offscreen native frame targets are refused.
 - Canvas has no inferred semantics. `pointer` only delivers trusted coordinates; verify the application effect separately.
 - Optional SDK repair callbacks return proposals after fresh observation. They do not execute a replacement or establish that a previous failed step was undispatched; never automatically repeat uncertain submissions.

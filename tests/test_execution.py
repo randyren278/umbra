@@ -98,6 +98,39 @@ class ExecutionTests(base.UmbraCase):
                                               'phase': 'ready' if stage == 'precondition' else 'pending'})
         self.assertEqual(self.evaluate('return typeof window.skipped'), 'undefined')
 
+    def test_batch_missing_target_fails_fast_and_hands_back_the_page(self):
+        started = time.monotonic()
+        done = self.umbra('batch', json.dumps([{'command': 'fill', 'args': {'tab': 'work', 'target': '#name', 'value': 'Ada'}},
+                                               {'command': 'click', 'args': {'tab': 'work', 'target': '#renamed'}}]), '--json')
+        self.assertLess(time.monotonic() - started, 3)  # the CLI and daemon round trip included; the step itself waits 0.2 s
+        self.assertExit(done, 4)
+        packet = json.loads(done.err)['error']
+        self.assertEqual(packet['failedStep']['step'], 2)
+        self.assertFalse(packet['failedStep']['dispatched'] and packet['failedStep']['stage'] != 'command')
+        self.assertEqual(packet['missing'], '#renamed')
+        self.assertIn('button "Add"', packet['snapshot'])
+        self.assertTrue(packet['url'].endswith('/page'))
+        self.assertEqual(self.evaluate('return document.querySelector("#name").value'), 'Ada')
+
+    def test_batch_waits_for_a_target_that_arrives_late_when_asked(self):
+        self.evaluate('setTimeout(() => document.body.insertAdjacentHTML("beforeend", "<button id=late>Late</button>"), 50); return 1')
+        result = self.batch([{'command': 'click', 'args': {'tab': 'work', 'target': '#late'}}])
+        self.assertTrue(result['completed'])
+        self.evaluate('setTimeout(() => document.body.insertAdjacentHTML("beforeend", "<button id=later>Later</button>"), 900); return 1')
+        result = self.batch([{'command': 'click', 'args': {'tab': 'work', 'target': '#later', 'timeout': 5}}])
+        self.assertTrue(result['completed'])
+
+    def test_batch_answers_with_the_final_page(self):
+        result = self.batch([{'command': 'fill', 'args': {'tab': 'work', 'target': '#name', 'value': 'Ada'}},
+                             {'command': 'eval', 'args': {'tab': 'work', 'script': 'document.querySelector("#done").textContent = "Saved"; return 1'}}])
+        self.assertTrue(result['completed'])
+        self.assertTrue(result['page']['url'].endswith('/page'))
+        self.assertIn(result['page']['mode'], ('delta', 'full'))
+        done = self.umbra('batch', json.dumps([{'command': 'click', 'args': {'tab': 'work', 'target': '#b'}}]))
+        self.assertExit(done, 0)
+        self.assertTrue(done.text.startswith('completed 1 steps\n'), done.text[:200])
+        self.assertGreater(len(done.text.splitlines()), 1)
+
     def test_batch_cli_json_failure_preserves_completed_receipts(self):
         done = self.umbra('batch', json.dumps(self.failure_steps('command')), '--json')
         self.assertExit(done, 2)

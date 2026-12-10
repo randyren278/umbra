@@ -25,6 +25,8 @@ umbra click "text=Sign in"            # waits until clickable; follows the navig
 umbra snapshot --interactive          # refs change after navigation: snapshot again
 ```
 
+When you already know several steps, send them as one `batch`: a target still missing once the page settles fails in about a second with the page to choose from, and a finished batch answers with the page's change.
+
 Targets are a ref from the latest snapshot (`e12`), `text=Visible text`, or a CSS selector. Wait for conditions instead of sleeping: `umbra wait --text Saved`, `--selector`, `--url`, `--gone`, `--idle`, `--js`.
 
 ## Quick reference
@@ -66,7 +68,7 @@ Use `frames` then an explicit frame ID for cross-origin DOM. Handles change on n
 ## Sign-in and humans
 
 - If the request gives you credentials for the site, sign in with them.
-- Otherwise exit code 3, or a login page where you expected content, means signed out. Tell the user which site needs them, then run `umbra sign-in <SiteName>` (sites live in `~/.config/umbra/sites.json`) or `umbra sign-in https://site/login`. Umbra's window opens on that login page for them and the command returns once they're signed in (exit 0), or exits 3 if they close it. Never ask them to send you their password. For a site that isn't listed and that the user will need again, `umbra sign-in https://site/login --save Name` adds it to the list as it signs them in (the Umbra app's Add Account does the same).
+- Otherwise exit code 3, or a login page where you expected content, means signed out. Tell the user which site needs them, then run `umbra sign-in <SiteName>` (sites live in `~/.config/umbra/sites.json`) or `umbra sign-in https://site/login`. Umbra's window opens on that login page for them and the command returns once they're signed in (exit 0), or exits 3 if they close it. Never ask them to send you their password. For a site that isn't listed and that the user will need again, `umbra sign-in site.com --save Name` (or its login URL) finds its login page and adds it to the list as it signs them in (the Umbra app's Add Account does the same).
 - A site that signs the user out again soon after they sign in (Canvas does when left idle) can be kept signed in: suggest `umbra keep-signed-in <SiteName>`, which installs a launch agent that visits it every 10 minutes.
 - 2FA, CAPTCHA or consent screens mid-flow: `umbra handoff "Approve the Duo push" --until "location.pathname.startsWith('/app')"`. This shows the tab to the user, then hides it again.
 

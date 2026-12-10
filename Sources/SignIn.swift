@@ -92,11 +92,15 @@ func resolveSites(_ names: [String], file: URL = sitesFile) -> Result<[Site], Um
     return .success(chosen)
 }
 
-/// A site for a pasted login link: its host without "www." as the domain, and unless one is given,
-/// a name from the host ("github.com" → "Github", "app.slack.com" → "Slack").
-func account(link: String, name: String?, file: URL = sitesFile) -> Result<Site, UmbraError> {
-    guard let url = webLink(link), let host = url.host?.lowercased() else {
-        return .failure(UmbraError(64, "\(link) is not a web link: paste the site's login page, such as https://github.com/login"))
+/// A site for a login link: the site's host (the link's, unless the sign-in starts on another one)
+/// without "www." as the domain, and unless one is given, a name from the host ("github.com" →
+/// "Github", "app.slack.com" → "Slack").
+func account(link: String, name: String?, site: String? = nil, file: URL = sitesFile) -> Result<Site, UmbraError> {
+    guard let url = webLink(link), let host = (site ?? url.host)?.lowercased() else {
+        return .failure(UmbraError(64, "\(link) is not a web link: type the site's address, such as github.com, or paste its login page"))
+    }
+    if LoginPage.isShared(host) {
+        return .failure(UmbraError(64, "\(host) is a sign-in page many sites share: type the address of the site you sign in to, such as canvas.ubc.ca"))
     }
     let domain = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     let labels = domain.split(separator: ".").map(String.init)
@@ -548,21 +552,30 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     private var verifiedAt = Date.distantPast
     private var refreshed = Date.distantPast
     private var baseline: Set<String>?         // their domain's cookie names once the login page loaded
-    private var rows: [String: (dot: NSImageView, spinner: NSProgressIndicator, label: NSTextField, column: NSView, button: NSButton)] = [:]
+    private var rows: [String: (mark: NSTextField, label: NSTextField, detail: NSView, why: NSTextField, column: NSView, button: Pill)] = [:]
+    private var summary: NSTextField?
+    static weak var engine: Engine?            // the daemon's, for Home, Now and Activity
+    private var section = Section.home
+    private var tick: Timer?
+    private var activityMark = ""              // what the Activity page last showed
+    private var nowHolder: NSStackView?
+    private var sidebar: Sidebar?
+    private var hero: (flow: Flow, title: NSTextField, line: NSTextField)?
 
     // MARK: Requests
 
     /// With no names, shows every site for the person, who closes the window when done. With names,
     /// signs in to each one still signed out and answers once all are; the window closes then
     /// unless the person had it open. Signed-in sites are never shown, and alone open nothing.
-    static func request(_ chosen: [Site], names: [String] = [], save: String? = nil, file: URL = sitesFile, timeout: Double,
-                        onWaiter: ((UUID) -> Void)? = nil, reply: @escaping Reply) {
+    static func request(_ chosen: [Site], names: [String] = [], save: String? = nil, file: URL = sitesFile,
+                        opensApp: Bool = false, timeout: Double, onWaiter: ((UUID) -> Void)? = nil, reply: @escaping Reply) {
         var chosen = chosen
+        let welcome = opensApp && names.isEmpty && save == nil && shown == nil && !handingOff() ? Welcome.kind() : nil
         let source = file.resolvingSymlinksInPath()
         var sources: [URL?] = names.isEmpty ? chosen.map { _ in source } : names.map { loginURL($0) == nil ? source : nil }
         if let save {  // a new account: remembered now, its cookie learned as the person signs in
             guard chosen.count == 1, !chosen[0].checkable else { return reply(.failure(UmbraError(64, "--save takes one login URL"))) }
-            switch account(link: chosen[0].login, name: save, file: file) {
+            switch account(link: chosen[0].login, name: save, site: chosen[0].domain, file: file) {
             case .failure(let error): return reply(.failure(error))
             case .success(let site):
                 if let error = shown?.rowConflict(site, from: source) { return reply(.failure(error)) }
@@ -577,8 +590,14 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             sign.add(chosen, sources: sources)
             sign.refresh()
             sign.pinned = true
-            sign.present()
-            return reply(.success(["text": "Umbra's sign-in window is open"]))
+            var result = ["text": "Umbra's sign-in window is open"]
+            if let welcome {
+                Welcome.show(welcome) { [weak sign] in sign?.present() }
+                result["welcome"] = welcome.rawValue
+            } else if !opensApp || !Welcome.isShowing {
+                sign.present()
+            }
+            return reply(.success(result))
         }
         let requested = Array(zip(chosen, sources))
         var byName: [String: (Site, URL?)] = [:]
@@ -697,6 +716,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     }
 
     func close() {
+        Welcome.close()
         window.close()
     }
 
@@ -1023,6 +1043,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     // MARK: Window
 
     func present() {
+        Welcome.close()
         // Someone opening the window sees an answer at most an hour old, not the daemon's daily one.
         Updates.checkIfDue(every: 3600) { [weak self] in if let self, self.page == nil, Updates.available != nil { self.showList() } }
         if unseen {
@@ -1049,6 +1070,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             DispatchQueue.main.async { _ = popup }
             return
         }
+        tick?.invalidate()
         closePage()
         pending = []
         finished.formUnion(sites.map(\.name))
@@ -1080,10 +1102,14 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         showList()
     }
 
-    /// Asks for a login link (and a name), lists the site, and opens its login page.
+    /// Asks for a site (its address, a well-known name or a login link) and a name, lists the site,
+    /// and opens its login page.
     @objc private func addAccount(_ sender: Any?) {
-        let link = NSTextField(string: "")
-        link.placeholderString = "https://github.com/login"
+        let link = NSComboBox(string: "")
+        link.placeholderString = "github.com, or a login link"
+        link.addItems(withObjectValues: LoginPage.known.map(\.name))
+        link.completes = true
+        link.numberOfVisibleItems = 8
         let name = NSTextField(string: "")
         name.placeholderString = "Name (optional)"
         let preview = NSTextField(labelWithString: "")
@@ -1097,49 +1123,78 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         fields.spacing = 8
         fields.frame = NSRect(x: 0, y: 0, width: 300, height: 78)
         let file = self.file.resolvingSymlinksInPath()
-        // As the person types, says what Add will list, or why it can't.
+        // Where each text's sign-in starts, found once: a site's home page is fetched to find it.
+        var found: [String: LoginPage.Found] = [:]
+        var waiting: DispatchWorkItem?
+        let site = { (found: LoginPage.Found) in
+            account(link: found.link, name: name.stringValue.isEmpty ? found.name : name.stringValue, site: found.site, file: file)
+        }
+        // As the person types, says what Add will list and which page it opens, or why it can't.
         let show = {
-            if link.stringValue.allSatisfy(\.isWhitespace) { return preview.stringValue = "" }
-            guard webLink(link.stringValue) != nil else { return preview.stringValue = "Not a link yet: paste the login page's address" }
-            switch account(link: link.stringValue, name: name.stringValue, file: file) {
-            case .success(let site): preview.stringValue = "Adds \(site.name) · \(site.domain)"
-            case .failure(let error): preview.stringValue = error.message
+            waiting?.cancel()
+            let text = link.stringValue.trimmingCharacters(in: .whitespaces)
+            if text.isEmpty { return preview.stringValue = "" }
+            guard LoginPage.lookup(text) != nil || webLink(text) != nil else { return preview.stringValue = "Type the site's address, such as github.com" }
+            guard LoginPage.lookup(text) != nil || LoginPage.complete(text) else { return preview.stringValue = "" }  // still typing the address
+            let say = { (result: LoginPage.Found) in
+                found[text] = result
+                switch site(result) {
+                case .success(let site):
+                    let page = URL(string: site.login).map { ($0.host ?? "") + $0.path } ?? site.login
+                    preview.stringValue = "Adds \(site.name) · " + (result.missed ? "no sign-in link on its home page: it opens there" : "opens \(page)")
+                case .failure(let error): preview.stringValue = error.message
+                }
             }
+            if let result = found[text] { return say(result) }
+            preview.stringValue = "Finding its sign-in page…"
+            let work = DispatchWorkItem { LoginPage.find(text) { if link.stringValue.trimmingCharacters(in: .whitespaces) == text { say($0) } } }
+            waiting = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)  // a pause, so half-typed hosts aren't fetched
         }
         let watchers = [link, name].map {
             NotificationCenter.default.addObserver(forName: NSControl.textDidChangeNotification, object: $0, queue: .main) { _ in show() }
-        }
+        } + [NotificationCenter.default.addObserver(forName: NSComboBox.selectionDidChangeNotification, object: link, queue: .main) { _ in
+            DispatchQueue.main.async(execute: show)  // the field takes the picked item after this notice
+        }]
         let alert = NSAlert()
         alert.messageText = "Add an account"
-        alert.informativeText = "Paste the link to the site's login page. You sign in once; Umbra remembers it, and agents can use it."
+        alert.informativeText = "Type the site's address or pick one below; Umbra finds its login page. A login link works too. You sign in once; Umbra remembers it, and agents can use it."
         alert.accessoryView = fields
         alert.addButton(withTitle: "Add")
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = link
         alert.beginSheetModal(for: window) { response in
             watchers.forEach(NotificationCenter.default.removeObserver)
+            waiting?.cancel()
             guard response == .alertFirstButtonReturn else { return }
-            switch account(link: link.stringValue, name: name.stringValue, file: file) {
-            case .failure(let error):
+            let text = link.stringValue.trimmingCharacters(in: .whitespaces)
+            if let result = found[text] { return self.added(site(result), file) }
+            LoginPage.find(text) { self.added(site($0), file) }
+        }
+    }
+
+    /// Lists an account the person added and opens its login page, or says why it can't be added.
+    private func added(_ result: Result<Site, UmbraError>, _ file: URL) {
+        switch result {
+        case .failure(let error):
+            let problem = NSAlert()
+            problem.messageText = "Couldn't add that account"
+            problem.informativeText = error.message
+            problem.beginSheetModal(for: self.window)
+        case .success(let site):
+            do {
+                if let error = self.rowConflict(site, from: file) { throw error }
+                try saveSite(site, to: file)
+            } catch {
                 let problem = NSAlert()
                 problem.messageText = "Couldn't add that account"
-                problem.informativeText = error.message
-                problem.beginSheetModal(for: self.window)
-            case .success(let site):
-                do {
-                    if let error = self.rowConflict(site, from: file) { throw error }
-                    try saveSite(site, to: file)
-                } catch {
-                    let problem = NSAlert()
-                    problem.messageText = "Couldn't add that account"
-                    problem.informativeText = (error as? UmbraError)?.message ?? error.localizedDescription
-                    return problem.beginSheetModal(for: self.window)
-                }
-                self.learning.insert(site.name)
-                self.pinned = true
-                self.add([site], sources: [file], known: [site.name: .unknown])
-                self.begin(site)
+                problem.informativeText = (error as? UmbraError)?.message ?? error.localizedDescription
+                return problem.beginSheetModal(for: self.window)
             }
+            self.learning.insert(site.name)
+            self.pinned = true
+            self.add([site], sources: [file], known: [site.name: .unknown])
+            self.begin(site)
         }
     }
 
@@ -1281,118 +1336,246 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
 
     // MARK: Layout
 
-    private let width: CGFloat = 600
+    private let width: CGFloat = 640
     private var titlebar: CGFloat { window.frame.height - window.contentLayoutRect.height }
 
     private func showList() {
         rows = [:]
+        tick?.invalidate()
         window.toolbar = nil
         window.styleMask.insert(.fullSizeContentView)
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.subtitle = ""
-        let icon = Artwork(image: NSApp.applicationIconImage)
-        icon.imageScaling = .scaleProportionallyUpOrDown
-        let title = NSTextField(labelWithString: "Accounts")
-        title.font = .systemFont(ofSize: 20, weight: .bold)
-        let blurb = NSTextField(labelWithString: "Agents use these sign-ins in the background.")
-        blurb.font = .systemFont(ofSize: 12)
-        blurb.textColor = .secondaryLabelColor
-        let heading = NSStackView(views: [title, blurb])
-        heading.orientation = .vertical
-        heading.alignment = .leading
-        heading.spacing = 2
-        let top = NSStackView(views: [icon, heading])
-        top.alignment = .centerY
-        top.spacing = 15  // 24 + 45 + 15: the title starts where the names do
+        let engine = SignInWindow.engine
 
+        let auto: NSButton? = releasesURL(asked: false) != nil && installable ? {
+            let box = NSButton(checkboxWithTitle: "Install updates automatically", target: self, action: #selector(toggleAuto(_:)))
+            box.state = Updates.auto ? .on : .off
+            box.font = .systemFont(ofSize: 11)
+            box.toolTip = "Umbra installs a new release by itself once agents have left it idle"
+            return box
+        }() : nil
+        let counts: [Section: Int] = [.recipes: Recipes.all().count, .activity: Activity.count]
+        let side = Sidebar(selected: section, counts: counts, status: liveStatus(engine), extra: auto)
+        side.pick = { [weak self] picked in self?.section = picked; self?.showList() }
+        RecipeActions.shared.refresh = { [weak self] in if self?.page == nil { self?.showList() } }
+
+        var page: [NSView] = []
+        let heading: NSView
+        switch section {
+        case .home:
+            let flow = Flow()
+            flow.live = !working(engine).isEmpty
+            let title = NSTextField(labelWithString: "")
+            title.font = .systemFont(ofSize: 30, weight: .semibold)
+            let line = NSTextField(labelWithString: "")
+            line.font = .systemFont(ofSize: 13)
+            line.textColor = .secondaryLabelColor
+            hero = (flow, title, line)
+            let words = NSStackView(views: [title, line])
+            words.orientation = .vertical
+            words.alignment = .leading
+            words.spacing = 4
+            for view in [flow, words] {
+                view.translatesAutoresizingMaskIntoConstraints = false
+            }
+            let band = NSView()
+            band.addSubview(flow)
+            band.addSubview(words)
+            pin(flow, to: band)
+            NSLayoutConstraint.activate([band.heightAnchor.constraint(equalToConstant: 240),
+                                         words.leadingAnchor.constraint(equalTo: band.leadingAnchor, constant: 28),
+                                         words.bottomAnchor.constraint(equalTo: band.bottomAnchor, constant: -22)])
+            heading = band
+            narrate()
+
+            let now = NSStackView()
+            nowHolder = now
+            now.addArrangedSubview(nowStrip(engine))
+            page.append(card("Now", trailing: NSTextField(labelWithAttributedString: NSAttributedString(string: "live", attributes: [.foregroundColor: NSColor.tertiaryLabelColor, .font: NSFont.monospacedSystemFont(ofSize: 10.5, weight: .regular)])), now))
+            page.append(accounts())
+            let learned = recipeList()
+            if !learned.isEmpty {
+                let all = Pill("All Learned", target: self, action: #selector(allRecipes(_:)))
+                let holder = NSStackView()
+                holder.orientation = .vertical
+                holder.spacing = 0
+                for (i, recipe) in learned.prefix(3).enumerated() {
+                    if i > 0 { holder.addArrangedSubview(hairline(inset: 0)) }
+                    holder.addArrangedSubview(recipeRow(recipe, steps: false))
+                }
+                for view in holder.arrangedSubviews { view.widthAnchor.constraint(equalTo: holder.widthAnchor).isActive = true }
+                page.append(card("Learned", trailing: all, holder))
+            }
+        case .recipes, .habits, .activity:
+            let title = NSTextField(labelWithString: section.rawValue)
+            title.font = .systemFont(ofSize: 24, weight: .semibold)
+            let note = NSTextField(labelWithString: ["What Umbra learned by watching your agents. A task done the same way twice replays without them deciding each step, checks every step, and repairs itself when a page changes.",
+                                                     "Which sites this profile opens and when, so Umbra can have them ready.",
+                                                     "Every command agents sent, kept 30 days: what ran and how it ended, never what was typed."][[Section.recipes, .habits, .activity].firstIndex(of: section)!])
+            note.font = .systemFont(ofSize: 12.5)
+            note.textColor = .secondaryLabelColor
+            note.lineBreakMode = .byWordWrapping
+            note.preferredMaxLayoutWidth = 700
+            let words = NSStackView(views: [title, note])
+            words.orientation = .vertical
+            words.alignment = .leading
+            words.spacing = 4
+            words.edgeInsets = NSEdgeInsets(top: titlebar + 18, left: 28, bottom: 6, right: 28)
+            heading = words
+            page += section == .recipes ? recipesPage() : section == .habits ? habitsPage() : activityPage(engine)
+        }
+        if let version = Updates.available, installable, section == .home {
+            let dot = Fill(amber, radius: 3)
+            NSLayoutConstraint.activate([dot.widthAnchor.constraint(equalToConstant: 6), dot.heightAnchor.constraint(equalToConstant: 6)])
+            let label = NSTextField(labelWithString: "Umbra \(version) is available")
+            label.font = .systemFont(ofSize: 13, weight: .medium)
+            let note = quiet("You have \(thisVersion). Sign-ins stay.")
+            let update = Pill("Update", target: self, action: #selector(installUpdate(_:)))
+            update.prominent = true
+            let gap = NSView()
+            gap.setContentHuggingPriority(.init(1), for: .horizontal)
+            let banner = NSStackView(views: [dot, label, note, gap, update])
+            banner.alignment = .centerY
+            banner.spacing = 8
+            banner.setCustomSpacing(10, after: dot)
+            banner.edgeInsets = NSEdgeInsets(top: 10, left: 14, bottom: 10, right: 10)
+            page.insert(group(banner), at: 0)
+        }
+
+        let column = NSStackView(views: [heading] + page)
+        column.orientation = .vertical
+        column.alignment = .leading
+        column.spacing = 14
+        column.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 24, right: 0)
+        for view in column.arrangedSubviews {
+            view.widthAnchor.constraint(equalTo: column.widthAnchor, constant: view === heading ? 0 : -48).isActive = true
+            if view !== heading { view.leadingAnchor.constraint(equalTo: column.leadingAnchor, constant: 24).isActive = true }
+        }
+        let document = Flipped()
+        document.addSubview(column)
+        column.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([column.leadingAnchor.constraint(equalTo: document.leadingAnchor), column.trailingAnchor.constraint(equalTo: document.trailingAnchor),
+                                     column.topAnchor.constraint(equalTo: document.topAnchor), column.bottomAnchor.constraint(equalTo: document.bottomAnchor)])
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.documentView = document
+        document.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+                                     document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor)])
+
+        let root = NSView()
+        for view in [side, scroll] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(view)
+        }
+        NSLayoutConstraint.activate([side.leadingAnchor.constraint(equalTo: root.leadingAnchor), side.topAnchor.constraint(equalTo: root.topAnchor),
+                                     side.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+                                     scroll.leadingAnchor.constraint(equalTo: side.trailingAnchor), scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+                                     scroll.topAnchor.constraint(equalTo: root.topAnchor), scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+                                     root.widthAnchor.constraint(equalToConstant: 1000), root.heightAnchor.constraint(equalToConstant: 680)])
+        sidebar = side
+        window.title = "Umbra"
+        window.styleMask.remove(.resizable)
+        window.contentView = root
+        resize(to: NSSize(width: 1000, height: 680))
+        for site in sites { paint(site) }
+        count()
+        // Now, the hero and the record follow the agents while the window is up.
+        tick = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.follow() }
+    }
+
+    /// Home's Accounts card: every site, what needs the person first, Add Account, and the file.
+    private func accounts() -> NSView {
+        let tally = NSTextField(labelWithString: "")
+        tally.font = .systemFont(ofSize: 12)
+        summary = tally
+        let add = Pill("Add Account…", target: self, action: #selector(addAccount(_:)))
+        add.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+        add.imagePosition = .imageLeading
+        add.imageHugsTitle = true
         let list = NSStackView()
         list.orientation = .vertical
         list.spacing = 0
         // The files say which sites are kept (the command line may have changed them).
         let listed = Dictionary(uniqueKeysWithValues: Set(savedFiles.values).map { ($0, (try? readSites($0)) ?? []) })
         for (index, site) in sites.enumerated() {
-            if index > 0 { list.addArrangedSubview(hairline(inset: 60)) }
+            if index > 0 { list.addArrangedSubview(hairline(inset: 54)) }
             let saved = savedFiles[site.name].flatMap { listed[$0]?.first(where: site.matches) }
             list.addArrangedSubview(row(site, kept: saved.map { $0.keepSignedIn == true }))
         }
         if sites.isEmpty {
-            let empty = NSTextField(wrappingLabelWithString: "No sites yet. Click Add Account to sign in to one; Umbra keeps it in the file below.")
-            empty.textColor = .secondaryLabelColor
-            empty.alignment = .center
-            empty.preferredMaxLayoutWidth = width - 48 - 48
-            let holder = NSStackView(views: [empty])
-            holder.edgeInsets = NSEdgeInsets(top: 28, left: 24, bottom: 28, right: 24)
+            let none = NSTextField(labelWithString: "No accounts yet")
+            none.font = .systemFont(ofSize: 13, weight: .medium)
+            let hint = NSTextField(wrappingLabelWithString: "Add one and sign in once. Umbra keeps you signed in for your agents.")
+            hint.font = .systemFont(ofSize: 12)
+            hint.textColor = .secondaryLabelColor
+            let holder = NSStackView(views: [none, hint])
+            holder.orientation = .vertical
+            holder.spacing = 4
+            holder.edgeInsets = NSEdgeInsets(top: 8, left: 14, bottom: 14, right: 14)
             list.addArrangedSubview(holder)
         }
+        let path = NSTextField(labelWithString: file.path.replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path, with: "~"))
+        path.font = .monospacedSystemFont(ofSize: 10.5, weight: .regular)
+        path.textColor = .tertiaryLabelColor
+        path.lineBreakMode = .byTruncatingMiddle
+        path.toolTip = "Umbra reads your sites from this file"
+        let foot = NSStackView(views: [path])
+        foot.edgeInsets = NSEdgeInsets(top: 8, left: 14, bottom: 6, right: 14)
+        list.addArrangedSubview(foot)
         for view in list.arrangedSubviews {
             view.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
         }
+        let head = NSStackView(views: [tally, add])
+        head.spacing = 12
+        return card("Accounts", trailing: head, list, inset: false)
+    }
 
-        let add = NSButton(title: "Add Account…", image: NSImage(systemSymbolName: "plus", accessibilityDescription: nil)!,
-                           target: self, action: #selector(addAccount(_:)))
-        add.imagePosition = .imageLeading
-        glass(add)
-        let path = NSTextField(labelWithString: file.path.replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path, with: "~"))
-        path.font = .systemFont(ofSize: 11)
-        path.textColor = .tertiaryLabelColor
-        path.lineBreakMode = .byTruncatingMiddle
-        path.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        path.toolTip = "Umbra reads your sites from this file"
-        let gap = NSView()
-        gap.setContentHuggingPriority(.init(1), for: .horizontal)
-        let footer = NSStackView(views: [add, gap, path])
-        footer.alignment = .centerY
+    /// The hero's words: what Umbra is doing for the person right now.
+    private func narrate() {
+        guard let hero else { return }
+        let engine = SignInWindow.engine, jobs = working(engine), tabs = engine?.tabs.count ?? 0
+        let signed = sites.filter { states[$0.name] == .yes }.count
+        let learned = Recipes.all().values.filter { $0["paused"] as? Bool != true }.count
+        hero.flow.live = !jobs.isEmpty
+        hero.title.stringValue = jobs.isEmpty ? "Ready when your agents are" : jobs.count == 1 ? "Working on 1 command" : "Working on \(jobs.count) commands"
+        hero.line.stringValue = ["\(tabs) invisible tab\(tabs == 1 ? "" : "s") open",
+                                 sites.isEmpty ? "no accounts yet" : "\(signed) of \(sites.count) accounts signed in",
+                                 learned > 0 ? "\(learned) task\(learned == 1 ? "" : "s") learned" : nil].compactMap { $0 }.joined(separator: "  ·  ")
+    }
 
-        let card = group(list)
-        var views = [top, card, footer]
-        if let version = Updates.available, installable {
-            let label = NSTextField(labelWithString: "Umbra \(version) is available")
-            label.font = .systemFont(ofSize: 13, weight: .medium)
-            let note = quiet("You have \(thisVersion). Sign-ins stay.")
-            let text = NSStackView(views: [label, note])
-            text.orientation = .vertical
-            text.alignment = .leading
-            text.spacing = 2
-            let update = NSButton(title: "Update", target: self, action: #selector(installUpdate(_:)))
-            glass(update, prominent: true)
-            let gap = NSView()
-            gap.setContentHuggingPriority(.init(1), for: .horizontal)
-            let banner = NSStackView(views: [text, gap, update])
-            banner.alignment = .centerY
-            banner.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: 12, right: 12)
-            views.insert(group(banner), at: 1)
+    /// Every two seconds while the window lists: the hero's words, Now, the sidebar's status and the record.
+    private func follow() {
+        guard page == nil, window.isVisible else { return }
+        switch section {
+        case .home:
+            narrate()
+            if let now = nowHolder {
+                now.arrangedSubviews.forEach { $0.removeFromSuperview() }
+                now.addArrangedSubview(nowStrip(SignInWindow.engine))
+            }
+        case .activity:
+            let mark = "\(Activity.count) \(working(SignInWindow.engine).count)"  // rebuilt only when it changed, so the scroll stays put
+            if mark != activityMark { activityMark = mark; showList() }
+        default: break
         }
-        if releasesURL(asked: false) != nil, installable {
-            let auto = NSButton(checkboxWithTitle: "Install updates automatically", target: self, action: #selector(toggleAuto(_:)))
-            auto.state = Updates.auto ? .on : .off
-            auto.font = .systemFont(ofSize: 11)
-            auto.toolTip = "Umbra installs a new release by itself once agents have left it idle"
-            views.append(auto)
-        }
-        let root = NSStackView(views: views)
-        root.orientation = .vertical
-        root.alignment = .leading
-        root.spacing = 20
-        root.setCustomSpacing(16, after: card)
-        root.edgeInsets = NSEdgeInsets(top: titlebar + 4, left: 24, bottom: 20, right: 24)
-        for view in root.arrangedSubviews {
-            view.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -48).isActive = true
-        }
-        NSLayoutConstraint.activate([icon.widthAnchor.constraint(equalToConstant: 45), icon.heightAnchor.constraint(equalToConstant: 45),
-                                     root.widthAnchor.constraint(equalToConstant: width)])
-        window.title = "Umbra"
-        window.styleMask.remove(.resizable)
-        window.contentView = Backdrop(root)
-        resize(to: root.fittingSize)
-        for site in sites { paint(site) }
+    }
+
+    @objc private func allRecipes(_ sender: Any?) {
+        section = .recipes
+        showList()
     }
 
     private func row(_ site: Site, kept: Bool?) -> NSView {
-        let tile = Fill(.systemGray, radius: 8)
+        let tile = Fill(.systemGray, radius: 7)
         let letter = NSTextField(labelWithString: String(site.name.prefix(1)).uppercased())
-        let rounded = NSFont.systemFont(ofSize: 14, weight: .semibold).fontDescriptor.withDesign(.rounded)
-        letter.font = rounded.flatMap { NSFont(descriptor: $0, size: 14) } ?? .systemFont(ofSize: 14, weight: .semibold)
+        let rounded = NSFont.systemFont(ofSize: 13, weight: .semibold).fontDescriptor.withDesign(.rounded)
+        letter.font = rounded.flatMap { NSFont(descriptor: $0, size: 13) } ?? .systemFont(ofSize: 13, weight: .semibold)
         letter.textColor = .white
         let logo = NSImageView()
         logo.imageScaling = .scaleProportionallyUpOrDown
@@ -1401,8 +1584,8 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             view.translatesAutoresizingMaskIntoConstraints = false
             tile.addSubview(view)
         }
-        let side = logo.widthAnchor.constraint(equalToConstant: 32)
-        NSLayoutConstraint.activate([tile.widthAnchor.constraint(equalToConstant: 32), tile.heightAnchor.constraint(equalToConstant: 32),
+        let side = logo.widthAnchor.constraint(equalToConstant: 28)
+        NSLayoutConstraint.activate([tile.widthAnchor.constraint(equalToConstant: 28), tile.heightAnchor.constraint(equalToConstant: 28),
                                      letter.centerXAnchor.constraint(equalTo: tile.centerXAnchor),
                                      letter.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
                                      logo.centerXAnchor.constraint(equalTo: tile.centerXAnchor),
@@ -1414,56 +1597,52 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             logo.image = fit.image
             logo.isHidden = false
             letter.isHidden = true
-            side.constant = fit.small ? 16 : fit.fills ? 32 : 26
+            side.constant = fit.small ? 14 : fit.fills ? 28 : 22
             tile.color = fit.fills && !fit.small ? .clear : .white
             tile.border = !(fit.fills && !fit.small)
         }
 
         let name = NSTextField(labelWithString: site.name)
         name.font = .systemFont(ofSize: 13, weight: .medium)
-        let detail = NSStackView(views: [quiet(site.domain)])
+        let detail = NSStackView(views: [mono(site.domain)])
         detail.spacing = 4
         if kept == true {
             let loop = NSImageView(image: NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: nil)!)
             loop.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
             loop.contentTintColor = .secondaryLabelColor
-            for view in [quiet("·"), loop, quiet("Kept signed in")] { detail.addArrangedSubview(view) }
+            for view in [mono("·"), loop, mono("kept signed in")] { detail.addArrangedSubview(view) }
             detail.setCustomSpacing(3, after: loop)
         }
-        let names = NSStackView(views: [name, detail])
+        let why = mono("")
+        why.textColor = .systemOrange
+        why.lineBreakMode = .byTruncatingTail
+        why.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        why.isHidden = true
+        let names = NSStackView(views: [name, detail, why])
         names.orientation = .vertical
         names.alignment = .leading
-        names.spacing = 1
+        names.spacing = 2
 
-        // The status: a dot (or a spinner in its place) and a word, in a column of its own.
-        let dot = NSImageView(image: NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)!)
-        dot.symbolConfiguration = .init(pointSize: 7, weight: .regular)
-        let spinner = NSProgressIndicator()
-        spinner.style = .spinning
-        spinner.controlSize = .mini
-        let mark = NSView()
-        for view in [dot, spinner] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            mark.addSubview(view)
-            NSLayoutConstraint.activate([view.centerXAnchor.constraint(equalTo: mark.centerXAnchor), view.centerYAnchor.constraint(equalTo: mark.centerYAnchor)])
-        }
-        NSLayoutConstraint.activate([mark.widthAnchor.constraint(equalToConstant: 12), mark.heightAnchor.constraint(equalToConstant: 12)])
+        // The status: its phase of the moon (● signed in, ◐ checking, ○ signed out) and a word, in a column of its own.
+        let mark = NSTextField(labelWithString: "")
+        mark.font = .systemFont(ofSize: 11, weight: .bold)
+        mark.alignment = .center
+        mark.wantsLayer = true
+        mark.widthAnchor.constraint(equalToConstant: 14).isActive = true
         let label = NSTextField(labelWithString: "")
-        label.font = .systemFont(ofSize: 11)
+        label.font = .systemFont(ofSize: 12)
         let status = NSStackView(views: [mark, label])
         status.spacing = 5
         let column = NSView()
         status.translatesAutoresizingMaskIntoConstraints = false
         column.addSubview(status)
-        NSLayoutConstraint.activate([column.widthAnchor.constraint(equalToConstant: 100), column.heightAnchor.constraint(equalToConstant: 20),
+        NSLayoutConstraint.activate([column.widthAnchor.constraint(equalToConstant: 112), column.heightAnchor.constraint(equalToConstant: 20),
                                      status.leadingAnchor.constraint(equalTo: column.leadingAnchor),
                                      status.centerYAnchor.constraint(equalTo: column.centerYAnchor)])
 
-        let button = NSButton(title: "Sign In", target: self, action: #selector(signIn(_:)))
+        let button = Pill("Sign In", target: self, action: #selector(signIn(_:)))
         button.identifier = NSUserInterfaceItemIdentifier(site.name)
-        button.bezelStyle = .push  // on the glass card: a standard button, not glass on glass
-        if #available(macOS 26, *) { button.borderShape = .capsule }  // one shape for every action
-        button.widthAnchor.constraint(equalToConstant: 76).isActive = true
+        button.widthAnchor.constraint(equalToConstant: 68).isActive = true
 
         let more = NSPopUpButton(frame: .zero, pullsDown: true)
         more.menu = menu(site, kept: kept)
@@ -1472,26 +1651,29 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         (more.cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
         more.toolTip = "More"
         more.setAccessibilityLabel("More for \(site.name)")
-        NSLayoutConstraint.activate([more.widthAnchor.constraint(equalToConstant: 24), more.heightAnchor.constraint(equalToConstant: 24)])
+        NSLayoutConstraint.activate([more.widthAnchor.constraint(equalToConstant: 22), more.heightAnchor.constraint(equalToConstant: 22)])
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let row = NSStackView(views: [tile, names, spacer, column, button, more])
-        row.alignment = .centerY
-        row.spacing = 8
-        row.setCustomSpacing(12, after: tile)
-        row.setCustomSpacing(12, after: button)
-        row.detachesHiddenViews = false  // a hidden Sign In keeps its place, so the statuses line up
-        row.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 0, right: 14)
-        row.heightAnchor.constraint(equalToConstant: 52).isActive = true  // a stack's cross-axis insets give way inside the glass
-        rows[site.name] = (dot, spinner, label, column, button)
+        let line = NSStackView(views: [tile, names, spacer, column, button, more])
+        line.alignment = .centerY
+        line.spacing = 8
+        line.setCustomSpacing(12, after: tile)
+        line.setCustomSpacing(10, after: button)
+        line.detachesHiddenViews = false  // a hidden Sign In keeps its place, so the statuses line up
+        line.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 10)
+        let row = Hover()
+        row.addSubview(line)
+        pin(line, to: row)
+        row.heightAnchor.constraint(equalToConstant: 50).isActive = true
+        rows[site.name] = (mark, label, detail, why, column, button)
         return row
     }
 
     private func menu(_ site: Site, kept: Bool?) -> NSMenu {
         let menu = NSMenu()
-        let image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: "More")?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 15, weight: .regular).applying(.init(hierarchicalColor: .secondaryLabelColor)))
+        let image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "More")?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .medium).applying(.init(hierarchicalColor: .tertiaryLabelColor)))
         menu.addItem(withTitle: "", action: nil, keyEquivalent: "").image = image
         let keep = menu.addItem(withTitle: "Keep Signed In", action: kept == nil ? nil : #selector(keepSignedIn(_:)), keyEquivalent: "")
         keep.state = kept == true ? .on : .off
@@ -1510,29 +1692,63 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     }
 
     private func paint(_ site: Site) {
+        defer { count() }
         guard let row = rows[site.name] else { return }
         let state = states[site.name] ?? .unknown
-        var (text, color, tip): (String, NSColor, String?) = ("", .tertiaryLabelColor, nil)
+        var (text, mark, color, tip): (String, String, NSColor, String?) = ("", "○", .tertiaryLabelColor, nil)
         switch state {
-        case .checking: text = "Checking…"
-        case .yes: (text, color) = ("Signed in", .systemGreen)
+        case .checking: (text, mark, color) = ("Checking…", "◐", amber)
+        case .yes: (text, mark, color) = ("Signed in", "●", .systemGreen)
         case .no: text = "Signed out"
         case .unknown:
-            (text, color) = ("Couldn't check", .systemOrange)
+            (text, mark, color) = ("Couldn't check", "!", .systemOrange)
             tip = "The site didn't answer as expected" + (Check.why[site.name].map { ": \($0)" } ?? "") + ". Check Again in the … menu tries now."
         }
-        row.dot.contentTintColor = color
-        row.dot.isHidden = state == .checking
-        row.spinner.isHidden = state != .checking
-        state == .checking ? row.spinner.startAnimation(nil) : row.spinner.stopAnimation(nil)
+        row.mark.stringValue = mark
+        row.mark.textColor = color
+        let pulsing = row.mark.layer?.animation(forKey: "pulse") != nil
+        if state == .checking, !pulsing, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let pulse = CABasicAnimation(keyPath: "opacity")
+            (pulse.fromValue, pulse.toValue, pulse.duration) = (1, 0.25, 0.7)
+            pulse.autoreverses = true
+            pulse.repeatCount = .infinity
+            row.mark.layer?.add(pulse, forKey: "pulse")
+        } else if state != .checking {
+            row.mark.layer?.removeAnimation(forKey: "pulse")
+        }
         row.label.stringValue = text
-        row.label.textColor = state == .yes || color == .systemOrange ? .labelColor : .secondaryLabelColor
+        row.label.textColor = state == .yes || state == .unknown ? .labelColor : .secondaryLabelColor
         row.label.toolTip = tip
         row.column.toolTip = tip
+        // Couldn't check: why, where the domain was, so the person needn't hover to find out.
+        row.why.stringValue = Check.why[site.name] ?? "the site didn't answer as expected"
+        row.why.toolTip = tip
+        row.why.isHidden = state != .unknown
+        row.detail.isHidden = state == .unknown
         row.button.isHidden = state == .yes || state == .checking
+        row.button.prominent = state == .no
+    }
+
+    /// The header's summary: how many sites are in each state, the ones that need the person first.
+    private func count() {
+        guard let summary else { return }
+        let all = sites.map { states[$0.name] ?? .unknown }
+        let parts: [(Signed, String, NSColor, String)] = [(.no, "○", .tertiaryLabelColor, "signed out"), (.unknown, "!", .systemOrange, "couldn't check"),
+                                                          (.checking, "◐", amber, "checking"), (.yes, "●", .systemGreen, "signed in")]
+        let text = NSMutableAttributedString()
+        for (state, mark, color, word) in parts {
+            let n = all.filter { $0 == state }.count
+            guard n > 0 else { continue }
+            if text.length > 0 { text.append(NSAttributedString(string: "    ")) }
+            text.append(NSAttributedString(string: mark + " ", attributes: [.foregroundColor: color, .font: NSFont.systemFont(ofSize: 11, weight: .bold)]))
+            text.append(NSAttributedString(string: "\(n) \(word)", attributes: [.foregroundColor: NSColor.secondaryLabelColor, .font: NSFont.systemFont(ofSize: 12)]))
+        }
+        if sites.isEmpty { text.append(NSAttributedString(string: "Agents use these sign-ins in the background.", attributes: [.foregroundColor: NSColor.secondaryLabelColor, .font: NSFont.systemFont(ofSize: 12)])) }
+        summary.attributedStringValue = text
     }
 
     private func showPage(_ site: Site, _ web: WKWebView) {
+        tick?.invalidate()
         window.styleMask.remove(.fullSizeContentView)
         window.styleMask.insert(.resizable)
         window.titlebarAppearsTransparent = false
@@ -1548,37 +1764,13 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         resize(to: NSSize(width: 1040, height: 780))
     }
 
-    /// One grouped card: glass from macOS 26, a rounded box before.
+    /// One grouped card on the content layer: a plain surface with a hairline edge (glass is for controls).
     private func group(_ content: NSView) -> NSView {
-        let card: NSView
-        if #available(macOS 26, *) {
-            let glass = NSGlassEffectView()
-            glass.cornerRadius = 18
-            glass.contentView = content
-            card = glass
-        } else {
-            let box = NSBox()
-            box.boxType = .custom
-            box.cornerRadius = 12
-            box.borderColor = .separatorColor
-            box.fillColor = .controlBackgroundColor.withAlphaComponent(0.6)
-            box.contentViewMargins = .zero
-            box.contentView = content
-            card = box
-        }
+        let card = Fill(surface, radius: 10)
+        card.border = true
+        card.addSubview(content)
         pin(content, to: card)
         return card
-    }
-
-    private func glass(_ button: NSButton, prominent: Bool = false, circle: Bool = false) {
-        if #available(macOS 26, *) {
-            button.bezelStyle = .glass
-            button.borderShape = circle ? .circle : .capsule
-            button.tintProminence = prominent ? .primary : .automatic
-        } else {
-            button.bezelStyle = .push
-            button.bezelColor = prominent ? .controlAccentColor : nil
-        }
     }
 
     private func hairline(inset: CGFloat) -> NSView {
@@ -1597,6 +1789,13 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     private func quiet(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
         label.font = .systemFont(ofSize: 11)
+        label.textColor = .secondaryLabelColor
+        return label
+    }
+
+    private func mono(_ text: String) -> NSTextField {
+        let label = NSTextField(labelWithString: text)
+        label.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         label.textColor = .secondaryLabelColor
         return label
     }
@@ -1621,7 +1820,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
 }
 
 /// A rounded fill in a color that follows the appearance, with an optional hairline edge.
-private final class Fill: NSView {
+final class Fill: NSView {
     var color: NSColor { didSet { needsDisplay = true } }
     var border = false { didSet { needsDisplay = true } }
 
@@ -1643,30 +1842,105 @@ private final class Fill: NSView {
     }
 }
 
-/// The app icon, aligned by its art: the icon file has a transparent margin around it.
-private final class Artwork: NSImageView {
-    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets(top: 5.5, left: 5.5, bottom: 5.5, right: 5.5) }
+/// Penumbra's two colors beside the system's: amber marks what is in motion; the flow is the header's dots.
+func tone(_ light: UInt32, _ dark: UInt32, alpha: CGFloat = 1) -> NSColor {
+    NSColor(name: nil) { appearance in
+        let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+        return NSColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: alpha)
+    }
+}
+let amber = tone(0xd9700f, 0xff9f43)
+let surface = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .white.withAlphaComponent(0.04) : .white }
+
+/// A capsule button: ink on the page when it is the thing to do next, a quiet outline otherwise.
+final class Pill: NSButton {
+    var prominent = false { didSet { style() } }
+    override var title: String { didSet { style() } }
+
+    convenience init(_ title: String, target: AnyObject?, action: Selector) {
+        self.init(title: title, target: target, action: action)
+        isBordered = false
+        wantsLayer = true
+        layer?.cornerCurve = .continuous
+        style()
+    }
+
+    private func style() {
+        attributedTitle = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium),
+            .foregroundColor: prominent ? NSColor.windowBackgroundColor : NSColor.labelColor])
+        contentTintColor = prominent ? .windowBackgroundColor : .labelColor
+        needsDisplay = true
+    }
+
+    override var intrinsicContentSize: NSSize { NSSize(width: super.intrinsicContentSize.width + 22, height: 24) }
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() {
+        layer?.cornerRadius = bounds.height / 2
+        let fill = prominent ? NSColor.labelColor : NSColor.labelColor.withAlphaComponent(0.06)
+        layer?.backgroundColor = (isHighlighted ? fill.withAlphaComponent(prominent ? 0.75 : 0.12) : fill).cgColor
+        layer?.borderWidth = prominent ? 0 : 1 / (window?.backingScaleFactor ?? 2)
+        layer?.borderColor = NSColor.separatorColor.cgColor
+    }
 }
 
-/// The window's backdrop: one soft glow, so the glass has something to refract.
-private final class Backdrop: NSView {
-    init(_ content: NSView) {
+/// A row that lights up faintly under the pointer.
+private final class Hover: NSView {
+    private var inside = false { didSet { needsDisplay = true } }
+
+    init() {
         super.init(frame: .zero)
-        addSubview(content)
-        content.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([content.leadingAnchor.constraint(equalTo: leadingAnchor), content.trailingAnchor.constraint(equalTo: trailingAnchor),
-                                     content.topAnchor.constraint(equalTo: topAnchor), content.bottomAnchor.constraint(equalTo: bottomAnchor)])
+        wantsLayer = true
     }
 
     required init?(coder: NSCoder) { fatalError() }
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() { layer?.backgroundColor = inside ? NSColor.labelColor.withAlphaComponent(0.04).cgColor : nil }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+    override func mouseEntered(with event: NSEvent) { inside = true }
+    override func mouseExited(with event: NSEvent) { inside = false }
+}
+
+/// The header's art, the brand's penumbra: dotted streamlines of a flow bending round a dark disc,
+/// one of them amber (an agent's path), fading out before the title.
+private final class Eclipse: NSView {
+    private let flow = tone(0x6258b8, 0x9a92d6)
+    private let disc = tone(0x141318, 0x060608)
 
     override func draw(_ dirtyRect: NSRect) {
-        let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        NSColor.windowBackgroundColor.setFill()
-        bounds.fill()
-        let corner = NSPoint(x: 0, y: bounds.height)
-        NSGradient(colors: [NSColor.systemIndigo.withAlphaComponent(dark ? 0.12 : 0.07), NSColor.systemIndigo.withAlphaComponent(0)])!
-            .draw(fromCenter: corner, radius: 0, toCenter: corner, radius: max(bounds.width, bounds.height) * 0.5, options: [])
+        let w = bounds.width, h = bounds.height, r: CGFloat = 22, spacing: CGFloat = 7, tilt: CGFloat = 0.42
+        let c = NSPoint(x: w * 0.64, y: h - 46), (co, si) = (cos(tilt), sin(tilt))
+        var faint: [NSRect] = [], bright: [NSRect] = [], path: [NSRect] = []
+        for y in stride(from: CGFloat(1), to: h, by: 2) {
+            for x in stride(from: w * 0.3, to: w, by: 2) {
+                // Potential flow past a cylinder, tilted: psi is constant along a streamline.
+                let X = x - c.x, Y = y - c.y, dx = X * co + Y * si, dy = -X * si + Y * co, d2 = dx * dx + dy * dy
+                guard d2 > r * r else { continue }
+                let q = r * r / (d2 * d2), speed = hypot(1 - (dx * dx - dy * dy) * q, 2 * dx * dy * q)
+                let psi = dy * (1 - r * r / d2), along = dx * (1 + r * r / d2)
+                let off = abs((psi / spacing).rounded() - psi / spacing) * spacing / max(speed, 0.05)
+                guard off < 0.6, (along / 4.5 - (along / 4.5).rounded(.down)) < 0.36 else { continue }
+                // Gone by the title and the summary, and toward the left and bottom edges.
+                let fade = min(1, (x - w * 0.3) / (w * 0.22)) * min(1, max(0, (y - 44) / 28)) * min(1, (w - x) / 30)
+                let seed = sin(x * 12.9898 + y * 78.233) * 43758.5453
+                guard seed - seed.rounded(.down) < fade * 0.9 else { continue }
+                let dot = NSRect(x: x, y: y, width: 1.5, height: 1.5)
+                if abs(psi - spacing) < spacing / 2, dx < 0 { path.append(dot) }
+                else if sqrt(d2) - r < 18 { bright.append(dot) }
+                else { faint.append(dot) }
+            }
+        }
+        flow.withAlphaComponent(0.5).setFill()
+        faint.forEach { $0.fill() }
+        flow.setFill()
+        bright.forEach { $0.fill() }
+        amber.setFill()
+        path.forEach { $0.fill() }
+        disc.setFill()
+        NSBezierPath(ovalIn: NSRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)).fill()
     }
 }
 
@@ -1687,7 +1961,7 @@ func signInCommands() -> [Command] {
     [
         Command(name: "sign-in", help: "Show the person Umbra's sign-in window. With site names or login URLs, it opens each one still signed out and answers once all are signed in (exit 3 if the window is closed first); a site already signed in answers at once and is never shown. With no sites, the window lists every site.",
                 params: [Param(name: "sites", kind: .array, help: "Site names from the sites file, or login URLs", positional: true),
-                         Param(name: "save", kind: .string, help: "Add a login URL to the sites file under this name, as the window's Add Account does: Umbra learns its sign-in cookie, and agents can use it")],
+                         Param(name: "save", kind: .string, help: "Add the one site named (a login URL, the site's address such as github.com, or a well-known name such as GitHub) to the sites file under this name, as the window's Add Account does: Umbra finds its login page, learns its sign-in cookie, and agents can use it")],
                 usesTab: false, timeout: 900, deadlineError: { args in
                     let names = args.strings("sites").map { name in
                         name.contains("://") ? URL(string: name)?.host ?? "requested site" : String(name.prefix(128))
@@ -1697,14 +1971,20 @@ func signInCommands() -> [Command] {
             let names = args.strings("sites")
             let file = args.string("sitesFile").map { URL(fileURLWithPath: $0) } ?? sitesFile  // the caller's, like cwd
             requestSitesFiles.insert(file)  // its keepSession sites are kept too
-            switch resolveSites(names, file: file) {
-            case .failure(let error): reply(.failure(error))
-            case .success(let chosen):
-                SignInWindow.request(chosen, names: names, save: args.string("save"), file: file,
-                                     timeout: args.number("timeout") ?? 900, onWaiter: { id in
-                    engine.runtime.onCancel(args.operation ?? "") { SignInWindow.cancel(id) }
-                }, reply: reply)
+            let go = { (names: [String], site: String?) in
+                switch resolveSites(names, file: file) {
+                case .failure(let error): reply(.failure(error))
+                case .success(var chosen):
+                    if let site { chosen = chosen.map { Site(name: $0.name, domain: site, login: $0.login) } }
+                    SignInWindow.request(chosen, names: names, save: args.string("save"), file: file,
+                                         opensApp: args.bool("_opensApp"), timeout: args.number("timeout") ?? 900, onWaiter: { id in
+                        engine.runtime.onCancel(args.operation ?? "") { SignInWindow.cancel(id) }
+                    }, reply: reply)
+                }
             }
+            // An account being added may be named by its address or a well-known name: find its login page first.
+            guard args.string("save") != nil, names.count == 1 else { return go(names, nil) }
+            LoginPage.find(names[0]) { go([$0.link], $0.site) }
         },
         Command(name: "sign-out", help: "Remove a site's cookies from this profile, so its next sign-in starts fresh. The person's sign-in is gone afterwards: ask them first.",
                 params: [Param(name: "site", kind: .string, help: "A site name from the sites file, or a domain", required: true, positional: true)],
@@ -1768,3 +2048,6 @@ extension SignInWindow: NSToolbarDelegate {
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [SignInWindow.leave] }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [SignInWindow.leave] }
 }
+
+/// A document view that lays out from the top, as a page reads.
+final class Flipped: NSView { override var isFlipped: Bool { true } }

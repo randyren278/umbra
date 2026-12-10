@@ -52,7 +52,7 @@ final class Runtime {
         var failureDetails: (() -> [String: Any])?
         var timer: DispatchSourceTimer?
         var finished = false
-        var coordinator: Bool { ["batch", "workflow", "replay", "events", "diagnose"].contains(command.name) }
+        var coordinator: Bool { ["batch", "workflow", "replay", "recipe", "do", "habits", "events", "diagnose"].contains(command.name) }
         init(_ id: String, _ operation: String, _ command: Command, _ args: Args, _ tab: Tab?, _ lane: String, _ deadline: Date, _ reply: @escaping Reply) {
             self.id = id; self.operation = operation; self.command = command; self.args = args; self.tab = tab
             self.lane = lane; self.deadline = deadline; self.reply = reply
@@ -189,7 +189,7 @@ final class Runtime {
         values["request"] = id
         let lane = command.name == "api" ? "api:\(input.string("name") ?? "")"
             : tab.map { ($0.extras["apiSession"] as? String).map { "api:\($0)" } ?? "tab:\($0.name)" }
-                ?? (["batch", "workflow", "replay"].contains(command.name) ? "coordinator:\(id)" : "global:\(id)")
+                ?? (["batch", "workflow", "replay", "recipe", "do", "habits"].contains(command.name) ? "coordinator:\(id)" : "global:\(id)")
         let job = Job(id, operation, command, Args(values: values), tab, lane, deadline, reply)
         jobs.append(job)
         peakQueued = max(peakQueued, jobs.filter { $0.started == nil }.count)
@@ -243,8 +243,17 @@ final class Runtime {
             peakActive = max(peakActive, active)
             let execute = { [weak self, weak job] in
                 guard let self, let job, !job.finished else { return }
-                job.command.run(job.args, self.engine) { [weak self, weak job] result in
-                    guard let self, let job else { return }; self.finish(job, result)
+                Recipes.before(job.command.name, job.args, job.tab) { [weak self, weak job] in
+                    guard let self, let job, !job.finished else { return }
+                    job.command.run(job.args, self.engine) { [weak self, weak job] result in
+                        guard let self, let job else { return }
+                        guard case .success(let value) = result else { Recipes.failed(job.command.name, job.args, job.tab); return self.finish(job, result) }
+                        Habits.note(job.command.name, job.args, value)
+                        Recipes.after(job.command.name, job.args, job.tab, value) { [weak self, weak job] in
+                            guard let self, let job else { return }
+                            self.finish(job, result)
+                        }
+                    }
                 }
             }
             if let tab = job.tab {
@@ -306,6 +315,7 @@ final class Runtime {
         if case .failure(let error) = result { record["errorCode"] = Int(error.code) }
         history.append(record)
         if history.count > 128 { history.removeFirst(history.count - 128) }
+        Activity.note(record)
         job.reply(answer.map { job.command.name == "keep-signed-in" ? $0 : $0.merging(["request": job.id]) { old, _ in old } })
     }
 

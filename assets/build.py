@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regenerates Umbra's artwork: logo.svg, mark.svg, icon.svg, banner.svg, how-it-works(-mobile).svg,
-social-preview.png and AppIcon.icns (the last two need rsvg-convert, and the icon iconutil). Run from
+social-preview.png, AppIcon.icns, and AppIcon.icon with its compiled Assets.car (the PNGs need
+rsvg-convert, the .icns iconutil and the catalog actool, which comes with Xcode). Run from
 anywhere (or `make icon`); writes beside this file. The words on the artwork and the how-it-works
 diagram are data, defined just below the palette."""
 import hashlib
@@ -205,13 +206,76 @@ def logo():
   {mark(256, 256, 430)}""")
 
 
+def ring(small):
+    """The Diamond ring on a 1024 canvas, in the macOS grid's 824 plate: the moon almost across the sun,
+    a thin lit crescent, one amber bead, and (full size only, so 16 and 32 pixels stay clean) a halftone
+    corona spilling off the crescent."""
+    x0, size = 100, 824
+    at = lambda v: f"{x0 + v * size:.1f}"  # noqa: E731
+    dots = []
+    if not small:
+        pitch, toward = 1 / 34, math.pi * 0.75
+        for row in range(34):
+            for col in range(34):
+                gx, gy = (col + 0.5) * pitch, (row + 0.5) * pitch
+                out = math.hypot(gx - 0.5, gy - 0.5) - 0.30
+                if out < 0.012:
+                    continue
+                lean = max(0.0, math.cos(math.atan2(gy - 0.5, gx - 0.5) - toward)) ** 1.6
+                r = pitch * 0.46 * math.sqrt(math.exp(-out / 0.075) * lean)
+                if r * 64 >= 0.55:  # a dot that would vanish at 64 pixels is left out at every size
+                    dots.append(f'<circle cx="{at(gx)}" cy="{at(gy)}" r="{r * size:.1f}"/>')
+    bead = 3.55
+    return f"""
+  <defs><linearGradient id="plate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f1f25"/><stop offset="1" stop-color="#0d0d10"/></linearGradient></defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#plate)"/>
+  <g fill="#9a92d6" fill-opacity="0.75">{"".join(dots)}</g>
+  <circle cx="{at(0.5)}" cy="{at(0.5)}" r="{0.30 * size:.1f}" fill="#e4e1ef"/>
+  <circle cx="{at(0.54)}" cy="{at(0.46)}" r="{0.28 * size:.1f}" fill="#060608"/>
+  <circle cx="{at(0.5 + 0.30 * math.cos(bead))}" cy="{at(0.5 + 0.30 * math.sin(bead))}" r="{0.05 * size:.1f}" fill="#ff9f43"/>
+  <rect x="100.5" y="100.5" width="823" height="823" rx="184.5" fill="none" stroke="#ffffff" stroke-opacity="0.10"/>"""
+
+
+def layers():
+    """The ring as Icon Composer layers on the full 1024 canvas (the system masks and lights them), for
+    the macOS 26 icon in light, dark and tinted. Same parts in every appearance; the tint is derived."""
+    at = lambda v: f"{v * 1024:.1f}"  # noqa: E731
+    pitch, toward, dots = 1 / 34, math.pi * 0.75, []
+    for row in range(34):
+        for col in range(34):
+            gx, gy = (col + 0.5) * pitch, (row + 0.5) * pitch
+            out = math.hypot(gx - 0.5, gy - 0.5) - 0.30
+            lean = max(0.0, math.cos(math.atan2(gy - 0.5, gx - 0.5) - toward)) ** 1.6
+            r = pitch * 0.46 * math.sqrt(math.exp(-out / 0.075) * lean) if out >= 0.012 else 0
+            if r * 64 >= 0.55:
+                dots.append(f'<circle cx="{at(gx)}" cy="{at(gy)}" r="{r * 1024:.1f}"/>')
+    def art(name, desc, body):
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="title desc">'
+                f'<title id="title">Umbra icon layer: {name}</title><desc id="desc">{desc}</desc>{body}</svg>\n')
+    bead = 3.55
+    return {
+        "bead.svg": art("bead", "The amber bead on the sun's rim.", f'<circle cx="{at(0.5 + 0.30 * math.cos(bead))}" cy="{at(0.5 + 0.30 * math.sin(bead))}" r="{at(0.05)}" fill="#ff9f43"/>'),
+        "moon.svg": art("moon", "The dark moon, almost across the sun.", f'<circle cx="{at(0.54)}" cy="{at(0.46)}" r="{at(0.28)}" fill="#060608"/>'),
+        "sun.svg": art("sun", "The pale sun behind the moon.", f'<circle cx="{at(0.5)}" cy="{at(0.5)}" r="{at(0.30)}" fill="#e4e1ef"/>'),
+        "corona.svg": art("corona", "A halftone glow of violet dots spilling off the crescent.", f'<g fill="#9a92d6">{"".join(dots)}</g>'),
+    }
+
+
+ICON_JSON = {
+    "fill": {"linear-gradient": ["srgb:0.12157,0.12157,0.14510,1.00000", "srgb:0.05098,0.05098,0.06275,1.00000"]},
+    "groups": [{"layers": [{"image-name": "bead.svg", "name": "bead", "glass": False},
+                           {"image-name": "moon.svg", "name": "moon", "glass": False},
+                           {"image-name": "sun.svg", "name": "sun", "glass": False},
+                           {"image-name": "corona.svg", "name": "corona", "glass": False, "opacity": 0.75}],
+                "shadow": {"kind": "neutral", "opacity": 0.5}, "translucency": {"enabled": False, "value": 0.5}}],
+    "supported-platforms": {"squares": ["macOS"]},
+}
+
+
 def icon(small=False):
-    art = small_mark(512, 512, 800) if small else f"""
-  <g transform="translate(100 100)">{stars(824, 824, 26, 7, avoid=[(412, 412, 330)])}</g>
-  {mark(512, 512, 700)}"""
-    return svg(1024, 1024, "Umbra app icon", "The Umbra eclipse on a deep indigo rounded square.", f"""
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#sky)"/>
-  <rect x="100.5" y="100.5" width="823" height="823" rx="184.5" fill="none" stroke="#ffffff" stroke-opacity="0.10"/>{art}""")
+    return svg(1024, 1024, "Umbra app icon", "The Umbra diamond ring on a graphite rounded square: a dark moon almost "
+               "covering a pale sun, leaving a thin lit crescent at its lower left, one amber bead on the rim at its "
+               "upper left" + ("." if small else ", and a halftone glow of violet dots spilling off the crescent."), ring(small))
 
 
 def banner():
@@ -341,10 +405,27 @@ def main():
                 suffix = "" if scale == 1 else "@2x"
                 render(icon(small=pixels <= 32), iconset / f"icon_{size}x{size}{suffix}.png", pixels, pixels)
         subprocess.run(["iconutil", "-c", "icns", "-o", str(HERE / "AppIcon.icns"), str(iconset)], check=True)
+    bundle = HERE / "AppIcon.icon"
+    shutil.rmtree(bundle, ignore_errors=True)
+    (bundle / "Assets").mkdir(parents=True)
+    (bundle / "icon.json").write_text(json.dumps(ICON_JSON, indent=2) + "\n")
+    for name, text in layers().items():
+        (bundle / "Assets" / name).write_text(text)
+    # actool comes with Xcode, not the Command Line Tools: the compiled catalog is kept in the repo, like the .icns.
+    if subprocess.run(["xcrun", "-f", "actool"], capture_output=True).returncode == 0:
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["xcrun", "actool", "--compile", tmp, "--platform", "macosx", "--minimum-deployment-target", "26.0",
+                            "--app-icon", "AppIcon", "--output-partial-info-plist", f"{tmp}/partial.plist", str(bundle)],
+                           check=True, capture_output=True)
+            shutil.copy(Path(tmp) / "Assets.car", HERE / "Assets.car")
+    else:
+        print("actool not found (it comes with Xcode): kept the existing Assets.car")
     (HERE / "AppIcon.json").write_text(json.dumps({
         "source": hashlib.sha256(icon().encode()).hexdigest(),
         "smallSource": hashlib.sha256(icon(small=True).encode()).hexdigest(),
         "icns": hashlib.sha256((HERE / "AppIcon.icns").read_bytes()).hexdigest(),
+        "layers": hashlib.sha256(json.dumps([ICON_JSON, layers()], sort_keys=True).encode()).hexdigest(),
+        "car": hashlib.sha256((HERE / "Assets.car").read_bytes()).hexdigest(),
     }, indent=2) + "\n")
 
 
