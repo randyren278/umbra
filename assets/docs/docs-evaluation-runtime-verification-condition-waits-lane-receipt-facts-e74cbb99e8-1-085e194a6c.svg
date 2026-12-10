@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 345" width="1200" height="345" role="img" aria-labelledby="title desc">
+  <title id="title">General event-sensitive condition waits</title>
+  <desc id="desc">- Compile/context/unsupported-response failures retain a cancellable100ms native retry. Navigation retries in the current document with the original deadline. Native generation guards, onFinish cleanup, timeout wording, serialization and ownership remain.</desc>
+  <style>
+  @media (prefers-color-scheme: dark) {
+    [fill="#141318"] { fill: #ebe9f3; }
+    [fill="#6258b8"] { fill: #9a92d6; }
+    [fill="#f4f4f7"] { fill: #0d0d10; }
+    [stroke="#d7d4e1"] { stroke: #423f4c; }
+  }
+  </style>
+  <rect x="1" y="1" width="1198" height="343" rx="20" fill="#f4f4f7" stroke="#d7d4e1" stroke-width="2"/><text x="48" y="66" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="30" font-weight="650" fill="#6258b8" data-max-width="1104">General event-sensitive condition waits</text><text x="48" y="124" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">- Compile/context/unsupported-response failures retain a</text><text x="48" y="161" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">cancellable100ms native retry. Navigation retries in the</text><text x="48" y="198" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">current document with the original deadline. Native generation</text><text x="48" y="235" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">guards, onFinish cleanup, timeout wording, serialization and</text><text x="48" y="272" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">ownership remain.</text>
+</svg>

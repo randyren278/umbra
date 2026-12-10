@@ -6,13 +6,13 @@ Commands that work on a page take `--tab NAME` (default: the current tab). Daemo
 
 <!-- umbra-figure: docs-commands-table-e872c48d03 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-e872c48d03-1-mobile-d6b588ef5b.svg">
-  <img src="../assets/docs/docs-commands-table-e872c48d03-1-1fa8010fa4.svg" width="100%" alt="Session; page 1 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-e872c48d03-1-mobile-fee38c65cd.svg">
+  <img src="../assets/docs/docs-commands-table-e872c48d03-1-eb507f450b.svg" width="100%" alt="Session; page 1 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-e872c48d03-2-mobile-a2f2ba3e0c.svg">
-  <img src="../assets/docs/docs-commands-table-e872c48d03-2-8040622397.svg" width="100%" alt="Session; page 2 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-e872c48d03-2-mobile-29c6f1fca6.svg">
+  <img src="../assets/docs/docs-commands-table-e872c48d03-2-b6f390294e.svg" width="100%" alt="Session; page 2 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -52,13 +52,13 @@ Commands that work on a page take `--tab NAME` (default: the current tab). Daemo
 
 <!-- umbra-figure: docs-commands-table-99bfc94cd0 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-99bfc94cd0-1-mobile-608e206c52.svg">
-  <img src="../assets/docs/docs-commands-table-99bfc94cd0-1-175e030de5.svg" width="100%" alt="See; page 1 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-99bfc94cd0-1-mobile-a587809755.svg">
+  <img src="../assets/docs/docs-commands-table-99bfc94cd0-1-14cba69362.svg" width="100%" alt="See; page 1 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-99bfc94cd0-2-mobile-25505166a7.svg">
-  <img src="../assets/docs/docs-commands-table-99bfc94cd0-2-2cb96d262e.svg" width="100%" alt="See; page 2 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-99bfc94cd0-2-mobile-1f1770fcf3.svg">
+  <img src="../assets/docs/docs-commands-table-99bfc94cd0-2-566f3f6777.svg" width="100%" alt="See; page 2 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -103,13 +103,13 @@ Native pointer and keyboard paths produce trusted input. Actions wait for action
 
 <!-- umbra-figure: docs-commands-table-d6f5520937 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-d6f5520937-1-mobile-5c38b62a77.svg">
-  <img src="../assets/docs/docs-commands-table-d6f5520937-1-c3d2a97b04.svg" width="100%" alt="Act; page 1 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-d6f5520937-1-mobile-f1e285ea96.svg">
+  <img src="../assets/docs/docs-commands-table-d6f5520937-1-84bca40e73.svg" width="100%" alt="Act; page 1 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-d6f5520937-2-mobile-829aecdda0.svg">
-  <img src="../assets/docs/docs-commands-table-d6f5520937-2-76bcdf2e1c.svg" width="100%" alt="Act; page 2 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-d6f5520937-2-mobile-06df8cac12.svg">
+  <img src="../assets/docs/docs-commands-table-d6f5520937-2-a4212a8a55.svg" width="100%" alt="Act; page 2 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -155,8 +155,8 @@ Native pointer and keyboard paths produce trusted input. Actions wait for action
 
 <!-- umbra-figure: docs-commands-table-14177c4af4 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-14177c4af4-1-mobile-87232bfe34.svg">
-  <img src="../assets/docs/docs-commands-table-14177c4af4-1-0cb3f77db8.svg" width="100%" alt="Capture. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-14177c4af4-1-mobile-cb45ff42c0.svg">
+  <img src="../assets/docs/docs-commands-table-14177c4af4-1-1c38274ec8.svg" width="100%" alt="Capture. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -187,8 +187,8 @@ Native pointer and keyboard paths produce trusted input. Actions wait for action
 
 <!-- umbra-figure: docs-commands-table-ec5b2a67ec -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-ec5b2a67ec-1-mobile-f910f78ab9.svg">
-  <img src="../assets/docs/docs-commands-table-ec5b2a67ec-1-4f6a31750b.svg" width="100%" alt="Observe. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-ec5b2a67ec-1-mobile-1444a70dfd.svg">
+  <img src="../assets/docs/docs-commands-table-ec5b2a67ec-1-f7b813ccd9.svg" width="100%" alt="Observe. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -213,8 +213,8 @@ Native pointer and keyboard paths produce trusted input. Actions wait for action
 
 <!-- umbra-figure: docs-commands-table-69653e37c5 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-69653e37c5-1-mobile-da74c4ed1d.svg">
-  <img src="../assets/docs/docs-commands-table-69653e37c5-1-cb14f3716b.svg" width="100%" alt="Runtime and workflows. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-69653e37c5-1-mobile-f3ba435d2a.svg">
+  <img src="../assets/docs/docs-commands-table-69653e37c5-1-846bfa7975.svg" width="100%" alt="Runtime and workflows. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -259,8 +259,8 @@ Automatic task learning and replay are deprecated for this release. Use `batch` 
 
 <!-- umbra-figure: docs-commands-table-9ae059d752 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-9ae059d752-1-mobile-772ffde3d0.svg">
-  <img src="../assets/docs/docs-commands-table-9ae059d752-1-7dc741ab91.svg" width="100%" alt="Frames and coordinates. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-9ae059d752-1-mobile-4467f1ad02.svg">
+  <img src="../assets/docs/docs-commands-table-9ae059d752-1-476e3e45ce.svg" width="100%" alt="Frames and coordinates. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -286,8 +286,8 @@ These keep their original contract for scheduled scripts: one process, a result 
 
 <!-- umbra-figure: docs-commands-table-e81061a828 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-e81061a828-1-mobile-ee1724e461.svg">
-  <img src="../assets/docs/docs-commands-table-e81061a828-1-4d2e00321a.svg" width="100%" alt="One-shot. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-e81061a828-1-mobile-efd2564815.svg">
+  <img src="../assets/docs/docs-commands-table-e81061a828-1-980a3f3a6d.svg" width="100%" alt="One-shot. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -317,8 +317,8 @@ Results go to stdout and messages to stderr. Over MCP, a failure comes back as a
 
 <!-- umbra-figure: docs-commands-table-6a9ed7d3ef -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-6a9ed7d3ef-1-mobile-7b0014e3ec.svg">
-  <img src="../assets/docs/docs-commands-table-6a9ed7d3ef-1-67f1447df1.svg" width="100%" alt="Exit codes. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-table-6a9ed7d3ef-1-mobile-0bc4cb337a.svg">
+  <img src="../assets/docs/docs-commands-table-6a9ed7d3ef-1-7d6e00e1a8.svg" width="100%" alt="Exit codes. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -361,8 +361,8 @@ Results go to stdout and messages to stderr. Over MCP, a failure comes back as a
 
 <!-- umbra-figure: docs-commands-facts-104bf82a01 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-facts-104bf82a01-1-mobile-2121401655.svg">
-  <img src="../assets/docs/docs-commands-facts-104bf82a01-1-4d47dac9a5.svg" width="100%" alt="Exit codes. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-commands-facts-104bf82a01-1-mobile-a1e8178411.svg">
+  <img src="../assets/docs/docs-commands-facts-104bf82a01-1-03da2f8515.svg" width="100%" alt="Exit codes. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

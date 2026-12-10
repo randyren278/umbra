@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 405" width="600" height="405" role="img" aria-labelledby="title desc">
+  <title id="title">Full regression v5 — failed</title>
+  <desc id="desc">Frozen v4 binary 410b10f1943bb8696c7854787715527a3fcd938b2a8dcfecfa4b73aa6890034f ran all 413 tests across 22 suites and 17 smoke checks. Exit 1 after 893 seconds: 409 passed, one skipped, three failed.</desc>
+  <style>
+  @media (prefers-color-scheme: dark) {
+    [fill="#141318"] { fill: #ebe9f3; }
+    [fill="#6258b8"] { fill: #9a92d6; }
+    [fill="#f4f4f7"] { fill: #0d0d10; }
+    [stroke="#d7d4e1"] { stroke: #423f4c; }
+  }
+  </style>
+  <rect x="1" y="1" width="598" height="403" rx="20" fill="#f4f4f7" stroke="#d7d4e1" stroke-width="2"/><text x="36" y="66" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="30" font-weight="650" fill="#6258b8" data-max-width="528">Full regression v5 — failed</text><text x="36" y="124" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="25" font-weight="400" fill="#141318" data-max-width="528">Frozen v4 binary 410b10f1943bb869</text><text x="36" y="159" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="25" font-weight="400" fill="#141318" data-max-width="528">6c7854787715527a3fcd938b2a8dcfecf</text><text x="36" y="194" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="25" font-weight="400" fill="#141318" data-max-width="528">a4b73aa6890034f ran all 413 tests</text><text x="36" y="229" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="25" font-weight="400" fill="#141318" data-max-width="528">across 22 suites and 17 smoke</text><text x="36" y="264" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="25" font-weight="400" fill="#141318" data-max-width="528">checks. Exit 1 after 893 seconds:</text><text x="36" y="299" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="25" font-weight="400" fill="#141318" data-max-width="528">409 passed, one skipped, three</text><text x="36" y="334" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="25" font-weight="400" fill="#141318" data-max-width="528">failed.</text>
+</svg>

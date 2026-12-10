@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 382" width="1200" height="382" role="img" aria-labelledby="title desc">
+  <title id="title">Capacity and memory pressure</title>
+  <desc id="desc">Replies have a 64 MiB server cap; SDK clients default to a smaller 16 MiB cap. Idle socket reads/writes have a 30-second timeout. Admission failures are explicit errors; retry only when appropriate, rather than opening unlimited connections. Connection handling still uses one thread per accepted connection, bounded by the configured limit.</desc>
+  <style>
+  @media (prefers-color-scheme: dark) {
+    [fill="#141318"] { fill: #ebe9f3; }
+    [fill="#6258b8"] { fill: #9a92d6; }
+    [fill="#f4f4f7"] { fill: #0d0d10; }
+    [stroke="#d7d4e1"] { stroke: #423f4c; }
+  }
+  </style>
+  <rect x="1" y="1" width="1198" height="380" rx="20" fill="#f4f4f7" stroke="#d7d4e1" stroke-width="2"/><text x="48" y="66" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="30" font-weight="650" fill="#6258b8" data-max-width="1104">Capacity and memory pressure</text><text x="48" y="124" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">Replies have a 64 MiB server cap; SDK clients default to a</text><text x="48" y="161" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">smaller 16 MiB cap. Idle socket reads/writes have a 30-second</text><text x="48" y="198" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">timeout. Admission failures are explicit errors; retry only</text><text x="48" y="235" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">when appropriate, rather than opening unlimited connections.</text><text x="48" y="272" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">Connection handling still uses one thread per accepted</text><text x="48" y="309" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">connection, bounded by the configured limit.</text>
+</svg>

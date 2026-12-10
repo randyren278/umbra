@@ -14,8 +14,8 @@
 - **The `keepSession` trade-off.** It re-saves a site's session-only cookies with a 30-day expiry so sign-ins survive between runs. They outlive the browser session the site had in mind, so turn it on only where it's needed and only on a Mac you trust.
 <!-- umbra-figure: docs-security-facts-0e078b333c -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-security-facts-0e078b333c-1-mobile-aa81546978.svg">
-  <img src="../assets/docs/docs-security-facts-0e078b333c-1-96d054e73b.svg" width="100%" alt="Security model. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-security-facts-0e078b333c-1-mobile-c53efd7beb.svg">
+  <img src="../assets/docs/docs-security-facts-0e078b333c-1-6eb2671535.svg" width="100%" alt="Security model. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

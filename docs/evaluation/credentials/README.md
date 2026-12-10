@@ -6,10 +6,23 @@ The requested outcome is Safari-like sign-in in Umbra: use the same signed-in se
 
 Two alternatives were considered within one implementation review:
 
-| Alternative | Boundary and result |
-| --- | --- |
-| Share Safari sessions | Umbra owns a separate `WKWebsiteDataStore` per profile. WKWebView does not expose Safari's store. `ASWebAuthenticationSession` can reuse browser sign-in during a cooperating OAuth flow, but its callback does not export arbitrary website sessions into Umbra. No cookie import or Safari automation was added. |
-| Use system credentials | WKWebView handles a site's WebAuthn ceremony. Access to local passkeys for arbitrary relying parties needs Apple's restricted browser entitlement and user permission. Password sharing through `ASAuthorizationPasswordProvider` requires an app identity and website associations, not arbitrary domains. The local implementation uses the public browser authorization manager only when the executable is entitled and otherwise offers the Passwords app for manual copy/paste. |
+<!-- umbra-figure: docs-evaluation-credentials-readme-table-1085926295 -->
+<picture>
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-credentials-readme-table-1085926295-1-mobile-21f440c50d.svg">
+  <img src="../../../assets/docs/docs-evaluation-credentials-readme-table-1085926295-1-75aacc1d24.svg" width="100%" alt="Architecture decision. Exact values and source links in the expandable text below.">
+</picture>
+
+<details>
+<summary>Read the text, values and source links</summary>
+
+- **Alternative:** Share Safari sessions
+- **Boundary and result:** Umbra owns a separate `WKWebsiteDataStore` per profile. WKWebView does not expose Safari's store. `ASWebAuthenticationSession` can reuse browser sign-in during a cooperating OAuth flow, but its callback does not export arbitrary website sessions into Umbra. No cookie import or Safari automation was added.
+
+- **Alternative:** Use system credentials
+- **Boundary and result:** WKWebView handles a site's WebAuthn ceremony. Access to local passkeys for arbitrary relying parties needs Apple's restricted browser entitlement and user permission. Password sharing through `ASAuthorizationPasswordProvider` requires an app identity and website associations, not arbitrary domains. The local implementation uses the public browser authorization manager only when the executable is entitled and otherwise offers the Passwords app for manual copy/paste.
+
+</details>
+<!-- /umbra-figure -->
 
 `BrowserView` already owns each visible sign-in, popup and handoff page. Its key button and View menu action show `BrowserCredentials` in that window. The helper reads the executable's signing entitlements using Security.framework; an unentitled build never calls the browser credential manager. An entitled build distinguishes not determined, authorized and denied access. Only an explicit **Allow Passkeys** click requests access. Website JavaScript and WebKit retain ownership of the actual WebAuthn request and result. No credential list, password, cookie value or clipboard contents pass through this helper or a CLI/MCP result.
 
@@ -32,15 +45,38 @@ An approved build must then be tested for permission approval/denial, passkey cr
 
 Pre-commit verification on macOS 27.0.1 used the ad hoc development build, based on `1a6ef96788ea9aa2fd5eac97eefb346ba1edd1d7` with the local changes in this working tree. Binary SHA-256: `7e0c7db8fef7fd0e5d5801af4ae0a33515aac9d88ec77d0018e7f8e2c170f39e`. The [machine receipt](receipt.json) also records source digests and the delivery state at the time of that verification.
 
-| Check | Result |
-| --- | --- |
-| `make build`; `codesign --verify --strict build/Umbra.app` | PASS ([build log](build.log)) |
-| `tests/run.sh` | PASS: 428 tests across 22 suites, two skips; smoke checks passed ([full log](full-suite.log)) |
-| Visible native journey, `UMBRA_TEST_GUI=1` | PASS: five tests ([log](native.log)). Key button, native Passwords launch, cancel, form preservation, helper-sheet cleanup, scrolling/shortcuts, handoff and sign-in popups. The test did not unlock Passwords or select a credential. |
-| Hidden helper, `python3 tests/test_daemon.py -v CredentialsTests` | PASS ([log](hidden.log)): transparent sheet, no foreground activation, form preservation and cleanup. The new regression caught an opaque NSAlert before the visibility fix. |
-| Script-checked session fixture | PASS: three focused repetitions ([log](auth-handshake.log)); all original assertions retained |
-| Native passkey approval/denial and login | BLOCKED: approved signing entitlement and profile unavailable |
-| Automatic password filling; Safari session mirroring | NOT IMPLEMENTED |
+<!-- umbra-figure: docs-evaluation-credentials-readme-table-640f4b8bad -->
+<picture>
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-credentials-readme-table-640f4b8bad-1-mobile-7e6f39afc6.svg">
+  <img src="../../../assets/docs/docs-evaluation-credentials-readme-table-640f4b8bad-1-9c8e1ab347.svg" width="100%" alt="Verification. Exact values and source links in the expandable text below.">
+</picture>
+
+<details>
+<summary>Read the text, values and source links</summary>
+
+- **Check:** `make build`; `codesign --verify --strict build/Umbra.app`
+- **Result:** PASS ([build log](build.log))
+
+- **Check:** `tests/run.sh`
+- **Result:** PASS: 428 tests across 22 suites, two skips; smoke checks passed ([full log](full-suite.log))
+
+- **Check:** Visible native journey, `UMBRA_TEST_GUI=1`
+- **Result:** PASS: five tests ([log](native.log)). Key button, native Passwords launch, cancel, form preservation, helper-sheet cleanup, scrolling/shortcuts, handoff and sign-in popups. The test did not unlock Passwords or select a credential.
+
+- **Check:** Hidden helper, `python3 tests/test_daemon.py -v CredentialsTests`
+- **Result:** PASS ([log](hidden.log)): transparent sheet, no foreground activation, form preservation and cleanup. The new regression caught an opaque NSAlert before the visibility fix.
+
+- **Check:** Script-checked session fixture
+- **Result:** PASS: three focused repetitions ([log](auth-handshake.log)); all original assertions retained
+
+- **Check:** Native passkey approval/denial and login
+- **Result:** BLOCKED: approved signing entitlement and profile unavailable
+
+- **Check:** Automatic password filling; Safari session mirroring
+- **Result:** NOT IMPLEMENTED
+
+</details>
+<!-- /umbra-figure -->
 
 Independent source review found an accidentally removed existing viewport assertion; it was restored before this verification. The first full run also exposed a timer race in an existing sign-in fixture: a 1.5-second cookie timer could elapse before a throttled auth probe. The fixture now waits for an actual unauthenticated probe with the fresh session, with a bounded wait, before granting verification. Production authentication behavior is unchanged. The reviewer confirmed both corrections and reported no remaining actionable findings.
 

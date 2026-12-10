@@ -8,13 +8,13 @@ Final product commit: `9542ee5`. Final built binary SHA-256: `bace278786dd13901a
 
 <!-- umbra-figure: docs-evaluation-runtime-results-table-9dd6814e0c -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-results-table-9dd6814e0c-1-mobile-a93f6f74a4.svg">
-  <img src="../../../assets/docs/docs-evaluation-runtime-results-table-9dd6814e0c-1-c60501b803.svg" width="100%" alt="Release checks; page 1 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-results-table-9dd6814e0c-1-mobile-4b672ba8cb.svg">
+  <img src="../../../assets/docs/docs-evaluation-runtime-results-table-9dd6814e0c-1-87c32fcb00.svg" width="100%" alt="Release checks; page 1 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-results-table-9dd6814e0c-2-mobile-8ad3addab1.svg">
-  <img src="../../../assets/docs/docs-evaluation-runtime-results-table-9dd6814e0c-2-c9dfd38c7c.svg" width="100%" alt="Release checks; page 2 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-results-table-9dd6814e0c-2-mobile-75825ebae0.svg">
+  <img src="../../../assets/docs/docs-evaluation-runtime-results-table-9dd6814e0c-2-1f81d34c28.svg" width="100%" alt="Release checks; page 2 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -65,8 +65,8 @@ Final product commit: `9542ee5`. Final built binary SHA-256: `bace278786dd13901a
 
 <!-- umbra-figure: docs-evaluation-runtime-results-facts-c709a05b24 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-results-facts-c709a05b24-1-mobile-1c1dcc88aa.svg">
-  <img src="../../../assets/docs/docs-evaluation-runtime-results-facts-c709a05b24-1-c7a76c08cd.svg" width="100%" alt="Same workload, lower overhead. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-results-facts-c709a05b24-1-mobile-133ec85f44.svg">
+  <img src="../../../assets/docs/docs-evaluation-runtime-results-facts-c709a05b24-1-6aa5439b8d.svg" width="100%" alt="Same workload, lower overhead. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -83,8 +83,8 @@ Native-form polling delay fell substantially; unchanged full-WebKit retrieval st
 
 <!-- umbra-figure: docs-evaluation-runtime-results-table-891fffa560 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-results-table-891fffa560-1-mobile-13f6ed423f.svg">
-  <img src="../../../assets/docs/docs-evaluation-runtime-results-table-891fffa560-1-6d8562c7da.svg" width="100%" alt="Smaller observations on the exact final binary. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-results-table-891fffa560-1-mobile-0e18d7e7cb.svg">
+  <img src="../../../assets/docs/docs-evaluation-runtime-results-table-891fffa560-1-5c555e0c3b.svg" width="100%" alt="Smaller observations on the exact final binary. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -110,8 +110,8 @@ Native-form polling delay fell substantially; unchanged full-WebKit retrieval st
 
 <!-- umbra-figure: docs-evaluation-runtime-results-facts-aa464fae14 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-results-facts-aa464fae14-1-mobile-d8fa4c8fb1.svg">
-  <img src="../../../assets/docs/docs-evaluation-runtime-results-facts-aa464fae14-1-7e7331a0b2.svg" width="100%" alt="Smaller observations on the exact final binary. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-results-facts-aa464fae14-1-mobile-c6a5eb025f.svg">
+  <img src="../../../assets/docs/docs-evaluation-runtime-results-facts-aa464fae14-1-87c3d2f752.svg" width="100%" alt="Smaller observations on the exact final binary. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -126,8 +126,8 @@ Pinned tiktoken 0.12.0 / o200k_base counts canonical delivered result JSON over 
 
 <!-- umbra-figure: docs-evaluation-runtime-results-facts-c5a2e0e807 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-results-facts-c5a2e0e807-1-mobile-e2636ee061.svg">
-  <img src="../../../assets/docs/docs-evaluation-runtime-results-facts-c5a2e0e807-1-ae366d4dbd.svg" width="100%" alt="Limits and dispositions. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-results-facts-c5a2e0e807-1-mobile-4db5e1817e.svg">
+  <img src="../../../assets/docs/docs-evaluation-runtime-results-facts-c5a2e0e807-1-d5fde3e482.svg" width="100%" alt="Limits and dispositions. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

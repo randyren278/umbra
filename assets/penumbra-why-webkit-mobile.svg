@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 786" role="img" aria-labelledby="title desc">
+  <title id="title">Why native WebKit</title>
+  <desc id="desc">Native WebKit tabs keep page scripts active, send trusted input, and leave the Mac's focus alone.</desc>
+  <style>
+  @media (prefers-color-scheme: dark) {
+    [fill="#141318"] { fill: #ebe9f3; }
+    [fill="#514586"] { fill: #c2b9e8; }
+    [fill="#6258b8"] { fill: #9a92d6; }
+    [fill="#686677"] { fill: #9d99ac; }
+    [fill="#71697c"] { fill: #a09ab3; }
+    [fill="#f4f4f7"] { fill: #0d0d10; }
+    [fill="#ffffff"] { fill: #17171d; }
+    [stroke="#141318"] { stroke: #ebe9f3; }
+    [stroke="#d7d4e1"] { stroke: #423f4c; }
+  }
+  </style>
+  <rect width="600" height="786" rx="24" fill="#f4f4f7"/><rect x="1" y="1" width="598" height="784" rx="23" fill="none" stroke="#141318" stroke-opacity=".14" stroke-width="2"/>
+  <text x="32" y="57" fill="#141318" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="30" font-weight="600">Like an open tab, out of your way</text>
+  <text x="32" y="94" fill="#686677" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="23">Three properties of native WebKit.</text>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">
+    <g transform="translate(32 126)"><rect width="536" height="190" rx="16" fill="#ffffff" stroke="#d7d4e1"/><text x="22" y="44" fill="#6258b8" font-size="29" font-weight="600">Visible to the page</text><text x="22" y="92" fill="#686677" font-size="24">Animation frames and lazy loading</text><text x="22" y="128" fill="#686677" font-size="24">keep running.</text><text x="22" y="165" fill="#6258b8" font-size="22">visibilityState: visible</text></g>
+    <g transform="translate(32 341)"><rect width="536" height="190" rx="16" fill="#ffffff" stroke="#d7d4e1"/><text x="22" y="44" fill="#71697c" font-size="29" font-weight="600">Trusted input</text><text x="22" y="92" fill="#686677" font-size="24">Native clicks, keys and scrolls</text><text x="22" y="128" fill="#686677" font-size="24">reach the view.</text><text x="22" y="165" fill="#71697c" font-size="22">isTrusted: true</text></g>
+    <g transform="translate(32 556)"><rect width="536" height="190" rx="16" fill="#ffffff" stroke="#d7d4e1"/><text x="22" y="44" fill="#514586" font-size="29" font-weight="600">Your focus stays</text><text x="22" y="92" fill="#686677" font-size="24">Off-screen tabs have no Dock</text><text x="22" y="128" fill="#686677" font-size="24">or desktop presence.</text><text x="22" y="165" fill="#514586" font-size="22">Windows only for human steps</text></g>
+  </g>
+</svg>

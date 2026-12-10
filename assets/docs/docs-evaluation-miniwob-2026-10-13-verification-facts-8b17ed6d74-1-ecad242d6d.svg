@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 345" width="1200" height="345" role="img" aria-labelledby="title desc">
+  <title id="title">Verification receipt</title>
+  <desc id="desc">The primary campaign ran all 125 upstream task types with the five seeds from the pinned BrowserGym configuration in each of two arms: 1,250 episodes. Both arms used fresh Codex sessions with the same model and prompts. The browser protocol was adapted to filtered MCP tools.</desc>
+  <style>
+  @media (prefers-color-scheme: dark) {
+    [fill="#141318"] { fill: #ebe9f3; }
+    [fill="#6258b8"] { fill: #9a92d6; }
+    [fill="#f4f4f7"] { fill: #0d0d10; }
+    [stroke="#d7d4e1"] { stroke: #423f4c; }
+  }
+  </style>
+  <rect x="1" y="1" width="1198" height="343" rx="20" fill="#f4f4f7" stroke="#d7d4e1" stroke-width="2"/><text x="48" y="66" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="30" font-weight="650" fill="#6258b8" data-max-width="1104">Verification receipt</text><text x="48" y="124" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">The primary campaign ran all 125 upstream task types with the</text><text x="48" y="161" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">five seeds from the pinned BrowserGym configuration in each of</text><text x="48" y="198" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">two arms: 1,250 episodes. Both arms used fresh Codex sessions</text><text x="48" y="235" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">with the same model and prompts. The browser protocol was</text><text x="48" y="272" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">adapted to filtered MCP tools.</text>
+</svg>

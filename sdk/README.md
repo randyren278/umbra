@@ -76,8 +76,8 @@ Swift calls block the calling thread. Use a background queue in a UI app. The cl
 
 <!-- umbra-figure: sdk-readme-facts-cff605c48a -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/sdk-readme-facts-cff605c48a-1-mobile-81a9529d6e.svg">
-  <img src="../assets/docs/sdk-readme-facts-cff605c48a-1-3590c08f40.svg" width="100%" alt="Deadlines, cancellation and errors. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/sdk-readme-facts-cff605c48a-1-mobile-90c058eb5a.svg">
+  <img src="../assets/docs/sdk-readme-facts-cff605c48a-1-d2fa8b9f42.svg" width="100%" alt="Deadlines, cancellation and errors. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -110,8 +110,8 @@ Cancellation requires a runtime with the `cancel` command; repair proposals requ
 
 <!-- umbra-figure: sdk-readme-facts-bbe364fd3e -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/sdk-readme-facts-bbe364fd3e-1-mobile-abd7a03128.svg">
-  <img src="../assets/docs/sdk-readme-facts-bbe364fd3e-1-139944262a.svg" width="100%" alt="Deadlines, cancellation and errors. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/sdk-readme-facts-bbe364fd3e-1-mobile-9b97931bce.svg">
+  <img src="../assets/docs/sdk-readme-facts-bbe364fd3e-1-4aec2a3fea.svg" width="100%" alt="Deadlines, cancellation and errors. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

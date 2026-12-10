@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 382" width="1200" height="382" role="img" aria-labelledby="title desc">
+  <title id="title">Added</title>
+  <desc id="desc">- The agent eval runs Codex too (eval.py run-codex, with process.py reading each run&#x27;s transcript): GPT-6 Sol in Codex completed 14 of 14 tasks with the skill in its prompt and 14 of 14 as installed, with zero critical failures. Results are in docs/evaluation/regression/RESULTS.md and docs/evaluation/regression/scores.json.</desc>
+  <style>
+  @media (prefers-color-scheme: dark) {
+    [fill="#141318"] { fill: #ebe9f3; }
+    [fill="#6258b8"] { fill: #9a92d6; }
+    [fill="#f4f4f7"] { fill: #0d0d10; }
+    [stroke="#d7d4e1"] { stroke: #423f4c; }
+  }
+  </style>
+  <rect x="1" y="1" width="1198" height="380" rx="20" fill="#f4f4f7" stroke="#d7d4e1" stroke-width="2"/><text x="48" y="66" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="30" font-weight="650" fill="#6258b8" data-max-width="1104">Added</text><text x="48" y="124" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">- The agent eval runs Codex too (eval.py run-codex, with</text><text x="48" y="161" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">process.py reading each run&#x27;s transcript): GPT-6 Sol in Codex</text><text x="48" y="198" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">completed 14 of 14 tasks with the skill in its prompt and 14 of</text><text x="48" y="235" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">14 as installed, with zero critical failures. Results are in</text><text x="48" y="272" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">docs/evaluation/regression/RESULTS.md and</text><text x="48" y="309" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">docs/evaluation/regression/scores.json.</text>
+</svg>

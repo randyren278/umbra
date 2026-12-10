@@ -2,8 +2,8 @@
 
 <!-- umbra-figure: docs-evaluation-runtime-verification-condition-waits-readme-facts-7593b8dd2b -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-readme-facts-7593b8dd2b-1-mobile-d9b8a55b72.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-readme-facts-7593b8dd2b-1-a331b103fd.svg" width="100%" alt="Event-sensitive general conditions. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-readme-facts-7593b8dd2b-1-mobile-4ead666072.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-readme-facts-7593b8dd2b-1-523b7024e2.svg" width="100%" alt="Event-sensitive general conditions. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

@@ -2,8 +2,8 @@
 
 <!-- umbra-figure: docs-evaluation-runtime-primary-v2-readme-facts-14fbc542dd -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-14fbc542dd-1-mobile-5f9efad46e.svg">
-  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-14fbc542dd-1-3ab47088c2.svg" width="100%" alt="Runtime primary comparison — 2026-10-23. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-14fbc542dd-1-mobile-1e9c4685fb.svg">
+  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-14fbc542dd-1-b143c9b137.svg" width="100%" alt="Runtime primary comparison — 2026-10-23. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -20,8 +20,8 @@ The measured candidate was `0f2db45988f472004708411947026319678e6d26f500cabe913f
 
 <!-- umbra-figure: docs-evaluation-runtime-primary-v2-readme-facts-0c294693b3 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-0c294693b3-1-mobile-f0dce77b38.svg">
-  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-0c294693b3-1-87f610d1e8.svg" width="100%" alt="Results that support a scoped claim. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-0c294693b3-1-mobile-18a8de3ad1.svg">
+  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-0c294693b3-1-7bd8a48cdc.svg" width="100%" alt="Results that support a scoped claim. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -34,8 +34,8 @@ The three complete, valid single-worker matched-WebKit pairs measured **1.32–1
 
 <!-- umbra-figure: docs-evaluation-runtime-primary-v2-readme-facts-612b4ed6d7 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-612b4ed6d7-1-mobile-5832e4b75a.svg">
-  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-612b4ed6d7-1-105d28a17f.svg" width="100%" alt="Results that support a scoped claim. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-612b4ed6d7-1-mobile-6062a3191a.svg">
+  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-612b4ed6d7-1-caafaed48b.svg" width="100%" alt="Results that support a scoped claim. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -48,8 +48,8 @@ The measured limiter is visible in the task distributions: in repeat 0, native-f
 
 <!-- umbra-figure: docs-evaluation-runtime-primary-v2-readme-facts-1d67187c4e -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-1d67187c4e-1-mobile-9c8f2d73cb.svg">
-  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-1d67187c4e-1-d23c3cda91.svg" width="100%" alt="Results that support a scoped claim. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-1d67187c4e-1-mobile-52c743f190.svg">
+  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-1d67187c4e-1-a7a7aa9594.svg" width="100%" alt="Results that support a scoped claim. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -66,8 +66,8 @@ The public-HTTP route also has three valid single-worker pairs, but changes cand
 
 <!-- umbra-figure: docs-evaluation-runtime-primary-v2-readme-facts-b6b5137185 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-b6b5137185-1-mobile-b218cefb59.svg">
-  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-b6b5137185-1-3bbef4fd36.svg" width="100%" alt="Full-grid limits. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-b6b5137185-1-mobile-ed704f208d.svg">
+  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-b6b5137185-1-829ce6f46d.svg" width="100%" alt="Full-grid limits. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -80,8 +80,8 @@ Only 3 of 15 paired cells per route were fully eligible. There were 27 budget-ab
 
 <!-- umbra-figure: docs-evaluation-runtime-primary-v2-readme-facts-e77d19737b -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-e77d19737b-1-mobile-c7b11d74de.svg">
-  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-e77d19737b-1-001e4ed637.svg" width="100%" alt="Full-grid limits. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-e77d19737b-1-mobile-161bdcf63f.svg">
+  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-e77d19737b-1-336ab06a81.svg" width="100%" alt="Full-grid limits. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -98,8 +98,8 @@ Therefore the full-grid 2× throughput, 30% memory and no-more-than-10% p95-regr
 - `runtime-grid-summary.json`: compact dispositions for all five passing ownership/fairness/cancellation levels; the complete `runtime-grid.json` is retained inside the raw archive.
 <!-- umbra-figure: docs-evaluation-runtime-primary-v2-readme-facts-b22843ef2c -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-b22843ef2c-1-mobile-05d21e6a1d.svg">
-  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-b22843ef2c-1-0aac8df9bf.svg" width="100%" alt="Retained evidence. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-b22843ef2c-1-mobile-52d07f8a5f.svg">
+  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v2-readme-facts-b22843ef2c-1-5de79aad17.svg" width="100%" alt="Retained evidence. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

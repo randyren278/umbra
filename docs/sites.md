@@ -39,8 +39,8 @@ A JSON array with one object per site. [examples/sites.example.json](../examples
 
 <!-- umbra-figure: docs-sites-table-8efd40f2f3 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-sites-table-8efd40f2f3-1-mobile-5dec64a355.svg">
-  <img src="../assets/docs/docs-sites-table-8efd40f2f3-1-246213bf40.svg" width="100%" alt="Format. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-sites-table-8efd40f2f3-1-mobile-ab1eb30c99.svg">
+  <img src="../assets/docs/docs-sites-table-8efd40f2f3-1-2e4f8f12bf.svg" width="100%" alt="Format. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -92,8 +92,8 @@ The sign-in window checks each site when it lists it, and checks the site you're
 - **`probe`:** a request for the probe path on the site answers 2xx without a redirect. Umbra makes it in a view that is never shown, on the login page's origin when that is on `domain`, otherwise `https://<domain>`. API endpoints that need a session work well here. Canvas's `/api/v1/users/self` answers 401 until you sign in.
 <!-- umbra-figure: docs-sites-facts-88975382c7 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-sites-facts-88975382c7-1-mobile-153863228f.svg">
-  <img src="../assets/docs/docs-sites-facts-88975382c7-1-47e8f9ba20.svg" width="100%" alt="Signed-in checks: cookie or probe. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-sites-facts-88975382c7-1-mobile-5541fcebad.svg">
+  <img src="../assets/docs/docs-sites-facts-88975382c7-1-505539433b.svg" width="100%" alt="Signed-in checks: cookie or probe. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -142,8 +142,8 @@ With `"keepSession": true`, Umbra rewrites that site's session-only cookies as o
 
 <!-- umbra-figure: docs-sites-facts-5dba2ba4ef -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-sites-facts-5dba2ba4ef-1-mobile-d5fcb77011.svg">
-  <img src="../assets/docs/docs-sites-facts-5dba2ba4ef-1-d94c656bec.svg" width="100%" alt="keepSignedIn. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-sites-facts-5dba2ba4ef-1-mobile-1dcfa3ab33.svg">
+  <img src="../assets/docs/docs-sites-facts-5dba2ba4ef-1-56c73ddb94.svg" width="100%" alt="keepSignedIn. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -167,8 +167,8 @@ Cookies the site sets in its answer are kept, so a session cookie the site renew
 
 <!-- umbra-figure: docs-sites-facts-9fc49fa2ca -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-sites-facts-9fc49fa2ca-1-mobile-d507c32aba.svg">
-  <img src="../assets/docs/docs-sites-facts-9fc49fa2ca-1-9b97006735.svg" width="100%" alt="keepSignedIn. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-sites-facts-9fc49fa2ca-1-mobile-2ee5a6acb5.svg">
+  <img src="../assets/docs/docs-sites-facts-9fc49fa2ca-1-debdb9924b.svg" width="100%" alt="keepSignedIn. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -181,8 +181,8 @@ Cookies the site sets in its answer are kept, so a session cookie the site renew
 
 <!-- umbra-figure: docs-sites-facts-05542aa6d4 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-sites-facts-05542aa6d4-1-mobile-6bfb6de25d.svg">
-  <img src="../assets/docs/docs-sites-facts-05542aa6d4-1-f8da42fb70.svg" width="100%" alt="keepSignedIn. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-sites-facts-05542aa6d4-1-mobile-43b4a0a5b4.svg">
+  <img src="../assets/docs/docs-sites-facts-05542aa6d4-1-10dcbefb38.svg" width="100%" alt="keepSignedIn. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -227,8 +227,8 @@ tail -f ~/Library/Application\ Support/Umbra/keep-signed-in.log
 
 <!-- umbra-figure: docs-sites-facts-774428b88e -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-sites-facts-774428b88e-1-mobile-26be511258.svg">
-  <img src="../assets/docs/docs-sites-facts-774428b88e-1-1d01513ade.svg" width="100%" alt="keepSignedIn. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-sites-facts-774428b88e-1-mobile-dc49bc61d3.svg">
+  <img src="../assets/docs/docs-sites-facts-774428b88e-1-91bb06824c.svg" width="100%" alt="keepSignedIn. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -261,8 +261,8 @@ umbra sign-in https://github.com/login --save GitHub   # add an account (see bel
 
 <!-- umbra-figure: docs-sites-facts-63bc9e1ed5 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-sites-facts-63bc9e1ed5-1-mobile-fda98071bf.svg">
-  <img src="../assets/docs/docs-sites-facts-63bc9e1ed5-1-b4ebf04d68.svg" width="100%" alt="Using sites from the command line. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-sites-facts-63bc9e1ed5-1-mobile-f6d309bc54.svg">
+  <img src="../assets/docs/docs-sites-facts-63bc9e1ed5-1-7f77a8b9e1.svg" width="100%" alt="Using sites from the command line. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

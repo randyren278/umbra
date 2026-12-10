@@ -3,7 +3,8 @@
 
 Run --import once to collect new Markdown tables and quantitative callouts. Edit
 doc_figures.json for those figures afterward, then run this script to regenerate.
-Benchmark panels read the retained measurement JSON directly.
+Benchmark panels read the retained measurement JSON directly. This also
+redraws the standalone charts and architecture without building the app icon.
 """
 import argparse
 import hashlib
@@ -13,10 +14,12 @@ import math
 import re
 import statistics
 import textwrap
-import low_memory
 from pathlib import Path
 
-from build import BLUE, CYAN, VIOLET, PAPER, MUTED, DIM, SANS, card, svg
+import low_memory
+from build import BLUE, CYAN, VIOLET, PAPER, MUTED, DIM, SANS, architecture_figures
+from charts import chart_figures
+from doc_style import card, svg
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -277,30 +280,26 @@ def competitive_picture(mobile):
 def why_picture(mobile):
     width, margin = (600, 36) if mobile else (1200, 48)
     usable = width - 2 * margin
-    title = 'Your browser. Agent ready.'
+    title = 'One session across your tools'
     body, used = paragraph(margin, 74, title, usable, 38, PAPER, 700)
-    y = 74 + used
-    chunk, used = paragraph(margin, y, 'Already native. Always in the flow.', usable, 24, MUTED)
-    body += chunk
-    top = y + used + 22
+    top = 74 + used + 14
     cell_width = usable if mobile else (usable - 24) / 2
     benefits = [
-        ('Native to your Mac', 'WebKit is already there. A small Swift app gives your agent direct browser commands.', BLUE),
-        ('Sign in once. Keep going.', 'Persistent accounts in Umbra’s own store. Your agents pick up the session across commands.', VIOLET),
-        ('Your screen stays yours', 'Browse invisibly in the background. Bring a page forward for sign-in or a human handoff.', CYAN),
-        ('One session. Every tool.', 'Shell, MCP, Python, TypeScript and Swift share live tabs. Bring Codex, Claude Code or Cursor.', BLUE),
-        ('Agents that work together', 'Named tabs, ownership leases, bounded admission, deadlines and cancellation coordinate parallel work.', VIOLET),
-        ('Read less. Do more.', 'Observe changes, extract typed records, batch checked steps and resume explicit checkpoints.', CYAN),
+        ('Native to your Mac', 'WebKit is already there. A small Swift app gives your agent direct browser commands.'),
+        ('Sign in once. Keep going.', 'Persistent accounts in Umbra’s own store. Your agents pick up the session across commands.'),
+        ('Your screen stays yours', 'Browse invisibly in the background. Bring a page forward for sign-in or a human handoff.'),
+        ('One session. Every tool.', 'Shell, MCP, Python, TypeScript and Swift share live tabs. Bring Codex, Claude Code or Cursor.'),
+        ('Agents that work together', 'Named tabs, ownership leases, bounded admission, deadlines and cancellation coordinate parallel work.'),
+        ('Read less. Do more.', 'Observe changes, extract typed records, batch checked steps and resume explicit checkpoints.'),
     ]
     descriptions = []
-    for index, (heading, detail, color) in enumerate(benefits):
+    for index, (heading, detail) in enumerate(benefits):
         x = margin if mobile else margin + (index % 2) * (cell_width + 24)
         card_y = top + (index if mobile else index // 2) * 244
         body += f'<rect x="{x:g}" y="{card_y:g}" width="{cell_width:g}" height="224" rx="18" fill="#11192b" stroke="#2f3b55"/>'
-        body += f'<rect x="{x + 24:g}" y="{card_y + 26:g}" width="32" height="4" rx="2" fill="{color}"/>'
-        chunk, used = paragraph(x + 24, card_y + 66, heading, cell_width - 48, 28, color, 650)
+        chunk, used = paragraph(x + 24, card_y + 54, heading, cell_width - 48, 28, PAPER, 650)
         body += chunk
-        chunk, _ = paragraph(x + 24, card_y + 66 + used + 8, detail, cell_width - 48, 23, PAPER)
+        chunk, _ = paragraph(x + 24, card_y + 54 + used + 8, detail, cell_width - 48, 23, MUTED)
         body += chunk
         descriptions.append(f'{heading.rstrip(".")}: {detail}')
     return frame(width, top + (6 if mobile else 3) * 244 + 12, title, ' '.join(descriptions), body)
@@ -381,6 +380,11 @@ def main():
     for path in OUT.glob('*.svg'):
         if path.name not in files: path.unlink()
     for name, source in files.items(): (OUT / name).write_text(source)
+    for name, make in {**architecture_figures(), **chart_figures()}.items():
+        path = HERE / name
+        source = make()
+        if not path.exists() or path.read_text() != source:
+            path.write_text(source)
     for path, source in rendered.items():
         if path.read_text() != source: path.write_text(source)
     print(f'Generated {len(files)} responsive SVGs for {len(manifest)} documentation figures and {len(README_PANELS)} README panels')

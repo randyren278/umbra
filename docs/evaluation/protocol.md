@@ -8,8 +8,8 @@ The [completed 1,250-episode report](miniwob/2026-10-13/RESULTS.md) gives all ou
 
 <!-- umbra-figure: docs-evaluation-protocol-table-3f971f5b5f -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-protocol-table-3f971f5b5f-1-mobile-35a7097059.svg">
-  <img src="../../assets/docs/docs-evaluation-protocol-table-3f971f5b5f-1-993b7c9b3a.svg" width="100%" alt="Benchmark research. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-protocol-table-3f971f5b5f-1-mobile-1dd388db66.svg">
+  <img src="../../assets/docs/docs-evaluation-protocol-table-3f971f5b5f-1-1a017593f1.svg" width="100%" alt="Benchmark research. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

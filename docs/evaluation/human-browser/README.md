@@ -20,12 +20,53 @@ The Canvas blank card did not reproduce in the fresh profile. This does not esta
 
 Environment: M1 Pro MacBook Pro, macOS 27.0.1, internal 120 Hz display. Both arms were app bundles with the same identifier and resources. Each sample used a new isolated profile and a localhost striped page, warmed 30 animation frames, then recorded three seconds of requestAnimationFrame timestamps while scrolling three pixels per frame. Builds alternated order over three repeats. Visible samples began with a native pointer click; focus events were recorded. The extra toolbar changes the visible page height by approximately one CSS pixel. This is a cadence measurement, not physical trackpad-to-display latency or a general website benchmark.
 
-| Build | Mode | Samples | Focus valid | Frames | p50 ms | p95 ms | Max ms |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| baseline | hidden | 3 | n/a | 541 | 17 | 17 | 18 |
-| baseline | visible | 3 | 3/3 | 540 | 17 | 18 | 18 |
-| candidate | hidden | 3 | n/a | 541 | 17 | 18 | 20 |
-| candidate | visible | 3 | 2/3 | 1080 | 8 | 9 | 17 |
+<!-- umbra-figure: docs-evaluation-human-browser-readme-table-441b6b810b -->
+<picture>
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-human-browser-readme-table-441b6b810b-1-mobile-59c7e34e6d.svg">
+  <img src="../../../assets/docs/docs-evaluation-human-browser-readme-table-441b6b810b-1-a1963ad7c0.svg" width="100%" alt="Frame traces. Exact values and source links in the expandable text below.">
+</picture>
+
+<details>
+<summary>Read the text, values and source links</summary>
+
+- **Build:** baseline
+- **Mode:** hidden
+- **Samples:** 3
+- **Focus valid:** n/a
+- **Frames:** 541
+- **p50 ms:** 17
+- **p95 ms:** 17
+- **Max ms:** 18
+
+- **Build:** baseline
+- **Mode:** visible
+- **Samples:** 3
+- **Focus valid:** 3/3
+- **Frames:** 540
+- **p50 ms:** 17
+- **p95 ms:** 18
+- **Max ms:** 18
+
+- **Build:** candidate
+- **Mode:** hidden
+- **Samples:** 3
+- **Focus valid:** n/a
+- **Frames:** 541
+- **p50 ms:** 17
+- **p95 ms:** 18
+- **Max ms:** 20
+
+- **Build:** candidate
+- **Mode:** visible
+- **Samples:** 3
+- **Focus valid:** 2/3
+- **Frames:** 1080
+- **p50 ms:** 8
+- **p95 ms:** 9
+- **Max ms:** 17
+
+</details>
+<!-- /umbra-figure -->
 
 All three baseline visible samples and two of the three candidate visible samples retained focus for the measurement. The last candidate sample lost focus, so the strict benchmark command returned exit 1 and the complete foreground comparison is **inconclusive**. Every raw sample is retained in [frames.json](frames.json). The five focus-valid visible samples support the narrower observation of approximately 60 fps baseline versus 120 fps candidate on this fixture; they do not prove that every stall is fixed. No outlier was removed based on its measured speed.
 

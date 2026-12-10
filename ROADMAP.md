@@ -8,8 +8,8 @@ live state.
 
 <!-- umbra-figure: roadmap-table-df8682e1a0 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-table-df8682e1a0-1-mobile-65cbf6ce70.svg">
-  <img src="assets/docs/roadmap-table-df8682e1a0-1-23fc15f75b.svg" width="100%" alt="Done when (each item has a check). Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-table-df8682e1a0-1-mobile-2b13ceb087.svg">
+  <img src="assets/docs/roadmap-table-df8682e1a0-1-c07eb0c2a4.svg" width="100%" alt="Done when (each item has a check). Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -50,8 +50,8 @@ live state.
 
 <!-- umbra-figure: roadmap-table-8bf3b81cb9 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-table-8bf3b81cb9-1-mobile-7328a473de.svg">
-  <img src="assets/docs/roadmap-table-8bf3b81cb9-1-37704a86aa.svg" width="100%" alt="Status at v0.2.0 (2026-10-13). Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-table-8bf3b81cb9-1-mobile-446c5d1769.svg">
+  <img src="assets/docs/roadmap-table-8bf3b81cb9-1-0622b06afe.svg" width="100%" alt="Status at v0.2.0 (2026-10-13). Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -85,8 +85,8 @@ live state.
 
 <!-- umbra-figure: roadmap-facts-2c85ccaec1 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-facts-2c85ccaec1-1-mobile-2b2583372f.svg">
-  <img src="assets/docs/roadmap-facts-2c85ccaec1-1-f165c3bff2.svg" width="100%" alt="Runtime release closeout (2026-10-23). Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-facts-2c85ccaec1-1-mobile-17d5af9b57.svg">
+  <img src="assets/docs/roadmap-facts-2c85ccaec1-1-81558ea7fb.svg" width="100%" alt="Runtime release closeout (2026-10-23). Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -99,8 +99,8 @@ Bounded shared-agent runtime, ownership/cancellation, incremental observations, 
 
 <!-- umbra-figure: roadmap-facts-98a2f4114b -->
 <picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-facts-98a2f4114b-1-mobile-95963b3964.svg">
-  <img src="assets/docs/roadmap-facts-98a2f4114b-1-0382867ae1.svg" width="100%" alt="Runtime release closeout (2026-10-23). Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-facts-98a2f4114b-1-mobile-7ba5b5ea2c.svg">
+  <img src="assets/docs/roadmap-facts-98a2f4114b-1-2ecc8fc446.svg" width="100%" alt="Runtime release closeout (2026-10-23). Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -135,8 +135,8 @@ umbra mcp ─┘   per profile         ├─ Tab …
 
 <!-- umbra-figure: roadmap-facts-2d6ecc5d8b -->
 <picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-facts-2d6ecc5d8b-1-mobile-069a1f0ddc.svg">
-  <img src="assets/docs/roadmap-facts-2d6ecc5d8b-1-cea7af9313.svg" width="100%" alt="Architecture. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-facts-2d6ecc5d8b-1-mobile-6fbc0e2b55.svg">
+  <img src="assets/docs/roadmap-facts-2d6ecc5d8b-1-7e36ebcc5a.svg" width="100%" alt="Architecture. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -155,8 +155,8 @@ umbra mcp ─┘   per profile         ├─ Tab …
 
 <!-- umbra-figure: roadmap-table-a24530cfac -->
 <picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-table-a24530cfac-1-mobile-7e1719bcc2.svg">
-  <img src="assets/docs/roadmap-table-a24530cfac-1-1ff2b545de.svg" width="100%" alt="Workstreams. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-table-a24530cfac-1-mobile-bbc63d4426.svg">
+  <img src="assets/docs/roadmap-table-a24530cfac-1-00558bd3b3.svg" width="100%" alt="Workstreams. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -206,8 +206,8 @@ umbra mcp ─┘   per profile         ├─ Tab …
 - 2026-10-13: v0.2.0. Daemon, tabs, snapshot refs, 13 trusted-input actions, capture and observe, MCP server, handoff. Built by parallel lanes (interact, capture, MCP, tests, proving ground, brand, packaging) on the foundation, integrated and verified by the lead. Bugs found by tests and agents and fixed on the way: focus taken at launch, quadratic reply read, SIGPIPE, stop race, scratch tabs and downloads after timeouts, handoff windows left up, attachments shown inline, --profile read too late, form submits not reported, wait --idle ignoring its timeout.
 <!-- umbra-figure: roadmap-facts-7b3667370c -->
 <picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-facts-7b3667370c-1-mobile-00ae6313c7.svg">
-  <img src="assets/docs/roadmap-facts-7b3667370c-1-4160db62be.svg" width="100%" alt="Ledger. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-facts-7b3667370c-1-mobile-f2a9aa94cc.svg">
+  <img src="assets/docs/roadmap-facts-7b3667370c-1-043cc9eb1d.svg" width="100%" alt="Ledger. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -223,8 +223,8 @@ umbra mcp ─┘   per profile         ├─ Tab …
 - 2026-10-13: Add Account. A pasted login link becomes a site in sites.json; during its first sign-in Umbra learns the cookie it set, so the site is then checked like the others and agents can use it. `umbra sign-in <url> --save NAME` does the same from a shell.
 <!-- umbra-figure: roadmap-facts-a37af53672 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-facts-a37af53672-1-mobile-780ab737cc.svg">
-  <img src="assets/docs/roadmap-facts-a37af53672-1-147df4de82.svg" width="100%" alt="Ledger. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-facts-a37af53672-1-mobile-f5745ae614.svg">
+  <img src="assets/docs/roadmap-facts-a37af53672-1-df534ae0b3.svg" width="100%" alt="Ledger. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -236,8 +236,8 @@ umbra mcp ─┘   per profile         ├─ Tab …
 <!-- /umbra-figure -->
 <!-- umbra-figure: roadmap-facts-6e5fa5b769 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-facts-6e5fa5b769-1-mobile-383b1804c2.svg">
-  <img src="assets/docs/roadmap-facts-6e5fa5b769-1-69ab637cdc.svg" width="100%" alt="Ledger. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-facts-6e5fa5b769-1-mobile-18ffd6dd94.svg">
+  <img src="assets/docs/roadmap-facts-6e5fa5b769-1-3c21e11acd.svg" width="100%" alt="Ledger. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -251,8 +251,8 @@ umbra mcp ─┘   per profile         ├─ Tab …
 - 2026-10-18: Sites with no cookie or probe are asked by their login page. Wealthsimple (a single-page app: every path answers 200, so a probe can't tell, and its kept session cookie outlives the session) showed no status, and its Sign In opened the site signed in. Now a hidden view loads the login page and watches it: moved off it onto a non-sign-in page of the site with no password for a second means signed in; a password, a sign-in path or another host for 2.5 s means signed out. Sign In asks first, so a signed-in site never opens; the visible page closes itself once the site lets the person in; keep-signed-in reports real states instead of "visited". The regression test hangs on the pre-fix build and passes now; full suite green; on the real profile all five sites read Signed in.
 <!-- umbra-figure: roadmap-facts-35b3b8f1e1 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-facts-35b3b8f1e1-1-mobile-360ca24875.svg">
-  <img src="assets/docs/roadmap-facts-35b3b8f1e1-1-4cb4e446b3.svg" width="100%" alt="Ledger. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="assets/docs/roadmap-facts-35b3b8f1e1-1-mobile-2713462437.svg">
+  <img src="assets/docs/roadmap-facts-35b3b8f1e1-1-eef27e8e7b.svg" width="100%" alt="Ledger. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

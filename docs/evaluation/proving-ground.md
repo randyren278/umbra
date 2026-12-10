@@ -18,13 +18,13 @@ Python stdlib only, no external assets and no network calls. Sign in as `agent` 
 
 <!-- umbra-figure: docs-evaluation-proving-ground-table-2953493cc3 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-proving-ground-table-2953493cc3-1-mobile-7e92a91614.svg">
-  <img src="../../assets/docs/docs-evaluation-proving-ground-table-2953493cc3-1-b9a6337f54.svg" width="100%" alt="The site; page 1 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-proving-ground-table-2953493cc3-1-mobile-f26654a122.svg">
+  <img src="../../assets/docs/docs-evaluation-proving-ground-table-2953493cc3-1-1c2f1477cd.svg" width="100%" alt="The site; page 1 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-proving-ground-table-2953493cc3-2-mobile-fc17bfe6e7.svg">
-  <img src="../../assets/docs/docs-evaluation-proving-ground-table-2953493cc3-2-6958a44611.svg" width="100%" alt="The site; page 2 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-proving-ground-table-2953493cc3-2-mobile-20b3ce2ab9.svg">
+  <img src="../../assets/docs/docs-evaluation-proving-ground-table-2953493cc3-2-1ab45d954e.svg" width="100%" alt="The site; page 2 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -89,13 +89,13 @@ Events: `view`, `login`, `login_failed`, `password_ok`, `otp`, `logout`, `export
 
 <!-- umbra-figure: docs-evaluation-proving-ground-table-eb0cc537a0 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-proving-ground-table-eb0cc537a0-1-mobile-e6ec8abda5.svg">
-  <img src="../../assets/docs/docs-evaluation-proving-ground-table-eb0cc537a0-1-c175b0001e.svg" width="100%" alt="Tasks; page 1 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-proving-ground-table-eb0cc537a0-1-mobile-a9556ed7f7.svg">
+  <img src="../../assets/docs/docs-evaluation-proving-ground-table-eb0cc537a0-1-b802308252.svg" width="100%" alt="Tasks; page 1 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-proving-ground-table-eb0cc537a0-2-mobile-8092861c5b.svg">
-  <img src="../../assets/docs/docs-evaluation-proving-ground-table-eb0cc537a0-2-a2cfe231e9.svg" width="100%" alt="Tasks; page 2 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-proving-ground-table-eb0cc537a0-2-mobile-11404e29a6.svg">
+  <img src="../../assets/docs/docs-evaluation-proving-ground-table-eb0cc537a0-2-f1dd41c048.svg" width="100%" alt="Tasks; page 2 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -195,13 +195,13 @@ Playwright 1.62.1 matches the browsers already cached in `~/Library/Caches/ms-pl
 
 <!-- umbra-figure: docs-evaluation-proving-ground-table-cb9a1b5c5b -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-proving-ground-table-cb9a1b5c5b-1-mobile-654ed50b6d.svg">
-  <img src="../../assets/docs/docs-evaluation-proving-ground-table-cb9a1b5c5b-1-5fda4256bc.svg" width="100%" alt="Benchmark; page 1 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-proving-ground-table-cb9a1b5c5b-1-mobile-b5af1501cb.svg">
+  <img src="../../assets/docs/docs-evaluation-proving-ground-table-cb9a1b5c5b-1-e3caf4a866.svg" width="100%" alt="Benchmark; page 1 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-proving-ground-table-cb9a1b5c5b-2-mobile-baf613dfe2.svg">
-  <img src="../../assets/docs/docs-evaluation-proving-ground-table-cb9a1b5c5b-2-8289c4ee1b.svg" width="100%" alt="Benchmark; page 2 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-proving-ground-table-cb9a1b5c5b-2-mobile-8a094eefa3.svg">
+  <img src="../../assets/docs/docs-evaluation-proving-ground-table-cb9a1b5c5b-2-da92fa2c6c.svg" width="100%" alt="Benchmark; page 2 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

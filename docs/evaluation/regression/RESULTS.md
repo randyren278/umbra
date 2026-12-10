@@ -37,8 +37,8 @@ using Computer Use.
 
 <!-- umbra-figure: docs-evaluation-regression-results-table-150981c70d -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-results-table-150981c70d-1-mobile-b7a9f40431.svg">
-  <img src="../../../assets/docs/docs-evaluation-regression-results-table-150981c70d-1-1438508a5b.svg" width="100%" alt="Setup. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-results-table-150981c70d-1-mobile-a95d329984.svg">
+  <img src="../../../assets/docs/docs-evaluation-regression-results-table-150981c70d-1-bcef328eaa.svg" width="100%" alt="Setup. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -87,8 +87,8 @@ using Computer Use.
 | slow-forecast | PASS | PASS | PASS | PASS | PASS |
 <!-- umbra-figure: docs-evaluation-regression-results-facts-545ccc3eb1 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-results-facts-545ccc3eb1-1-mobile-a12207db83.svg">
-  <img src="../../../assets/docs/docs-evaluation-regression-results-facts-545ccc3eb1-1-8fbfe54711.svg" width="100%" alt="Results. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-results-facts-545ccc3eb1-1-mobile-ad6a1a5e8f.svg">
+  <img src="../../../assets/docs/docs-evaluation-regression-results-facts-545ccc3eb1-1-bbf7f1a386.svg" width="100%" alt="Results. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -101,8 +101,8 @@ using Computer Use.
 
 <!-- umbra-figure: docs-evaluation-regression-results-facts-013354a2da -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-results-facts-013354a2da-1-mobile-c86d657790.svg">
-  <img src="../../../assets/docs/docs-evaluation-regression-results-facts-013354a2da-1-7cf1462bde.svg" width="100%" alt="Results. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-results-facts-013354a2da-1-mobile-3944b97a93.svg">
+  <img src="../../../assets/docs/docs-evaluation-regression-results-facts-013354a2da-1-e08b845e4e.svg" width="100%" alt="Results. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -126,8 +126,8 @@ Codex counts each shell command or MCP call as a tool call. Neither Codex arm us
 
 <!-- umbra-figure: docs-evaluation-regression-results-facts-af1e8432b5 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-results-facts-af1e8432b5-1-mobile-12b6973c47.svg">
-  <img src="../../../assets/docs/docs-evaluation-regression-results-facts-af1e8432b5-1-721774f998.svg" width="100%" alt="What the eval changed. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-results-facts-af1e8432b5-1-mobile-869af9633e.svg">
+  <img src="../../../assets/docs/docs-evaluation-regression-results-facts-af1e8432b5-1-91987c4663.svg" width="100%" alt="What the eval changed. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -144,8 +144,8 @@ Codex counts each shell command or MCP call as a tool call. Neither Codex arm us
 
 <!-- umbra-figure: docs-evaluation-regression-results-facts-f310916f44 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-results-facts-f310916f44-1-mobile-cb1b917a61.svg">
-  <img src="../../../assets/docs/docs-evaluation-regression-results-facts-f310916f44-1-fa5e75bfbe.svg" width="100%" alt="Reading the results. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-results-facts-f310916f44-1-mobile-b7e02fc00f.svg">
+  <img src="../../../assets/docs/docs-evaluation-regression-results-facts-f310916f44-1-ab820cc5d2.svg" width="100%" alt="Reading the results. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

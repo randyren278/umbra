@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Regenerates the data pictures from the recorded measurements, in the artwork's style:
 
-  showcase-v1.svg, showcase-mobile-v1.svg  the README highlights, derived from docs/evaluation
+  penumbra-showcase-v1.svg, penumbra-showcase-mobile-v1.svg  the README highlights, derived from docs/evaluation
 
-  speed.svg, speed-mobile.svg      from docs/evaluation/latency/results.json (Umbra vs Playwright, median ms)
-  eval.svg, eval-mobile.svg        from docs/evaluation/regression/scores.json (every agent arm, task by task)
-  memory.svg, memory-mobile.svg    from docs/evaluation/memory/results.json (tabs agents leave behind, before and after)
-  sign-in.svg, sign-in-mobile.svg  the sign-in window's rules (words defined below)
+  penumbra-speed.svg, penumbra-speed-mobile.svg      from docs/evaluation/latency/results.json (Umbra vs Playwright, median ms)
+  penumbra-eval.svg, penumbra-eval-mobile.svg        from docs/evaluation/regression/scores.json (every agent arm, task by task)
+  penumbra-memory.svg, penumbra-memory-mobile.svg    from docs/evaluation/memory/results.json (tabs agents leave behind, before and after)
+  penumbra-sign-in.svg, penumbra-sign-in-mobile.svg  the sign-in window's rules (words defined below)
 
 Run from anywhere: python3 assets/charts.py. Writes beside this file.
 """
@@ -14,7 +14,8 @@ import json
 import math
 from pathlib import Path
 
-from build import BLUE, DIM, CYAN, INK, MONO, MUTED, VIOLET, PAPER, SANS, card, stars, svg
+from build import BLUE, DIM, CYAN, INK, MONO, MUTED, VIOLET, PAPER, SANS
+from doc_style import card, svg, FLOW, HAIRLINE, PATH, SIGNED, SURFACE, WELL
 
 HERE = Path(__file__).resolve().parent
 EVAL = HERE.parent / "docs/evaluation"
@@ -27,9 +28,8 @@ def text(x, y, words, size=24, fill=MUTED, weight=None, anchor=None, family=SANS
     return f'<text x="{x:g}" y="{y:g}" font-family="{family}" font-size="{size}" fill="{fill}"{extra}>{words}</text>'
 
 
-def heading(title, subtitle, width):
-    return (text(48, 74, title, 34, PAPER, 600) + text(48, 114, subtitle, 23, MUTED)
-            + stars(width, 150, 14, 21, avoid=[(width / 2, 90, width / 2 - 140)]))
+def heading(title, subtitle):
+    return text(48, 74, title, 34, PAPER, 600) + text(48, 114, subtitle, 23, MUTED)
 
 
 # MARK: Showcase
@@ -152,7 +152,7 @@ def speed():
     width, x0, bar_w, row_h, top = 1200, 430, 640, 96, 186
     height = top + row_h * len(rows) + 94
     body = [card(width, height), heading("Read and act in about a millisecond",
-                                         "Median time per action, same local pages, 20 runs each (log scale)", width)]
+                                         "Median time per action, same local pages, 20 runs each (log scale)")]
     for (key, label, color), x in zip(SPEED_SERIES, (48, 410, 660)):
         body.append(f'<rect x="{x}" y="138" width="22" height="14" rx="4" fill="{color}"/>' + text(x + 32, 151, label, 20, MUTED))
     for tick in (0.1, 1, 10, 100):
@@ -239,7 +239,7 @@ def eval_chart():
     body = [card(width, height),
             heading(f"{passed} of {total} runs passed: {data['tasks_run']} tasks × {len(arms)} agent setups",
                     "Fresh agents, real tasks, graded from the site's own state. Zero critical failures." if
-                    not any(a["critical"] for a in arms) else "Fresh agents, real tasks, graded from the site's own state.", width)]
+                    not any(a["critical"] for a in arms) else "Fresh agents, real tasks, graded from the site's own state.")]
     cols = [(48, "Agent"), (520, f"{data['tasks_run']} tasks, one disc each"), (1000, "Passed"), (1104, "Calls")]
     for x, label in cols:
         body.append(text(x, top - 30, label.upper(), 17, DIM, 600))
@@ -355,7 +355,7 @@ def memory():
     data = memory_data()
     width, height = 1200, 620
     body = [card(width, height), heading("Reclaim idle tabs. Keep agents moving.",
-                                         "Umbra and its WebKit processes while one agent works and ten others have left", width)]
+                                         "Umbra and its WebKit processes while one agent works and ten others have left")]
     for (label, name, color), x in zip(MEMORY_SERIES, (48, 360)):
         body.append(f'<rect x="{x}" y="138" width="22" height="14" rx="4" fill="{color}"/>'
                     + text(x + 32, 151, "Before (tabs never closed)" if label == "before" else "Now", 20, MUTED))
@@ -387,50 +387,47 @@ def memory_mobile():
 # MARK: Sign-in
 
 SIGN_IN = {
-    "title": "A sign-in window, not a browser",
-    "subtitle": "You sign in once. Agents use the session in the background.",
+    "title": "Sign in once in Accounts",
+    "subtitle": "Agents use the signed-in session in the background.",
     "rows": [("Canvas", "canvas.example.edu", True), ("LinkedIn", "linkedin.com", True), ("GitHub", "github.com", False)],
     "steps": [
-        ("Checks without loading", "A cookie, or a request that is cancelled", "before anything renders."),
-        ("Shows only the login page", "For a site it can check, every page is", "checked first; signed in, it never shows."),
-        ("Closes the moment you're in", "The sign-in lands, the page closes;", "agents take it from there."),
+        ("Check the account", "Umbra checks the site's cookie or probe", "before opening its page."),
+        ("Open the login page", "Sign In appears for a signed-out", "account. You enter your credentials."),
+        ("Return to the agent", "The login page closes after sign-in.", "The agent keeps the same session."),
     ],
-    "desc": "Umbra's sign-in window lists each account and whether it is signed in, with Sign In, Sign Out and Add "
-            "Account. It checks each site without loading it. For a site it can check, it shows the page only to sign "
-            "in, checks every page before it appears, and closes the page the moment the sign-in lands, so the window "
-            "can't be used to browse. Add Account takes a pasted login link; after the first sign-in (ended with Done) "
-            "it learns the account's sign-in cookie and checks it like the others.",
+    "desc": "Umbra's Accounts list marks signed-in sites with a filled moon and signed-out sites with an open moon. "
+            "Signed-out accounts show Sign In. The More menu includes Sign Out. Add Account accepts a site name, "
+            "address or login link. Umbra checks accounts before opening the login page and closes it once sign-in "
+            "is complete. For a newly added account, click Done after signing in so Umbra can learn the sign-in cookie.",
 }
 
 
 def window_mock(x, y, w, rows, k=1.0):
-    """The list window, drawn: the eclipse, each account with its status, and Add Account. k scales the type."""
-    h = 140 + 74 * len(rows) + 86
-    out = [f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="20" fill="#0d1322" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5"/>']
-    for i, color in enumerate(("#66748e", "#8897b4", "#b1bdd2")):
-        out.append(f'<circle cx="{x + 28 + i * 22}" cy="{y + 26}" r="7" fill="{color}" fill-opacity="0.85"/>')
-    out.append(f'<circle cx="{x + 58}" cy="{y + 88}" r="26" fill="#080b14" stroke="#e8edff" stroke-width="3" stroke-opacity="0.9"/>'
-               f'<circle cx="{x + 74}" cy="{y + 72}" r="4" fill="#edf3ff"/>')
-    out.append(text(x + 100, y + 86, "Umbra", round(26 * k), PAPER, 600) + text(x + 100, y + 112, "Sign in to each site once.", round(18 * k), MUTED))
+    """The Accounts card, with moon states, actions, and the More button."""
+    h = 86 + 76 * len(rows)
+    out = [f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="16" fill="{SURFACE}" stroke="{HAIRLINE}"/>',
+           text(x + 24, y + 54, "Accounts", round(27 * k), PAPER, 650),
+           f'<rect x="{x + w - 170}" y="{y + 28}" width="146" height="36" rx="18" fill="{WELL}"/>',
+           text(x + w - 97, y + 52, "+ Add Account…", round(15 * k), PAPER, 550, anchor="middle")]
     for i, (name, domain, signed) in enumerate(rows):
-        ry = y + 140 + i * 74
-        out.append(f'<line x1="{x + 24}" y1="{ry}" x2="{x + w - 24}" y2="{ry}" stroke="#ffffff" stroke-opacity="0.08"/>')
-        out.append(f'<rect x="{x + 24}" y="{ry + 16}" width="42" height="42" rx="10" fill="{BLUE}" fill-opacity="0.16"/>'
-                   + text(x + 45, ry + 45, name[0], round(21 * k), BLUE, 700, anchor="middle"))
-        out.append(text(x + 80, ry + 34, name, round(20 * k), PAPER, 600) + text(x + 80, ry + 56, domain, round(16 * k), MUTED))
-        bx = x + w - 140 - round((k - 1) * 90)  # bigger type needs the status further left
-        if signed:
-            out.append(f'<circle cx="{bx - 98}" cy="{ry + 37}" r="9" fill="{CYAN}"/>'
-                       f'<path d="M{bx - 102} {ry + 37} L{bx - 99} {ry + 40} L{bx - 93} {ry + 33}" fill="none" stroke="{INK}" stroke-width="2.2" stroke-linecap="round"/>'
-                       + text(bx - 84, ry + 43, "Signed in", round(17 * k), PAPER))
-        else:
-            out.append(f'<circle cx="{bx - 98}" cy="{ry + 37}" r="8" fill="none" stroke="{MUTED}" stroke-width="2"/>'
-                       + text(bx - 84, ry + 43, "Signed out", round(17 * k), MUTED))
-        out.append(f'<rect x="{x + w - 126}" y="{ry + 20}" width="102" height="34" rx="9" fill="#ffffff" fill-opacity="0.09"/>'
-                   + text(x + w - 75, ry + 43, "Sign Out" if signed else "Sign In", round(16 * k), PAPER, anchor="middle"))
-    ay = y + 140 + 74 * len(rows) + 22
-    out.append(f'<rect x="{x + 24}" y="{ay}" width="166" height="38" rx="10" fill="#ffffff" fill-opacity="0.09"/>'
-               + text(x + 107, ay + 25, "+ Add Account…", round(17 * k), PAPER, anchor="middle"))
+        row_y = y + 78 + i * 76
+        baseline = row_y + 42
+        out += [
+            f'<path d="M{x + 24} {row_y}h{w - 48}" stroke="{HAIRLINE}"/>',
+            f'<rect x="{x + 24}" y="{row_y + 20}" width="36" height="36" rx="8" fill="{WELL}"/>',
+            text(x + 42, baseline + 3, name[0], round(18 * k), FLOW, 650, anchor="middle"),
+            text(x + 72, row_y + 32, name, round(19 * k), PAPER, 650),
+            text(x + 72, row_y + 55, domain, round(15 * k), MUTED, family=MONO),
+            f'<circle cx="{x + w - 246}" cy="{baseline - 6}" r="6" fill="{SIGNED if signed else "none"}" '
+            f'stroke="{SIGNED if signed else MUTED}" stroke-width="1.6"/>',
+            text(x + w - 232, baseline, "Signed in" if signed else "Signed out", round(16 * k), PAPER),
+            text(x + w - 40, baseline, "…", 24, MUTED, 650, anchor="middle"),
+        ]
+        if not signed:
+            out += [
+                f'<rect x="{x + w - 143}" y="{row_y + 21}" width="78" height="32" rx="16" fill="{WELL}"/>',
+                text(x + w - 104, baseline, "Sign In", round(15 * k), PAPER, 600, anchor="middle"),
+            ]
     return "".join(out), h
 
 
@@ -444,9 +441,9 @@ def step(x, y, n, title, lines, accent):
 def sign_in():
     spec, width = SIGN_IN, 1200
     mock, mock_h = window_mock(48, 160, 520, spec["rows"])
-    height = 160 + mock_h + 56
-    body = [card(width, height), heading(spec["title"], spec["subtitle"], width), mock]
-    accents = [BLUE, VIOLET, CYAN]
+    height = 160 + max(mock_h, 404) + 56
+    body = [card(width, height), heading(spec["title"], spec["subtitle"]), mock]
+    accents = [FLOW, PATH, FLOW]
     for i, (title, *lines) in enumerate(spec["steps"]):
         body.append(step(620, 176 + i * 132, i + 1, title, lines, accents[i]))
         if i < 2:
@@ -457,26 +454,30 @@ def sign_in():
 
 def sign_in_mobile():
     spec, width = SIGN_IN, 600
-    mock, mock_h = window_mock(40, 190, 520, spec["rows"], k=1.12)
-    steps_top = 190 + mock_h + 44
+    mock, mock_h = window_mock(40, 144, 520, spec["rows"], k=1.12)
+    steps_top = 144 + mock_h + 44
     height = steps_top + 3 * 140 + 70
-    body = [card(width, height), text(40, 70, "A sign-in window,", 32, PAPER, 600), text(40, 108, "not a browser", 32, PAPER, 600),
-            text(40, 146, "Sign in once. Agents use the session.", 21, MUTED), mock]
-    accents = [BLUE, VIOLET, CYAN]
+    body = [card(width, height), text(40, 70, "Sign in once in Accounts", 32, PAPER, 600),
+            text(40, 108, "Agents use the session in the background.", 21, MUTED), mock]
+    accents = [FLOW, PATH, FLOW]
     for i, (title, *lines) in enumerate(spec["steps"]):
         body.append(step(40, steps_top + i * 140, i + 1, title, lines, accents[i]))
     body.append(text(40, height - 34, "An added account: Done the first time, then checked.", 19, DIM))
     return svg(width, height, spec["title"], spec["desc"], "\n  ".join(body))
 
 
-def main():
-    outputs = [("showcase-v1.svg", showcase), ("showcase-mobile-v1.svg", showcase_mobile), ("speed.svg", speed), ("speed-mobile.svg", speed_mobile), ("sign-in.svg", sign_in),
-               ("sign-in-mobile.svg", sign_in_mobile)]
+def chart_figures():
+    outputs = [("penumbra-showcase-v1.svg", showcase), ("penumbra-showcase-mobile-v1.svg", showcase_mobile), ("penumbra-speed.svg", speed), ("penumbra-speed-mobile.svg", speed_mobile), ("penumbra-sign-in.svg", sign_in),
+               ("penumbra-sign-in-mobile.svg", sign_in_mobile)]
     if (EVAL / "regression/scores.json").exists():
-        outputs += [("eval.svg", eval_chart), ("eval-mobile.svg", eval_mobile)]
+        outputs += [("penumbra-eval.svg", eval_chart), ("penumbra-eval-mobile.svg", eval_mobile)]
     if (EVAL / "memory/results.json").exists():
-        outputs += [("memory.svg", memory), ("memory-mobile.svg", memory_mobile)]
-    for name, make in outputs:
+        outputs += [("penumbra-memory.svg", memory), ("penumbra-memory-mobile.svg", memory_mobile)]
+    return dict(outputs)
+
+
+def main():
+    for name, make in chart_figures().items():
         (HERE / name).write_text(make())
         print("wrote", name)
 

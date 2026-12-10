@@ -59,8 +59,8 @@ Then sign that profile in to the sites the agent should reach: `UMBRA_PROFILE=ag
 - **Errors the model can act on.** A failure comes back as a tool error with Umbra's message. Codes 1 to 4 also get a hint: a signed-out site, for example, says to call `sign-in` with the site's name, which shows the person Umbra's window and returns once they've signed in.
 <!-- umbra-figure: docs-mcp-facts-9ae9e01a90 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-mcp-facts-9ae9e01a90-1-mobile-58f687f265.svg">
-  <img src="../assets/docs/docs-mcp-facts-9ae9e01a90-1-4d104b7f3d.svg" width="100%" alt="What the agent gets. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-mcp-facts-9ae9e01a90-1-mobile-7ecbb5964b.svg">
+  <img src="../assets/docs/docs-mcp-facts-9ae9e01a90-1-0638459d3e.svg" width="100%" alt="What the agent gets. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -98,8 +98,8 @@ The JSON-RPC request ID and the runtime cancellation identifier are different pr
 
 <!-- umbra-figure: docs-mcp-facts-c8e9f42456 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-mcp-facts-c8e9f42456-1-mobile-b242232aef.svg">
-  <img src="../assets/docs/docs-mcp-facts-c8e9f42456-1-b0ca0c6fc9.svg" width="100%" alt="Handoff over MCP. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-mcp-facts-c8e9f42456-1-mobile-9b9110ce48.svg">
+  <img src="../assets/docs/docs-mcp-facts-c8e9f42456-1-229c39584b.svg" width="100%" alt="Handoff over MCP. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -114,8 +114,8 @@ When a page needs a person (a two-factor prompt, a CAPTCHA, a consent screen), t
 
 <!-- umbra-figure: docs-mcp-table-bcaa4479ad -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-mcp-table-bcaa4479ad-1-mobile-64fbc22428.svg">
-  <img src="../assets/docs/docs-mcp-table-bcaa4479ad-1-86ec858990.svg" width="100%" alt="Troubleshooting. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-mcp-table-bcaa4479ad-1-mobile-964018d92d.svg">
+  <img src="../assets/docs/docs-mcp-table-bcaa4479ad-1-bfba71f0a2.svg" width="100%" alt="Troubleshooting. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

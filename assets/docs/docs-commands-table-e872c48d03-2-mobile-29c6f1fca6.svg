@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 430" width="600" height="430" role="img" aria-labelledby="title desc">
+  <title id="title">Session</title>
+  <desc id="desc">Command: status, stop, What it does: The daemon&#x27;s profile, uptime and tabs; stop it.</desc>
+  <style>
+  @media (prefers-color-scheme: dark) {
+    [fill="#141318"] { fill: #ebe9f3; }
+    [fill="#6258b8"] { fill: #9a92d6; }
+    [fill="#686677"] { fill: #9d99ac; }
+    [fill="#f4f4f7"] { fill: #0d0d10; }
+    [fill="#ffffff"] { fill: #17171d; }
+    [stroke="#d7d4e1"] { stroke: #423f4c; }
+  }
+  </style>
+  <rect x="1" y="1" width="598" height="428" rx="20" fill="#f4f4f7" stroke="#d7d4e1" stroke-width="2"/><text x="36" y="66" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="30" font-weight="650" fill="#141318" data-max-width="528">Session</text><text x="36" y="118" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="600" fill="#6258b8" data-max-width="528">REFERENCE / 2 OF 2</text><rect x="36" y="156" width="528" height="202" rx="14" fill="#ffffff" stroke="#d7d4e1"/><text x="56" y="194" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="26" font-weight="600" fill="#6258b8" data-max-width="488">status, stop</text><text x="56" y="238" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="600" fill="#686677" data-max-width="488">WHAT IT DOES</text><text x="56" y="266" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="400" fill="#141318" data-max-width="488">The daemon&#x27;s profile, uptime</text><text x="56" y="300" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="400" fill="#141318" data-max-width="488">and tabs; stop it.</text><text x="36" y="398" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="400" fill="#686677" data-max-width="528">Copyable values and source links are below.</text>
+</svg>

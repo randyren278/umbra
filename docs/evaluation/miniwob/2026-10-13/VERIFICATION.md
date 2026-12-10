@@ -2,8 +2,8 @@
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-verification-facts-8b17ed6d74 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-verification-facts-8b17ed6d74-1-mobile-c66345c0b5.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-verification-facts-8b17ed6d74-1-ba08f2f7cd.svg" width="100%" alt="Verification receipt. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-verification-facts-8b17ed6d74-1-mobile-6d8d7d6586.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-verification-facts-8b17ed6d74-1-ecad242d6d.svg" width="100%" alt="Verification receipt. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -18,8 +18,8 @@ Checks completed against the actual artifacts:
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-verification-facts-e8c2ad924f -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-verification-facts-e8c2ad924f-1-mobile-82d2df1d22.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-verification-facts-e8c2ad924f-1-e64101b1c3.svg" width="100%" alt="Verification receipt. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-verification-facts-e8c2ad924f-1-mobile-d7103f7def.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-verification-facts-e8c2ad924f-1-3c140a5074.svg" width="100%" alt="Verification receipt. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -44,8 +44,8 @@ The audit identified two material comparison caveats. Native press arrays counte
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-verification-facts-9cee6fb34b -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-verification-facts-9cee6fb34b-1-mobile-24b7d994ef.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-verification-facts-9cee6fb34b-1-18fedd3c33.svg" width="100%" alt="Verification receipt. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-verification-facts-9cee6fb34b-1-mobile-7aae5f3d8c.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-verification-facts-9cee6fb34b-1-57ee90e6e9.svg" width="100%" alt="Verification receipt. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -58,8 +58,8 @@ The primary full-reward difference is 4.48 percentage points, with a task-groupe
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-verification-facts-17955852c5 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-verification-facts-17955852c5-1-mobile-81d8906180.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-verification-facts-17955852c5-1-747bf1beeb.svg" width="100%" alt="Verification receipt. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-verification-facts-17955852c5-1-mobile-84346c0973.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-verification-facts-17955852c5-1-c4b62c0a37.svg" width="100%" alt="Verification receipt. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

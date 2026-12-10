@@ -4,8 +4,8 @@ This is the completed first candidate experiment, retained before the pop-up lif
 
 <!-- umbra-figure: docs-evaluation-runtime-primary-v1-readme-facts-e246600aa0 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v1-readme-facts-e246600aa0-1-mobile-b834afd211.svg">
-  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v1-readme-facts-e246600aa0-1-ce0506441a.svg" width="100%" alt="First retained runtime campaign: failed targets. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v1-readme-facts-e246600aa0-1-mobile-0434b7dd17.svg">
+  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v1-readme-facts-e246600aa0-1-e9811ec0de.svg" width="100%" alt="First retained runtime campaign: failed targets. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -18,8 +18,8 @@ All 60 performance cells ran. 35 exceeded the declared 2 GiB guard; 14 setup/cel
 
 <!-- umbra-figure: docs-evaluation-runtime-primary-v1-readme-facts-af7d5e5b2e -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v1-readme-facts-af7d5e5b2e-1-mobile-61ed0d7fdc.svg">
-  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v1-readme-facts-af7d5e5b2e-1-3a9aec06f7.svg" width="100%" alt="First retained runtime campaign: failed targets. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v1-readme-facts-af7d5e5b2e-1-mobile-8e95890234.svg">
+  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v1-readme-facts-af7d5e5b2e-1-8ea451e777.svg" width="100%" alt="First retained runtime campaign: failed targets. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -32,8 +32,8 @@ All 16 observation states reconstruct. Under pinned tiktoken 0.12.0/o200k_base, 
 
 <!-- umbra-figure: docs-evaluation-runtime-primary-v1-readme-facts-8302301aa1 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v1-readme-facts-8302301aa1-1-mobile-18158eef4b.svg">
-  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v1-readme-facts-8302301aa1-1-9d4f30e412.svg" width="100%" alt="First retained runtime campaign: failed targets. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-primary-v1-readme-facts-8302301aa1-1-mobile-422724eef0.svg">
+  <img src="../../../../assets/docs/docs-evaluation-runtime-primary-v1-readme-facts-8302301aa1-1-14d960349d.svg" width="100%" alt="First retained runtime campaign: failed targets. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

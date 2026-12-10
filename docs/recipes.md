@@ -49,8 +49,8 @@ done
 
 <!-- umbra-figure: docs-recipes-facts-1f1c49324d -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-recipes-facts-1f1c49324d-1-mobile-55f286403c.svg">
-  <img src="../assets/docs/docs-recipes-facts-1f1c49324d-1-edc5485230.svg" width="100%" alt="A table that spans several pages. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-recipes-facts-1f1c49324d-1-mobile-268bd91cf0.svg">
+  <img src="../assets/docs/docs-recipes-facts-1f1c49324d-1-e016287519.svg" width="100%" alt="A table that spans several pages. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -209,8 +209,8 @@ This stops on failure without rollback or automatic retry. For reusable variable
 
 <!-- umbra-figure: docs-recipes-table-dcdf3c4c34 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-recipes-table-dcdf3c4c34-1-mobile-6309781f79.svg">
-  <img src="../assets/docs/docs-recipes-table-dcdf3c4c34-1-3dc14be770.svg" width="100%" alt="Exit codes in practice. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-recipes-table-dcdf3c4c34-1-mobile-92aa471e56.svg">
+  <img src="../assets/docs/docs-recipes-table-dcdf3c4c34-1-5f44dcfa3e.svg" width="100%" alt="Exit codes in practice. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

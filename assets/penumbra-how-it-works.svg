@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 890" width="1200" height="890" role="img" aria-labelledby="title desc">
+  <title id="title">How Umbra works</title>
+  <desc id="desc">The umbra CLI and the umbra mcp server are both clients of one daemon per profile, which they reach over a unix socket and start on first use. The daemon owns the tabs: WebKit views in off-screen windows that pages see as visible, driven with trusted native input. The tabs share Umbra's own cookie store on disk, filled once by umbra sign-in; sign-in and handoff are the only windows, shown when the person is needed. Safari and the screen are untouched: no focus taken, no shared cookies, and no Dock icon while it works.</desc>
+  <style>
+  @media (prefers-color-scheme: dark) {
+    [fill="#141318"] { fill: #ebe9f3; }
+    [fill="#514586"] { fill: #c2b9e8; }
+    [fill="#6258b8"] { fill: #9a92d6; }
+    [fill="#686677"] { fill: #9d99ac; }
+    [fill="#71697c"] { fill: #a09ab3; }
+    [fill="#f4f4f7"] { fill: #0d0d10; }
+    [stroke="#141318"] { stroke: #ebe9f3; }
+    [stroke="#6258b8"] { stroke: #9a92d6; }
+    [stroke="#686677"] { stroke: #9d99ac; }
+    [stroke="#d7d4e1"] { stroke: #423f4c; }
+  }
+  </style>
+  <rect x="1" y="1" width="1198" height="888" rx="20" fill="#f4f4f7" stroke="#d7d4e1" stroke-width="2"/>
+  <text x="48" y="74" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="32" font-weight="600" fill="#141318">How Umbra works</text>
+
+  <rect x="48" y="108" width="330" height="212" rx="18" fill="#141318" fill-opacity="0.05" stroke="#141318" stroke-width="1.5" stroke-opacity="0.16"/>
+  <rect x="48" y="134" width="5" height="34" rx="2.5" fill="#6258b8"/>
+  <text x="76" y="162" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="27" font-weight="600" fill="#141318">umbra CLI</text>
+  <text x="76" y="204" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">your shell or script</text><text x="76" y="240" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">text or --json out</text><text x="76" y="276" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">plus an exit code</text>
+  <rect x="48" y="390" width="330" height="212" rx="18" fill="#141318" fill-opacity="0.05" stroke="#141318" stroke-width="1.5" stroke-opacity="0.16"/>
+  <rect x="48" y="416" width="5" height="34" rx="2.5" fill="#6258b8"/>
+  <text x="76" y="444" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="27" font-weight="600" fill="#141318">umbra mcp</text>
+  <text x="76" y="486" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">Claude Code, Codex,</text><text x="76" y="522" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">Cursor, Claude Desktop</text><text x="76" y="558" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">every command a tool</text>
+  <rect x="435" y="108" width="330" height="494" rx="18" fill="#141318" fill-opacity="0.05" stroke="#141318" stroke-width="1.5" stroke-opacity="0.16"/>
+  <rect x="435" y="134" width="5" height="34" rx="2.5" fill="#6258b8"/>
+  <text x="463" y="162" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="28" font-weight="600" fill="#141318">Daemon</text>
+  <text x="463" y="204" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">one per profile</text><text x="463" y="240" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">unix socket, JSON lines</text><text x="463" y="276" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">starts on first use</text><text x="463" y="312" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">exits after 15 idle min</text><text x="463" y="348" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677"></text><text x="463" y="384" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">snapshot, refs and</text><text x="463" y="420" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">actions in an isolated</text><text x="463" y="456" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">JavaScript world</text>
+  <rect x="822" y="108" width="330" height="212" rx="18" fill="#141318" fill-opacity="0.05" stroke="#141318" stroke-width="1.5" stroke-opacity="0.16"/>
+  <rect x="822" y="134" width="5" height="34" rx="2.5" fill="#6258b8"/>
+  <text x="850" y="162" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="28" font-weight="600" fill="#141318">Tabs</text>
+  <text x="850" y="204" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">WebKit, off screen</text><text x="850" y="240" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">pages report visible</text><text x="850" y="276" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">trusted native input</text>
+  <rect x="822" y="390" width="330" height="212" rx="18" fill="#141318" fill-opacity="0.05" stroke="#141318" stroke-width="1.5" stroke-opacity="0.16"/>
+  <rect x="822" y="416" width="5" height="34" rx="2.5" fill="#514586"/>
+  <text x="850" y="444" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="28" font-weight="600" fill="#141318">Cookie store</text>
+  <text x="850" y="486" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">Umbra's own, on disk</text><text x="850" y="522" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">one per profile</text><text x="850" y="558" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">values never printed</text>
+  <rect x="48" y="672" width="717" height="176" rx="18" fill="#141318" fill-opacity="0.02" stroke="#141318" stroke-width="1.5" stroke-dasharray="7 7" stroke-opacity="0.22"/>
+  <rect x="48" y="698" width="5" height="34" rx="2.5" fill="#686677"/>
+  <text x="76" y="726" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="28" font-weight="600" fill="#141318">Safari and your screen, untouched</text>
+  <text x="76" y="768" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">no focus taken, no shared cookies</text><text x="76" y="804" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">no Safari tabs, no Dock icon while it works</text>
+  <g transform="translate(725 812)" opacity="0.7">
+    <circle r="20" fill="none" stroke="#686677" stroke-width="2.5"/>
+    <g transform="rotate(45)"><path d="M0 -15 L4.5 0 L-4.5 0 Z" fill="#514586"/><path d="M0 15 L4.5 0 L-4.5 0 Z" fill="#686677"/></g>
+  </g>
+  <rect x="822" y="672" width="330" height="176" rx="18" fill="#141318" fill-opacity="0.05" stroke="#141318" stroke-width="1.5" stroke-opacity="0.16"/>
+  <rect x="822" y="698" width="5" height="34" rx="2.5" fill="#71697c"/>
+  <text x="850" y="726" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="27" font-weight="600" fill="#141318">sign-in, handoff</text>
+  <text x="850" y="768" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">a window only when</text><text x="850" y="804" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#686677">you're needed</text><line x1="384" y1="214.0" x2="415" y2="214.0" stroke="#6258b8" stroke-width="3"/><path d="M429 214.0 L413 206.0 L413 222.0 Z" fill="#6258b8"/><line x1="384" y1="496.0" x2="415" y2="496.0" stroke="#6258b8" stroke-width="3"/><path d="M429 496.0 L413 488.0 L413 504.0 Z" fill="#6258b8"/><line x1="771" y1="214.0" x2="802" y2="214.0" stroke="#6258b8" stroke-width="3"/><path d="M816 214.0 L800 206.0 L800 222.0 Z" fill="#6258b8"/><line x1="987.0" y1="340" x2="987.0" y2="370" stroke="#6258b8" stroke-width="3"/><path d="M987.0 384 L979.0 368 L995.0 368 Z" fill="#6258b8"/><path d="M987.0 326 L995.0 342 L979.0 342 Z" fill="#6258b8"/><line x1="987.0" y1="666" x2="987.0" y2="622" stroke="#6258b8" stroke-width="3"/><path d="M987.0 608 L995.0 624 L979.0 624 Z" fill="#6258b8"/>
+</svg>

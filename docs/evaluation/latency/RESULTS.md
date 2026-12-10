@@ -2,8 +2,8 @@
 
 <!-- umbra-figure: docs-evaluation-latency-results-facts-e563211d98 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-results-facts-e563211d98-1-mobile-d64cd90248.svg">
-  <img src="../../../assets/docs/docs-evaluation-latency-results-facts-e563211d98-1-b870153098.svg" width="100%" alt="Umbra vs Playwright on Northwind Ops. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-results-facts-e563211d98-1-mobile-beefecddee.svg">
+  <img src="../../../assets/docs/docs-evaluation-latency-results-facts-e563211d98-1-8eed0da9cd.svg" width="100%" alt="Umbra vs Playwright on Northwind Ops. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -18,13 +18,13 @@ Each cell is p50 / p95 in milliseconds over 20 timed runs, after 2 untimed warm-
 
 <!-- umbra-figure: docs-evaluation-latency-results-table-22b4397105 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-results-table-22b4397105-1-mobile-4c1e3d9847.svg">
-  <img src="../../../assets/docs/docs-evaluation-latency-results-table-22b4397105-1-b7a9b10bfb.svg" width="100%" alt="Umbra vs Playwright on Northwind Ops; page 1 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-results-table-22b4397105-1-mobile-93c7bf7969.svg">
+  <img src="../../../assets/docs/docs-evaluation-latency-results-table-22b4397105-1-931f140112.svg" width="100%" alt="Umbra vs Playwright on Northwind Ops; page 1 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-results-table-22b4397105-2-mobile-aecaa521e9.svg">
-  <img src="../../../assets/docs/docs-evaluation-latency-results-table-22b4397105-2-03de779be5.svg" width="100%" alt="Umbra vs Playwright on Northwind Ops; page 2 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-results-table-22b4397105-2-mobile-d1e68eef2c.svg">
+  <img src="../../../assets/docs/docs-evaluation-latency-results-table-22b4397105-2-62eeb981e0.svg" width="100%" alt="Umbra vs Playwright on Northwind Ops; page 2 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -99,8 +99,8 @@ p50 against the target; p95 in parentheses.
 
 <!-- umbra-figure: docs-evaluation-latency-results-table-faa415e590 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-results-table-faa415e590-1-mobile-c0897a541f.svg">
-  <img src="../../../assets/docs/docs-evaluation-latency-results-table-faa415e590-1-86dcb6c6ca.svg" width="100%" alt="ROADMAP speed targets. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-results-table-faa415e590-1-mobile-a591d53833.svg">
+  <img src="../../../assets/docs/docs-evaluation-latency-results-table-faa415e590-1-bfa69e781c.svg" width="100%" alt="ROADMAP speed targets. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -143,8 +143,8 @@ p50 against the target; p95 in parentheses.
 - Fill: the settings page's React-style controlled input, which ignores `.value` writes the framework never sees.
 <!-- umbra-figure: docs-evaluation-latency-results-facts-233ae20ffa -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-results-facts-233ae20ffa-1-mobile-ab301125e8.svg">
-  <img src="../../../assets/docs/docs-evaluation-latency-results-facts-233ae20ffa-1-0e4dacef7d.svg" width="100%" alt="Notes. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-results-facts-233ae20ffa-1-mobile-8b47c69c6a.svg">
+  <img src="../../../assets/docs/docs-evaluation-latency-results-facts-233ae20ffa-1-94d1e86027.svg" width="100%" alt="Notes. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -156,8 +156,8 @@ p50 against the target; p95 in parentheses.
 <!-- /umbra-figure -->
 <!-- umbra-figure: docs-evaluation-latency-results-facts-425f64c489 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-results-facts-425f64c489-1-mobile-288a901aad.svg">
-  <img src="../../../assets/docs/docs-evaluation-latency-results-facts-425f64c489-1-2cd892e65c.svg" width="100%" alt="Notes. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-results-facts-425f64c489-1-mobile-ba42337f04.svg">
+  <img src="../../../assets/docs/docs-evaluation-latency-results-facts-425f64c489-1-001e5b779b.svg" width="100%" alt="Notes. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

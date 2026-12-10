@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 345" width="1200" height="345" role="img" aria-labelledby="title desc">
+  <title id="title">The measurement</title>
+  <desc id="desc">Command latency did not change. bench/bench.py, 20 runs per command on both builds, Umbra CLI medians before and now: snapshot 15.8 and 14.9 ms, click 16.4 and 16.2 ms, fill 16.2 and 15.9 ms, warm navigate 22.7 and 22.4 ms, screenshot 66.9 and 66.2 ms, cold start 453 and 448 ms.</desc>
+  <style>
+  @media (prefers-color-scheme: dark) {
+    [fill="#141318"] { fill: #ebe9f3; }
+    [fill="#6258b8"] { fill: #9a92d6; }
+    [fill="#f4f4f7"] { fill: #0d0d10; }
+    [stroke="#d7d4e1"] { stroke: #423f4c; }
+  }
+  </style>
+  <rect x="1" y="1" width="1198" height="343" rx="20" fill="#f4f4f7" stroke="#d7d4e1" stroke-width="2"/><text x="48" y="66" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="30" font-weight="650" fill="#6258b8" data-max-width="1104">The measurement</text><text x="48" y="124" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">Command latency did not change. bench/bench.py, 20 runs per</text><text x="48" y="161" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">command on both builds, Umbra CLI medians before and now:</text><text x="48" y="198" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">snapshot 15.8 and 14.9 ms, click 16.4 and 16.2 ms, fill 16.2</text><text x="48" y="235" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">and 15.9 ms, warm navigate 22.7 and 22.4 ms, screenshot 66.9</text><text x="48" y="272" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="400" fill="#141318" data-max-width="1104">and 66.2 ms, cold start 453 and 448 ms.</text>
+</svg>

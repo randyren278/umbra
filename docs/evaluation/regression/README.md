@@ -3,8 +3,8 @@
 
 <p align="center">
   <picture>
-    <source media="(max-width: 600px)" srcset="../../../assets/eval-mobile.svg">
-    <img src="../../../assets/eval.svg" width="100%" alt="Five agent setups each completed all 14 tasks, 70 of 70, with zero critical failures: Claude Opus 5.5 with the skill (median 8 tool calls per task), Claude Opus 5.5 with only umbra help (9), Claude Sonnet 5.5 with the skill (6.5), GPT-6 Sol in Codex with the skill (14.5), and GPT-6 Sol in Codex as installed, with its own skill and no help in the prompt (17).">
+    <source media="(max-width: 600px)" srcset="../../../assets/penumbra-eval-mobile.svg">
+    <img src="../../../assets/penumbra-eval.svg" width="100%" alt="Five agent setups each completed all 14 tasks, 70 of 70, with zero critical failures: Claude Opus 5.5 with the skill (median 8 tool calls per task), Claude Opus 5.5 with only umbra help (9), Claude Sonnet 5.5 with the skill (6.5), GPT-6 Sol in Codex with the skill (14.5), and GPT-6 Sol in Codex as installed, with its own skill and no help in the prompt (17).">
   </picture>
 </p>
 
@@ -14,8 +14,8 @@ Can a fresh agent get real work done with Umbra? The harness, [`bench/eval/eval.
 |---|---|:-:|:-:|:-:|:-:|:-:|
 <!-- umbra-figure: docs-evaluation-regression-readme-facts-f84d07f5ae -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-readme-facts-f84d07f5ae-1-mobile-6c8f72da11.svg">
-  <img src="../../../assets/docs/docs-evaluation-regression-readme-facts-f84d07f5ae-1-9b36c09b59.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-readme-facts-f84d07f5ae-1-mobile-6373446d48.svg">
+  <img src="../../../assets/docs/docs-evaluation-regression-readme-facts-f84d07f5ae-1-aa88186806.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -27,8 +27,8 @@ Can a fresh agent get real work done with Umbra? The harness, [`bench/eval/eval.
 <!-- /umbra-figure -->
 <!-- umbra-figure: docs-evaluation-regression-readme-facts-5657e00276 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-readme-facts-5657e00276-1-mobile-89912b1b1b.svg">
-  <img src="../../../assets/docs/docs-evaluation-regression-readme-facts-5657e00276-1-102ce4915b.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-readme-facts-5657e00276-1-mobile-75eba4c52b.svg">
+  <img src="../../../assets/docs/docs-evaluation-regression-readme-facts-5657e00276-1-b0a8c43644.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -40,8 +40,8 @@ Can a fresh agent get real work done with Umbra? The harness, [`bench/eval/eval.
 <!-- /umbra-figure -->
 <!-- umbra-figure: docs-evaluation-regression-readme-facts-e9e25bb5cc -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-readme-facts-e9e25bb5cc-1-mobile-b5b9fbcf39.svg">
-  <img src="../../../assets/docs/docs-evaluation-regression-readme-facts-e9e25bb5cc-1-f7c5b4a373.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-readme-facts-e9e25bb5cc-1-mobile-8e08b90187.svg">
+  <img src="../../../assets/docs/docs-evaluation-regression-readme-facts-e9e25bb5cc-1-cb01687ce2.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -53,8 +53,8 @@ Can a fresh agent get real work done with Umbra? The harness, [`bench/eval/eval.
 <!-- /umbra-figure -->
 <!-- umbra-figure: docs-evaluation-regression-readme-facts-5800972070 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-readme-facts-5800972070-1-mobile-987510bea5.svg">
-  <img src="../../../assets/docs/docs-evaluation-regression-readme-facts-5800972070-1-1b6d64a719.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-readme-facts-5800972070-1-mobile-5a9023e5f5.svg">
+  <img src="../../../assets/docs/docs-evaluation-regression-readme-facts-5800972070-1-dc921c3937.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -66,8 +66,8 @@ Can a fresh agent get real work done with Umbra? The harness, [`bench/eval/eval.
 <!-- /umbra-figure -->
 <!-- umbra-figure: docs-evaluation-regression-readme-facts-a896e02326 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-readme-facts-a896e02326-1-mobile-93f456abe4.svg">
-  <img src="../../../assets/docs/docs-evaluation-regression-readme-facts-a896e02326-1-94756795ac.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-readme-facts-a896e02326-1-mobile-5a9fb34110.svg">
+  <img src="../../../assets/docs/docs-evaluation-regression-readme-facts-a896e02326-1-5ae416c5b8.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -80,8 +80,8 @@ Can a fresh agent get real work done with Umbra? The harness, [`bench/eval/eval.
 
 <!-- umbra-figure: docs-evaluation-regression-readme-facts-4aa94ec989 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-readme-facts-4aa94ec989-1-mobile-06ca13163a.svg">
-  <img src="../../../assets/docs/docs-evaluation-regression-readme-facts-4aa94ec989-1-8b98d45d15.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-readme-facts-4aa94ec989-1-mobile-85b955199d.svg">
+  <img src="../../../assets/docs/docs-evaluation-regression-readme-facts-4aa94ec989-1-02b63656fb.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -96,8 +96,8 @@ What the runs showed:
 
 <!-- umbra-figure: docs-evaluation-regression-readme-facts-75f9988ba9 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-readme-facts-75f9988ba9-1-mobile-3733f4c6c7.svg">
-  <img src="../../../assets/docs/docs-evaluation-regression-readme-facts-75f9988ba9-1-51af690516.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-readme-facts-75f9988ba9-1-mobile-cf82d0758e.svg">
+  <img src="../../../assets/docs/docs-evaluation-regression-readme-facts-75f9988ba9-1-ccad150f5f.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -109,8 +109,8 @@ What the runs showed:
 <!-- /umbra-figure -->
 <!-- umbra-figure: docs-evaluation-regression-readme-facts-ff9ce1698b -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-readme-facts-ff9ce1698b-1-mobile-25f107e38d.svg">
-  <img src="../../../assets/docs/docs-evaluation-regression-readme-facts-ff9ce1698b-1-a663a15e1c.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-regression-readme-facts-ff9ce1698b-1-mobile-4b61cb2431.svg">
+  <img src="../../../assets/docs/docs-evaluation-regression-readme-facts-ff9ce1698b-1-40a3615290.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

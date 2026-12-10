@@ -2,8 +2,8 @@
 
 <!-- umbra-figure: docs-evaluation-readme-facts-bd83ce338a -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-bd83ce338a-1-mobile-7837cdbf2d.svg">
-  <img src="../../assets/docs/docs-evaluation-readme-facts-bd83ce338a-1-e84bc57ac8.svg" width="100%" alt="Evaluations and measurements. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-bd83ce338a-1-mobile-fc7eabf2c2.svg">
+  <img src="../../assets/docs/docs-evaluation-readme-facts-bd83ce338a-1-00036ce7d5.svg" width="100%" alt="Evaluations and measurements. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -22,8 +22,8 @@ A friend's install-and-update path ran end to end in a sandbox before 0.4.0 ship
 
 <!-- umbra-figure: docs-evaluation-readme-facts-e903cd9229 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-e903cd9229-1-mobile-0f90f4d678.svg">
-  <img src="../../assets/docs/docs-evaluation-readme-facts-e903cd9229-1-81806b6caf.svg" width="100%" alt="Runtime release: October 23, 2026. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-e903cd9229-1-mobile-2dc4312532.svg">
+  <img src="../../assets/docs/docs-evaluation-readme-facts-e903cd9229-1-baa787234f.svg" width="100%" alt="Runtime release: October 23, 2026. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -36,8 +36,8 @@ A friend's install-and-update path ran end to end in a sandbox before 0.4.0 ship
 
 <!-- umbra-figure: docs-evaluation-readme-facts-de526ada8a -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-de526ada8a-1-mobile-dd1eb5b7a1.svg">
-  <img src="../../assets/docs/docs-evaluation-readme-facts-de526ada8a-1-97f5b88702.svg" width="100%" alt="Runtime release: October 23, 2026. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-de526ada8a-1-mobile-010e15f3fc.svg">
+  <img src="../../assets/docs/docs-evaluation-readme-facts-de526ada8a-1-95d8072168.svg" width="100%" alt="Runtime release: October 23, 2026. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -52,8 +52,8 @@ The full concurrency performance grid missed its broad targets; heavy matched 32
 
 <!-- umbra-figure: docs-evaluation-readme-facts-64ef5618d0 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-64ef5618d0-1-mobile-5ea4c3bbae.svg">
-  <img src="../../assets/docs/docs-evaluation-readme-facts-64ef5618d0-1-96c245bbcc.svg" width="100%" alt="MiniWoB++: external agent tasks. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-64ef5618d0-1-mobile-a6c348bc3f.svg">
+  <img src="../../assets/docs/docs-evaluation-readme-facts-64ef5618d0-1-0c7c2e8b27.svg" width="100%" alt="MiniWoB++: external agent tasks. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -66,8 +66,8 @@ All 125 task types, five upstream seed repetitions and both browser arms: **1,25
 
 <!-- umbra-figure: docs-evaluation-readme-facts-830896f5ea -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-830896f5ea-1-mobile-18ea9cb4b7.svg">
-  <img src="../../assets/docs/docs-evaluation-readme-facts-830896f5ea-1-b41fe80567.svg" width="100%" alt="MiniWoB++: external agent tasks. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-830896f5ea-1-mobile-6208415e00.svg">
+  <img src="../../assets/docs/docs-evaluation-readme-facts-830896f5ea-1-e21a1a9868.svg" width="100%" alt="MiniWoB++: external agent tasks. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -84,8 +84,8 @@ The observed difference is inconclusive: its paired 95% task-bootstrap interval 
 - [Every episode](miniwob/2026-10-13/results.json), [summary](miniwob/2026-10-13/summary.json), [frozen manifest](miniwob/2026-10-13/manifest.json), [raw evidence hashes](miniwob/2026-10-13/evidence-hashes.json)
 <!-- umbra-figure: docs-evaluation-readme-facts-e77228fd68 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-e77228fd68-1-mobile-83c702fbfc.svg">
-  <img src="../../assets/docs/docs-evaluation-readme-facts-e77228fd68-1-9c230c150b.svg" width="100%" alt="MiniWoB++: external agent tasks. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-e77228fd68-1-mobile-e54c7b609b.svg">
+  <img src="../../assets/docs/docs-evaluation-readme-facts-e77228fd68-1-7adf5b0228.svg" width="100%" alt="MiniWoB++: external agent tasks. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -104,8 +104,8 @@ The showcase ratios use the recorded medians, before rounding:
 
 <!-- umbra-figure: docs-evaluation-readme-table-d0d8b63626 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-table-d0d8b63626-1-mobile-c8fc4fcd29.svg">
-  <img src="../../assets/docs/docs-evaluation-readme-table-d0d8b63626-1-d93dd02c60.svg" width="100%" alt="Command latency: the README speed figures. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-table-d0d8b63626-1-mobile-05e5061236.svg">
+  <img src="../../assets/docs/docs-evaluation-readme-table-d0d8b63626-1-ad39392d39.svg" width="100%" alt="Command latency: the README speed figures. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -126,8 +126,8 @@ The showcase ratios use the recorded medians, before rounding:
 
 <!-- umbra-figure: docs-evaluation-readme-facts-aad7a3ecaa -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-aad7a3ecaa-1-mobile-0b8fe4b6a6.svg">
-  <img src="../../assets/docs/docs-evaluation-readme-facts-aad7a3ecaa-1-4d862948f9.svg" width="100%" alt="Command latency: the README speed figures. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-aad7a3ecaa-1-mobile-659ea2c2e1.svg">
+  <img src="../../assets/docs/docs-evaluation-readme-facts-aad7a3ecaa-1-359e9f0df2.svg" width="100%" alt="Command latency: the README speed figures. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -144,8 +144,8 @@ Twenty measured runs per cell on one M1 Pro Mac. These project-authored fixtures
 
 <!-- umbra-figure: docs-evaluation-readme-facts-fdd1f381a8 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-fdd1f381a8-1-mobile-0a6e372103.svg">
-  <img src="../../assets/docs/docs-evaluation-readme-facts-fdd1f381a8-1-e1af67fde0.svg" width="100%" alt="Memory: the tabs agents leave behind. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-fdd1f381a8-1-mobile-8fc6bd7c97.svg">
+  <img src="../../assets/docs/docs-evaluation-readme-facts-fdd1f381a8-1-42202bf88e.svg" width="100%" alt="Memory: the tabs agents leave behind. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -162,8 +162,8 @@ On a real Mac, the daemon had run 67 hours with 49 tabs agents had opened and ne
 
 <!-- umbra-figure: docs-evaluation-readme-facts-e583a7903f -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-e583a7903f-1-mobile-24726ab647.svg">
-  <img src="../../assets/docs/docs-evaluation-readme-facts-e583a7903f-1-af832a6ae6.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-evaluation-readme-facts-e583a7903f-1-mobile-fbe1e37224.svg">
+  <img src="../../assets/docs/docs-evaluation-readme-facts-e583a7903f-1-5d27fcff37.svg" width="100%" alt="Project workflow regression. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

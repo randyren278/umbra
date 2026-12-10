@@ -2,8 +2,8 @@
 
 <p align="center">
   <picture>
-    <source media="(max-width: 600px)" srcset="../../../assets/memory-mobile.svg">
-    <img src="../../../assets/memory.svg" width="100%" alt="Memory of Umbra and its WebKit processes while one agent keeps working and ten others have each left a heavy page open. Before, the abandoned tabs stayed open at about 2.7 GB. Now each tab closes once unused for the idle limit, and memory falls to 331 MB: 8.3 times less. CPU while the tabs sit unused fell from 15.3 to 1.9 seconds a minute, 8.2 times less. When each tab visited four pages, memory fell from 3,863 to 312 MB, 12.4 times less, and the peak from 4,271 to 1,825 MB.">
+    <source media="(max-width: 600px)" srcset="../../../assets/penumbra-memory-mobile.svg">
+    <img src="../../../assets/penumbra-memory.svg" width="100%" alt="Memory of Umbra and its WebKit processes while one agent keeps working and ten others have each left a heavy page open. Before, the abandoned tabs stayed open at about 2.7 GB. Now each tab closes once unused for the idle limit, and memory falls to 331 MB: 8.3 times less. CPU while the tabs sit unused fell from 15.3 to 1.9 seconds a minute, 8.2 times less. When each tab visited four pages, memory fell from 3,863 to 312 MB, 12.4 times less, and the peak from 4,271 to 1,825 MB.">
   </picture>
 </p>
 
@@ -11,8 +11,8 @@
 
 <!-- umbra-figure: docs-evaluation-memory-readme-facts-a5e21329cc -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-facts-a5e21329cc-1-mobile-d5e99ba7ef.svg">
-  <img src="../../../assets/docs/docs-evaluation-memory-readme-facts-a5e21329cc-1-2dea32a848.svg" width="100%" alt="What we found. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-facts-a5e21329cc-1-mobile-bcdff6125e.svg">
+  <img src="../../../assets/docs/docs-evaluation-memory-readme-facts-a5e21329cc-1-0f7f3d51c3.svg" width="100%" alt="What we found. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -27,8 +27,8 @@ An audit of a real Mac on 2026-10-21 found the default profile's daemon running 
 
 <!-- umbra-figure: docs-evaluation-memory-readme-facts-c1d3e7642b -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-facts-c1d3e7642b-1-mobile-74e8d499ec.svg">
-  <img src="../../../assets/docs/docs-evaluation-memory-readme-facts-c1d3e7642b-1-a5ab8ac4a1.svg" width="100%" alt="What changed. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-facts-c1d3e7642b-1-mobile-1487dea73a.svg">
+  <img src="../../../assets/docs/docs-evaluation-memory-readme-facts-c1d3e7642b-1-c21062d7fd.svg" width="100%" alt="What changed. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -45,8 +45,8 @@ An audit of a real Mac on 2026-10-21 found the default profile's daemon running 
 
 <!-- umbra-figure: docs-evaluation-memory-readme-facts-dd739ae7d3 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-facts-dd739ae7d3-1-mobile-4bec75515a.svg">
-  <img src="../../../assets/docs/docs-evaluation-memory-readme-facts-dd739ae7d3-1-89849aa36e.svg" width="100%" alt="The measurement. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-facts-dd739ae7d3-1-mobile-d4a329f3f7.svg">
+  <img src="../../../assets/docs/docs-evaluation-memory-readme-facts-dd739ae7d3-1-ce087373ce.svg" width="100%" alt="The measurement. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -59,8 +59,8 @@ An audit of a real Mac on 2026-10-21 found the default profile's daemon running 
 
 <!-- umbra-figure: docs-evaluation-memory-readme-table-3968fb4ad1 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-table-3968fb4ad1-1-mobile-2e03130831.svg">
-  <img src="../../../assets/docs/docs-evaluation-memory-readme-table-3968fb4ad1-1-679350e63e.svg" width="100%" alt="The measurement. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-table-3968fb4ad1-1-mobile-43bcdf96bf.svg">
+  <img src="../../../assets/docs/docs-evaluation-memory-readme-table-3968fb4ad1-1-dae17213ed.svg" width="100%" alt="The measurement. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -99,8 +99,8 @@ An audit of a real Mac on 2026-10-21 found the default profile's daemon running 
 
 <!-- umbra-figure: docs-evaluation-memory-readme-facts-f2e14c3d16 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-facts-f2e14c3d16-1-mobile-6a421211a4.svg">
-  <img src="../../../assets/docs/docs-evaluation-memory-readme-facts-f2e14c3d16-1-4af35cf14b.svg" width="100%" alt="The measurement. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-facts-f2e14c3d16-1-mobile-82e09022e0.svg">
+  <img src="../../../assets/docs/docs-evaluation-memory-readme-facts-f2e14c3d16-1-a3f3e4cf05.svg" width="100%" alt="The measurement. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -113,8 +113,8 @@ An audit of a real Mac on 2026-10-21 found the default profile's daemon running 
 
 <!-- umbra-figure: docs-evaluation-memory-readme-facts-c3b30056ad -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-facts-c3b30056ad-1-mobile-b636a23109.svg">
-  <img src="../../../assets/docs/docs-evaluation-memory-readme-facts-c3b30056ad-1-cce94aa70c.svg" width="100%" alt="The measurement. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-facts-c3b30056ad-1-mobile-3d0c426e01.svg">
+  <img src="../../../assets/docs/docs-evaluation-memory-readme-facts-c3b30056ad-1-593d659275.svg" width="100%" alt="The measurement. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -127,8 +127,8 @@ Command latency did not change. `bench/bench.py`, 20 runs per command on both bu
 
 <!-- umbra-figure: docs-evaluation-memory-readme-facts-e8743c7dbc -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-facts-e8743c7dbc-1-mobile-37ae4c0249.svg">
-  <img src="../../../assets/docs/docs-evaluation-memory-readme-facts-e8743c7dbc-1-165f1945dd.svg" width="100%" alt="The measurement. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-facts-e8743c7dbc-1-mobile-f2dd001d0e.svg">
+  <img src="../../../assets/docs/docs-evaluation-memory-readme-facts-e8743c7dbc-1-26af281ebc.svg" width="100%" alt="The measurement. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -144,8 +144,8 @@ Every sample, both builds and the latency medians are in [results.json](results.
 - The pages are synthetic and local, so a real site's numbers differ. A real site's caches (images, compiled scripts, layers) are larger, so hiding may give back more than it did here; its live JavaScript data is what only closing gives back.
 <!-- umbra-figure: docs-evaluation-memory-readme-facts-8273443379 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-facts-8273443379-1-mobile-84fb18e179.svg">
-  <img src="../../../assets/docs/docs-evaluation-memory-readme-facts-8273443379-1-6d021290c2.svg" width="100%" alt="Limits. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-facts-8273443379-1-mobile-4aa7c06492.svg">
+  <img src="../../../assets/docs/docs-evaluation-memory-readme-facts-8273443379-1-73a03d651d.svg" width="100%" alt="Limits. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -157,8 +157,8 @@ Every sample, both builds and the latency medians are in [results.json](results.
 <!-- /umbra-figure -->
 <!-- umbra-figure: docs-evaluation-memory-readme-facts-6b714ef0a4 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-facts-6b714ef0a4-1-mobile-a4527e255f.svg">
-  <img src="../../../assets/docs/docs-evaluation-memory-readme-facts-6b714ef0a4-1-140117acde.svg" width="100%" alt="Limits. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-memory-readme-facts-6b714ef0a4-1-mobile-209cd40b47.svg">
+  <img src="../../../assets/docs/docs-evaluation-memory-readme-facts-6b714ef0a4-1-6b33c18c52.svg" width="100%" alt="Limits. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

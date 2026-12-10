@@ -2,15 +2,15 @@
 
 <p align="center">
   <picture>
-    <source media="(max-width: 600px)" srcset="../../../assets/speed-mobile.svg">
-    <img src="../../../assets/speed.svg" width="100%" alt="Median milliseconds per action, log scale, Umbra over its socket against Playwright Chromium and WebKit: accessibility snapshot 0.9 against 3.6 and 4.4; click 1.5 against 16 and 66; fill a React field 1.3 against 2.1 and 3.0; eval round trip 0.2 against 0.3 and 0.4; viewport screenshot 50 against 85 and 57; warm navigate 13 against 6.5 and 13, the one action where Chromium is faster.">
+    <source media="(max-width: 600px)" srcset="../../../assets/penumbra-speed-mobile.svg">
+    <img src="../../../assets/penumbra-speed.svg" width="100%" alt="Median milliseconds per action, log scale, Umbra over its socket against Playwright Chromium and WebKit: accessibility snapshot 0.9 against 3.6 and 4.4; click 1.5 against 16 and 66; fill a React field 1.3 against 2.1 and 3.0; eval round trip 0.2 against 0.3 and 0.4; viewport screenshot 50 against 85 and 57; warm navigate 13 against 6.5 and 13, the one action where Chromium is faster.">
   </picture>
 </p>
 
 <!-- umbra-figure: docs-evaluation-latency-readme-facts-7df7d96a9a -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-readme-facts-7df7d96a9a-1-mobile-131c8526ec.svg">
-  <img src="../../../assets/docs/docs-evaluation-latency-readme-facts-7df7d96a9a-1-1760d7cefb.svg" width="100%" alt="Command latency comparison. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-readme-facts-7df7d96a9a-1-mobile-67f100b639.svg">
+  <img src="../../../assets/docs/docs-evaluation-latency-readme-facts-7df7d96a9a-1-d1a0524240.svg" width="100%" alt="Command latency comparison. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -23,13 +23,13 @@ Umbra against Playwright 1.62 on the same local pages of the proving site. Each 
 
 <!-- umbra-figure: docs-evaluation-latency-readme-table-d715888b9f -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-readme-table-d715888b9f-1-mobile-14f83e4e9d.svg">
-  <img src="../../../assets/docs/docs-evaluation-latency-readme-table-d715888b9f-1-4db6df49d2.svg" width="100%" alt="Command latency comparison; page 1 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-readme-table-d715888b9f-1-mobile-34d5a1ea54.svg">
+  <img src="../../../assets/docs/docs-evaluation-latency-readme-table-d715888b9f-1-3e6fcf1e05.svg" width="100%" alt="Command latency comparison; page 1 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-readme-table-d715888b9f-2-mobile-e99ebaa120.svg">
-  <img src="../../../assets/docs/docs-evaluation-latency-readme-table-d715888b9f-2-b3a8551a84.svg" width="100%" alt="Command latency comparison; page 2 of 2. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-readme-table-d715888b9f-2-mobile-ca7f706ad4.svg">
+  <img src="../../../assets/docs/docs-evaluation-latency-readme-table-d715888b9f-2-4e61ee18db.svg" width="100%" alt="Command latency comparison; page 2 of 2. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -100,8 +100,8 @@ Umbra against Playwright 1.62 on the same local pages of the proving site. Each 
 
 <!-- umbra-figure: docs-evaluation-latency-readme-facts-7c6fb84bbe -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-readme-facts-7c6fb84bbe-1-mobile-25b54349e6.svg">
-  <img src="../../../assets/docs/docs-evaluation-latency-readme-facts-7c6fb84bbe-1-1427234fef.svg" width="100%" alt="Command latency comparison. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-latency-readme-facts-7c6fb84bbe-1-mobile-7fc88bb27b.svg">
+  <img src="../../../assets/docs/docs-evaluation-latency-readme-facts-7c6fb84bbe-1-45b486e53f.svg" width="100%" alt="Command latency comparison. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

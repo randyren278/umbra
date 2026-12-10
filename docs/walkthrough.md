@@ -2,8 +2,8 @@
 
 <p align="center">
   <picture>
-    <source media="(max-width: 600px)" srcset="../assets/the-loop-mobile.svg">
-    <img src="../assets/the-loop.svg" width="100%" alt="Umbra keeps one signed-in tab through a four-step loop: open a page, read its snapshot, act on an element ref, then read the changed page with fresh refs.">
+    <source media="(max-width: 600px)" srcset="../assets/penumbra-the-loop-mobile.svg">
+    <img src="../assets/penumbra-the-loop.svg" width="100%" alt="Umbra keeps one signed-in tab through a four-step loop: open a page, read its snapshot, act on an element ref, then read the changed page with fresh refs.">
   </picture>
 </p>
 
@@ -62,8 +62,8 @@ Umbra drives the same WebKit that Safari uses, through Apple's own `WKWebView`. 
 
 <p align="center">
   <picture>
-    <source media="(max-width: 600px)" srcset="../assets/why-webkit-mobile.svg">
-    <img src="../assets/why-webkit.svg" width="100%" alt="Native WebKit keeps pages visible to their own scripts, sends trusted input events, and leaves the Mac's focus alone; visible windows appear only for sign-in or handoff.">
+    <source media="(max-width: 600px)" srcset="../assets/penumbra-why-webkit-mobile.svg">
+    <img src="../assets/penumbra-why-webkit.svg" width="100%" alt="Native WebKit keeps pages visible to their own scripts, sends trusted input events, and leaves the Mac's focus alone; visible windows appear only for sign-in or handoff.">
   </picture>
 </p>
 

@@ -4,7 +4,8 @@ import json
 from html import escape
 from pathlib import Path
 
-from build import BLUE, CYAN, MUTED, PAPER, SANS, VIOLET, card, svg
+from build import BLUE, CYAN, MUTED, PAPER, SANS, VIOLET
+from doc_style import card, svg
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE.parent/'docs/evaluation/low-memory/results.json'

@@ -4,8 +4,8 @@ The client and runtime formerly stopped at the same deadline. Runtime cancellati
 
 <!-- umbra-figure: docs-evaluation-runtime-verification-reply-delivery-readme-facts-0989d1d1f9 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-reply-delivery-readme-facts-0989d1d1f9-1-mobile-673fe146e7.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-reply-delivery-readme-facts-0989d1d1f9-1-9838c5a892.svg" width="100%" alt="Bounded reply delivery. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-reply-delivery-readme-facts-0989d1d1f9-1-mobile-31ad9e06ea.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-reply-delivery-readme-facts-0989d1d1f9-1-a198f9f2c2.svg" width="100%" alt="Bounded reply delivery. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

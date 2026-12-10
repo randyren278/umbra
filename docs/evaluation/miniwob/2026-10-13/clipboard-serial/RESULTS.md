@@ -6,8 +6,8 @@ Pinned upstream tasks and BrowserGym setup/validation; fresh Codex sessions with
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-0df759c00b -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-0df759c00b-1-mobile-56a3dd63e1.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-0df759c00b-1-0920e4a3f1.svg" width="100%" alt="MiniWoB++ serialized clipboard diagnostic. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-0df759c00b-1-mobile-ec93a18254.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-0df759c00b-1-cc0aa5b3ba.svg" width="100%" alt="MiniWoB++ serialized clipboard diagnostic. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -40,8 +40,8 @@ Post-hoc supplementary diagnostic only: the two clipboard task types ran one epi
 - The clipboard subset was selected after inspecting the primary campaign. The original five seeds were reused; original full-campaign scores remain primary.
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-facts-51d50f7cb9 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-facts-51d50f7cb9-1-mobile-2084d79f30.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-facts-51d50f7cb9-1-8b468f23eb.svg" width="100%" alt="Frozen setup. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-facts-51d50f7cb9-1-mobile-312c32e52a.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-facts-51d50f7cb9-1-34b4527126.svg" width="100%" alt="Frozen setup. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -60,8 +60,8 @@ Post-hoc supplementary diagnostic only: the two clipboard task types ran one epi
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-fc0d88220a -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-fc0d88220a-1-mobile-8be1ecd1df.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-fc0d88220a-1-972c0095a4.svg" width="100%" alt="Coverage and failures. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-fc0d88220a-1-mobile-630504a8a7.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-fc0d88220a-1-7afd111653.svg" width="100%" alt="Coverage and failures. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -101,8 +101,8 @@ Post-hoc conservative diagnostic, not a replacement score: expand each key in a 
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-ca7200ba07 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-ca7200ba07-1-mobile-3b4baa70a0.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-ca7200ba07-1-560f0b082e.svg" width="100%" alt="Unbatched key-budget sensitivity. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-ca7200ba07-1-mobile-7a164e49dc.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-ca7200ba07-1-633a7ad09e.svg" width="100%" alt="Unbatched key-budget sensitivity. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -125,8 +125,8 @@ The original full-campaign score remains primary. This supplementary diagnostic 
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-fedda28f96 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-fedda28f96-1-mobile-5944413f76.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-fedda28f96-1-dab36a5ea7.svg" width="100%" alt="Per-task results. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-fedda28f96-1-mobile-3b1d7ed50f.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-table-fedda28f96-1-be0656487c.svg" width="100%" alt="Per-task results. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -155,8 +155,8 @@ Native copy/paste uses the Mac’s shared clipboard, which browser profiles do n
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-facts-72d37c2dc6 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-facts-72d37c2dc6-1-mobile-ab90f45be0.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-facts-72d37c2dc6-1-57385566f1.svg" width="100%" alt="Interpretation limits. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-facts-72d37c2dc6-1-mobile-b3bb325979.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-facts-72d37c2dc6-1-1af2ec2574.svg" width="100%" alt="Interpretation limits. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -175,8 +175,8 @@ The disposable environment uses Playwright Python 1.63.0 with browsergym-core 0.
 - [BrowserGym MiniWoB adapter](https://github.com/ServiceNow/BrowserGym/blob/e71419aef5759a11cb7896a26c36e5f7e92d82b2/browsergym/miniwob/src/browsergym/miniwob/base.py): unchanged setup and reward validation.
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-facts-60c2b5e4f1 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-facts-60c2b5e4f1-1-mobile-7137d4ffed.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-facts-60c2b5e4f1-1-d5298e0db2.svg" width="100%" alt="Primary sources. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-facts-60c2b5e4f1-1-mobile-8d30c11ee6.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-clipboard-serial-results-facts-60c2b5e4f1-1-550faf700c.svg" width="100%" alt="Primary sources. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

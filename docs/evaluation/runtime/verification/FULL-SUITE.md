@@ -2,8 +2,8 @@
 
 <!-- umbra-figure: docs-evaluation-runtime-verification-full-suite-facts-fbb72e3fdd -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-verification-full-suite-facts-fbb72e3fdd-1-mobile-574d36e006.svg">
-  <img src="../../../../assets/docs/docs-evaluation-runtime-verification-full-suite-facts-fbb72e3fdd-1-3cc4cf3162.svg" width="100%" alt="Combined runtime verification. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-verification-full-suite-facts-fbb72e3fdd-1-mobile-06b46613dd.svg">
+  <img src="../../../../assets/docs/docs-evaluation-runtime-verification-full-suite-facts-fbb72e3fdd-1-34190016ee.svg" width="100%" alt="Combined runtime verification. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

@@ -4,8 +4,8 @@ Final binary `bace278786dd13901a428728c8dbc1e0ef542f78feaf7ba6c26df38ab212ad1e` 
 
 <!-- umbra-figure: docs-evaluation-runtime-verification-live-app-readme-facts-91129a2175 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-live-app-readme-facts-91129a2175-1-mobile-c0a2f43e9c.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-live-app-readme-facts-91129a2175-1-83b59f4405.svg" width="100%" alt="Final app usability verification. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-live-app-readme-facts-91129a2175-1-mobile-3d4dd7b327.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-live-app-readme-facts-91129a2175-1-dcb472c1de.svg" width="100%" alt="Final app usability verification. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

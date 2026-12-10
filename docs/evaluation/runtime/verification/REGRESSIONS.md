@@ -6,8 +6,8 @@ The launch-agent executable must be fully canonical. Foundation returned a `/var
 
 <!-- umbra-figure: docs-evaluation-runtime-verification-regressions-facts-d3c034c164 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-verification-regressions-facts-d3c034c164-1-mobile-7aa857aa39.svg">
-  <img src="../../../../assets/docs/docs-evaluation-runtime-verification-regressions-facts-d3c034c164-1-f946ac9bca.svg" width="100%" alt="Final regression corrections. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-verification-regressions-facts-d3c034c164-1-mobile-f451f3ab2a.svg">
+  <img src="../../../../assets/docs/docs-evaluation-runtime-verification-regressions-facts-d3c034c164-1-051c5f2baa.svg" width="100%" alt="Final regression corrections. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

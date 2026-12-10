@@ -43,7 +43,7 @@ Moon phases, everywhere a sign-in or run has a state:
 
 ## The braille field
 
-The hero, the welcome window and the README header share one drawing (`Flow` in `Sources/Home.swift`; the web version lives in the brand pages):
+The Accounts hero, the welcome window and the README header use the same braille field. The app draws it in `Sources/Home.swift`, and `assets/build.py` exports a still frame for GitHub.
 
 - 7 × 13 pt cells, each a 2 × 4 braille grid of 1.5 pt dots.
 - Streamlines of potential flow past a disc (ψ = v(1 − R²/r²)), tilted about −0.5 rad, 11 pt apart.
@@ -76,6 +76,10 @@ Shown once when a person opens Umbra for the first time after installing or upda
 - The icon and "Umbra" in the lower-left corner, one line under it: what Umbra is on first launch, what changed after an update.
 - Any key or click fades it out to Home.
 - Built in `Sources/Welcome.swift` on the same `Flow` as the hero. It appears only when the person opens the window on the default profile, never for a command, a sign-in request or a throwaway profile. The last version welcomed is kept in `~/Library/Application Support/Umbra/welcomed` (owner-only); `UMBRA_WELCOME=0` turns it off.
+
+## Documentation figures
+
+Charts and diagrams use flat surfaces and hairline separators. Violet marks flow, amber identifies an action or handoff, and a green filled moon indicates a signed-in account. Bar labels and status text carry the meaning independently of color. Desktop and narrow SVG layouts follow the reader’s light or dark preference. Installation commands, workflows, and the recorded evidence remain available as Markdown.
 
 ## Writing
 

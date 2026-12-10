@@ -70,8 +70,8 @@ The [Northwind Ops fixture](../bench/README.md) supplies local workflow examples
 - **Trust the waits that are built in.** `open` waits for the page to load. `click` waits until its target is visible, enabled and not covered, and waits for any page it opens. Use `wait` only for content that arrives later, such as `wait --text "Settings saved"` after a save. `--text` matches case-sensitively.
 <!-- umbra-figure: docs-agents-facts-1eafc4bf87 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-agents-facts-1eafc4bf87-1-mobile-27d61d5288.svg">
-  <img src="../assets/docs/docs-agents-facts-1eafc4bf87-1-0d8c712750.svg" width="100%" alt="Working well. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-agents-facts-1eafc4bf87-1-mobile-3882076324.svg">
+  <img src="../assets/docs/docs-agents-facts-1eafc4bf87-1-434cca57d3.svg" width="100%" alt="Working well. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

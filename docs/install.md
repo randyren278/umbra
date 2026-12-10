@@ -84,8 +84,8 @@ ln -s ~/Applications/Umbra.app/Contents/Resources/skill ~/.codex/skills/umbra   
 
 <!-- umbra-figure: docs-install-facts-05218ac2b9 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-install-facts-05218ac2b9-1-mobile-233c834f85.svg">
-  <img src="../assets/docs/docs-install-facts-05218ac2b9-1-feaafba293.svg" width="100%" alt="Teach your agent. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-install-facts-05218ac2b9-1-mobile-246feec9ac.svg">
+  <img src="../assets/docs/docs-install-facts-05218ac2b9-1-2fb7e962fe.svg" width="100%" alt="Teach your agent. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

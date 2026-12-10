@@ -6,8 +6,8 @@ The correction records native opener identity, snapshots tab IDs, and clears the
 
 <!-- umbra-figure: docs-evaluation-runtime-verification-popup-lifetime-readme-facts-045aae3893 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-popup-lifetime-readme-facts-045aae3893-1-mobile-b077f194b2.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-popup-lifetime-readme-facts-045aae3893-1-bdc1e4b30e.svg" width="100%" alt="Concurrent pop-up ownership and lifetime. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-popup-lifetime-readme-facts-045aae3893-1-mobile-b5f2e81544.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-popup-lifetime-readme-facts-045aae3893-1-543521620b.svg" width="100%" alt="Concurrent pop-up ownership and lifetime. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

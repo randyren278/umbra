@@ -6,8 +6,8 @@ Build a native browser runtime that completes more agent work per GB of RAM whil
 
 <!-- umbra-figure: docs-runtime-plan-table-b427c3db5d -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-plan-table-b427c3db5d-1-mobile-3548114a17.svg">
-  <img src="../../assets/docs/docs-runtime-plan-table-b427c3db5d-1-9d2dfea420.svg" width="100%" alt="Integration sequence. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-plan-table-b427c3db5d-1-mobile-4ff1c0a77f.svg">
+  <img src="../../assets/docs/docs-runtime-plan-table-b427c3db5d-1-666ec2b784.svg" width="100%" alt="Integration sequence. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -46,23 +46,23 @@ Implementation, passing tests and a performance result are distinct evidence. Fi
 
 <!-- umbra-figure: docs-runtime-plan-table-ced2a94de8 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-plan-table-ced2a94de8-1-mobile-d8c8185110.svg">
-  <img src="../../assets/docs/docs-runtime-plan-table-ced2a94de8-1-59299b8d49.svg" width="100%" alt="Requirement ledger; page 1 of 4. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-plan-table-ced2a94de8-1-mobile-7ccae6079c.svg">
+  <img src="../../assets/docs/docs-runtime-plan-table-ced2a94de8-1-59b1d14208.svg" width="100%" alt="Requirement ledger; page 1 of 4. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-plan-table-ced2a94de8-2-mobile-8971631057.svg">
-  <img src="../../assets/docs/docs-runtime-plan-table-ced2a94de8-2-e288bf7c0d.svg" width="100%" alt="Requirement ledger; page 2 of 4. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-plan-table-ced2a94de8-2-mobile-0bcb832ec9.svg">
+  <img src="../../assets/docs/docs-runtime-plan-table-ced2a94de8-2-a2222a0fe9.svg" width="100%" alt="Requirement ledger; page 2 of 4. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-plan-table-ced2a94de8-3-mobile-9334fc6697.svg">
-  <img src="../../assets/docs/docs-runtime-plan-table-ced2a94de8-3-0653798155.svg" width="100%" alt="Requirement ledger; page 3 of 4. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-plan-table-ced2a94de8-3-mobile-ca14cb7754.svg">
+  <img src="../../assets/docs/docs-runtime-plan-table-ced2a94de8-3-a7be9a6e88.svg" width="100%" alt="Requirement ledger; page 3 of 4. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-plan-table-ced2a94de8-4-mobile-d0a743c03c.svg">
-  <img src="../../assets/docs/docs-runtime-plan-table-ced2a94de8-4-fac520f0c5.svg" width="100%" alt="Requirement ledger; page 4 of 4. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-plan-table-ced2a94de8-4-mobile-24ed7c04db.svg">
+  <img src="../../assets/docs/docs-runtime-plan-table-ced2a94de8-4-3297f41d54.svg" width="100%" alt="Requirement ledger; page 4 of 4. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 484" role="img" aria-labelledby="title desc">
+  <title id="title">Separate Umbra profiles</title>
+  <desc id="desc">Research and work are two example profiles. Each profile has its own agent session, daemon, tabs, cookie store and downloads. The lanes stay separate so parallel agents do not change each other's current tab or sign-in state.</desc>
+  <style>
+  @media (prefers-color-scheme: dark) {
+    [fill="#141318"] { fill: #ebe9f3; }
+    [fill="#514586"] { fill: #c2b9e8; }
+    [fill="#6258b8"] { fill: #9a92d6; }
+    [fill="#686677"] { fill: #9d99ac; }
+    [fill="#f4f4f7"] { fill: #0d0d10; }
+    [stroke="#141318"] { stroke: #ebe9f3; }
+    [stroke="#514586"] { stroke: #c2b9e8; }
+    [stroke="#6258b8"] { stroke: #9a92d6; }
+  }
+  </style>
+  <rect width="1200" height="484" rx="28" fill="#f4f4f7"/><rect x="1" y="1" width="1198" height="482" rx="27" fill="none" stroke="#141318" stroke-opacity=".14" stroke-width="2"/>
+  <text x="48" y="70" fill="#141318" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="34" font-weight="600">One profile per independent browser identity</text>
+  <text x="48" y="110" fill="#686677" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="25">Give parallel agents separate lanes for tabs and sign-ins.</text>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">
+    <g transform="translate(48 147)"><rect width="1104" height="132" rx="18" fill="#6258b8" fill-opacity=".055" stroke="#6258b8" stroke-opacity=".5" stroke-width="2"/><rect x="22" y="21" width="193" height="90" rx="13" fill="#6258b8" fill-opacity=".14"/><text x="44" y="75" fill="#6258b8" font-size="29" font-weight="600">research</text><text x="267" y="76" fill="#141318" font-size="27">agent</text><text x="455" y="76" fill="#141318" font-size="27">daemon + tabs</text><text x="797" y="61" fill="#141318" font-size="27">cookie store</text><text x="797" y="95" fill="#686677" font-size="22">and downloads</text><path d="M375 67h50m303 0h43" stroke="#6258b8" stroke-width="3"/><path d="m425 67-9-5v10zm346 0-9-5v10z" fill="#6258b8"/></g>
+    <g transform="translate(48 297)"><rect width="1104" height="132" rx="18" fill="#514586" fill-opacity=".055" stroke="#514586" stroke-opacity=".5" stroke-width="2"/><rect x="22" y="21" width="193" height="90" rx="13" fill="#514586" fill-opacity=".14"/><text x="44" y="75" fill="#514586" font-size="29" font-weight="600">work</text><text x="267" y="76" fill="#141318" font-size="27">agent</text><text x="455" y="76" fill="#141318" font-size="27">daemon + tabs</text><text x="797" y="61" fill="#141318" font-size="27">cookie store</text><text x="797" y="95" fill="#686677" font-size="22">and downloads</text><path d="M375 67h50m303 0h43" stroke="#514586" stroke-width="3"/><path d="m425 67-9-5v10zm346 0-9-5v10z" fill="#514586"/></g>
+  </g>
+  <text x="600" y="463" text-anchor="middle" fill="#686677" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22">Each lane keeps its own current tab, session and files</text>
+</svg>

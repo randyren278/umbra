@@ -4,8 +4,8 @@ Status: deferred research at the authorized release closeout. Zero episodes laun
 
 <!-- umbra-figure: docs-evaluation-runtime-external-preparation-facts-5628cc20e6 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-external-preparation-facts-5628cc20e6-1-mobile-56c1cc78e9.svg">
-  <img src="../../../../assets/docs/docs-evaluation-runtime-external-preparation-facts-5628cc20e6-1-bf5265b5a5.svg" width="100%" alt="Runtime comparison on external MiniWoB tasks. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-external-preparation-facts-5628cc20e6-1-mobile-386c0628ed.svg">
+  <img src="../../../../assets/docs/docs-evaluation-runtime-external-preparation-facts-5628cc20e6-1-f648f14a4e.svg" width="100%" alt="Runtime comparison on external MiniWoB tasks. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -33,8 +33,8 @@ The existing harness only selected a mutable repository build and compared it wi
 
 <!-- umbra-figure: docs-evaluation-runtime-external-preparation-facts-41ba8f245e -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-external-preparation-facts-41ba8f245e-1-mobile-bf84f3aa98.svg">
-  <img src="../../../../assets/docs/docs-evaluation-runtime-external-preparation-facts-41ba8f245e-1-13e3a557a0.svg" width="100%" alt="Current checks. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-external-preparation-facts-41ba8f245e-1-mobile-a52019e94c.svg">
+  <img src="../../../../assets/docs/docs-evaluation-runtime-external-preparation-facts-41ba8f245e-1-b46d79977e.svg" width="100%" alt="Current checks. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -53,8 +53,8 @@ The controller can read pinned source and run `setup()`/`validate()`; the model 
 
 <!-- umbra-figure: docs-evaluation-runtime-external-preparation-facts-039572ab5d -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-external-preparation-facts-039572ab5d-1-mobile-90084005f2.svg">
-  <img src="../../../../assets/docs/docs-evaluation-runtime-external-preparation-facts-039572ab5d-1-3a58e599ee.svg" width="100%" alt="Final run. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-external-preparation-facts-039572ab5d-1-mobile-57e6f85b38.svg">
+  <img src="../../../../assets/docs/docs-evaluation-runtime-external-preparation-facts-039572ab5d-1-3b6b17d0a8.svg" width="100%" alt="Final run. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -71,8 +71,8 @@ Run `compare_report.py --root RAW --out REPORT` after the campaign; preserve unf
 
 <!-- umbra-figure: docs-evaluation-runtime-external-preparation-facts-dbb32afda4 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-external-preparation-facts-dbb32afda4-1-mobile-71c3cf1b10.svg">
-  <img src="../../../../assets/docs/docs-evaluation-runtime-external-preparation-facts-dbb32afda4-1-59d43be9cc.svg" width="100%" alt="Separate competitor campaign. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-runtime-external-preparation-facts-dbb32afda4-1-mobile-179f245470.svg">
+  <img src="../../../../assets/docs/docs-evaluation-runtime-external-preparation-facts-dbb32afda4-1-2c04b120ba.svg" width="100%" alt="Separate competitor campaign. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

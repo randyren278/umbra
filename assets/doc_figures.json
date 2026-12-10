@@ -3504,5 +3504,120 @@
     "document": "docs/development.md",
     "title": "Editing documentation figures",
     "source": "The latest recorded final-build run covered **418 tests across 22 suites**, with **one expected skip and 17 smoke checks**. See the [complete release receipt](evaluation/runtime/verification/full-v7/README.md)."
+  },
+  "docs-evaluation-credentials-readme-table-1085926295": {
+    "kind": "table",
+    "document": "docs/evaluation/credentials/README.md",
+    "title": "Architecture decision",
+    "headers": [
+      "Alternative",
+      "Boundary and result"
+    ],
+    "rows": [
+      [
+        "Share Safari sessions",
+        "Umbra owns a separate `WKWebsiteDataStore` per profile. WKWebView does not expose Safari's store. `ASWebAuthenticationSession` can reuse browser sign-in during a cooperating OAuth flow, but its callback does not export arbitrary website sessions into Umbra. No cookie import or Safari automation was added."
+      ],
+      [
+        "Use system credentials",
+        "WKWebView handles a site's WebAuthn ceremony. Access to local passkeys for arbitrary relying parties needs Apple's restricted browser entitlement and user permission. Password sharing through `ASAuthorizationPasswordProvider` requires an app identity and website associations, not arbitrary domains. The local implementation uses the public browser authorization manager only when the executable is entitled and otherwise offers the Passwords app for manual copy/paste."
+      ]
+    ]
+  },
+  "docs-evaluation-credentials-readme-table-640f4b8bad": {
+    "kind": "table",
+    "document": "docs/evaluation/credentials/README.md",
+    "title": "Verification",
+    "headers": [
+      "Check",
+      "Result"
+    ],
+    "rows": [
+      [
+        "`make build`; `codesign --verify --strict build/Umbra.app`",
+        "PASS ([build log](build.log))"
+      ],
+      [
+        "`tests/run.sh`",
+        "PASS: 428 tests across 22 suites, two skips; smoke checks passed ([full log](full-suite.log))"
+      ],
+      [
+        "Visible native journey, `UMBRA_TEST_GUI=1`",
+        "PASS: five tests ([log](native.log)). Key button, native Passwords launch, cancel, form preservation, helper-sheet cleanup, scrolling/shortcuts, handoff and sign-in popups. The test did not unlock Passwords or select a credential."
+      ],
+      [
+        "Hidden helper, `python3 tests/test_daemon.py -v CredentialsTests`",
+        "PASS ([log](hidden.log)): transparent sheet, no foreground activation, form preservation and cleanup. The new regression caught an opaque NSAlert before the visibility fix."
+      ],
+      [
+        "Script-checked session fixture",
+        "PASS: three focused repetitions ([log](auth-handshake.log)); all original assertions retained"
+      ],
+      [
+        "Native passkey approval/denial and login",
+        "BLOCKED: approved signing entitlement and profile unavailable"
+      ],
+      [
+        "Automatic password filling; Safari session mirroring",
+        "NOT IMPLEMENTED"
+      ]
+    ]
+  },
+  "docs-evaluation-human-browser-readme-table-441b6b810b": {
+    "kind": "table",
+    "document": "docs/evaluation/human-browser/README.md",
+    "title": "Frame traces",
+    "headers": [
+      "Build",
+      "Mode",
+      "Samples",
+      "Focus valid",
+      "Frames",
+      "p50 ms",
+      "p95 ms",
+      "Max ms"
+    ],
+    "rows": [
+      [
+        "baseline",
+        "hidden",
+        "3",
+        "n/a",
+        "541",
+        "17",
+        "17",
+        "18"
+      ],
+      [
+        "baseline",
+        "visible",
+        "3",
+        "3/3",
+        "540",
+        "17",
+        "18",
+        "18"
+      ],
+      [
+        "candidate",
+        "hidden",
+        "3",
+        "n/a",
+        "541",
+        "17",
+        "18",
+        "20"
+      ],
+      [
+        "candidate",
+        "visible",
+        "3",
+        "2/3",
+        "1080",
+        "8",
+        "9",
+        "17"
+      ]
+    ]
   }
 }

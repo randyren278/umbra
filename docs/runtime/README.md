@@ -38,8 +38,8 @@ umbra runtime --json
 
 <!-- umbra-figure: docs-runtime-readme-facts-f2d130d36a -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-readme-facts-f2d130d36a-1-mobile-17342adc99.svg">
-  <img src="../../assets/docs/docs-runtime-readme-facts-f2d130d36a-1-cabea87ebb.svg" width="100%" alt="See queued work and cancel it. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-readme-facts-f2d130d36a-1-mobile-ce8a82e5bf.svg">
+  <img src="../../assets/docs/docs-runtime-readme-facts-f2d130d36a-1-85705391ef.svg" width="100%" alt="See queued work and cancel it. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -82,8 +82,8 @@ The JSON Schema subset supports types, properties, required fields, additional p
 
 <!-- umbra-figure: docs-runtime-readme-facts-4de418f4ca -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-readme-facts-4de418f4ca-1-mobile-f3d5a61117.svg">
-  <img src="../../assets/docs/docs-runtime-readme-facts-4de418f4ca-1-be7d3e2ae4.svg" width="100%" alt="Extract records and wait for events. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-readme-facts-4de418f4ca-1-mobile-43c00bd6a5.svg">
+  <img src="../../assets/docs/docs-runtime-readme-facts-4de418f4ca-1-60bcf30c99.svg" width="100%" alt="Extract records and wait for events. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -105,8 +105,8 @@ umbra batch '[
 
 <!-- umbra-figure: docs-runtime-readme-facts-fe60cf83aa -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-readme-facts-fe60cf83aa-1-mobile-d6da741fdf.svg">
-  <img src="../../assets/docs/docs-runtime-readme-facts-fe60cf83aa-1-54cfdd3aa2.svg" width="100%" alt="Batch known steps and checkpoint a workflow. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-readme-facts-fe60cf83aa-1-mobile-a3baaf44e6.svg">
+  <img src="../../assets/docs/docs-runtime-readme-facts-fe60cf83aa-1-daf6bbe3a4.svg" width="100%" alt="Batch known steps and checkpoint a workflow. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -188,8 +188,8 @@ umbra inspector --stop
 
 <!-- umbra-figure: docs-runtime-readme-facts-c6d8b294a0 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-readme-facts-c6d8b294a0-1-mobile-1d299cc88e.svg">
-  <img src="../../assets/docs/docs-runtime-readme-facts-c6d8b294a0-1-aab638b938.svg" width="100%" alt="Inspect only when needed. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-readme-facts-c6d8b294a0-1-mobile-61910bdaee.svg">
+  <img src="../../assets/docs/docs-runtime-readme-facts-c6d8b294a0-1-bbab341833.svg" width="100%" alt="Inspect only when needed. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -210,8 +210,8 @@ Set these before starting a profile’s daemon; restarting is required to change
 
 <!-- umbra-figure: docs-runtime-readme-table-75b6625cb2 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-readme-table-75b6625cb2-1-mobile-7c9ddc7006.svg">
-  <img src="../../assets/docs/docs-runtime-readme-table-75b6625cb2-1-bc2513a9a1.svg" width="100%" alt="Capacity and memory pressure. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-readme-table-75b6625cb2-1-mobile-969e7476ea.svg">
+  <img src="../../assets/docs/docs-runtime-readme-table-75b6625cb2-1-bfd16d98ea.svg" width="100%" alt="Capacity and memory pressure. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -262,8 +262,8 @@ Set these before starting a profile’s daemon; restarting is required to change
 
 <!-- umbra-figure: docs-runtime-readme-facts-e68f4ead13 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-readme-facts-e68f4ead13-1-mobile-e47b30a844.svg">
-  <img src="../../assets/docs/docs-runtime-readme-facts-e68f4ead13-1-4ad17025d9.svg" width="100%" alt="Capacity and memory pressure. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-readme-facts-e68f4ead13-1-mobile-7ea2fd4d2c.svg">
+  <img src="../../assets/docs/docs-runtime-readme-facts-e68f4ead13-1-14562ab78b.svg" width="100%" alt="Capacity and memory pressure. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

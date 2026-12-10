@@ -6,8 +6,8 @@ Pinned upstream tasks and BrowserGym setup/validation; fresh Codex sessions with
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-results-table-0b2e851a58 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-0b2e851a58-1-mobile-55e5467d72.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-0b2e851a58-1-0541bf3493.svg" width="100%" alt="MiniWoB++ external evaluation. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-0b2e851a58-1-mobile-4cb68fcdaf.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-0b2e851a58-1-e42c8497f7.svg" width="100%" alt="MiniWoB++ external evaluation. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -30,8 +30,8 @@ Pinned upstream tasks and BrowserGym setup/validation; fresh Codex sessions with
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-results-facts-94e27cd931 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-94e27cd931-1-mobile-5854b4b8ba.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-94e27cd931-1-60e0b73584.svg" width="100%" alt="MiniWoB++ external evaluation. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-94e27cd931-1-mobile-123ca7de09.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-94e27cd931-1-078faf8fe2.svg" width="100%" alt="MiniWoB++ external evaluation. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -44,8 +44,8 @@ Paired success difference (Umbra minus Playwright): 4.8 percentage points, 95% t
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-results-facts-a2ce5ba6b6 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-a2ce5ba6b6-1-mobile-2c2730ec78.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-a2ce5ba6b6-1-a75e080b60.svg" width="100%" alt="MiniWoB++ external evaluation. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-a2ce5ba6b6-1-mobile-7efb72d55c.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-a2ce5ba6b6-1-df013f889e.svg" width="100%" alt="MiniWoB++ external evaluation. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -69,8 +69,8 @@ Both primary score intervals include zero: these outcomes do not establish super
 - Upstream task order and RandomState(42) seed schedule preserved. No task excluded after seeing results.
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-results-facts-51d50f7cb9 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-51d50f7cb9-1-mobile-2084d79f30.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-51d50f7cb9-1-8b468f23eb.svg" width="100%" alt="Frozen setup. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-51d50f7cb9-1-mobile-312c32e52a.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-51d50f7cb9-1-34b4527126.svg" width="100%" alt="Frozen setup. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -89,8 +89,8 @@ Both primary score intervals include zero: these outcomes do not establish super
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-results-table-09df2572f0 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-09df2572f0-1-mobile-072ecdbf6d.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-09df2572f0-1-d70133588d.svg" width="100%" alt="Coverage and failures. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-09df2572f0-1-mobile-79b702131a.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-09df2572f0-1-6c320e0e06.svg" width="100%" alt="Coverage and failures. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -115,8 +115,8 @@ Both primary score intervals include zero: these outcomes do not establish super
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-results-table-c0cc321306 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c0cc321306-1-mobile-a48931bbba.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c0cc321306-1-487375d573.svg" width="100%" alt="Coverage and failures. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c0cc321306-1-mobile-d58a341aa4.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c0cc321306-1-0b22551f42.svg" width="100%" alt="Coverage and failures. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -151,8 +151,8 @@ Post-hoc conservative diagnostic, not a replacement score: expand each key in a 
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-results-table-3e556fa2ad -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-3e556fa2ad-1-mobile-644f0a334e.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-3e556fa2ad-1-2d2219eaa1.svg" width="100%" alt="Unbatched key-budget sensitivity. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-3e556fa2ad-1-mobile-3e474af0d8.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-3e556fa2ad-1-d6458ae432.svg" width="100%" alt="Unbatched key-budget sensitivity. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -175,8 +175,8 @@ The primary score remains the frozen protocol score. Its batching asymmetry prev
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-results-facts-421f722ffa -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-421f722ffa-1-mobile-3701e95a74.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-421f722ffa-1-5154bf7e78.svg" width="100%" alt="Serialized clipboard diagnostic. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-421f722ffa-1-mobile-e7e74cfb59.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-421f722ffa-1-7702d817ef.svg" width="100%" alt="Serialized clipboard diagnostic. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -193,83 +193,83 @@ A separate post-hoc run repeated both clipboard task types with the original fiv
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-1-mobile-cd014d9590.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-1-27b95bfd1d.svg" width="100%" alt="Per-task results; page 1 of 16. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-1-mobile-fa44216083.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-1-fe13574bf2.svg" width="100%" alt="Per-task results; page 1 of 16. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-2-mobile-7f15513cf1.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-2-6310fd5895.svg" width="100%" alt="Per-task results; page 2 of 16. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-2-mobile-5ead8c50de.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-2-554e25144c.svg" width="100%" alt="Per-task results; page 2 of 16. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-3-mobile-ddcd361312.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-3-5a1507ea8f.svg" width="100%" alt="Per-task results; page 3 of 16. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-3-mobile-2222fdf32e.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-3-20b0fca47c.svg" width="100%" alt="Per-task results; page 3 of 16. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-4-mobile-d878d2651a.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-4-a032802795.svg" width="100%" alt="Per-task results; page 4 of 16. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-4-mobile-1f79c8eccf.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-4-95a31977bb.svg" width="100%" alt="Per-task results; page 4 of 16. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-5-mobile-e3037c0b5f.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-5-96895832b3.svg" width="100%" alt="Per-task results; page 5 of 16. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-5-mobile-cd422ef3fd.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-5-67c81f2738.svg" width="100%" alt="Per-task results; page 5 of 16. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-6-mobile-e5827b8618.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-6-36c99577e0.svg" width="100%" alt="Per-task results; page 6 of 16. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-6-mobile-0c5dc67e4e.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-6-aefbda1b9e.svg" width="100%" alt="Per-task results; page 6 of 16. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-7-mobile-ad2c1e9794.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-7-4cf1dbe030.svg" width="100%" alt="Per-task results; page 7 of 16. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-7-mobile-e6b1ab5b0c.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-7-9c52941720.svg" width="100%" alt="Per-task results; page 7 of 16. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-8-mobile-4f062fc32d.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-8-42bb517d18.svg" width="100%" alt="Per-task results; page 8 of 16. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-8-mobile-6bd5ab6393.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-8-1e04d8552a.svg" width="100%" alt="Per-task results; page 8 of 16. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-9-mobile-e97c45f2b3.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-9-04f4ea81c6.svg" width="100%" alt="Per-task results; page 9 of 16. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-9-mobile-aed9dd8b4c.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-9-08fbe9c883.svg" width="100%" alt="Per-task results; page 9 of 16. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-10-mobile-bffe7f4b02.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-10-f61a6260e6.svg" width="100%" alt="Per-task results; page 10 of 16. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-10-mobile-c2dcb5adf6.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-10-bf997040ff.svg" width="100%" alt="Per-task results; page 10 of 16. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-11-mobile-ee79b7fc54.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-11-7e710b3332.svg" width="100%" alt="Per-task results; page 11 of 16. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-11-mobile-6bfc64726e.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-11-26266402b2.svg" width="100%" alt="Per-task results; page 11 of 16. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-12-mobile-47ddfeba22.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-12-c93fccefe9.svg" width="100%" alt="Per-task results; page 12 of 16. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-12-mobile-5a52a17c90.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-12-350aed3bcd.svg" width="100%" alt="Per-task results; page 12 of 16. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-13-mobile-2b19cfb882.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-13-2eafef2ff9.svg" width="100%" alt="Per-task results; page 13 of 16. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-13-mobile-f1527e5900.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-13-02f1a2193b.svg" width="100%" alt="Per-task results; page 13 of 16. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-14-mobile-9f4b49bfbd.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-14-8a064e8ed1.svg" width="100%" alt="Per-task results; page 14 of 16. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-14-mobile-681beba446.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-14-c360ec46a0.svg" width="100%" alt="Per-task results; page 14 of 16. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-15-mobile-43992b1c63.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-15-09ac6ecf7c.svg" width="100%" alt="Per-task results; page 15 of 16. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-15-mobile-d29944bddc.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-15-105830980b.svg" width="100%" alt="Per-task results; page 15 of 16. Exact values and source links in the expandable text below.">
 </picture>
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-16-mobile-988e9dffd9.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-16-b7e76a7f6e.svg" width="100%" alt="Per-task results; page 16 of 16. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-16-mobile-fc5ff305da.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-table-c4f4b9f00b-16-a9f6517e8c.svg" width="100%" alt="Per-task results; page 16 of 16. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -913,8 +913,8 @@ Native copy/paste uses the Mac’s shared clipboard, which browser profiles do n
 
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-results-facts-72d37c2dc6 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-72d37c2dc6-1-mobile-ab90f45be0.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-72d37c2dc6-1-57385566f1.svg" width="100%" alt="Interpretation limits. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-72d37c2dc6-1-mobile-b3bb325979.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-72d37c2dc6-1-1af2ec2574.svg" width="100%" alt="Interpretation limits. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -933,8 +933,8 @@ The disposable environment uses Playwright Python 1.63.0 with browsergym-core 0.
 - [BrowserGym MiniWoB adapter](https://github.com/ServiceNow/BrowserGym/blob/e71419aef5759a11cb7896a26c36e5f7e92d82b2/browsergym/miniwob/src/browsergym/miniwob/base.py): unchanged setup and reward validation.
 <!-- umbra-figure: docs-evaluation-miniwob-2026-10-13-results-facts-60c2b5e4f1 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-60c2b5e4f1-1-mobile-7137d4ffed.svg">
-  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-60c2b5e4f1-1-d5298e0db2.svg" width="100%" alt="Primary sources. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-60c2b5e4f1-1-mobile-8d30c11ee6.svg">
+  <img src="../../../../assets/docs/docs-evaluation-miniwob-2026-10-13-results-facts-60c2b5e4f1-1-550faf700c.svg" width="100%" alt="Primary sources. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

@@ -7,8 +7,8 @@ Frozen candidate SHA256:40a4027289ace1cf4cc61bc78ad4bf015292ff12eb10e7cab66399fd
 Baseline-red public checks (/tmp/condition-wait-baseline.log):
 <!-- umbra-figure: docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-cc7dfae911 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-cc7dfae911-1-mobile-774993628c.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-cc7dfae911-1-f311e0e511.svg" width="100%" alt="General event-sensitive condition waits. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-cc7dfae911-1-mobile-97f401dd34.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-cc7dfae911-1-17bdb8b68b.svg" width="100%" alt="General event-sensitive condition waits. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -20,8 +20,8 @@ Baseline-red public checks (/tmp/condition-wait-baseline.log):
 <!-- /umbra-figure -->
 <!-- umbra-figure: docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-524cd2e8b7 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-524cd2e8b7-1-mobile-b9ba983c78.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-524cd2e8b7-1-df14fd2898.svg" width="100%" alt="General event-sensitive condition waits. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-524cd2e8b7-1-mobile-cda1bd920f.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-524cd2e8b7-1-1359d31c3c.svg" width="100%" alt="General event-sensitive condition waits. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -36,8 +36,8 @@ Implementation:
 - One fixed-source document-start page-world bootstrap per shared user-content-controller, deduplicated before creating the web view. It captures original timer, Promise, observer, listener and map operations; API is frozen and non-enumerable. Idle documents get no active observer/listener/timer.
 <!-- umbra-figure: docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-4dc6c8a584 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-4dc6c8a584-1-mobile-7cd89d984b.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-4dc6c8a584-1-a21f02c7d0.svg" width="100%" alt="General event-sensitive condition waits. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-4dc6c8a584-1-mobile-4b15f640e0.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-4dc6c8a584-1-db13ce8a1f.svg" width="100%" alt="General event-sensitive condition waits. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -51,8 +51,8 @@ Implementation:
 - A slice does not end while its async predicate is in flight, except at the original absolute deadline/cancellation; no overlapping copies. Mutation rechecks yield through captured macrotasks, not microtask recursion.
 <!-- umbra-figure: docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-e74cbb99e8 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-e74cbb99e8-1-mobile-35c77222e7.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-e74cbb99e8-1-364cb8925d.svg" width="100%" alt="General event-sensitive condition waits. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-e74cbb99e8-1-mobile-a1b712c705.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-e74cbb99e8-1-085e194a6c.svg" width="100%" alt="General event-sensitive condition waits. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -66,8 +66,8 @@ Implementation:
 Validation against successful frozen build:
 <!-- umbra-figure: docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-938b4b5179 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-938b4b5179-1-mobile-4219a73ff7.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-938b4b5179-1-0d95a19292.svg" width="100%" alt="General event-sensitive condition waits. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-938b4b5179-1-mobile-382bb9c0ac.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-938b4b5179-1-63811c4802.svg" width="100%" alt="General event-sensitive condition waits. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -87,8 +87,8 @@ Total50 candidate checks passed, no skips. These are regression checks, not a cl
 
 <!-- umbra-figure: docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-1492414279 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-1492414279-1-mobile-7ca73e4527.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-1492414279-1-60c66ac11e.svg" width="100%" alt="General event-sensitive condition waits. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-1492414279-1-mobile-aeb9075253.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-condition-waits-lane-receipt-facts-1492414279-1-02386edbde.svg" width="100%" alt="General event-sensitive condition waits. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

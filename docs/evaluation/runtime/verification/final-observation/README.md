@@ -2,8 +2,8 @@
 
 <!-- umbra-figure: docs-evaluation-runtime-verification-final-observation-readme-facts-8727cdc90e -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-final-observation-readme-facts-8727cdc90e-1-mobile-527b25aede.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-final-observation-readme-facts-8727cdc90e-1-927f3900b3.svg" width="100%" alt="Final-binary observation token verification. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-final-observation-readme-facts-8727cdc90e-1-mobile-545cca74b9.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-final-observation-readme-facts-8727cdc90e-1-0405735b84.svg" width="100%" alt="Final-binary observation token verification. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

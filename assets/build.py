@@ -13,6 +13,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from doc_style import card as doc_card, svg as doc_svg
+
 HERE = Path(__file__).resolve().parent
 SANS = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif"
 MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
@@ -425,9 +427,8 @@ def diagram(spec=DIAGRAM):
             x = (max(ax, bx) + min(ax + aw, bx + bw)) / 2
             y1, y2 = (ay + ah + 6, by - 6) if by > ay else (ay - 6, by + bh + 6)
             body.append(arrow(x, y1, x, y2, bool(both)))
-    return svg(width, height, spec["title"], spec["desc"], f"""
-  {card(width, height)}
-  {stars(width, height, 40, 11)}
+    return doc_svg(width, height, spec["title"], spec["desc"], f"""
+  {doc_card(width, height)}
   <text x="48" y="74" font-family="{SANS}" font-size="32" font-weight="600" fill="{PAPER}">{spec["title"]}</text>
   {"".join(body)}""")
 
@@ -440,9 +441,16 @@ def render(svg_text, out, width, height=None):
         subprocess.run(["rsvg-convert", *size, "-o", str(out), source.name], check=True)
 
 
+def architecture_figures():
+    return {
+        "penumbra-how-it-works.svg": diagram,
+        "penumbra-how-it-works-mobile.svg": lambda: diagram(DIAGRAM_MOBILE),
+    }
+
+
 def main():
-    for name, make in [("logo.svg", logo), ("mark.svg", mark_svg), ("icon.svg", icon), ("banner.svg", banner),
-                       ("how-it-works.svg", diagram), ("how-it-works-mobile.svg", lambda: diagram(DIAGRAM_MOBILE))]:
+    assets = {"logo.svg": logo, "mark.svg": mark_svg, "icon.svg": icon, "banner.svg": banner, **architecture_figures()}
+    for name, make in assets.items():
         (HERE / name).write_text(make())
     (HERE / "penumbra-header.svg").write_text(penumbra_header())
     (HERE / "penumbra-header-dark.svg").write_text(penumbra_header(dark=True))

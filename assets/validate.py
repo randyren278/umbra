@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check SVG accessibility, the cool palette, and charts against recorded data."""
+"""Check SVG accessibility, current artwork, and charts against recorded data."""
 import hashlib
 import re
 import xml.etree.ElementTree as ET
@@ -17,15 +17,11 @@ OLD_ACCENTS = {"#f6b26b", "#c06bd6", "#5fd38d", "#ffe7b0", "#fff1d2", "#ffd08a",
 def main():
     generated = {
         "logo.svg": build.logo, "mark.svg": build.mark_svg, "icon.svg": build.icon,
-        "banner.svg": build.banner, "how-it-works.svg": build.diagram,
+        "banner.svg": build.banner,
         "penumbra-header.svg": build.penumbra_header,
         "penumbra-header-dark.svg": lambda: build.penumbra_header(dark=True),
-        "how-it-works-mobile.svg": lambda: build.diagram(build.DIAGRAM_MOBILE),
-        "showcase-v1.svg": charts.showcase, "showcase-mobile-v1.svg": charts.showcase_mobile,
-        "speed.svg": charts.speed, "speed-mobile.svg": charts.speed_mobile,
-        "eval.svg": charts.eval_chart, "eval-mobile.svg": charts.eval_mobile,
-        "memory.svg": charts.memory, "memory-mobile.svg": charts.memory_mobile,
-        "sign-in.svg": charts.sign_in, "sign-in-mobile.svg": charts.sign_in_mobile,
+        **build.architecture_figures(),
+        **charts.chart_figures(),
     }
     expected = {name: make() for name, make in generated.items()}
     manifest = json.loads(doc_figures.MANIFEST.read_text())
@@ -82,7 +78,7 @@ def main():
             failures.append(f'{path.relative_to(HERE.parent)}: Markdown table needs SVG conversion')
     if failures:
         raise SystemExit("\n".join(failures))
-    print(f"PASS: {len(files)} accessible SVGs; cool palette; {len(expected)} generated figures match sources and recorded JSON; {len(manifest)} documentation figures retain text and links")
+    print(f"PASS: {len(files)} accessible SVGs; {len(expected)} generated figures match sources and recorded JSON; {len(manifest)} documentation figures retain text and links")
 
 
 if __name__ == "__main__":

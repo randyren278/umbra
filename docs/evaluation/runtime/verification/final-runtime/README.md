@@ -2,8 +2,8 @@
 
 <!-- umbra-figure: docs-evaluation-runtime-verification-final-runtime-readme-facts-79d75cb0e6 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-final-runtime-readme-facts-79d75cb0e6-1-mobile-ed75058fc1.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-final-runtime-readme-facts-79d75cb0e6-1-474d473be8.svg" width="100%" alt="Final-binary concurrency verification. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-final-runtime-readme-facts-79d75cb0e6-1-mobile-94315e54f8.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-final-runtime-readme-facts-79d75cb0e6-1-61c63217ad.svg" width="100%" alt="Final-binary concurrency verification. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

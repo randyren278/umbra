@@ -4,8 +4,8 @@ PLUMBING DIAGNOSTIC ONLY. This is a selected task subset and/or both arms use th
 
 <!-- umbra-figure: docs-evaluation-runtime-external-baseline-plumbing-pilot-results-facts-caf9cf176a -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-facts-caf9cf176a-1-mobile-ce2ed1359f.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-facts-caf9cf176a-1-55024b3429.svg" width="100%" alt="Umbra runtime: external MiniWoB comparison. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-facts-caf9cf176a-1-mobile-b67586b81d.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-facts-caf9cf176a-1-b168e69c4a.svg" width="100%" alt="Umbra runtime: external MiniWoB comparison. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -18,8 +18,8 @@ Status: COMPLETE. 4/4 frozen episodes finished.
 
 <!-- umbra-figure: docs-evaluation-runtime-external-baseline-plumbing-pilot-results-facts-08ca5162fb -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-facts-08ca5162fb-1-mobile-349e9af321.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-facts-08ca5162fb-1-54d13eaaed.svg" width="100%" alt="Umbra runtime: external MiniWoB comparison. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-facts-08ca5162fb-1-mobile-949c6665e7.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-facts-08ca5162fb-1-89c915827b.svg" width="100%" alt="Umbra runtime: external MiniWoB comparison. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -32,8 +32,8 @@ Unchanged pinned BrowserGym setup/validation, 125 task types in a full run, five
 
 <!-- umbra-figure: docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-6767196d34 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-6767196d34-1-mobile-ee88128375.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-6767196d34-1-0df32e13e9.svg" width="100%" alt="Umbra runtime: external MiniWoB comparison. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-6767196d34-1-mobile-b153fb5db6.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-6767196d34-1-e95115fe18.svg" width="100%" alt="Umbra runtime: external MiniWoB comparison. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -58,8 +58,8 @@ Unchanged pinned BrowserGym setup/validation, 125 task types in a full run, five
 
 <!-- umbra-figure: docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-0850013ab1 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-0850013ab1-1-mobile-676cc1ccab.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-0850013ab1-1-fab92ff630.svg" width="100%" alt="Umbra runtime: external MiniWoB comparison. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-0850013ab1-1-mobile-1e04a93e8d.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-0850013ab1-1-b91726827c.svg" width="100%" alt="Umbra runtime: external MiniWoB comparison. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -82,8 +82,8 @@ Bootstrap: 10,000 paired task-type samples, RandomState(42); all repetitions sta
 
 <!-- umbra-figure: docs-evaluation-runtime-external-baseline-plumbing-pilot-results-facts-b4707d1469 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-facts-b4707d1469-1-mobile-ae5b2e2375.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-facts-b4707d1469-1-b3a8fea466.svg" width="100%" alt="Umbra runtime: external MiniWoB comparison. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-facts-b4707d1469-1-mobile-d064ed20e0.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-facts-b4707d1469-1-b6fc4ddba9.svg" width="100%" alt="Umbra runtime: external MiniWoB comparison. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -98,8 +98,8 @@ Native copy/paste uses the shared macOS clipboard. Profiles isolate browser data
 
 <!-- umbra-figure: docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-98b16a2ab2 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-98b16a2ab2-1-mobile-7e60155043.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-98b16a2ab2-1-23b7bf8fb6.svg" width="100%" alt="Umbra runtime: external MiniWoB comparison. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-98b16a2ab2-1-mobile-0304bcdd10.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-98b16a2ab2-1-d7520ceb66.svg" width="100%" alt="Umbra runtime: external MiniWoB comparison. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -127,8 +127,8 @@ Native copy/paste uses the shared macOS clipboard. Profiles isolate browser data
 
 <!-- umbra-figure: docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-534660ed63 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-534660ed63-1-mobile-d07bc66e35.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-534660ed63-1-d6ea22dbe1.svg" width="100%" alt="Umbra runtime: external MiniWoB comparison. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-534660ed63-1-mobile-ed9cb6b63a.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-external-baseline-plumbing-pilot-results-table-534660ed63-1-c00a282603.svg" width="100%" alt="Umbra runtime: external MiniWoB comparison. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

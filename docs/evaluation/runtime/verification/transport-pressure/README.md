@@ -6,8 +6,8 @@ The client retries refused/full connections for up to one second within a valid 
 
 <!-- umbra-figure: docs-evaluation-runtime-verification-transport-pressure-readme-facts-3bfb414609 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-transport-pressure-readme-facts-3bfb414609-1-mobile-9242e37601.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-transport-pressure-readme-facts-3bfb414609-1-1d6105c22f.svg" width="100%" alt="Connection pressure and explicit reply budgets. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-transport-pressure-readme-facts-3bfb414609-1-mobile-d84feee26c.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-transport-pressure-readme-facts-3bfb414609-1-9a1c954755.svg" width="100%" alt="Connection pressure and explicit reply budgets. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

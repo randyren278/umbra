@@ -6,8 +6,8 @@ Four task types carry equal weight: public static HTML extraction, public JSON A
 
 <!-- umbra-figure: docs-evaluation-runtime-protocol-facts-402af5fd6d -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-402af5fd6d-1-mobile-4531a72706.svg">
-  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-402af5fd6d-1-51c76442c4.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-402af5fd6d-1-mobile-41f17c8366.svg">
+  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-402af5fd6d-1-ff1cd6fc11.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -20,8 +20,8 @@ The primary matrix is 1/4/8/16/32 concurrent workers, three repeats, with AB/BA 
 
 <!-- umbra-figure: docs-evaluation-runtime-protocol-facts-cf54f57a08 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-cf54f57a08-1-mobile-7312b485ec.svg">
-  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-cf54f57a08-1-952be91a57.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-cf54f57a08-1-mobile-77c93f834f.svg">
+  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-cf54f57a08-1-e6c03be3bc.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -34,8 +34,8 @@ Each cell records excluded warmups, every task and command latency, task success
 
 <!-- umbra-figure: docs-evaluation-runtime-protocol-facts-00d3af9c26 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-00d3af9c26-1-mobile-c37bb29239.svg">
-  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-00d3af9c26-1-038b56c437.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-00d3af9c26-1-mobile-78c2d2ac1f.svg">
+  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-00d3af9c26-1-cef2129ba3.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -52,8 +52,8 @@ Run full measurements when competing builds/tests are idle, record machine load,
 
 <!-- umbra-figure: docs-evaluation-runtime-protocol-facts-2354b51f1d -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-2354b51f1d-1-mobile-7ebd429dad.svg">
-  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-2354b51f1d-1-765d433ed2.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-2354b51f1d-1-mobile-e6bf7de50f.svg">
+  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-2354b51f1d-1-f61ed14c2b.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -66,8 +66,8 @@ The 24-hour release requirement was removed at the user’s explicit request on 
 
 <!-- umbra-figure: docs-evaluation-runtime-protocol-facts-363ea7ff79 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-363ea7ff79-1-mobile-b60650f4e2.svg">
-  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-363ea7ff79-1-ef1d45abbb.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-363ea7ff79-1-mobile-b8cfd42fd4.svg">
+  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-363ea7ff79-1-25679f23f5.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -80,8 +80,8 @@ A whole-family hard safety guard applies to every primary arm and the soak. The 
 
 <!-- umbra-figure: docs-evaluation-runtime-protocol-facts-0a760d6429 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-0a760d6429-1-mobile-c231727408.svg">
-  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-0a760d6429-1-786b24de62.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-0a760d6429-1-mobile-f55096a531.svg">
+  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-0a760d6429-1-859f5c57f7.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -100,8 +100,8 @@ The primary command omits `--admission` and writes to a separate output director
 
 <!-- umbra-figure: docs-evaluation-runtime-protocol-facts-96cc72c707 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-96cc72c707-1-mobile-786f7db450.svg">
-  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-96cc72c707-1-f7267dd36f.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-96cc72c707-1-mobile-c331b8d9ec.svg">
+  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-96cc72c707-1-41e3f0b9ba.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -116,8 +116,8 @@ Every primary candidate campaign then runs a separate semantic phase at each sel
 
 <!-- umbra-figure: docs-evaluation-runtime-protocol-facts-fcfb79cb86 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-fcfb79cb86-1-mobile-08e2df7bb2.svg">
-  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-fcfb79cb86-1-9c34ea9172.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-fcfb79cb86-1-mobile-0da9796a30.svg">
+  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-fcfb79cb86-1-20c2848ac4.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -130,8 +130,8 @@ The localhost fixture uses listen backlog 128 in every arm, above the maximum 32
 
 <!-- umbra-figure: docs-evaluation-runtime-protocol-facts-228c2f42d7 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-228c2f42d7-1-mobile-afd293df0b.svg">
-  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-228c2f42d7-1-f66d373719.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-228c2f42d7-1-mobile-bfe876c28f.svg">
+  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-228c2f42d7-1-a4741000df.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -144,8 +144,8 @@ The multistep observation journey is frozen in `OBSERVATION.json` (SHA256 `d6c22
 
 <!-- umbra-figure: docs-evaluation-runtime-protocol-facts-45f4aa9693 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-45f4aa9693-1-mobile-4ed8e6c9d7.svg">
-  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-45f4aa9693-1-9443d70f40.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../assets/docs/docs-evaluation-runtime-protocol-facts-45f4aa9693-1-mobile-0e108615ae.svg">
+  <img src="../../../assets/docs/docs-evaluation-runtime-protocol-facts-45f4aa9693-1-a8ec08b956.svg" width="100%" alt="Runtime workload protocol. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

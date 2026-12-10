@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 784" role="img" aria-labelledby="title desc">
+  <title id="title">Sign-in and handoff</title>
+  <desc id="desc">You sign in through a visible window. The agent uses that profile in an off-screen tab. Handoff shows the agent's tab for a human step, then hides it again.</desc>
+  <style>
+  @media (prefers-color-scheme: dark) {
+    [fill="#141318"] { fill: #ebe9f3; }
+    [fill="#514586"] { fill: #c2b9e8; }
+    [fill="#6258b8"] { fill: #9a92d6; }
+    [fill="#686677"] { fill: #9d99ac; }
+    [fill="#b0560a"] { fill: #ff9f43; }
+    [fill="#f4f4f7"] { fill: #0d0d10; }
+    [fill="#ffffff"] { fill: #17171d; }
+    [stroke="#141318"] { stroke: #ebe9f3; }
+    [stroke="#6258b8"] { stroke: #9a92d6; }
+    [stroke="#d7d4e1"] { stroke: #423f4c; }
+  }
+  </style>
+  <rect width="600" height="784" rx="24" fill="#f4f4f7"/><rect x="1" y="1" width="598" height="782" rx="23" fill="none" stroke="#141318" stroke-opacity=".14" stroke-width="2"/>
+  <text x="32" y="57" fill="#141318" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="30" font-weight="600">A human enters when needed</text>
+  <text x="32" y="94" fill="#686677" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="23">The profile keeps your sign-in.</text>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">
+    <g transform="translate(32 125)"><rect width="536" height="178" rx="16" fill="#ffffff" stroke="#d7d4e1" stroke-width="2"/><text x="22" y="46" fill="#6258b8" font-size="29" font-weight="600">Sign in once</text><text x="22" y="99" fill="#686677" font-size="24">You enter credentials in a</text><text x="22" y="135" fill="#686677" font-size="24">visible window.</text></g>
+    <g transform="translate(32 333)"><rect width="536" height="178" rx="16" fill="#ffffff" stroke="#d7d4e1" stroke-width="2"/><text x="22" y="46" fill="#514586" font-size="29" font-weight="600">Agent works</text><text x="22" y="99" fill="#686677" font-size="24">The signed-in tab stays</text><text x="22" y="135" fill="#686677" font-size="24">off screen.</text></g>
+    <g transform="translate(32 541)"><rect width="536" height="178" rx="16" fill="#ffffff" stroke="#d7d4e1" stroke-width="2"/><text x="22" y="46" fill="#b0560a" font-size="29" font-weight="600">Handoff</text><text x="22" y="99" fill="#686677" font-size="24">You handle 2FA or a challenge;</text><text x="22" y="135" fill="#686677" font-size="24">the tab hides again.</text></g>
+  </g>
+  <g stroke="#6258b8" stroke-width="3" fill="#6258b8"><path d="M300 307v19m0 189v19"/><path d="m300 326-5-9h10zm0 208-5-9h10z"/></g>
+  <text x="300" y="755" text-anchor="middle" fill="#686677" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22">Handoff preserves the agent's tab</text>
+</svg>

@@ -3,8 +3,8 @@
 Umbra is a Swift program, in [Sources/](../Sources/), compiled into a small macOS app bundle. This page covers the daemon and socket, bounded scheduling, tabs, input, the cookie store and profiles. [Runtime usage](runtime/README.md) explains ownership, observations, workflows, resource presets and inspection. [AGENTS.md](../AGENTS.md) has the same architecture from a contributor's side.
 
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/how-it-works-mobile.svg">
-  <img src="../assets/how-it-works.svg" width="100%" alt="The CLI and MCP share a per-profile daemon, live WebKit tabs and an Umbra-owned cookie store. Sign-in and handoff show a window for human steps.">
+  <source media="(max-width: 600px)" srcset="../assets/penumbra-how-it-works-mobile.svg">
+  <img src="../assets/penumbra-how-it-works.svg" width="100%" alt="The CLI and MCP share a per-profile daemon, live WebKit tabs and an Umbra-owned cookie store. Sign-in and handoff show a window for human steps.">
 </picture>
 
 ## The app
@@ -19,8 +19,8 @@ The first session command for a profile (`open`, `snapshot`, anything but the on
 
 <!-- umbra-figure: docs-how-it-works-table-0c227516e6 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-table-0c227516e6-1-mobile-2d10ff0081.svg">
-  <img src="../assets/docs/docs-how-it-works-table-0c227516e6-1-f2fa21f99c.svg" width="100%" alt="The daemon. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-table-0c227516e6-1-mobile-7a0037e2c5.svg">
+  <img src="../assets/docs/docs-how-it-works-table-0c227516e6-1-1cd5a42771.svg" width="100%" alt="The daemon. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -40,8 +40,8 @@ The first session command for a profile (`open`, `snapshot`, anything but the on
 
 <!-- umbra-figure: docs-how-it-works-facts-c3d09b5503 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-c3d09b5503-1-mobile-2153ecc0c8.svg">
-  <img src="../assets/docs/docs-how-it-works-facts-c3d09b5503-1-8d523816ef.svg" width="100%" alt="The daemon. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-c3d09b5503-1-mobile-c7e083ead9.svg">
+  <img src="../assets/docs/docs-how-it-works-facts-c3d09b5503-1-cd3e0fedd4.svg" width="100%" alt="The daemon. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -54,8 +54,8 @@ The daemon exits after 15 minutes without a command (`UMBRA_IDLE` sets the limit
 
 <!-- umbra-figure: docs-how-it-works-facts-be32a7d1dd -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-be32a7d1dd-1-mobile-a208257876.svg">
-  <img src="../assets/docs/docs-how-it-works-facts-be32a7d1dd-1-0d45f503f9.svg" width="100%" alt="The daemon. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-be32a7d1dd-1-mobile-936f06b656.svg">
+  <img src="../assets/docs/docs-how-it-works-facts-be32a7d1dd-1-d6d14c0c81.svg" width="100%" alt="The daemon. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -93,8 +93,8 @@ Memory pressure reduces admission capacity and reclaims clean abandoned tabs. Qu
 
 <!-- umbra-figure: docs-how-it-works-facts-1028429c68 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-1028429c68-1-mobile-1caa8282ff.svg">
-  <img src="../assets/docs/docs-how-it-works-facts-1028429c68-1-9c976ca03d.svg" width="100%" alt="Tabs. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-1028429c68-1-mobile-4d48543a46.svg">
+  <img src="../assets/docs/docs-how-it-works-facts-1028429c68-1-5a8f428c2c.svg" width="100%" alt="Tabs. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -141,8 +141,8 @@ The default store's identifier is the fixed UUID `6F1C7A52-3D0B-4E8F-9A61-F1A57C
 
 <!-- umbra-figure: docs-how-it-works-facts-391e81018b -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-391e81018b-1-mobile-f57c6c68a7.svg">
-  <img src="../assets/docs/docs-how-it-works-facts-391e81018b-1-aaf017826a.svg" width="100%" alt="The cookie store. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-391e81018b-1-mobile-0553315568.svg">
+  <img src="../assets/docs/docs-how-it-works-facts-391e81018b-1-3a1e088a3c.svg" width="100%" alt="The cookie store. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -159,7 +159,7 @@ Changing either the bundle identifier or the store identifier gives you a new, e
 
 `--profile NAME` or `UMBRA_PROFILE=NAME` selects a different profile: its own store, daemon, socket, log, locks and download folder. The store's identifier is derived from the name: the first 32 hex digits of SHA-256 of `umbra profile <name>`, grouped 8-4-4-4-12 as a UUID. The same name always maps to the same store, so a profile persists between runs. Profile names longer than 24 characters get a hashed socket name, to stay under the system's path limit for sockets.
 
-The [profile lanes diagram](../assets/profile-lanes.svg) shows separate identities: each profile has its own current tab and signed-in state. Cooperating agents may also share a profile using explicit named tabs and leases; they still share cookies and require matching ownership labels.
+The [profile lanes diagram](../assets/penumbra-profile-lanes.svg) shows separate identities: each profile has its own current tab and signed-in state. Cooperating agents may also share a profile using explicit named tabs and leases; they still share cookies and require matching ownership labels.
 
 To delete a profile, stop its daemon, remove its `keepSignedIn` launch agent if it has one, and remove its files:
 
@@ -191,8 +191,8 @@ Only one process at a time works with a profile's store, through an exclusive `f
 
 <!-- umbra-figure: docs-how-it-works-facts-315120c018 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-315120c018-1-mobile-ed44b4ab04.svg">
-  <img src="../assets/docs/docs-how-it-works-facts-315120c018-1-9758f87b26.svg" width="100%" alt="The one-shot commands. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-315120c018-1-mobile-61f66afd94.svg">
+  <img src="../assets/docs/docs-how-it-works-facts-315120c018-1-ac175ed4fe.svg" width="100%" alt="The one-shot commands. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -205,8 +205,8 @@ Only one process at a time works with a profile's store, through an exclusive `f
 
 <!-- umbra-figure: docs-how-it-works-table-f4601beaf7 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-table-f4601beaf7-1-mobile-e9922ab58b.svg">
-  <img src="../assets/docs/docs-how-it-works-table-f4601beaf7-1-1df1da7611.svg" width="100%" alt="The one-shot commands. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-table-f4601beaf7-1-mobile-84c776b50e.svg">
+  <img src="../assets/docs/docs-how-it-works-table-f4601beaf7-1-0741b9861c.svg" width="100%" alt="The one-shot commands. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -226,8 +226,8 @@ Only one process at a time works with a profile's store, through an exclusive `f
 
 <!-- umbra-figure: docs-how-it-works-facts-3feef8ab12 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-3feef8ab12-1-mobile-7485416dd5.svg">
-  <img src="../assets/docs/docs-how-it-works-facts-3feef8ab12-1-2708961988.svg" width="100%" alt="The one-shot commands. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-3feef8ab12-1-mobile-70dfc62aac.svg">
+  <img src="../assets/docs/docs-how-it-works-facts-3feef8ab12-1-75bf576086.svg" width="100%" alt="The one-shot commands. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -248,8 +248,8 @@ Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, lik
 
 <!-- umbra-figure: docs-how-it-works-facts-06b92756b3 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-06b92756b3-1-mobile-0ebe8f8da2.svg">
-  <img src="../assets/docs/docs-how-it-works-facts-06b92756b3-1-5349459398.svg" width="100%" alt="The user agent. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-06b92756b3-1-mobile-7c3cd3e1d5.svg">
+  <img src="../assets/docs/docs-how-it-works-facts-06b92756b3-1-8e2f72269c.svg" width="100%" alt="The user agent. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -268,8 +268,8 @@ The window is a way to sign in, never a way to browse a site:
 
 <!-- umbra-figure: docs-how-it-works-facts-8f42eba867 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-8f42eba867-1-mobile-3adf520e87.svg">
-  <img src="../assets/docs/docs-how-it-works-facts-8f42eba867-1-9de17bac9a.svg" width="100%" alt="The sign-in window. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-8f42eba867-1-mobile-8c9e880eda.svg">
+  <img src="../assets/docs/docs-how-it-works-facts-8f42eba867-1-3e6c1fbf95.svg" width="100%" alt="The sign-in window. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -283,8 +283,8 @@ The window is a way to sign in, never a way to browse a site:
 - **A login page** appears only when the person clicks Sign In, or when `umbra sign-in <site>` names a site that is signed out. Every main-frame response in it is checked before it is shown: once the site counts as signed in, that response is cancelled and the page is closed, so the signed-in site never renders. A cookie site is also checked whenever the store's cookies change, which catches sign-ins made by a script. A probe site is checked once the flow is back on its domain, since single sign-on pages often live elsewhere.
 <!-- umbra-figure: docs-how-it-works-facts-44b9e4c876 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-44b9e4c876-1-mobile-2b61fba775.svg">
-  <img src="../assets/docs/docs-how-it-works-facts-44b9e4c876-1-f409433eaa.svg" width="100%" alt="The sign-in window. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-how-it-works-facts-44b9e4c876-1-mobile-484798e480.svg">
+  <img src="../assets/docs/docs-how-it-works-facts-44b9e4c876-1-cf0ea6dcbd.svg" width="100%" alt="The sign-in window. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

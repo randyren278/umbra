@@ -17,8 +17,8 @@ Final product source: `9542ee5`. Built binary SHA-256: `bace278786dd13901a428728
 
 <!-- umbra-figure: docs-runtime-status-facts-5da4aea2c8 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-status-facts-5da4aea2c8-1-mobile-ef41b6fdfe.svg">
-  <img src="../../assets/docs/docs-runtime-status-facts-5da4aea2c8-1-4a8502e051.svg" width="100%" alt="Verification. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-status-facts-5da4aea2c8-1-mobile-4445046569.svg">
+  <img src="../../assets/docs/docs-runtime-status-facts-5da4aea2c8-1-0ae3ab75c0.svg" width="100%" alt="Verification. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -35,8 +35,8 @@ Independent review found one malformed frame-select mutation bug; the boundary g
 
 <!-- umbra-figure: docs-runtime-status-facts-3a02d44d0b -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-status-facts-3a02d44d0b-1-mobile-c73e20d047.svg">
-  <img src="../../assets/docs/docs-runtime-status-facts-3a02d44d0b-1-729f3f46a6.svg" width="100%" alt="Benchmarks and remaining limits. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../assets/docs/docs-runtime-status-facts-3a02d44d0b-1-mobile-8ec5d2e02f.svg">
+  <img src="../../assets/docs/docs-runtime-status-facts-3a02d44d0b-1-f070cf93eb.svg" width="100%" alt="Benchmarks and remaining limits. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

@@ -81,8 +81,8 @@ An install made from a clone never checks for releases: run the install script o
 - The daemon shows the sign-in window, so other commands keep working while a person signs in; `umbra sign-in` no longer stops the daemon. Opening Umbra.app shows the window even while the daemon runs (macOS hands the launch to it). The window comes with a Dock icon and a menu bar; Quit closes the window and leaves the daemon running.
 <!-- umbra-figure: changelog-facts-4c9eb1aa75 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/changelog-facts-4c9eb1aa75-1-mobile-7251e488f3.svg">
-  <img src="assets/docs/changelog-facts-4c9eb1aa75-1-9a4b461876.svg" width="100%" alt="Changed. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="assets/docs/changelog-facts-4c9eb1aa75-1-mobile-dafd76abee.svg">
+  <img src="assets/docs/changelog-facts-4c9eb1aa75-1-d2cd69b02d.svg" width="100%" alt="Changed. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -101,8 +101,8 @@ An install made from a clone never checks for releases: run the install script o
 - The sign-in window, redrawn for macOS 26: one Liquid Glass card of sites with each site's own logo, a status column (Signed in, Signed out, or Couldn't check with its reason), and Keep Signed In, Check Again and Sign Out… in each row's … menu. A login page opens under a toolbar with Done or a back button. On macOS 14 and 15 the same layout draws without glass.
 <!-- umbra-figure: changelog-facts-b933b0146f -->
 <picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/changelog-facts-b933b0146f-1-mobile-773c66d535.svg">
-  <img src="assets/docs/changelog-facts-b933b0146f-1-4a61e13740.svg" width="100%" alt="Added. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="assets/docs/changelog-facts-b933b0146f-1-mobile-0e352d1caf.svg">
+  <img src="assets/docs/changelog-facts-b933b0146f-1-a6ace894a4.svg" width="100%" alt="Added. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -116,8 +116,8 @@ An install made from a clone never checks for releases: run the install script o
 - Add Account in the window, and `umbra sign-in <login URL> --save NAME`: a pasted login link becomes a site in `sites.json`. During its first sign-in Umbra learns the cookie it sets (a session-like one that appeared after the login page loaded), so from then on the site is checked like the others, and agents can use it.
 <!-- umbra-figure: changelog-facts-bf11f49228 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/changelog-facts-bf11f49228-1-mobile-83090a52e5.svg">
-  <img src="assets/docs/changelog-facts-bf11f49228-1-0df796b492.svg" width="100%" alt="Added. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="assets/docs/changelog-facts-bf11f49228-1-mobile-8a024286c2.svg">
+  <img src="assets/docs/changelog-facts-bf11f49228-1-c034134329.svg" width="100%" alt="Added. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -137,8 +137,8 @@ An install made from a clone never checks for releases: run the install script o
 - A named `umbra sign-in` used the daemon's sites file rather than the caller's for what it learned or kept.
 <!-- umbra-figure: changelog-facts-9eb8f30145 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/changelog-facts-9eb8f30145-1-mobile-4468bad162.svg">
-  <img src="assets/docs/changelog-facts-9eb8f30145-1-0db0446585.svg" width="100%" alt="Fixed. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="assets/docs/changelog-facts-9eb8f30145-1-mobile-f3807ad5c0.svg">
+  <img src="assets/docs/changelog-facts-9eb8f30145-1-802681abec.svg" width="100%" alt="Fixed. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

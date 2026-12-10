@@ -1,6 +1,11 @@
 # Umbra documentation
 
-Start with a signed-in session, give each independent agent a profile, and keep the same tab through the observe–act loop. For performance claims, follow the measurements back to their recorded workloads and samples.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/penumbra-header-dark.svg">
+  <img src="../assets/penumbra-header.svg" width="100%" alt="Umbra wordmark beside the Penumbra eclipse.">
+</picture>
+
+Install Umbra, add an account, then use the same signed-in session from your shell or an MCP client. The guides below cover the first browsing session, profiles for independent agents, and how to check the benchmark evidence.
 
 ## Get started
 
@@ -14,7 +19,7 @@ Start with a signed-in session, give each independent agent a profile, and keep 
 - [Explicit API/DOM reads without rendering](semantic.md)
 - [Sign-in, handoff and profiles](sessions.md)
 - [Account configuration](sites.md)
-- [Recipes](recipes.md)
+- [Workflow examples](recipes.md)
 - [FAQ](faq.md)
 
 ## Understand and verify
@@ -23,4 +28,4 @@ Start with a signed-in session, give each independent agent a profile, and keep 
 - [Security and limitations](security.md)
 - [Evaluations, comparisons and all recorded data](evaluation/README.md): [command latency](evaluation/latency/README.md), [idle-tab memory](evaluation/memory/README.md), and [external agent tasks](evaluation/miniwob/2026-10-13/RESULTS.md)
 - [Testing, development and graphics](development.md)
-- [Design: colors, type, the braille field and the icon](design.md)
+- [Penumbra design guide](design.md)

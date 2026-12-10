@@ -2,8 +2,8 @@
 
 <p align="center">
   <picture>
-    <source media="(max-width: 600px)" srcset="../assets/sign-in-mobile.svg">
-    <img src="../assets/sign-in.svg" width="100%" alt="Umbra's sign-in window lists each account (for example Canvas and LinkedIn signed in, GitHub signed out) with Sign In, Sign Out and Add Account. It checks each site without loading it, shows a site's page only to sign in, and closes that page the moment the sign-in lands; agents then use the session in the background.">
+    <source media="(max-width: 600px)" srcset="../assets/penumbra-sign-in-mobile.svg">
+    <img src="../assets/penumbra-sign-in.svg" width="100%" alt="Accounts uses filled moons for signed in and open moons for signed out. Signed-out rows show Sign In. Add Account is above the list and Sign Out is in the More menu.">
   </picture>
 </p>
 
@@ -20,14 +20,14 @@ Use the key button (**Passwords & Passkeys**) in a sign-in or handoff window to 
 
 Local passkeys require Umbra to be signed with Apple's approved browser entitlement. The usual local build does not have it. A build with the entitlement offers **Allow Passkeys** through Apple's permission API; after granting access, use the website's own passkey button. **AutoFill Settings** opens macOS's credential settings. Safari sessions remain separate. See [the integration limits and verification](evaluation/credentials/README.md).
 
-The window lists your sites and whether each is signed in, without loading any of them. For a site Umbra can check (a cookie or probe in `sites.json`), it shows only the login page: a site you're signed in to is never loaded, and the page closes the moment the sign-in lands. A site with neither is asked by its login page, loaded where you don't see it: if the site moves it on into itself, you're signed in and nothing opens; if not, the page opens and closes once the site lets you in (or click Done). An added account's first sign-in ends with Done, which is when Umbra learns its cookie. Umbra is a way to sign in, not a browser for you: a site you're signed in to can't become another place to scroll Instagram. While the window is open, Umbra has a Dock icon; Quit closes the window, and agents keep working throughout. Each row shows the site's own logo, and its status is checked again every time the window is shown. A row's **…** menu has **Keep Signed In**, **Check Again** and **Sign Out…**; the command line has `umbra sign-out Canvas` too, for a sign-in the site has dropped. **Add Account** takes a link to any site's login page: you sign in once and click Done, Umbra learns which cookie marks you as signed in, and from then on the account is checked like the others and agents can use it.
+The window lists your sites and whether each is signed in, without loading any of them. For a site Umbra can check (a cookie or probe in `sites.json`), it shows only the login page: a site you're signed in to is never loaded, and the page closes the moment the sign-in lands. A site with neither is asked by its login page, loaded where you don't see it: if the site moves it on into itself, you're signed in and nothing opens; if not, the page opens and closes once the site lets you in (or click Done). An added account's first sign-in ends with Done, which is when Umbra learns its cookie. Umbra is a way to sign in, not a browser for you: a site you're signed in to can't become another place to scroll Instagram. While the window is open, Umbra has a Dock icon; Quit closes the window, and agents keep working throughout. Each row shows the site's own logo, and its status is checked again every time the window is shown. A row's **…** menu has **Keep Signed In**, **Check Again** and **Sign Out…**; the command line has `umbra sign-out Canvas` too, for a sign-in the site has dropped. **Add Account** accepts a site name, address or login link. When Umbra recognizes a site, it fills in its sign-in page. Sign in and click **Done** so Umbra can learn the sign-in cookie. The account then appears with the others.
 
 Choose **Remove Account…** in a saved account’s **…** menu and confirm to remove its entry from the sites file and stop its scheduled visits. Your current sign-in and website data stay in Umbra.
 
 <!-- umbra-figure: docs-sessions-facts-db61963c60 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-sessions-facts-db61963c60-1-mobile-d41b406b9d.svg">
-  <img src="../assets/docs/docs-sessions-facts-db61963c60-1-bb7fcd3a4b.svg" width="100%" alt="Sign-in and handoff. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-sessions-facts-db61963c60-1-mobile-c652abe6f1.svg">
+  <img src="../assets/docs/docs-sessions-facts-db61963c60-1-7b5f118721.svg" width="100%" alt="Sign-in and handoff. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -40,8 +40,8 @@ List your regular sites in [`sites.json`](sites.md) with a cookie or probe that 
 
 <p align="center">
   <picture>
-    <source media="(max-width: 600px)" srcset="../assets/human-handoff-mobile.svg">
-    <img src="../assets/human-handoff.svg" width="100%" alt="You sign in through a visible window, an agent uses that profile off screen, and handoff briefly reveals the agent's tab when a person must complete a step before it hides again.">
+    <source media="(max-width: 600px)" srcset="../assets/penumbra-human-handoff-mobile.svg">
+    <img src="../assets/penumbra-human-handoff.svg" width="100%" alt="You sign in through a visible window, an agent uses that profile off screen, and handoff briefly reveals the agent's tab when a person must complete a step before it hides again.">
   </picture>
 </p>
 
@@ -66,8 +66,8 @@ A profile is a separate browser identity: its own cookie store, daemon, socket a
 
 <p align="center">
   <picture>
-    <source media="(max-width: 600px)" srcset="../assets/profile-lanes-mobile.svg">
-    <img src="../assets/profile-lanes.svg" width="100%" alt="Example research and work profiles form separate lanes: each agent has its own daemon and tabs, cookie store, and downloads, so parallel work does not disturb the other profile.">
+    <source media="(max-width: 600px)" srcset="../assets/penumbra-profile-lanes-mobile.svg">
+    <img src="../assets/penumbra-profile-lanes.svg" width="100%" alt="Example research and work profiles form separate lanes: each agent has its own daemon and tabs, cookie store, and downloads, so parallel work does not disturb the other profile.">
   </picture>
 </p>
 

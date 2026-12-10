@@ -2,8 +2,8 @@
 
 <!-- umbra-figure: docs-evaluation-runtime-verification-full-v6-readme-facts-238abb3fb3 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-full-v6-readme-facts-238abb3fb3-1-mobile-214801dca5.svg">
-  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-full-v6-readme-facts-238abb3fb3-1-26b67647c4.svg" width="100%" alt="Full regression v6 — passed. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../../../../../assets/docs/docs-evaluation-runtime-verification-full-v6-readme-facts-238abb3fb3-1-mobile-b8d7981538.svg">
+  <img src="../../../../../assets/docs/docs-evaluation-runtime-verification-full-v6-readme-facts-238abb3fb3-1-935b6f68f6.svg" width="100%" alt="Full regression v6 — passed. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>

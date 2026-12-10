@@ -8,8 +8,8 @@ make test       # builds if needed, then runs every suite against the build, nev
 
 <!-- umbra-figure: docs-development-facts-d51d21b83f -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-development-facts-d51d21b83f-1-mobile-aaa45fc2bb.svg">
-  <img src="../assets/docs/docs-development-facts-d51d21b83f-1-f5ab944379.svg" width="100%" alt="Testing. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-development-facts-d51d21b83f-1-mobile-34dbe6f0fc.svg">
+  <img src="../assets/docs/docs-development-facts-d51d21b83f-1-d1181cb583.svg" width="100%" alt="Testing. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -21,8 +21,8 @@ make test       # builds if needed, then runs every suite against the build, nev
 <!-- /umbra-figure -->
 <!-- umbra-figure: docs-development-facts-6c1bb41886 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-development-facts-6c1bb41886-1-mobile-61f4a0d106.svg">
-  <img src="../assets/docs/docs-development-facts-6c1bb41886-1-72509b1c0d.svg" width="100%" alt="Testing. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-development-facts-6c1bb41886-1-mobile-f94c32c40a.svg">
+  <img src="../assets/docs/docs-development-facts-6c1bb41886-1-46b6345802.svg" width="100%" alt="Testing. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -34,8 +34,8 @@ make test       # builds if needed, then runs every suite against the build, nev
 <!-- /umbra-figure -->
 <!-- umbra-figure: docs-development-facts-4875a04c38 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-development-facts-4875a04c38-1-mobile-0739db9e98.svg">
-  <img src="../assets/docs/docs-development-facts-4875a04c38-1-4395bd73de.svg" width="100%" alt="Testing. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-development-facts-4875a04c38-1-mobile-94f092dfeb.svg">
+  <img src="../assets/docs/docs-development-facts-4875a04c38-1-1df5a8e03d.svg" width="100%" alt="Testing. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
@@ -59,11 +59,11 @@ The suite never takes your focus, so you can keep working while it runs. It sets
 
 ```sh
 make build     # build/Umbra.app (BUILD=dir builds elsewhere), signed as com.randyren.umbra (see below)
-make icon      # regenerate the logo, icon, banner and how-it-works diagram (assets/build.py)
+make icon      # rebuild the app icon and brand assets (assets/build.py)
 make release   # universal build-release/Umbra.app, zipped as dist/Umbra-<version>.zip with its .sha256
 make help      # list targets and overrides
 python3 assets/charts.py   # redraw the eval, speed, memory and sign-in pictures from docs/evaluation data
-python3 assets/doc_figures.py   # redraw all documentation figures and benchmark panels
+python3 assets/doc_figures.py   # redraw Penumbra diagrams, charts and benchmark panels
 python3 assets/validate.py      # verify artwork, source data and text equivalents
 python3 assets/verify_doc_figures.py  # check text bounds in real WebKit, using a disposable profile
 ```
@@ -74,14 +74,14 @@ The loop, WebKit, handoff and profile diagrams are hand-drawn SVGs in the same s
 
 ## Editing documentation figures
 
-Presentation tables and quantitative callouts are generated from `assets/doc_figures.json`. Edit their text/data there, then run `python3 assets/doc_figures.py`. The README benchmark panels read the retained measurement JSON directly. Each figure has a narrow-screen layout, SVG accessibility labels, and an expandable Markdown equivalent with copyable values and clickable source links. Commands and configuration blocks remain ordinary code.
+Presentation tables and quantitative callouts are generated from `assets/doc_figures.json`. Edit their text/data there, then run `python3 assets/doc_figures.py`. The README benchmark panels read the retained measurement JSON directly. Generated diagrams and charts use the shared Penumbra palette in `assets/doc_style.py` and adapt to light and dark mode. Regenerating docs artwork leaves the compiled app icon alone. Each figure has a narrow-screen layout, SVG accessibility labels, and an expandable Markdown equivalent with copyable values and clickable source links. Commands and configuration blocks remain ordinary code.
 
 Use `python3 assets/doc_figures.py --import` when introducing new Markdown tables or quantitative callouts. Content-hashed SVG names refresh image caches; regeneration removes only stale files from the generator-owned `assets/docs/` directory. The validator rejects stale artwork, missing text equivalents, and unconverted presentation tables.
 
 <!-- umbra-figure: docs-development-facts-c51de2a654 -->
 <picture>
-  <source media="(max-width: 600px)" srcset="../assets/docs/docs-development-facts-c51de2a654-1-mobile-fbf3080b0e.svg">
-  <img src="../assets/docs/docs-development-facts-c51de2a654-1-11f690734a.svg" width="100%" alt="Editing documentation figures. Exact values and source links in the expandable text below.">
+  <source media="(max-width: 600px)" srcset="../assets/docs/docs-development-facts-c51de2a654-1-mobile-5335e4af0d.svg">
+  <img src="../assets/docs/docs-development-facts-c51de2a654-1-5dfa13cda4.svg" width="100%" alt="Editing documentation figures. Exact values and source links in the expandable text below.">
 </picture>
 
 <details>
