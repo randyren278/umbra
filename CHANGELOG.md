@@ -4,6 +4,15 @@ All notable changes to Umbra are recorded here. Versions follow [Semantic Versio
 
 ## Unreleased
 
+## 0.5.0
+
+### Added
+
+- The Penumbra redesign brings a new icon, a light and dark Accounts window, and a braille eclipse that shows when agents are working.
+- Activity keeps up to 30 days of command history. Page habits can warm the sites you often use, and `at-login on` can keep the daemon ready.
+- Add Account can find the login page from a site's name or address.
+- A prewarmed tab reduces the cost of opening a new tab. Batches return the page's changes.
+
 ### Changed
 
 - The first time you open Umbra after installing or updating, the braille eclipse fades in before the Accounts window. Press a key or click to continue. Set `UMBRA_WELCOME=0` to skip it.
