@@ -656,21 +656,58 @@ func interactCommands() -> [Command] {
                 params: [Param(name: "interactive", kind: .boolean, help: "Only elements with refs, plus headings: compact"),
                          Param(name: "scope", kind: .string, help: "Only this part of the page: a ref, text=…, or CSS selector"),
                          Param(name: "max", kind: .number, help: "Outline character budget, 1–100000 (default 25000)"),
-                         Param(name: "depth", kind: .number, help: "Maximum outline nesting depth, 0–100 (default 100)")]) { args, engine, reply in
+                         Param(name: "depth", kind: .number, help: "Maximum outline nesting depth, 0–100 (default 100)"),
+                         Param(name: "goal", kind: .string, help: "Rank the elements by how well their names and row or section text match this goal; return the best with their ancestor lines"),
+                         Param(name: "main", kind: .boolean, help: "Only the main content region; says what banner, navigation, footer and sidebar content it left out")]) { args, engine, reply in
             guard let tab = withTab(engine, args, reply) else { return }
-            let a: [String: Any]
+            var a: [String: Any]
             switch observationOptions(args) {
             case .success(let options): a = options
             case .failure(let error): return reply(.failure(error))
             }
+            let goal = args.string("goal")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", main = args.bool("main")
+            let budget = Int(a["max"] as? Double ?? 25000)
+            if !goal.isEmpty || main { a["max"] = 100000.0 }  // narrowed here, so the budget applies to what is kept
             settled(tab) { tab.umbra("snapshot", a) { result in
                 switch result {
                 case .success(let value):
                     if let error = value["error"] as? String { return reply(.failure(UmbraError(2, error))) }
                     let title = value["title"] as? String ?? "", url = value["url"] as? String ?? ""
-                    reply(.success(["text": "\(title.isEmpty ? "(no title)" : title) · \(url)\n\(value["text"] as? String ?? "")",
+                    var value = value, header = "\(title.isEmpty ? "(no title)" : title) · \(url)\n"
+                    var extra: [String: Any] = [:]
+                    if !goal.isEmpty || main {
+                        var outline = (value["text"] as? String ?? "").components(separatedBy: "\n")
+                        var cut = false
+                        if outline.last?.hasPrefix("… cut at") == true { outline.removeLast(); cut = true }
+                        if main {
+                            let (kept, skipped) = narrowToMain(outline)
+                            outline = kept
+                            if skipped.lines > 0 {
+                                header += "(--main left out \(skipped.lines) lines with \(skipped.refs) refs: \(skipped.regions.joined(separator: ", ")); they are still on the page)\n"
+                                extra["skipped"] = ["lines": skipped.lines, "refs": skipped.refs, "regions": skipped.regions]
+                            }
+                        }
+                        var text: String
+                        if goal.isEmpty {
+                            text = outline.joined(separator: "\n")
+                            if text.count > budget {
+                                text = String(text.prefix(budget)) + "\n… cut at \(budget) characters; narrow it with --scope <css> or --interactive, or raise --max"
+                                cut = true
+                            }
+                        } else {
+                            let ranked = rankByGoal(outline, goal, budget)
+                            text = ranked.text
+                            header += "(--goal \"\(goal)\": best \(ranked.hits) of \(ranked.total) elements)\n"
+                            extra["goal"] = ["matched": ranked.hits, "elements": ranked.total]
+                            cut = ranked.cut
+                        }
+                        value["text"] = text
+                        value["refs"] = text.components(separatedBy: "[ref=").count - 1
+                        value["truncated"] = cut || value["depthLimited"] as? Bool == true
+                    }
+                    reply(.success(["text": "\(header)\(value["text"] as? String ?? "")",
                                     "snapshot": value["text"] ?? "", "refs": value["refs"] ?? 0, "url": url, "title": title,
-                                    "truncated": value["truncated"] ?? false, "depthLimited": value["depthLimited"] ?? false]))
+                                    "truncated": value["truncated"] ?? false, "depthLimited": value["depthLimited"] ?? false].merging(extra) { old, _ in old }))
                 case .failure(let error): reply(.failure(error))
                 }
             } }
@@ -1163,4 +1200,95 @@ func checkCommand(_ name: String, _ want: Bool) -> Command {
             }
         }
     }
+}
+
+// MARK: Snapshot narrowing
+
+/// An outline line's depth (two spaces per level) and its text after the `- `.
+private func outlineLine(_ line: String) -> (depth: Int, text: Substring) {
+    let spaces = line.prefix { $0 == " " }.count
+    return (spaces / 2, line.dropFirst(spaces + 2))
+}
+
+private func outlineRole(_ line: String) -> Substring {
+    outlineLine(line).text.prefix { $0 != " " && $0 != ":" }
+}
+
+/// The outline limited to its `main` regions. Without one, only the banner, navigation, footer and
+/// sidebar regions are dropped. Returns what was left out, counted.
+func narrowToMain(_ outline: [String]) -> (kept: [String], skipped: (lines: Int, refs: Int, regions: [String])) {
+    let landmarks: Set<Substring> = ["banner", "navigation", "contentinfo", "complementary"]
+    let hasMain = outline.contains { outlineRole($0) == "main" }
+    var kept: [String] = [], lines = 0, refs = 0, regions: [String] = []
+    var drop: Int? = nil, keep: Int? = nil  // depth of the region being left out or kept
+    for line in outline {
+        let depth = outlineLine(line).depth, role = outlineRole(line)
+        if let d = drop, depth <= d { drop = nil }
+        if let d = keep, depth <= d { keep = nil }
+        if drop == nil, keep == nil {
+            if hasMain, role == "main" { keep = depth }
+            else if hasMain ? role != "note" : landmarks.contains(role) { drop = depth }
+        }
+        if drop != nil {
+            if drop == depth, !regions.contains(String(role)) { regions.append(String(role)) }
+            lines += 1
+            refs += line.components(separatedBy: "[ref=").count - 1
+        } else { kept.append(line) }
+    }
+    return (kept, (lines, refs, regions))
+}
+
+private let goalStops: Set = ["the", "a", "an", "of", "to", "for", "from", "in", "on", "at", "by", "with", "and", "or", "is", "my", "this", "that",
+                              "icon", "button", "link", "click", "find", "get", "me"]
+
+/// The elements (lines with a ref) that best match the goal, each under up to three ancestor
+/// lines, best first, within the character budget. Words match by prefix, so "emails" finds "email".
+/// An element's own text counts most, then its ancestors' (the row or section it sits in), then
+/// the text beside it.
+func rankByGoal(_ outline: [String], _ goal: String, _ budget: Int) -> (text: String, hits: Int, total: Int, cut: Bool) {
+    func words(_ text: String) -> [String] {
+        text.lowercased().split { !($0.isLetter || $0.isNumber) }.map(String.init)
+    }
+    let wanted = Array(Set(words(goal).filter { !goalStops.contains($0) })).sorted()
+    func matches(_ word: String, _ line: String) -> Bool {
+        words(line).contains { $0 == word || (word.count >= 3 && $0.hasPrefix(word)) || ($0.count >= 3 && word.hasPrefix($0)) }
+    }
+    func plain(_ line: String) -> String {  // what a person sees: not the ref or the states after it
+        var text = String(outlineLine(line).text)
+        if let r = text.range(of: " [ref=") { text = String(text[..<r.lowerBound]) }
+        return text
+    }
+    let depths = outline.map { outlineLine($0).depth }
+    var ancestors: [[Int]] = [], stack: [Int] = []
+    for depth in depths {
+        while let last = stack.last, depths[last] >= depth { stack.removeLast() }
+        ancestors.append(stack)
+        stack.append(ancestors.count - 1)
+    }
+    var scored: [(score: Int, index: Int)] = []
+    var total = 0
+    for (i, line) in outline.enumerated() where line.contains("[ref=") {
+        total += 1
+        var left = wanted, score = 0
+        func credit(_ text: String, _ points: Int) {
+            for word in left where matches(word, text) { score += points; left.removeAll { $0 == word } }
+        }
+        credit(plain(line), 3)
+        for (near, a) in ancestors[i].reversed().enumerated() { credit(plain(outline[a]), near == 0 ? 2 : 1) }
+        if let parent = ancestors[i].last {
+            for j in (parent + 1)..<outline.count where ancestors[j].last == parent && j != i && !outline[j].contains("[ref=") {
+                credit(plain(outline[j]), 1)
+            }
+        }
+        if score > 0 { scored.append((score, i)) }
+    }
+    scored.sort { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }
+    var out: [String] = [], used = 0, cut = scored.count > 20
+    for (_, i) in scored.prefix(20) {
+        let block = (ancestors[i].suffix(3).map { outline[$0] } + [outline[i]]).joined(separator: "\n")
+        if used + block.count + 1 > budget { cut = true; break }
+        out.append(block)
+        used += block.count + 1
+    }
+    return (out.isEmpty ? "(no element matches the goal)" : out.joined(separator: "\n"), out.count, total, cut)
 }

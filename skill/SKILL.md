@@ -33,7 +33,7 @@ Targets are a ref from the latest snapshot (`e12`), `text=Visible text`, or a CS
 
 | Need | Command |
 |---|---|
-| Read the page | `snapshot --max N --depth N`, `observe --since BASELINE`, `text`, `markdown --main`, `links`, `get <t>`, `info` |
+| Read the page | `snapshot --max N --depth N`, `snapshot --goal "trash for Mady's email"` (best matches with their row), `snapshot --main` (skips nav/footer; reports what), `observe --since BASELINE`, `text`, `markdown --main`, `links`, `get <t>`, `info` |
 | Structured records | `extract <target> --kind table\|form\|list --limit N --text-max N`; check `truncated` |
 | DOM event wait | `watch <target> --state text --equals Saved --duration 10` (matched=false on expiry) |
 | Act | `click`, `fill`, `type`, `press Enter`, `select`, `check`, `hover`, `scroll`, `drag`, `upload <t> <file>`, `dialog accept` |

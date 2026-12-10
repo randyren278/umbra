@@ -32,8 +32,14 @@ let errorHints: [Int32: String] = [
     4: "Check the URL, and that the site is up.",
 ]
 
+/// `UMBRA_MCP_TOOLS=core` lists only these (and the learned routes), a smaller menu for a model. The
+/// other tools stay callable by name.
+let coreTools: Set = ["open", "snapshot", "click", "fill", "type", "press", "select", "wait", "text", "screenshot", "tabs", "tab",
+                      "fetch", "sign-in", "handoff", "eval"]
+let coreOnly = ProcessInfo.processInfo.environment["UMBRA_MCP_TOOLS"] == "core"
+
 func mcpTools() -> [[String: Any]] {
-    registry.filter(\.mcp).map { command in
+    registry.filter { $0.mcp && (!coreOnly || coreTools.contains($0.name)) }.map { command in
         var schema = inputSchema(command)
         schema["additionalProperties"] = false
         if (schema["required"] as? [String])?.isEmpty == true { schema["required"] = nil }  // draft-04 forbids []
@@ -189,7 +195,7 @@ func runMCP() -> Never {
             send(rpcResult(id, ["protocolVersion": mcpVersions.contains(asked) ? asked : mcpVersions[0],
                                 "capabilities": ["tools": ["listChanged": false]],
                                 "serverInfo": ["name": "umbra", "title": "Umbra", "version": thisVersion],
-                                "instructions": mcpInstructions + (Updates.notice.map { "\n\n" + $0 } ?? "")]))
+                                "instructions": mcpInstructions + (coreOnly ? "\nOnly the core tools are listed; others (markdown, back, forward, cookies, download, upload, `call` for a learned route and more) are called by name (see the Umbra skill or docs/mcp.md)." : "") + (Updates.notice.map { "\n\n" + $0 } ?? "")]))
         case "ping":
             send(rpcResult(id, [:]))
         case "tools/list":
