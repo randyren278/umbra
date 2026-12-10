@@ -1,0 +1,402 @@
+"""Sessions that stay signed in, whatever ends them: the cookies Umbra keeps, what it learns about each
+kept site, the action it picks for each (ping, render, sso, remind) and the notice when one lapses.
+Every site here is a 127.0.0.1 fixture that ends sessions in one generic way, in seconds: after
+sitting idle, at a fixed age, when a rotating single-use token is spent twice, or until an identity
+provider's own session sends it back in.
+
+    python3 tests/test_keepalive.py [-v] [TestClass.test_name ...]
+"""
+import datetime
+import json
+import os
+import secrets
+import stat
+import sys
+import time
+import unittest
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_umbra as base  # noqa: E402
+from server import Server  # noqa: E402
+
+LOGIN = '<title>Log in</title><form><input name=user></form>'
+
+
+class KeepAliveCase(base.UmbraCase):
+    def setUp(self):
+        super().setUp()
+        self.srv = Server()
+        self.srv.page('/login', LOGIN)
+
+    def tearDown(self):
+        self.srv.close()
+        super().tearDown()
+
+    def site(self, name='Kept', **fields):
+        return {'name': name, 'domain': '127.0.0.1', 'login': self.srv.url('/login'), 'probe': '/api/me', 'keepSignedIn': True, **fields}
+
+    def sign_in(self, sites, path):
+        self.assertExit(self.umbra('read', self.srv.url(path), input='return 1', sites=sites), 0)
+
+    def keep(self, sites, expect=None, env=None):
+        """One scheduled-style run; returns the per-site rows (also from a failing run's error)."""
+        r = self.umbra('keep-signed-in', '--json', sites=sites, env=env, timeout=150)
+        if expect is not None:
+            self.assertExit(r, expect)
+        if r.code == 0:
+            return {s['site']: s for s in json.loads(r.out)['sites']}
+        return {s['site']: s for s in json.loads(r.err.strip().splitlines()[-1])['error']['sites']}
+
+    def notices(self, kind=None):
+        path = base.LOCKS / f'notifications-{self.profile}.log'
+        lines = [line.split('\t') for line in path.read_text().splitlines()] if path.exists() else []
+        return [line for line in lines if kind in (None, line[1])]
+
+    def cookies(self):
+        r = self.umbra('cookies', '127.0.0.1')
+        self.assertExit(r, 0)
+        return {line.split('\t')[0]: line.split('\t')[2] for line in r.text.splitlines()}
+
+
+class CookieTests(KeepAliveCase):
+    def test_a_converted_session_cookie_is_renewed_on_every_persist(self):
+        self.srv.page('/set-session', '<title>in</title>', headers=[('Set-Cookie', 'sess=on; Path=/')])
+        sites = base.write_sites([self.site('Strava', cookie='sess', probe=None)])
+        self.sign_in(sites, '/set-session')
+        self.keep(sites, 0)
+        first = self.cookies()['sess']
+        self.assertNotEqual(first, 'session', 'stamped with an expiry')
+        time.sleep(2.2)
+        self.keep(sites, 0)
+        second = self.cookies()['sess']
+        self.assertGreater(base.expiry(second), base.expiry(first), 'the later persist moved the expiry forward')
+
+    def test_a_cookie_the_site_set_again_is_left_alone(self):
+        self.srv.page('/set-session', '<title>in</title>', headers=[('Set-Cookie', 'sess=on; Path=/')])
+        self.srv.page('/set-long', '<title>in</title>', headers=[('Set-Cookie', 'sess=on; Path=/; Max-Age=600')])
+        sites = base.write_sites([self.site(cookie='sess', probe=None)])
+        self.sign_in(sites, '/set-session')
+        self.keep(sites, 0)
+        self.sign_in(sites, '/set-long')  # the site now sets its own 10-minute expiry
+        self.keep(sites, 0)
+        left = base.expiry(self.cookies()['sess']) - datetime.datetime.now(datetime.timezone.utc)
+        self.assertLess(left.total_seconds(), 3600)
+
+    def test_session_files_are_readable_by_their_owner_only(self):
+        log = base.LOCKS / f'keep-signed-in-{self.profile}.log'
+        log.write_text('')
+        os.chmod(log, 0o644)
+        self.srv.page('/set-session', '<title>in</title>', headers=[('Set-Cookie', 'sess=on; Path=/')])
+        self.srv.route('/api/me')(lambda h: h.reply(200, '{}', 'application/json'))
+        sites = base.write_sites([self.site(cookie='sess')])
+        self.sign_in(sites, '/set-session')
+        self.keep(sites, 0)
+        for name in ('keep-signed-in', 'sessions', 'converted-cookies'):
+            path = next(base.LOCKS.glob(f'{name}-{self.profile}.*'))
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600, path.name)
+        self.assertNotIn('on', json.dumps(json.loads(next(base.LOCKS.glob(f'converted-cookies-{self.profile}.json')).read_text())),
+                         'names and expiries, never values')
+
+    @unittest.skipUnless(base.window_server(), 'no window server (not in an Aqua session): no gui launchd domain')
+    def test_marking_a_site_makes_the_agents_log_private(self):
+        log = base.LOCKS / f'keep-signed-in-{self.profile}.log'
+        log.write_text('')
+        os.chmod(log, 0o644)
+        self.srv.route('/api/me')(lambda h: h.reply(200, '{}', 'application/json'))
+        sites = base.write_sites([self.site(keepSignedIn=None)])
+        agents = self.tmp / 'agents'
+        agents.mkdir()
+        try:
+            self.assertExit(self.umbra('keep-signed-in', 'Kept', sites=sites, env={'UMBRA_AGENTS': str(agents)}), 0)
+            self.assertEqual(stat.S_IMODE(log.stat().st_mode), 0o600)
+        finally:
+            base.bootout(self.profile)
+
+
+class RunTests(KeepAliveCase):
+    def test_a_run_queued_behind_other_work_still_checks_every_site(self):
+        self.srv.route('/api/me')(lambda h: h.reply(200, '{}', 'application/json'))
+        sites = base.write_sites([self.site('One'), self.site('Two')])
+        env = {'UMBRA_ACTIVE': '1'}  # one request at a time: anything else waits its turn
+        self.assertExit(self.umbra('open', self.srv.url('/login'), '--tab', 'busy', sites=sites, env=env), 0)
+        slow = base.spawn('eval', 'await new Promise(r => setTimeout(r, 9000))', '--tab', 'busy', '--timeout', '30', profile=self.profile, sites=sites, env=env)
+        time.sleep(1.5)
+        r = self.umbra('keep-signed-in', '--timeout', '5', sites=sites, env=env, timeout=40)
+        self.assertExit(r, 0)
+        self.assertEqual([line.partition(' ')[2] for line in r.text.splitlines()], ['One: signed in', 'Two: signed in'])
+        self.assertLess(r.elapsed, 8, 'it ran at once, not after the slow request')
+        slow.wait(timeout=40)
+        self.umbra('stop', sites=sites)
+
+    def test_a_run_while_offline_is_not_contact(self):
+        self.srv.route('/api/me')(lambda h: h.reply(200, '{}', 'application/json'))
+        sites = base.write_sites([self.site()])
+        first = self.keep(sites, 0)['Kept']
+        self.assertEqual(first['state'], 'signedIn')
+        self.srv.close()
+        time.sleep(1.2)
+        again = self.keep(sites, 4)['Kept']
+        self.assertEqual(again['state'], 'unknown', 'no answer is not a sign-out')
+        self.assertEqual(again['lastContact'], first['lastContact'], 'an unreachable site was not contacted')
+        self.assertEqual(again['signedOutAt'], None)
+        self.assertEqual(self.notices(), [])
+        self.srv = Server()  # for tearDown
+
+
+class IdleLimit(KeepAliveCase):
+    """A session that ends after N seconds without a request."""
+
+    def fixture(self, limit):
+        state = {'sid': None, 'last': 0.0}
+        self.state = state
+
+        @self.srv.route('/idle/in')
+        def sign_in(h):
+            state.update(sid=secrets.token_hex(4), last=time.monotonic())
+            h.reply(200, '<title>in</title>', headers=[('Set-Cookie', f'sid={state["sid"]}; Path=/; Max-Age=3600')])
+
+        @self.srv.route('/idle/api')
+        def api(h):
+            alive = state['sid'] and h.req.cookies.get('sid') == state['sid'] and time.monotonic() - state['last'] <= limit
+            if alive:
+                state['last'] = time.monotonic()
+            h.reply(200 if alive else 401, '{}', 'application/json')
+
+    def test_pings_keep_an_idle_limited_session_signed_in_with_the_ping_strategy(self):
+        self.fixture(7)
+        sites = base.write_sites([self.site(probe='/idle/api')])
+        self.sign_in(sites, '/idle/in')
+        for _ in range(5):
+            row = self.keep(sites, 0)['Kept']
+            time.sleep(1)
+        self.assertEqual((row['state'], row['strategy']), ('signedIn', 'ping'))
+        self.assertEqual(self.notices(), [])
+
+    def test_a_lapse_teaches_the_idle_limit_and_moves_to_render(self):
+        self.fixture(5)
+        sites = base.write_sites([self.site(probe='/idle/api')])
+        self.sign_in(sites, '/idle/in')
+        self.keep(sites, 0)
+        time.sleep(1)
+        row = self.keep(sites, 0)['Kept']
+        self.assertEqual(row['strategy'], 'ping')
+        self.assertNotIn('idleLimit', row, 'one gap known, no sign-out yet')
+        time.sleep(8)  # idle past the limit: a gap the session can't live through
+        row = self.keep(sites, 3)['Kept']
+        self.assertEqual(row['state'], 'signedOut')
+        limit = row['idleLimit']
+        self.assertLess(limit['over'], 5, row)
+        self.assertGreater(limit['upTo'], 5, row)
+        self.assertLess(limit['over'], limit['upTo'])
+        self.assertEqual(row['strategy'], 'render', 'a ping did not keep it: render next')
+        self.assertEqual(row['lapses'], 1)
+
+
+class RotatingToken(KeepAliveCase):
+    """An access token that lasts 4 seconds, renewed only by the page's own JavaScript, which spends
+    a single-use refresh token (slowly). Spending an old one a second time revokes the session."""
+
+    def setUp(self):
+        super().setUp()
+        self.s = s = {'acc': None, 'exp': 0.0, 'rt': None, 'old': set(), 'revoked': False, 'reused': 0, 'refreshes': 0}
+        srv = self.srv
+        srv.page('/', '<title>app</title><script>fetch("/rot/refresh", {method: "POST"}).then(r => r.text())</script>')
+
+        @srv.route('/rot/in')
+        def sign_in(h):
+            s.update(acc=secrets.token_hex(4), exp=time.monotonic() + 4, rt=secrets.token_hex(4), revoked=False)
+            h.reply(200, '<title>in</title>', headers=[('Set-Cookie', f'acc={s["acc"]}; Path=/; Max-Age=3600'),
+                                                       ('Set-Cookie', f'rt={s["rt"]}; Path=/; Max-Age=3600')])
+
+        @srv.route('/rot/api')
+        def api(h):
+            ok = not s['revoked'] and h.req.cookies.get('acc') == s['acc'] and time.monotonic() < s['exp']
+            h.reply(200 if ok else 401, '{}', 'application/json')
+
+        @srv.route('/rot/refresh')
+        def refresh(h):
+            token = h.req.cookies.get('rt')
+            if s['revoked'] or token != s['rt']:
+                if token in s['old']:
+                    s['reused'] += 1
+                    s['revoked'] = True
+                return h.reply(401, '{}', 'application/json')
+            s['old'].add(token)
+            s.update(rt=secrets.token_hex(4), acc=secrets.token_hex(4), exp=time.monotonic() + 4)
+            s['refreshes'] += 1
+            time.sleep(1.2)  # the response takes a moment: a page cut off meanwhile never sees its new token
+            h.reply(200, '{}', 'application/json', [('Set-Cookie', f'acc={s["acc"]}; Path=/; Max-Age=3600'),
+                                                    ('Set-Cookie', f'rt={s["rt"]}; Path=/; Max-Age=3600')])
+
+    def test_the_page_refreshes_the_session_and_is_never_cut_off_mid_refresh(self):
+        sites = base.write_sites([self.site(probe='/rot/api')])
+        self.sign_in(sites, '/rot/in')
+        self.assertEqual(self.keep(sites, 0)['Kept']['strategy'], 'ping')
+        time.sleep(5)  # the access token is gone; pings can't renew it
+        row = self.keep(sites, 0)['Kept']
+        self.assertEqual((row['state'], row['strategy']), ('signedIn', 'render'), 'the page got the session back')
+        for _ in range(3):
+            time.sleep(2.5)
+            row = self.keep(sites, 0)['Kept']
+            self.assertEqual((row['state'], row['strategy']), ('signedIn', 'render'))
+        self.assertEqual(self.s['reused'], 0, 'no token was spent twice')
+        self.assertGreaterEqual(self.s['refreshes'], 4)
+        self.assertEqual(self.notices('signed-out'), [])
+
+
+class FixedLifetime(KeepAliveCase):
+    """Sessions that end a fixed time after sign-in, whatever Umbra does."""
+    LIFE = 16
+
+    def setUp(self):
+        super().setUp()
+        self.born = 0.0
+
+        @self.srv.route('/fix/in')
+        def sign_in(h):
+            self.born = time.monotonic()
+            self.sid = secrets.token_hex(4)
+            h.reply(200, '<title>in</title>', headers=[('Set-Cookie', f'sid={self.sid}; Path=/; Max-Age=3600')])
+
+        @self.srv.route('/fix/api')
+        def api(h):
+            ok = h.req.cookies.get('sid') == getattr(self, 'sid', None) and time.monotonic() - self.born < self.LIFE
+            h.reply(200 if ok else 401, '{}', 'application/json')
+
+    def until(self, age):
+        time.sleep(max(0, self.born + age - time.monotonic()))
+
+    def test_a_fixed_lifetime_ends_in_remind_and_each_lapse_is_told_once(self):
+        sites = base.write_sites([self.site(probe='/fix/api')])
+        self.sign_in(sites, '/fix/in')
+        self.assertEqual(self.keep(sites, 0)['Kept']['strategy'], 'ping')
+        self.until(self.LIFE + 0.6)
+        row = self.keep(sites, 3)['Kept']
+        self.assertEqual((row['state'], row['strategy']), ('signedOut', 'render'))
+        self.assertEqual(len(self.notices('signed-out')), 1)
+        self.assertIn('umbra sign-in Kept', self.notices('signed-out')[0][3])
+        self.keep(sites, 3)
+        self.keep(sites, 3)
+        self.assertEqual(len(self.notices('signed-out')), 1, 'once per lapse, not once per run')
+
+        self.sign_in(sites, '/fix/in')
+        row = self.keep(sites, 0)['Kept']
+        self.assertEqual((row['state'], row['notified']), ('signedIn', False), 'signing in again clears it')
+        self.assertEqual(len(self.notices('recovered')), 1)
+        self.until(self.LIFE + 0.6)
+        row = self.keep(sites, 3)['Kept']
+        self.assertEqual(row['strategy'], 'remind', 'render did not move an expiry and it ended at the same age again')
+        self.assertAlmostEqual(row['lifetime'], self.LIFE + 0.6, delta=4)
+        self.assertEqual(len(self.notices('signed-out')), 2, 'a second lapse is a second notice')
+
+        self.sign_in(sites, '/fix/in')
+        self.keep(sites, 0)
+        self.until(8)
+        while not self.notices('remind') and time.monotonic() - self.born < self.LIFE + 2:
+            row = self.keep(sites)['Kept']
+            self.assertEqual(row['state'], 'signedIn' if self.notices('remind') else row['state'])
+        self.assertTrue(self.notices('remind'), 'told before it ended')
+        self.assertEqual(row['state'], 'signedIn', 'while the session was still alive')
+        self.assertEqual(len(self.notices('remind')), 1)
+
+
+class SingleSignOn(KeepAliveCase):
+    """An app session of 6 seconds that its login URL gives again while the identity provider's cookie lives."""
+
+    def setUp(self):
+        super().setUp()
+        self.app = {'sid': None, 'exp': 0.0}
+        app = self.app
+        srv = self.srv
+
+        def issue():
+            app.update(sid=secrets.token_hex(4), exp=time.monotonic() + 6)
+            return ('Set-Cookie', f'app={app["sid"]}; Path=/; Max-Age=3600')
+
+        @srv.route('/sso/in')
+        def sign_in(h):
+            h.reply(200, '<title>in</title>', headers=[issue(), ('Set-Cookie', 'idp=1; Path=/; Max-Age=3600')])
+
+        @srv.route('/login')
+        def login(h):
+            if h.req.cookies.get('idp') == '1':
+                return h.redirect('/home', headers=[issue()])
+            h.reply(200, LOGIN)
+
+        srv.page('/home', '<title>home</title>')
+
+        @srv.route('/sso/api')
+        def api(h):
+            ok = h.req.cookies.get('app') == app['sid'] and time.monotonic() < app['exp']
+            h.reply(200 if ok else 401, '{}', 'application/json')
+
+    def test_a_lapsed_session_is_recovered_through_the_login_url(self):
+        sites = base.write_sites([self.site(probe='/sso/api')])
+        self.sign_in(sites, '/sso/in')
+        self.assertEqual(self.keep(sites, 0)['Kept']['strategy'], 'ping')
+        for _ in range(2):
+            time.sleep(7)  # the app session ends
+            row = self.keep(sites, 0)['Kept']
+            self.assertEqual((row['state'], row['strategy']), ('signedIn', 'sso'))
+        self.assertEqual(self.notices('signed-out'), [], 'it never reached the person')
+
+    def test_without_the_identity_providers_session_it_is_a_lapse(self):
+        sites = base.write_sites([self.site(probe='/sso/api')])
+        self.srv.page('/sso/app-only', '<title>in</title>', headers=[('Set-Cookie', 'app=x; Path=/; Max-Age=3600')])
+        self.app.update(sid='x', exp=time.monotonic() + 6)
+        self.sign_in(sites, '/sso/app-only')
+        self.keep(sites, 0)
+        time.sleep(7)
+        self.assertEqual(self.keep(sites, 3)['Kept']['state'], 'signedOut')
+        self.assertEqual(len(self.notices('signed-out')), 1)
+
+
+class Notices(KeepAliveCase):
+    def setUp(self):
+        super().setUp()
+        self.alive = True
+        self.srv.route('/api/me')(lambda h: h.reply(200 if self.alive else 401, '{}', 'application/json'))
+
+    def test_one_notice_per_lapse_and_recovery_clears_it(self):
+        sites = base.write_sites([self.site('Canvas')])
+        self.assertEqual(self.keep(sites, 0)['Canvas']['notified'], False)
+        self.alive = False
+        for _ in range(3):
+            self.assertEqual(self.keep(sites, 3)['Canvas']['notified'], True)
+        [notice] = self.notices('signed-out')
+        self.assertEqual(notice[2], 'Canvas')
+        self.assertIn('umbra sign-in Canvas', notice[3])
+        self.alive = True
+        self.assertEqual(self.keep(sites, 0)['Canvas']['notified'], False)
+        self.assertEqual(len(self.notices('recovered')), 1)
+        self.alive = False
+        self.keep(sites, 3)
+        self.assertEqual(len(self.notices('signed-out')), 2)
+
+    def test_a_scheduled_run_checks_a_signed_out_site_hourly_not_every_ten_minutes(self):
+        sites = base.write_sites([self.site('Canvas')])
+        self.alive = False
+        scheduled = {'XPC_SERVICE_NAME': 'com.randyren.umbra.keep-signed-in.' + self.profile}
+        self.assertEqual(self.keep(sites, 3, scheduled)['Canvas']['state'], 'signedOut')
+        asked = len(self.srv.requests('/api/me'))
+        r = self.umbra('keep-signed-in', sites=sites, env=scheduled)
+        self.assertExit(r, 3)
+        self.assertIn('not due', r.err)
+        self.assertEqual(len(self.srv.requests('/api/me')), asked, 'left alone')
+        self.assertExit(self.umbra('keep-signed-in', sites=sites), 3)
+        self.assertGreater(len(self.srv.requests('/api/me')), asked, 'a person asking checks at once')
+
+    def test_keepalive_in_the_sites_file_overrides_the_choice(self):
+        self.srv.page('/', '<title>app</title>')
+        sites = base.write_sites([self.site('Canvas', keepAlive='render')])
+        row = self.keep(sites, 0)['Canvas']
+        self.assertEqual(row['strategy'], 'render')
+        self.assertTrue(self.srv.requests('/'), 'the site itself was loaded')
+        bad = base.write_sites([self.site('Canvas', keepAlive='sometimes')])
+        self.assertExit(self.umbra('keep-signed-in', sites=bad), 78)
+
+
+if __name__ == '__main__':
+    unittest.main()

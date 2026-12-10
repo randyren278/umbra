@@ -76,7 +76,11 @@ A JSON array with one object per site. [examples/sites.example.json](../examples
 
 - **Field:** `keepSignedIn`
 - **Required:** no
-- **Meaning:** `true` visits the site every 10 minutes so an idle timeout does not end its session, and implies `keepSession`. Defaults to `false`.
+- **Meaning:** `true` visits the site so an idle timeout does not end its session (every 10 minutes unless Umbra has learned the site tolerates longer), and implies `keepSession`. Defaults to `false`.
+
+- **Field:** `keepAlive`
+- **Required:** no
+- **Meaning:** `ping`, `render`, `sso` or `remind`: what a `keepSignedIn` visit does for this site. Unset, Umbra learns it ([how](sessions.md#keeping-sessions-alive)). Any other value is a bad sites file (exit 78).
 
 </details>
 <!-- /umbra-figure -->
@@ -163,7 +167,9 @@ With `"keepSignedIn": true`, Umbra visits the site every 10 minutes, so an idle 
 - **`cookie` only:** the site's root page (`/`), then the cookie decides.
 - **Neither:** the login page, watched as in [the signed-in checks](#signed-in-checks-cookie-or-probe): loading it is the visit, and where it lands says whether you're signed in.
 
-Cookies the site sets in its answer are kept, so a session cookie the site renews on each request stays current. After the visits, Umbra rewrites the session-only cookies of `keepSession` and `keepSignedIn` sites to expire 30 days later and writes everything to disk.
+Cookies the site sets in its answer are kept, so a session cookie the site renews on each request stays current. After the visits, Umbra rewrites the session-only cookies of `keepSession` and `keepSignedIn` sites to expire 30 days later and writes everything to disk. It remembers (names only) which cookies it rewrote and renews them at every later write while the site hasn't set them again itself, so a cookie the site never re-issues doesn't end the session 30 days after the first stamp.
+
+**Strategies, learning and notices:** a visit is a plain request (`ping`) until a site signs out anyway; Umbra then loads the site's own page so its JavaScript can refresh the session (`render`), tries the login URL when a session ends (`sso`), and for a session that ends at a fixed age tells you shortly before (`remind`). It remembers per site when each session began and ended, learns the idle limit and the fixed lifetime from that, and sends a macOS notification when a site signs out. [Details](sessions.md#keeping-sessions-alive). `keep-signed-in --json` prints each site's strategy, state and learned limits.
 
 <!-- umbra-figure: docs-sites-facts-9fc49fa2ca -->
 <picture>
@@ -195,7 +201,7 @@ Cookies the site sets in its answer are kept, so a session cookie the site renew
 
 - **Label:** `com.randyren.umbra.keep-signed-in`, or `com.randyren.umbra.keep-signed-in.<profile>` for a profile.
 - **Job file:** `~/Library/LaunchAgents/<label>.plist`.
-- **Log:** `~/Library/Application Support/Umbra/keep-signed-in.log`, or `keep-signed-in-<profile>.log` for a profile.
+- **Log:** `~/Library/Application Support/Umbra/keep-signed-in.log`, or `keep-signed-in-<profile>.log` for a profile (readable by you only).
 
 The job file names the Umbra binary (with symlinks resolved), the sites file and the profile. Each profile has one agent, and it reads the sites file it was installed with. If you move Umbra, run `umbra keep-signed-in <site>` again to point the agent at the new copy. To see that the agent is loaded and how its last run exited (add `.<profile>` for a profile):
 

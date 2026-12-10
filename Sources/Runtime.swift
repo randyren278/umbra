@@ -52,7 +52,7 @@ final class Runtime {
         var failureDetails: (() -> [String: Any])?
         var timer: DispatchSourceTimer?
         var finished = false
-        var coordinator: Bool { ["batch", "workflow", "replay", "recipe", "do", "habits", "events", "diagnose"].contains(command.name) }
+        var coordinator: Bool { ["batch", "workflow", "replay", "recipe", "do", "habits", "events", "diagnose", "keep-signed-in"].contains(command.name) }
         init(_ id: String, _ operation: String, _ command: Command, _ args: Args, _ tab: Tab?, _ lane: String, _ deadline: Date, _ reply: @escaping Reply) {
             self.id = id; self.operation = operation; self.command = command; self.args = args; self.tab = tab
             self.lane = lane; self.deadline = deadline; self.reply = reply

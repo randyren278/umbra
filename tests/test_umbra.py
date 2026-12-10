@@ -173,7 +173,7 @@ def environment(profile, sites, env=None):
     starts idles out in a minute."""
     assert profile in profiles, 'tests must use new_profile(): never the default store, always cleaned up'
     return {**os.environ, 'UMBRA_PROFILE': profile, 'UMBRA_SITES': str(sites or NO_SITES), 'UMBRA_IDLE': '60',
-            'UMBRA_AGENTS': str(AGENTS), 'UMBRA_LOGOS': str(LOGOS), 'UMBRA_UPDATES': 'off',
+            'UMBRA_AGENTS': str(AGENTS), 'UMBRA_LOGOS': str(LOGOS), 'UMBRA_UPDATES': 'off', 'UMBRA_NOTIFY': 'log',
             **({} if GUI else {'UMBRA_UNSEEN': '1'}), **(env or {})}
 
 
@@ -1589,7 +1589,7 @@ class KeepSignedInTests(UmbraCase):
         data = json.loads(r.out)
         self.assertEqual(sorted(data), ['at', 'sites'])
         self.assertAt(data['at'])
-        self.assertEqual(data['sites'], [{'site': 'In', 'state': 'signedIn'}, {'site': 'Plain', 'state': 'signedIn'}])
+        self.assertEqual([{k: s[k] for k in ('site', 'state')} for s in data['sites']], [{'site': 'In', 'state': 'signedIn'}, {'site': 'Plain', 'state': 'signedIn'}])
 
     def test_it_runs_through_a_running_daemon_and_never_starts_one(self):
         sites = self.kept(self.site('Kept', cookie='sess', probe='/api/me'))
@@ -1615,7 +1615,7 @@ class KeepSignedInTests(UmbraCase):
             data = json.loads(r.out)
             self.assertEqual(sorted(data), ['at', 'sites'])
             self.assertAt(data['at'])
-            self.assertEqual(data['sites'], [{'site': 'Kept', 'state': 'signedIn'}])
+            self.assertEqual([{k: s[k] for k in ('site', 'state')} for s in data['sites']], [{'site': 'Kept', 'state': 'signedIn'}])
             self.assertEqual(running(), daemon, 'the same daemon served both runs')
         finally:
             umbra('stop', profile=self.profile)
