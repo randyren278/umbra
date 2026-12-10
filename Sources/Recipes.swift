@@ -94,7 +94,7 @@ enum Recipes {
         guard enabled else { return false }
         var recipes = all()
         recipes[name] = recipe
-        if recipes.count > maxRecipes {  // the least recently used go first; a scheduled one stays
+        if recipes.count > maxRecipes {  // the least recently used go first; a monitored, held or mid-step one stays
             let spare = recipes.filter { $0.key != name && $0.value["monitor"] == nil && $0.value["uncertain"] == nil && $0.value["inflight"] == nil }
                 .sorted { ($0.value["last"] as? Double ?? $0.value["created"] as? Double ?? 0) < ($1.value["last"] as? Double ?? $1.value["created"] as? Double ?? 0) }
             for (old, _) in spare.prefix(recipes.count - maxRecipes) { recipes[old] = nil }
@@ -166,7 +166,7 @@ enum Recipes {
 
     // MARK: Finding elements again
 
-    /// The interactive elements of a snapshot: (role, name, ref). Unnamed elements have name "".
+    /// The interactive elements of a snapshot. Unnamed elements have name "".
     static func elements(_ text: String) -> [(role: String, name: String, ref: String)] {
         text.split(separator: "\n").compactMap { row -> (role: String, name: String, ref: String)? in
             guard let hit = (try? line.firstMatch(in: String(row))) ?? nil else { return nil }

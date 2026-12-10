@@ -53,8 +53,8 @@ enum Habits {
         return counts.filter { $0.value >= least }.sorted { $0.value > $1.value }.map { ($0.key, $0.value) }
     }
 
-    /// A path segment that looks like a one-time token or key (long, mixing letters and digits, or
-    /// long hex): never logged.
+    /// A path segment that looks like a one-time token or key (16+ characters mixing letters and
+    /// digits or all hex, or any 32+): never logged.
     static func token(_ segment: Substring) -> Bool {
         let s = String(segment)
         guard s.count >= 16 else { return false }

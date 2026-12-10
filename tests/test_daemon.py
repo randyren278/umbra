@@ -1135,7 +1135,7 @@ class SignInWindowTests(SessionCase):
         self.assertExit(r, 0)
         self.assertEqual(r.text, 'Xhr: signed in\nProbe: signed in\n')
         self.assertLess(r.elapsed, 15)
-        self.assertInvisible(self.profile, 'already signed in')  # no window at all
+        self.assertInvisible(self.profile, 'already signed in')
         # Opening Umbra: the window lists the sites, and still loads none of them.
         r = self.run_umbra('sign-in')
         self.assertExit(r, 0)
@@ -1475,7 +1475,7 @@ class SignInWindowTests(SessionCase):
         r = self.run_umbra('sign-in', 'App')
         self.assertExit(r, 0)
         self.assertEqual(r.text, 'App: signed in\n')
-        self.assertInvisible(self.profile, 'already signed in')  # no window at all
+        self.assertInvisible(self.profile, 'already signed in')
 
     def test_a_site_with_no_check_closes_its_page_once_it_lets_the_person_in(self):
         self.sites = base.write_sites([{'name': 'App', 'domain': '127.0.0.1', 'login': self.srv.url('/app-signin')}])

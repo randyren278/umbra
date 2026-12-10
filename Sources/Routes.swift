@@ -132,7 +132,7 @@ func routeJSON(_ body: String) -> Any? {
     return try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])
 }
 
-/// MCP tool name → (site, route): a site has no underscore, so the first one splits it.
+/// MCP tool name → (site, route): a site has no underscore, so two names never collide.
 func routeTools() -> [String: (site: String, route: String, value: Route)] {
     var tools: [String: (String, String, Route)] = [:]
     for (site, routes) in (try? readRoutes()) ?? [:] { for (name, route) in routes { tools["\(site)_\(name)"] = (site, name, route) } }

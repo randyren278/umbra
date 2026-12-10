@@ -949,8 +949,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     /// can tell whether it is signed in. Closing the window instead learns nothing: a login page can
     /// set session-like cookies of its own, even across a redirect, while nobody signs in.
     private func learn(_ site: Site?, then done: @escaping () -> Void) {
-        // Only a cookie that came with a page after the login page: a login page can set session-like
-        // cookies of its own while nobody signs in.
+        // Only a cookie that came with a page after the login page.
         guard let site, learning.contains(site.name), let file = savedFiles[site.name], let baseline, navigated else { return done() }
         store.httpCookieStore.getAllCookies { cookies in
             if let name = learnedCookie(cookies, site, since: baseline), let index = self.savedIndex(of: site, in: file) {

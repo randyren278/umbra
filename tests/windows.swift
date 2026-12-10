@@ -6,8 +6,10 @@
 // {"trusted": …, "pressed": …}. "texts PID" prints {"trusted": …, "items": [[role, text], …]}: the
 // static texts and buttons of the app's windows, in order. "pick PID LABEL<tab>ITEM" opens the
 // pull-down button with that accessibility label, picks the menu item with that title and prints
-// {"trusted": …, "picked": …, "checked": …} (whether the item had a checkmark). These need this
-// process's terminal to have the Accessibility permission.
+// {"trusted": …, "picked": …, "checked": …} (whether the item had a checkmark). "key PID CODE [plain]"
+// posts that key to the app with Command held (none with plain); "click PID X Y" and "scroll PID X Y
+// DELTA" post a click or a pixel scroll at that screen point, then put the cursor back; each prints
+// {"trusted": …, "sent": …}. These need this process's terminal to have the Accessibility permission.
 import AppKit
 import ApplicationServices
 

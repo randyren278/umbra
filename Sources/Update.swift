@@ -18,7 +18,6 @@ func releasesURL(asked: Bool) -> URL? {
     return release || asked ? URL(string: "https://api.github.com/repos/randyren278/umbra/releases/latest") : nil
 }
 
-/// The real path of a file, through any links.
 func realPath(_ path: String) -> String? {
     guard let resolved = realpath(path, nil) else { return nil }
     defer { free(resolved) }

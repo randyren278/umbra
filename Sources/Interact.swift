@@ -135,8 +135,7 @@ extension Tab {
         unsafeBitCast(method, to: Edit.self)(web, selector, command as NSString, nil, nil)
     }
 
-    /// Runs `done` once WebKit has delivered every queued mouse or key event to the page.
-    /// Runs once WebKit has handed the page every key and mouse event already sent, whoever sent them,
+    /// Runs `done` once WebKit has handed the page every key and mouse event already sent, whoever sent them,
     /// and the page has had Umbra's keys; at most a second later if it doesn't say.
     func deliverInput(_ done: @escaping () -> Void) {
         var called = false
@@ -618,7 +617,8 @@ func serial(_ tab: Tab, limit: Double, _ reply: @escaping Reply, _ body: @escapi
     if queue.busy { queue.waiting.append(start) } else { start() }
 }
 
-/// Explicit form edits also include setter paths whose DOM events cannot be trusted input.
+/// Marks the tab dirty after a form edit that left the page in place: FormState counts only trusted
+/// input and change events, and the setter paths fire untrusted ones.
 func formActionReply(_ tab: Tab, _ action: String, _ reply: @escaping Reply) -> Reply {
     guard ["fill", "type", "select", "check", "uncheck"].contains(action) else { return reply }
     let operation = tab.operation, navigations = tab.navigations

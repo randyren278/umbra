@@ -38,3 +38,9 @@ UMBRA_PROFILE=dev-$RANDOM build/Umbra.app/Contents/MacOS/umbra open example.com
 
 Keep code like the existing code: short names, few comments, no speculative options. A test
 that fails is a bug to fix, not a test to loosen.
+
+Comments say why, never what. Keep a comment only for what the code can't show: intent, an
+invariant, an ordering or timing constraint, a WebKit/macOS/client quirk, a compatibility or security
+reason, a source link. Don't narrate the next line, repeat a name, label trivial sections or leave
+commented-out code. When code changes, fix or delete the comments it makes stale in the same change.
+If a block needs a comment to be understood, try a clearer name or a smaller function first.

@@ -77,8 +77,8 @@ func examine(_ tab: Tab, _ args: Args, _ body: String, _ values: [String: Any] =
 let tallest: CGFloat = 16384
 
 /// Where the element (or the viewport) is, after scrolling it into view, with the scroll position,
-/// the page's height, the view's size, the device pixel ratio and the page's width. With `height`, first waits for
-/// the view to grow to it, then brings the element (or the page's top) to the top.
+/// the page's height, the view's size, the device pixel ratio and the page's width. With `height`,
+/// first waits for the view to grow to it, then brings the element (or the page's top) to the top.
 let locateJS = findJS + """
     for (let i = 0; i < 200 && height !== null && innerHeight !== height; i++) await new Promise(r => setTimeout(r, 10));
     if (el) el.scrollIntoView({block: height === null ? 'nearest' : 'start', inline: 'nearest', behavior: 'instant'});
@@ -112,9 +112,10 @@ struct Shot {
 let pageSnapshots = WKSnapshotConfiguration().responds(to: NSSelectorFromString("_setUsesContentsRect:"))
 
 /// Snapshots the viewport, one element (scrolled into view) or the whole page. --full, or an
-/// element taller than the view, crops a whole-page snapshot. A page taller or wider than
-/// 16384 px (which would make that bitmap huge), or a WebKit without whole-page snapshots, grows the tab's window and web view instead (still off
-/// screen and transparent), then shrinks them back and returns to the scroll position.
+/// element taller than the view, crops a whole-page snapshot. A page taller or wider than 16384 px
+/// (which would make that bitmap huge), or a WebKit without whole-page snapshots, grows the tab's
+/// window and web view instead (still off screen and transparent), then shrinks them back and
+/// returns to the scroll position.
 func shoot(_ tab: Tab, full: Bool, target: String?, done: @escaping (Result<Shot, UmbraError>) -> Void) {
     let operation = tab.operation
     var cancelled = false
@@ -208,7 +209,6 @@ func shoot(_ tab: Tab, full: Bool, target: String?, done: @escaping (Result<Shot
     }
 }
 
-/// PNG or JPEG bytes of a snapshot.
 func encode(_ image: CGImage, jpeg: Bool, quality: Double) -> Data? {
     let rep = NSBitmapImageRep(cgImage: image)
     return jpeg ? rep.representation(using: .jpeg, properties: [.compressionFactor: quality])

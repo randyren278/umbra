@@ -163,7 +163,7 @@ func observed(_ tab: Tab) -> Observed {
 }
 
 /// In-flight fetch and XHR requests in the tab's current page: zero means the page's own scripts
-/// are not waiting on the network (`wait --idle` can use this).
+/// are not waiting on the network (interaction checks it before calling a target missing).
 func inflightRequests(_ tab: Tab) -> Int {
     observed(tab).inflight
 }
