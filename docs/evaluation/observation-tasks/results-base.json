@@ -1,0 +1,129 @@
+{
+  "label": "base",
+  "umbra": "umbra 0.5.2",
+  "date": "2026-12-10",
+  "machine": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "solver": "refs only",
+  "results": [
+    {
+      "task": "email-inbox-delete",
+      "family": "icon controls in a row",
+      "passed": false,
+      "reason": "no control matching /trash|delete|remove|bin/ in row 'Mady': 2 controls, 2 without a name",
+      "calls": 2,
+      "bytes": 348,
+      "ms": 63,
+      "errors": []
+    },
+    {
+      "task": "email-inbox-star",
+      "family": "icon controls in a row",
+      "passed": false,
+      "reason": "no control matching /star|important|favou?rite/ in row 'Alex': 2 controls, 2 without a name",
+      "calls": 2,
+      "bytes": 344,
+      "ms": 46,
+      "errors": []
+    },
+    {
+      "task": "click-menu",
+      "family": "hover menu",
+      "passed": false,
+      "reason": "nothing matching /Phones/ with a ref in the observation",
+      "calls": 4,
+      "bytes": 260,
+      "ms": 79,
+      "errors": []
+    },
+    {
+      "task": "daily-calendar",
+      "family": "listener-only cells",
+      "passed": false,
+      "reason": "nothing matching /\"?17\"?\\s*(\\[|$)/ with a ref in the observation",
+      "calls": 2,
+      "bytes": 355,
+      "ms": 45,
+      "errors": []
+    },
+    {
+      "task": "text-editor",
+      "family": "icon toolbar + selection",
+      "passed": false,
+      "reason": "nothing matching /bold/ with a ref in the observation",
+      "calls": 4,
+      "bytes": 309,
+      "ms": 101,
+      "errors": []
+    },
+    {
+      "task": "drag",
+      "family": "mouse drag between plain elements",
+      "passed": false,
+      "reason": "nothing matching /Red cube/ with a ref in the observation",
+      "calls": 2,
+      "bytes": 147,
+      "ms": 44,
+      "errors": []
+    },
+    {
+      "task": "icon-toolbar",
+      "family": "icon-only buttons",
+      "passed": false,
+      "reason": "nothing matching /download/ with a ref in the observation",
+      "calls": 2,
+      "bytes": 184,
+      "ms": 43,
+      "errors": []
+    },
+    {
+      "task": "listener-only",
+      "family": "clickable without pointer cursor",
+      "passed": false,
+      "reason": "nothing matching /Save draft/ with a ref in the observation",
+      "calls": 2,
+      "bytes": 177,
+      "ms": 57,
+      "errors": []
+    },
+    {
+      "task": "virtual-list",
+      "family": "virtualized list",
+      "passed": true,
+      "reason": "",
+      "calls": 35,
+      "bytes": 12570,
+      "ms": 2001,
+      "errors": []
+    },
+    {
+      "task": "shadow-dom",
+      "family": "open shadow root",
+      "passed": true,
+      "reason": "",
+      "calls": 3,
+      "bytes": 221,
+      "ms": 116,
+      "errors": []
+    },
+    {
+      "task": "iframe-form",
+      "family": "same-origin iframe",
+      "passed": true,
+      "reason": "",
+      "calls": 4,
+      "bytes": 337,
+      "ms": 162,
+      "errors": []
+    },
+    {
+      "task": "cookie-consent",
+      "family": "overlay over the page",
+      "passed": true,
+      "reason": "",
+      "calls": 5,
+      "bytes": 439,
+      "ms": 128,
+      "errors": []
+    }
+  ]
+}

@@ -33,7 +33,7 @@ Choose **Remove Account…** in a saved account’s **…** menu and confirm to 
 <details>
 <summary>Read the text, values and source links</summary>
 
-List your regular sites in [`sites.json`](sites.md) with a cookie or probe that proves you're signed in. Mark `keepSession` on the ones whose sign-in rests on session cookies, such as university single sign-on, so the sign-in survives between runs. A site that still signs you out when you leave it alone for a while, as Canvas does, needs more: choose **Keep Signed In** from its **…** menu in the window, and Umbra visits it every 10 minutes so the session never goes idle (see [keepSignedIn](sites.md#keepsignedin)).
+List your regular sites in [`sites.json`](sites.md) with a cookie or probe that proves you're signed in. Mark `keepSession` on the ones whose sign-in rests on session cookies, such as university single sign-on, so the sign-in survives between runs. A site that still signs you out when you leave it alone for a while, as Canvas does, needs more: choose **Keep Signed In** from its **…** menu in the window, and Umbra visits it every 10 minutes so an idle timeout does not end the session, though a cap the site sets still can (see [keepSignedIn](sites.md#keepsignedin)).
 
 </details>
 <!-- /umbra-figure -->

@@ -89,7 +89,7 @@
       ],
       [
         "3",
-        "All speed targets met at p50 and p95 (docs/evaluation/latency/RESULTS.md): snapshot 0.9 ms socket / 14 ms CLI, click 1.5 / 15 ms, navigate 13 / 27 ms, cold start 408 ms, one-shot read 385 ms"
+        "All speed targets met at p50 and p95 (docs/evaluation/latency/RESULTS.md): snapshot 0.9 ms socket / 14 ms CLI, click 1.5 / 15 ms, navigate 13 / 27 ms, cold start 408 ms, one-shot read 385 ms, all on local fixture pages; CLI against socket on a busy machine in docs/evaluation/observation-tasks/latency.md"
       ],
       [
         "4",
@@ -97,7 +97,7 @@
       ],
       [
         "5",
-        "Agent eval 14/14 in each of five arms (Claude Opus and Sonnet in Claude Code, GPT-6 Sol in Codex), zero critical failures (docs/evaluation/regression/RESULTS.md)"
+        "Agent eval 14/14 in each of five arms (Claude Opus and Sonnet in Claude Code, GPT-6 Sol in Codex), zero critical failures (docs/evaluation/regression/RESULTS.md). The 14 tasks are the project's own Northwind Ops fixture on 127.0.0.1, run 2026-10-13 on builds 0eecdd3 (Claude arms) and 30c0835 (Codex arms) and not re-run since; real sites are not covered"
       ],
       [
         "6",
@@ -3391,13 +3391,13 @@
     "kind": "facts",
     "document": "docs/security.md",
     "title": "Security model",
-    "source": "- **`keepSignedIn` runs in the background.** A launch agent sends each site you mark a request with your cookies every 10 minutes, so its session never idles out, and keeps the site's session-only cookies on disk as `keepSession` does. The agent is a per-user LaunchAgent: it runs as you, only while you're logged in, and needs no admin rights. Choosing **Keep Signed In** again in the site's **…** menu, or `umbra keep-signed-in <site> --off`, removes it once no site is marked. To remove it by hand, `launchctl bootout gui/$(id -u)/com.randyren.umbra.keep-signed-in` and delete `~/Library/LaunchAgents/com.randyren.umbra.keep-signed-in.plist` (a profile's label ends in `.<profile>`)."
+    "source": "- **`keepSignedIn` runs in the background.** A launch agent sends each site you mark a request with your cookies every 10 minutes, to keep an idle timeout from ending its session. It can't renew a session the site caps, and `umbra keep-signed-in` and the Accounts window show whether each site is still signed in. It also keeps the site's session-only cookies on disk as `keepSession` does. The agent is a per-user LaunchAgent: it runs as you, only while you're logged in, and needs no admin rights. Choosing **Keep Signed In** again in the site's **…** menu, or `umbra keep-signed-in <site> --off`, removes it once no site is marked. To remove it by hand, `launchctl bootout gui/$(id -u)/com.randyren.umbra.keep-signed-in` and delete `~/Library/LaunchAgents/com.randyren.umbra.keep-signed-in.plist` (a profile's label ends in `.<profile>`)."
   },
   "docs-sessions-facts-db61963c60": {
     "kind": "facts",
     "document": "docs/sessions.md",
     "title": "Sign-in and handoff",
-    "source": "List your regular sites in [`sites.json`](sites.md) with a cookie or probe that proves you're signed in. Mark `keepSession` on the ones whose sign-in rests on session cookies, such as university single sign-on, so the sign-in survives between runs. A site that still signs you out when you leave it alone for a while, as Canvas does, needs more: choose **Keep Signed In** from its **…** menu in the window, and Umbra visits it every 10 minutes so the session never goes idle (see [keepSignedIn](sites.md#keepsignedin))."
+    "source": "List your regular sites in [`sites.json`](sites.md) with a cookie or probe that proves you're signed in. Mark `keepSession` on the ones whose sign-in rests on session cookies, such as university single sign-on, so the sign-in survives between runs. A site that still signs you out when you leave it alone for a while, as Canvas does, needs more: choose **Keep Signed In** from its **…** menu in the window, and Umbra visits it every 10 minutes so an idle timeout does not end the session, though a cap the site sets still can (see [keepSignedIn](sites.md#keepsignedin))."
   },
   "docs-sites-table-8efd40f2f3": {
     "kind": "table",
@@ -3447,7 +3447,7 @@
       [
         "`keepSignedIn`",
         "no",
-        "`true` visits the site every 10 minutes so its session never sits idle, and implies `keepSession`. Defaults to `false`."
+        "`true` visits the site every 10 minutes so an idle timeout does not end its session, and implies `keepSession`. Defaults to `false`."
       ]
     ]
   },
@@ -3461,7 +3461,7 @@
     "kind": "facts",
     "document": "docs/sites.md",
     "title": "keepSignedIn",
-    "source": "With `\"keepSignedIn\": true`, Umbra visits the site every 10 minutes, so the session is never idle long enough to end. It implies `keepSession`: the site's session-only cookies are kept for 30 days whether or not `keepSession` is set."
+    "source": "With `\"keepSignedIn\": true`, Umbra visits the site every 10 minutes, so an idle timeout does not end the session. A cap the site sets still does. It implies `keepSession`: the site's session-only cookies are kept for 30 days whether or not `keepSession` is set."
   },
   "docs-sites-facts-9fc49fa2ca": {
     "kind": "facts",
@@ -3479,7 +3479,7 @@
     "kind": "facts",
     "document": "docs/sites.md",
     "title": "keepSignedIn",
-    "source": "**The trade-off:** every 10 minutes Umbra sends the site a request with your cookies, for as long as the agent runs, and the site sees a session that is never idle. The cookies sit on disk as they do with `keepSession`. Turn it on only for the sites that sign you out too soon, and only on a Mac you trust."
+    "source": "**The trade-off:** every 10 minutes Umbra sends the site a request with your cookies, for as long as the agent runs, and the site sees regular activity on the session. The cookies sit on disk as they do with `keepSession`. Turn it on only for the sites that sign you out too soon, and only on a Mac you trust."
   },
   "docs-sites-facts-63bc9e1ed5": {
     "kind": "facts",
