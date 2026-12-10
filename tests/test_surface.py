@@ -1,0 +1,269 @@
+"""A smaller agent surface, all opt-in: UMBRA_MCP_TOOLS=core, snapshot --goal and snapshot --main.
+The default snapshot is unchanged.
+
+    python3 tests/test_surface.py [-v] [SurfaceTests.test_name ...]
+"""
+import json
+import re
+import subprocess
+import unittest
+
+import test_umbra as base
+from server import Server
+
+TOOL_NAME = re.compile(r'^[a-zA-Z0-9_-]{1,64}$')  # what both Claude Code and Codex accept
+PROPERTY = re.compile(r'^[a-zA-Z0-9_.-]{1,64}$')
+
+INBOX = """<!doctype html><title>Inbox</title>
+<header><nav aria-label="Primary"><a href="/mail">Mail</a><a href="/chat">Chat</a><a href="/meet">Meet</a></nav></header>
+<aside><button>Compose</button><ul><li><a href="/i">Inbox</a></li><li><a href="/s">Sent</a></li></ul></aside>
+<main><h1>Inbox</h1><table>
+<tr><td><input type=checkbox aria-label="Select"></td><td>Mady Lin</td><td>Lunch Friday?</td><td><button aria-label="Archive">A</button><button aria-label="Trash">T</button></td></tr>
+<tr><td><input type=checkbox aria-label="Select"></td><td>Sam Roe</td><td>Invoice</td><td><button aria-label="Archive">A</button><button aria-label="Trash">T</button></td></tr>
+<tr><td><input type=checkbox aria-label="Select"></td><td>Kim Ito</td><td>Trash day reminder</td><td><button aria-label="Archive">A</button><button aria-label="Delete">D</button></td></tr>
+</table></main>
+<footer><a href="/privacy">Privacy</a><a href="/terms">Terms</a><p>Copyright</p></footer>"""
+
+NAV = ''.join(f'<li><a href="/n{i}">Section number {i} of the site</a></li>' for i in range(60))
+FOOT = ''.join(f'<li><a href="/f{i}">Footer link {i} about the company</a></li>' for i in range(60))
+BIG = f"""<!doctype html><title>Article</title>
+<header><nav><ul>{NAV}</ul></nav></header>
+<main><h1>The article</h1><p>Body text of the article.</p><button>Subscribe</button><a href="/more">Read more</a></main>
+<footer><ul>{FOOT}</ul></footer>"""
+
+PLAIN = '<!doctype html><title>Plain</title><h1>Hello</h1><p>No landmarks.</p><button>Go</button><nav><a href="/x">X</a></nav>'
+
+APP = """<!doctype html><title>loading</title><script>
+fetch('/api/v1/courses').then(() => { document.title = 'done' })</script>"""
+
+# The default snapshot of INBOX, as it was before these options existed.
+INBOX_DEFAULT = """\
+- banner:
+  - navigation "Primary":
+    - link "Mail" [ref=e1] → /mail
+    - link "Chat" [ref=e2] → /chat
+    - link "Meet" [ref=e3] → /meet
+- complementary:
+  - button "Compose" [ref=e4]
+  - list:
+    - link "Inbox" [ref=e5] → /i
+    - link "Sent" [ref=e6] → /s
+- main:
+  - heading "Inbox" [level=1]
+  - table:
+    - row:  | Mady Lin | Lunch Friday? | AT
+      - checkbox "Select" [ref=e7]
+      - button "Archive" [ref=e8]
+      - button "Trash" [ref=e9]
+    - row:  | Sam Roe | Invoice | AT
+      - checkbox "Select" [ref=e10]
+      - button "Archive" [ref=e11]
+      - button "Trash" [ref=e12]
+    - row:  | Kim Ito | Trash day reminder | AD
+      - checkbox "Select" [ref=e13]
+      - button "Archive" [ref=e14]
+      - button "Delete" [ref=e15]
+- contentinfo:
+  - link "Privacy" [ref=e16] → /privacy
+  - link "Terms" [ref=e17] → /terms
+  - paragraph: Copyright"""
+
+
+class SurfaceTests(base.UmbraCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = srv = Server()
+        srv.page('/inbox', INBOX)
+        srv.page('/big', BIG)
+        srv.page('/plain', PLAIN)
+        srv.page('/app', APP)
+        srv.route('/api/v1/courses')(lambda h: h.reply(200, '[{"id":1}]', 'application/json'))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.close()
+
+    def tearDown(self):
+        self.umbra('stop')
+
+    def snap(self, path, *flags):
+        self.assertExit(self.umbra('open', self.srv.url(path)), 0)
+        r = self.umbra('snapshot', *flags, '--json')
+        self.assertExit(r, 0)
+        return json.loads(r.text)
+
+    def body(self, path, *flags):
+        return self.snap(path, *flags)['snapshot']
+
+    # Defaults unchanged
+
+    def test_default_snapshot_is_byte_identical(self):
+        self.assertExit(self.umbra('open', self.srv.url('/inbox')), 0)
+        r = self.umbra('snapshot')
+        self.assertExit(r, 0)
+        self.assertEqual(r.text, f'Inbox · {self.srv.url("/inbox")}\n{INBOX_DEFAULT}\n')
+        flags = self.snap('/inbox')
+        self.assertEqual(flags['snapshot'], INBOX_DEFAULT)
+        for extra in ('skipped', 'goal'):
+            self.assertNotIn(extra, flags)
+
+    # snapshot --goal
+
+    def test_goal_ranks_the_control_in_the_named_row_first(self):
+        snap = self.snap('/inbox', '--goal', 'trash for the email from Mady')
+        first = snap['snapshot'].split('\n- main:')[0]  # the best block
+        self.assertIn('button "Trash" [ref=e9]', first)
+        self.assertIn('Mady Lin', first, 'its row is the context')
+        self.assertIn('- main:', snap['snapshot'], 'and the section it sits in')
+        self.assertLess(snap['snapshot'].index('[ref=e9]'), snap['snapshot'].index('[ref=e12]'))
+        self.assertEqual(snap['goal']['elements'], 17)
+        self.assertEqual(snap['refs'], snap['snapshot'].count('[ref='))
+        self.assertNotIn('Privacy', snap['snapshot'])
+        self.assertIn('[ref=e9]', self.umbra('snapshot', '--goal', 'trash for the email from Mady').text)
+
+    def test_goal_refs_act(self):
+        snap = self.snap('/inbox', '--goal', 'delete the message from Kim')
+        self.assertIn('button "Delete" [ref=e15]', snap['snapshot'].split('\n- main:')[0])
+        self.assertExit(self.umbra('click', 'e15'), 0)
+
+    def test_goal_is_bounded_by_max_and_by_matches(self):
+        snap = self.snap('/inbox', '--goal', 'archive', '--max', '200')
+        self.assertLessEqual(len(snap['snapshot']), 200)
+        self.assertTrue(snap['truncated'])
+        tiny = self.snap('/inbox', '--goal', 'archive', '--max', '5')
+        self.assertIn('none fits in --max', tiny['snapshot'], 'matches exist: the budget is what hides them')
+        none = self.snap('/inbox', '--goal', 'zebra')
+        self.assertIn('no element matches', none['snapshot'])
+        self.assertEqual(none['refs'], 0)
+
+    def test_goal_is_deterministic(self):
+        first = self.body('/inbox', '--goal', 'archive mady')
+        self.assertEqual(self.body('/inbox', '--goal', 'archive mady'), first)
+
+    # snapshot --main
+
+    def test_main_shrinks_a_page_and_keeps_the_content(self):
+        full = self.snap('/big')
+        main = self.snap('/big', '--main')
+        saved = 1 - len(main['snapshot']) / len(full['snapshot'])
+        print(f'\n--main: {len(full["snapshot"])} -> {len(main["snapshot"])} characters ({saved:.0%} smaller)')
+        self.assertGreater(saved, 0.8)
+        for kept in ('heading "The article"', 'Body text of the article.', 'button "Subscribe" [ref=e', 'link "Read more" [ref='):
+            self.assertIn(kept, main['snapshot'])
+        self.assertNotIn('Footer link', main['snapshot'])
+        self.assertEqual(main['skipped']['regions'], ['banner', 'contentinfo'])
+        self.assertEqual(main['skipped']['refs'], 120)
+        self.assertEqual(main['refs'] + main['skipped']['refs'], full['refs'])
+        self.assertIn('--main left out', self.umbra('snapshot', '--main').text.split('\n')[1])
+
+    def test_main_keeps_refs_valid_and_outline_lines_unchanged(self):
+        full = self.body('/inbox').split('\n')
+        main = self.body('/inbox', '--main').split('\n')
+        self.assertTrue(set(main) <= set(full))
+        self.assertEqual(main, full[full.index('- main:'):full.index('- contentinfo:')])
+        self.assertExit(self.umbra('click', 'e9'), 0)
+
+    def test_main_without_a_main_region_drops_only_landmarks(self):
+        snap = self.snap('/plain', '--main')
+        self.assertIn('paragraph: No landmarks.', snap['snapshot'])
+        self.assertIn('button "Go"', snap['snapshot'])
+        self.assertNotIn('link "X"', snap['snapshot'])
+        self.assertEqual(snap['skipped']['regions'], ['navigation'])
+
+    def test_main_on_a_page_with_nothing_to_skip_says_nothing(self):
+        self.assertExit(self.umbra('open', self.srv.url('/app')), 0)
+        snap = json.loads(self.umbra('snapshot', '--main', '--json').text)
+        self.assertNotIn('skipped', snap)
+
+    def test_goal_inside_main(self):
+        snap = self.snap('/inbox', '--main', '--goal', 'compose')
+        self.assertNotIn('Compose', snap['snapshot'])
+        self.assertIn('skipped', snap)
+
+
+class CoreToolsTests(base.UmbraCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = srv = Server()
+        srv.page('/robots.txt', 'User-agent: *\n', ctype='text/plain')
+        srv.page('/app', APP)
+        srv.page('/page', '<title>Page</title><h1>Hello core</h1>')
+        srv.route('/api/v1/courses')(lambda h: h.reply(200, '[{"id":1}]', 'application/json'))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.close()
+
+    def tearDown(self):
+        self.umbra('stop')
+
+    def serve(self, **env):
+        mcp = base.spawn('mcp', profile=self.profile, stdin=subprocess.PIPE, env=env)
+        self.addCleanup(lambda: (mcp.stdin.close(), mcp.wait(10)))
+        counter = iter(range(1, 1000))
+
+        def request(method, params):
+            id = next(counter)
+            mcp.stdin.write((json.dumps({'jsonrpc': '2.0', 'id': id, 'method': method, 'params': params}) + '\n').encode())
+            mcp.stdin.flush()
+            reply = json.loads(mcp.stdout.readline())
+            self.assertEqual(reply['id'], id)
+            return reply
+        init = request('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 't', 'version': '1'}})
+        return request, init['result']
+
+    def names(self, request):
+        tools = request('tools/list', {})['result']['tools']
+        for tool in tools:
+            self.assertRegex(tool['name'], TOOL_NAME)
+            for key in tool['inputSchema'].get('properties', {}):
+                self.assertRegex(key, PROPERTY, tool['name'])
+        return {tool['name']: tool for tool in tools}
+
+    def test_default_lists_everything(self):
+        request, init = self.serve()
+        tools = self.names(request)
+        self.assertGreater(len(tools), 50)
+        for name in ('markdown', 'cookies', 'call', 'snapshot'):
+            self.assertIn(name, tools)
+        self.assertNotIn('Only the core tools', init['instructions'])
+        self.assertIn('goal', tools['snapshot']['inputSchema']['properties'])
+        self.assertIn('main', tools['snapshot']['inputSchema']['properties'])
+
+    def test_core_lists_a_few_tools_plus_routes_and_hidden_ones_still_work(self):
+        self.assertExit(self.umbra('open', self.srv.url('/robots.txt'), '--tab', 'x'), 0)
+        self.assertExit(self.umbra('open', self.srv.url('/app'), '--tab', 'work', '--until', 'document.title == "done"'), 0)
+        self.assertExit(self.umbra('learn', 'canvas', '--tab', 'work'), 0)
+        request, init = self.serve(UMBRA_MCP_TOOLS='core')
+        self.assertIn('called by name', init['instructions'])
+        tools = self.names(request)
+        routes = {name for name in tools if name.startswith('canvas_')}
+        self.assertEqual(routes, {'canvas_courses'})
+        core = set(tools) - routes
+        self.assertLessEqual(len(core), 16)
+        for name in ('open', 'snapshot', 'click', 'fill', 'type', 'press', 'select', 'wait', 'text', 'screenshot', 'tabs', 'tab',
+                     'fetch', 'sign-in', 'handoff', 'eval'):
+            self.assertIn(name, core)
+        for hidden in ('markdown', 'cookies', 'call', 'back'):
+            self.assertNotIn(hidden, tools)
+        # Every listed tool reaches its command: a made-up parameter is refused by that command, not as an unknown tool.
+        for name in sorted(core):
+            reply = request('tools/call', {'name': name, 'arguments': {'nonsense_param': 1}})
+            self.assertNotIn('error', reply, name)
+            self.assertTrue(reply['result'].get('isError'), (name, reply))
+            self.assertIn('no parameter', reply['result']['content'][0]['text'], name)
+        # A listed route and a hidden tool both run.
+        route = request('tools/call', {'name': 'canvas_courses', 'arguments': {}})['result']
+        self.assertNotIn('isError', route)
+        self.assertEqual(json.loads(route['content'][0]['text']), [{'id': 1}])
+        self.assertEqual(request('tools/call', {'name': 'open', 'arguments': {'url': self.srv.url('/page')}})['result'].get('isError'), None)
+        markdown = request('tools/call', {'name': 'markdown', 'arguments': {}})['result']
+        self.assertNotIn('isError', markdown)
+        self.assertIn('Hello core', json.dumps(markdown))
+        generic = request('tools/call', {'name': 'call', 'arguments': {'site': 'canvas', 'route': 'courses'}})['result']
+        self.assertNotIn('isError', generic)
+        self.assertEqual(request('tools/call', {'name': 'nonesuch', 'arguments': {}})['error']['code'], -32602)
+
+
+if __name__ == '__main__':
+    unittest.main()
