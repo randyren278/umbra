@@ -130,6 +130,8 @@ class SurfaceTests(base.UmbraCase):
         snap = self.snap('/inbox', '--goal', 'archive', '--max', '200')
         self.assertLessEqual(len(snap['snapshot']), 200)
         self.assertTrue(snap['truncated'])
+        tiny = self.snap('/inbox', '--goal', 'archive', '--max', '5')
+        self.assertIn('none fits in --max', tiny['snapshot'], 'matches exist: the budget is what hides them')
         none = self.snap('/inbox', '--goal', 'zebra')
         self.assertIn('no element matches', none['snapshot'])
         self.assertEqual(none['refs'], 0)

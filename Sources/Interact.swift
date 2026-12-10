@@ -1290,5 +1290,6 @@ func rankByGoal(_ outline: [String], _ goal: String, _ budget: Int) -> (text: St
         out.append(block)
         used += block.count + 1
     }
-    return (out.isEmpty ? "(no element matches the goal)" : out.joined(separator: "\n"), out.count, total, cut)
+    let none = scored.isEmpty ? "(no element matches the goal)" : "(\(scored.count) elements match the goal, but none fits in --max \(budget); raise it)"
+    return (out.isEmpty ? none : out.joined(separator: "\n"), out.count, total, cut)
 }
