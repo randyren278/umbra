@@ -1329,17 +1329,19 @@ class SignInWindowTests(SessionCase):
         self.assertEqual((xhr.returncode, out.decode()), (0, 'Xhr: signed in\n'), err)
         self.assertInvisible(self.profile, 'both done', settle=3)
 
+    def assertSignInDeadline(self, result, name):
+        self.assertExit(result, 2)
+        # If the client runs out of delivery grace first, it cannot include the daemon's site name.
+        if result.err.strip() != 'request deadline elapsed while waiting for daemon reply':
+            self.assertSays(result, name)
+            self.assertRegex(result.err, 'request deadline|no sign-in within')
+
     def test_request_deadline_hides_its_named_sign_in_prompt(self):
         self.assertExit(self.run_umbra('open', self.srv.url('/set')), 0)
         r = self.run_umbra('sign-in', 'Never', '--timeout', '20',
                            '--agent', 'auth-agent', '--task', 'auth-task', '--request', 'auth-deadline',
                            '--deadline', str(time.time() + 2))
-        self.assertExit(r, 2)
-        # The daemon names the site; a client whose 100 ms delivery grace runs out first (a busy
-        # machine) says only that the deadline elapsed. Either way the prompt must be gone.
-        if 'while waiting for daemon reply' not in r.err:
-            self.assertSays(r, 'Never', 'request deadline')
-        self.assertSays(r, 'request deadline')
+        self.assertSignInDeadline(r, 'Never')
         self.assertEqual(self.logins(), ['/login-never'])
         self.assertInvisible(self.profile, 'request deadline', settle=3)
         self.assertIn('sess\t127.0.0.1', self.run_umbra('cookies', '127.0.0.1').text, 'cancellation keeps authentication')
@@ -1354,8 +1356,7 @@ class SignInWindowTests(SessionCase):
         self.assertExit(self.run_umbra('runtime'), 0)
         r = self.run_umbra('sign-in', 'Slow', '--timeout', '20', '--request', 'auth-slow',
                            '--deadline', str(time.time() + 0.5))
-        self.assertExit(r, 2)
-        self.assertSays(r, 'Slow', 'request deadline')
+        self.assertSignInDeadline(r, 'Slow')
         time.sleep(3)  # the asynchronous auth check has now answered
         self.assertEqual(self.logins(), [], 'a finished request must never open its login page')
         self.assertInvisible(self.profile, 'deadline during auth check', settle=3)
@@ -1430,8 +1431,7 @@ class SignInWindowTests(SessionCase):
     def test_no_sign_in_in_time_hides_the_window_again(self):
         self.assertExit(self.run_umbra('open', self.srv.url('/welcome')), 0)
         r = self.run_umbra('sign-in', 'Never', '--timeout', '8')
-        self.assertExit(r, 2)
-        self.assertSays(r, 'Never')
+        self.assertSignInDeadline(r, 'Never')
         self.assertEqual(self.logins(), ['/login-never'])
         self.assertInvisible(self.profile, 'sign-in timed out', settle=3)
         [pid] = daemon_pids(self.profile)

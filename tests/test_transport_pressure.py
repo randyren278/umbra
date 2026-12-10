@@ -3,6 +3,7 @@ import errno
 import fcntl
 import json
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -58,43 +59,15 @@ class TransportPressureTests(unittest.TestCase):
         self.assertLess(result.elapsed, 1.5)
 
     def test_authoritative_failure_can_arrive_during_delivery_grace(self):
-        # A loaded machine can schedule the fixture outside the client's 100 ms delivery grace.
-        for _ in range(3):
-            sent, deadline, out, err, code = self.deliver_during_grace()
-            if sent <= deadline + .1:
-                break
-        self.assertGreaterEqual(sent, deadline, 'the fixture answered before the deadline')
-        self.assertLessEqual(sent, deadline + .1, 'the fixture never answered inside the grace')
-        self.assertEqual(code, 2, (out, err))
-        self.assertEqual(json.loads(err)['error']['message'], 'fixture execution deadline settled')
-
-    def deliver_during_grace(self):
-        profile = base.new_profile()
-        path = base.LOCKS / f'daemon-{profile}.sock'
-        listener = socket.socket(socket.AF_UNIX)
-        listener.bind(str(path)); listener.listen(1); listener.settimeout(2)
-        process = None
-        try:
-            process = base.spawn('eval', 'return 7', '--json', '--timeout', '.12', profile=profile)
-            conn, request = self.receive(listener)
-            deadline = request['args']['deadline']
-            with conn:
-                try:
-                    conn.sendall(b'{"ok":false,"error":')
-                    time.sleep(max(0, deadline + .005 - time.time()))
-                    sent = time.time()
-                    conn.sendall(b'{"code":2,"message":"fixture execution deadline settled"}}\n')
-                except BrokenPipeError:
-                    sent = time.time()
-                    if sent <= deadline + .1:
-                        raise
-            out, err = process.communicate(timeout=2)
-            return sent, deadline, out, err, process.returncode
-        finally:
-            listener.close()
-            if process and process.poll() is None:
-                process.kill(); process.wait()
-            base.stop_daemons([profile]); path.unlink(missing_ok=True)
+        # The real-socket tests measure delivery time elsewhere. Here the exact timestamps make
+        # the success/failure boundary independent of when CI schedules the fixture and client.
+        binary = base.TMP / 'daemon-reply-deadline'
+        sources = [base.REPO / 'Sources/DaemonReply.swift', base.REPO / 'tests/daemon_reply.swift']
+        build = subprocess.run(['xcrun', 'swiftc', '-o', str(binary), *map(str, sources)],
+                               capture_output=True, text=True, timeout=90)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        test = subprocess.run([str(binary)], capture_output=True, text=True, timeout=5)
+        self.assertEqual(test.returncode, 0, test.stderr)
 
     def test_success_newline_after_execution_deadline_is_rejected(self):
         for partial in (False, True):
@@ -175,16 +148,19 @@ class TransportPressureTests(unittest.TestCase):
                 listener.bind(str(path)); listener.listen(1); listener.settimeout(2)
                 process = timer = None
                 try:
-                    value = '.12' if option == '--timeout' else str(time.time() + .12)
-                    started = time.monotonic()
+                    value = '.12' if option == '--timeout' else str(time.time() + .75)
                     process = base.spawn('eval', 'return 7', '--json', option, value, profile=profile)
                     conn, request = self.receive(listener)
                     self.assertEqual(request['command'], 'eval')
-                    timer = self.delayed_reply(conn, .5)
+                    deadline = request['args']['deadline']
+                    if option == '--deadline':
+                        self.assertAlmostEqual(deadline, float(value), places=5)
+                    timer = self.delayed_reply(conn, .5 + max(0, deadline - time.time()))
                     out, err = process.communicate(timeout=2)
                     self.assertEqual(process.returncode, 2, (out, err))
                     self.assertIn('deadline', json.loads(err)['error']['message'])
-                    self.assertLess(time.monotonic() - started, .35)
+                    # The relative budget starts in the CLI, after the OS launches it.
+                    self.assertLess(time.time() - deadline, .23)
                 finally:
                     if timer:
                         timer.join(1)
