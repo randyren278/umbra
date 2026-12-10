@@ -11,7 +11,9 @@ private var eventNumber = 0
 let navigateEvent = "umbra-" + UUID().uuidString.prefix(8).lowercased()
 /// The name of the query the page-world listener script answers (see listenJS), also unguessable.
 let listenEvent = "umbra-" + UUID().uuidString.prefix(8).lowercased()
+let timerEvents = (0..<3).map { _ in "umbra-" + UUID().uuidString.prefix(8).lowercased() }  // begin, end and query of the timer watch
 let interactLibrary = interactJS.replacingOccurrences(of: "NAV_EVENT", with: navigateEvent).replacingOccurrences(of: "LISTEN_EVENT", with: listenEvent)
+    .replacingOccurrences(of: "TIMER_BEGIN", with: timerEvents[0]).replacingOccurrences(of: "TIMER_END", with: timerEvents[1]).replacingOccurrences(of: "TIMER_QUERY", with: timerEvents[2])
 
 /// Page world, before page scripts: forwards each navigate event (link, form, location.href, reload)
 /// to the umbraWorld library as a DOM event, using built-ins captured before the page can replace them.
@@ -36,6 +38,19 @@ let listenJS = """
         if (d && d.set) Object.defineProperty(HTMLElement.prototype, name, { configurable: true, enumerable: d.enumerable, get: d.get,
             set(value) { if (typeof value === 'function') marked.add(this); d.set.call(this, value); } });
     }
+    // Timers of up to 600 ms that the page sets while an action is being watched: the library waits for them.
+    const st = window.setTimeout, ct = window.clearTimeout, live = new Set();
+    let on = false;
+    window.setTimeout = { setTimeout(fn, delay, ...args) {
+        if (!on || typeof fn !== 'function' || !(delay <= 600 || delay === undefined)) return st.apply(this, arguments);
+        const id = st.call(window, function () { live.delete(id); return fn.apply(this, args); }, delay);
+        live.add(id);
+        return id;
+    } }.setTimeout;
+    window.clearTimeout = { clearTimeout(id) { live.delete(id); return ct.apply(this, arguments); } }.clearTimeout;
+    add.call(window, '\(timerEvents[0])', () => { on = true; live.clear(); }, true);
+    add.call(window, '\(timerEvents[1])', () => { on = false; live.clear(); }, true);
+    add.call(window, '\(timerEvents[2])', e => { if (live.size) e.preventDefault(); }, true);
     add.call(window, '\(listenEvent)', e => { const t = e.composedPath()[0]; if (t && marked.has(t)) e.preventDefault(); }, true);
     })();
     """
@@ -1155,7 +1170,7 @@ func interactCommands() -> [Command] {
 }
 
 /// What an action changed in the page, appended to its reply as `changed` (lines) and to its text:
-/// waits for the DOM to go quiet (and the page's own requests to finish), at most 0.4 s. A navigation
+/// waits for the DOM to go quiet (and the page's own requests to finish), at most 0.8 s (it also waits for timers of up to 600 ms the action made the page set). A navigation
 /// leaves nothing to compare, and the new page is already reported.
 func withChanges(_ tab: Tab, _ reply: @escaping Reply) -> Reply {
     { result in
@@ -1166,7 +1181,7 @@ func withChanges(_ tab: Tab, _ reply: @escaping Reply) -> Reply {
             guard operation == tab.operation else { return }
             tab.umbra("changed") { state in
                 guard case .success(let now) = state, let quiet = now["quiet"] as? Double else { return reply(result) }
-                guard (quiet >= 40 && inflightRequests(tab) == 0) || Date().timeIntervalSince(started) > 0.4 else {
+                guard (quiet >= 40 && now["timers"] as? Bool != true && inflightRequests(tab) == 0) || Date().timeIntervalSince(started) > 0.8 else {
                     return DispatchQueue.main.asyncAfter(deadline: .now() + 0.01, execute: poll)
                 }
                 tab.umbra("changed", ["final": true]) { summary in

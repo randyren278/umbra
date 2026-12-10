@@ -657,12 +657,14 @@ function end() {
   clearTimeout(t.timer);
   t.recs.push(...t.mo.takeRecords());
   t.mo.disconnect();
+  window.dispatchEvent(new Event('TIMER_END'));
   return t;
 }
 
 function begin() {
   end();
   fresh();
+  window.dispatchEvent(new Event('TIMER_BEGIN'));
   const t = track = { at: performance.now(), last: 0, before: new Set(), recs: [], mo: null };
   for (const el of everything(document, [])) if (onScreen(el)) t.before.add(el);
   t.mo = new MutationObserver(rs => { t.last = performance.now(); for (const r of rs) if (t.recs.length < 2000) t.recs.push(r); });
@@ -685,7 +687,7 @@ function leftLine(el) {
 // changes. Without a.final, only how long the page has been quiet.
 function changed(a) {
   if (!track) return {};
-  if (!a.final) return { quiet: performance.now() - Math.max(track.last, track.at) };
+  if (!a.final) return { quiet: performance.now() - Math.max(track.last, track.at), timers: !window.dispatchEvent(new Event('TIMER_QUERY', { cancelable: true })) };
   const t = end();
   fresh();
   const now = new Set(), added = new Set();

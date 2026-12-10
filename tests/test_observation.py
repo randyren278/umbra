@@ -201,6 +201,24 @@ class ObservationTests(base.UmbraCase):
         result = self.call('click', '#go')
         self.assertIn('Later one', '\n'.join(result['changed']))
 
+    def test_a_menu_opened_by_a_timer_after_hover_is_reported(self):
+        self.srv.page('/delayed', '<title>d</title><ul><li id=m>Products<ul id=sub style="display:none">'
+                      '<li><a href="#p">Phones</a></li><li><a href="#t">Tablets</a></li></ul></li></ul>'
+                      '<script>m.addEventListener("mouseover", () => setTimeout(() => sub.style.display = "block", 350))</script>')
+        self.assertExit(self.umbra('open', self.srv.url('/delayed')), 0)
+        result = self.call('hover', 'text=Products')
+        text = '\n'.join(result['changed'])
+        self.assertRegex(text, r'link "Phones" \[ref=e\d+\]')
+        self.assertRegex(text, r'link "Tablets" \[ref=e\d+\]')
+
+    def test_background_timers_do_not_slow_actions(self):
+        self.srv.page('/busy', '<title>b</title><button id=b>Go</button><div id=n>0</div>'
+                      '<script>setInterval(() => {}, 100); setTimeout(() => {}, 5000);'
+                      'b.addEventListener("click", () => { n.textContent = "1"; setTimeout(() => {}, 5000); setInterval(() => {}, 50) })</script>')
+        self.assertExit(self.umbra('open', self.srv.url('/busy')), 0)
+        times = sorted(self.umbra('click', '#b').elapsed for _ in range(7))
+        self.assertLess(times[3], 0.4, times)
+
     def test_other_actions_report_too(self):
         self.srv.page('/form', '<title>f</title><input id=q aria-label=Query><div id=hint></div>'
                       '<select id=s aria-label=Pick><option>a<option>b</select>'
