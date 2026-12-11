@@ -557,16 +557,15 @@ class LearningSpeed(Base):
                 ts.append((time.perf_counter() - t) * 1000)
             self.call('tab', action='close', name='p', agent='perf')
             return statistics.median(ts[5:])
-        self.call('recipe', action='learning', name='off')
-        off = [bench()]
-        self.call('recipe', action='learning', name='on')
-        on = [bench()]
-        self.call('recipe', action='learning', name='off')
-        off.append(bench())
-        self.call('recipe', action='learning', name='on')
-        on.append(bench())
+        # Rounds in ABBA order and medians across them: a CI runner drifts slower as a run goes on,
+        # and its first round is often the fastest, so one round per arm compared by min was a coin flip.
+        times = {'off': [], 'on': []}
+        for arm in ['off', 'on', 'on', 'off', 'off', 'on']:
+            self.call('recipe', action='learning', name=arm)
+            times[arm].append(bench())
+        off, on = times['off'], times['on']
         print(f'\nclick p50 learning off {off} ms, on {on} ms', file=sys.stderr)
-        self.assertLessEqual(min(on), min(off) * 1.10 + 2, (off, on))
+        self.assertLessEqual(statistics.median(on), statistics.median(off) * 1.10 + 2, (off, on))
 
 
 if __name__ == '__main__':
