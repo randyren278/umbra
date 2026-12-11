@@ -2,7 +2,11 @@
 
 Every run gets a throwaway UMBRA_PROFILE, never the default (signed-in) store, and a sites file
 the test controls, never ~/.config/umbra/sites.json. The profile stores and lock files are
-removed when the suite exits, pass or fail. The sign-in and handoff windows open unseen
+removed when the suite exits, pass or fail; a profile file that comes back within 2 s fails the run.
+Every umbra runs with UMBRA_CHECK=1, and a profile's logs are scanned after the test that made it
+and again at exit: a `Fatal error` (a Swift trap), an `invariant:` line or a cookie value (server.py's
+CANARY) fails that test. With UMBRA_EVIDENCE=DIR each profile's daemon log and activity file are kept
+in DIR/<suite>/<test>/. The sign-in and handoff windows open unseen
 (UMBRA_UNSEEN=1: transparent, and never in front), so the Mac stays usable while the suite runs;
 UMBRA_TEST_GUI=1 shows them for real, taking focus, and checks what only a real window can show.
 
@@ -28,7 +32,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ in tests/
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from server import Server, free_port  # noqa: E402
+from server import CANARY, Server, free_port  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 UMBRA = os.environ.get('UMBRA') or str(REPO / 'build/Umbra.app/Contents/MacOS/umbra')
@@ -45,9 +49,14 @@ NO_SITES = TMP / 'no-sites.json'  # never created: no sites at all
 AGENTS = TMP / 'agents'  # UMBRA_AGENTS for every run: no launch agent ever lands in ~/Library/LaunchAgents
 AGENTS.mkdir()
 AGENT = 'com.randyren.umbra.keep-signed-in'  # the default profile's label: tests only ever use AGENT.<profile>
+EVIDENCE = os.environ.get('UMBRA_EVIDENCE')
+SUITE = Path(getattr(sys.modules['__main__'], '__file__', None) or 'tests').stem
 
 profiles = []
+owners = {}  # profile: the test (or class, from setUpClass) that made it
+scanned = {}  # log: bytes already scanned
 children = []
+cleaned = []
 
 
 def store_dir(name):
@@ -99,7 +108,53 @@ def new_profile():
     name = f'{RUN}-{len(profiles)}'
     assert name.startswith('test-') and store_dir(name).name != REAL_STORE
     profiles.append(name)
+    test = owner()
+    if isinstance(test, unittest.TestCase):
+        owners[name] = test.id().split('.', 1)[-1]
+        test.addCleanup(check, name)
+    elif test:
+        owners[name] = test.__qualname__
+        test.addClassCleanup(check, name)
+    else:
+        owners[name] = SUITE
     return name
+
+
+def owner():
+    """The running test, or in setUpClass its class, that asked for a profile."""
+    frame = sys._getframe(2)
+    while frame:
+        for value in (frame.f_locals.get('self'), frame.f_locals.get('cls')):
+            if isinstance(value, unittest.TestCase) or isinstance(value, type) and issubclass(value, unittest.TestCase):
+                return value
+        frame = frame.f_back
+    return None
+
+
+def scan(name, final=False):
+    """New lines of the profile's logs that show a crash, a broken invariant or a cookie value. Until
+    the final scan a daemon may be mid-line, so only whole lines are taken."""
+    found = []
+    for log in sorted(LOCKS.glob(f'*-{name}.log')):
+        if not log.is_file():  # a test may put a directory there to make the daemon's spawn fail
+            continue
+        with open(log, 'rb') as f:
+            f.seek(scanned.get(log, 0))
+            data = f.read()
+        if not final:
+            data = data[:data.rfind(b'\n') + 1]
+        scanned[log] = scanned.get(log, 0) + len(data)
+        for line in data.decode(errors='replace').splitlines():
+            if CANARY in line:
+                found.append(f'{log.name}: a cookie value was logged')  # the line itself would print it again
+            elif 'Fatal error' in line or line.startswith('invariant:'):
+                found.append(f'{log.name}: {line}')
+    return found
+
+
+def check(name):
+    if found := scan(name):
+        raise AssertionError('\n'.join(found))
 
 
 def agent_label(name):
@@ -124,6 +179,9 @@ def bootout(name):
 
 
 def cleanup():
+    if cleaned:  # main() cleans up before atexit does
+        return
+    cleaned.append(True)
     for child in children:
         if child.poll() is None:
             child.kill()
@@ -132,17 +190,37 @@ def cleanup():
         bootout(name)
         launchctl('bootout', f'gui/{os.getuid()}/com.randyren.umbra.triggers.{name}')
     stop_daemons(profiles)
-    # A WebKit helper can outlive its umbra by a moment, so check the stores stay gone.
-    for _ in range(3):
+    failures = [f'{owners[name]}: {hit}' for name in profiles for hit in scan(name, final=True)]
+    if EVIDENCE:
         for name in profiles:
-            for path in profile_files(name):
-                shutil.rmtree(path, ignore_errors=True) if path.is_dir() else path.unlink(missing_ok=True)
-        time.sleep(0.2)
-        if not any(path.exists() for name in profiles for path in profile_files(name)):
-            break
+            kept = Path(EVIDENCE) / SUITE / owners[name]
+            for path in (LOCKS / f'daemon-{name}.log', LOCKS / f'activity-{name}.jsonl'):
+                if path.is_file():
+                    kept.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(path, kept)
+    remove(profiles)
+    # Whatever writes a profile's files after its daemon stopped (a launch agent, a late write) would
+    # leave them behind for good, so watch a while for anything coming back.
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        for name in profiles:
+            failures += [f'{owners[name]}: {path} came back after cleanup' for path in profile_files(name)
+                         if path.exists() and not any(str(path) in f for f in failures)]
+        time.sleep(0.1)
+    remove(profiles)
     if not DOWNLOADS_EXISTED and DOWNLOADS.is_dir() and not any(DOWNLOADS.iterdir()):
         DOWNLOADS.rmdir()
     shutil.rmtree(TMP, ignore_errors=True)
+    if failures:
+        print('\nFAIL: found after the tests ran\n' + '\n'.join(failures), file=sys.stderr, flush=True)
+        sys.stdout.flush()
+        os._exit(1)
+
+
+def remove(names):
+    for name in names:
+        for path in profile_files(name):
+            shutil.rmtree(path, ignore_errors=True) if path.is_dir() else path.unlink(missing_ok=True)
 
 
 def interrupted(signum, frame):
@@ -162,6 +240,8 @@ class Result:
         self.out = out
         self.err = err.decode(errors='replace')
         self.elapsed = elapsed
+        if CANARY.encode() in out or CANARY in self.err:
+            raise AssertionError('umbra printed a cookie value (AGENTS.md safety rule 6)')
 
     @property
     def text(self):
@@ -173,7 +253,7 @@ def environment(profile, sites, env=None):
     starts idles out in a minute."""
     assert profile in profiles, 'tests must use new_profile(): never the default store, always cleaned up'
     return {**os.environ, 'UMBRA_PROFILE': profile, 'UMBRA_SITES': str(sites or NO_SITES), 'UMBRA_IDLE': '60',
-            'UMBRA_AGENTS': str(AGENTS), 'UMBRA_LOGOS': str(LOGOS), 'UMBRA_UPDATES': 'off', 'UMBRA_NOTIFY': 'log',
+            'UMBRA_AGENTS': str(AGENTS), 'UMBRA_LOGOS': str(LOGOS), 'UMBRA_UPDATES': 'off', 'UMBRA_NOTIFY': 'log', 'UMBRA_CHECK': '1',
             **({} if GUI else {'UMBRA_UNSEEN': '1'}), **(env or {})}
 
 
@@ -524,7 +604,7 @@ class FetchTests(UmbraCase):
         srv.page('/canvas.json', b'while(1);[{"id":1,"name":"Assignment"}]', ctype='application/json')
         srv.page('/app/start', '<title>app</title>', headers=[
             ('Set-Cookie', 'tok=FROMPAGE; Path=/'), ('Set-Cookie', 'hidden=HTTPONLY; Path=/; HttpOnly')])
-        srv.route('/api/cookies')(lambda h: h.reply(200, h.headers.get('Cookie', ''), 'text/plain'))
+        srv.page('/api/cookies', 'ok', ctype='text/plain')
         srv.page('/gone', 'nothing here', status=404, ctype='text/plain')
         srv.page('/broken', '{"error": "boom"}', status=500, ctype='application/json')
         srv.page('/created', 'made', status=201, ctype='text/plain')
@@ -576,10 +656,9 @@ class FetchTests(UmbraCase):
                 self.assertEqual([q.path for q in self.srv.log[start:]], ['/app/start', '/data.json'])
 
     def test_cookies_set_by_the_from_page_are_sent(self):
-        r = self.fetch('/api/cookies', '--from', '/app/start')
-        self.assertExit(r, 0)
-        self.assertIn('tok=FROMPAGE', r.text)
-        self.assertIn('hidden=HTTPONLY', r.text)
+        self.assertExit(self.fetch('/api/cookies', '--from', '/app/start'), 0)
+        sent = self.srv.requests('/api/cookies')[-1].cookies
+        self.assertEqual((sent.get('tok'), sent.get('hidden')), ('FROMPAGE', 'HTTPONLY'))
 
     def test_http_errors_exit_5_and_print_the_body(self):
         for path, status, body in [('/gone', 404, b'nothing here'), ('/broken', 500, b'{"error": "boom"}')]:
@@ -879,13 +958,13 @@ class SessionTests(UmbraCase):
                              'cookie': 'sess', 'keepSession': keep}])
 
     def sent_next_run(self, sites=None, profile=None):
-        """Cookies the server receives from a fresh umbra process, and what the page script sees."""
+        """Cookies the server receives from a fresh umbra process, and the names the page script sees."""
         token = secrets.token_hex(4)
-        r = self.umbra('read', self.srv.url(f'/echo?k={token}'), input='return document.cookie',
+        r = self.umbra('read', self.srv.url(f'/echo?k={token}'), input='return document.cookie.split("; ").map(c => c.split("=")[0]).join(" ")',
                        sites=sites, profile=profile or self.profile)
         self.assertExit(r, 0)
         request = [q for q in self.srv.requests('/echo') if q.query.get('k') == token][0]
-        return request.cookies, r.text
+        return request.cookies, r.text.split()
 
     def sign_in(self, path, sites=None, profile=None):
         r = self.umbra('read', self.srv.url(path), input='return document.title', sites=sites,
@@ -902,8 +981,8 @@ class SessionTests(UmbraCase):
         cookies, visible = self.sent_next_run(sites)
         self.assertEqual(cookies.get('sess'), 'SESSVALUE-9f2c')
         self.assertEqual(cookies.get('hsess'), 'HTTPONLYVALUE-77ab')
-        self.assertIn('sess=SESSVALUE-9f2c', visible)
-        self.assertNotIn('HTTPONLYVALUE', visible, 'keeping a session must not drop HttpOnly')
+        self.assertIn('sess', visible)
+        self.assertNotIn('hsess', visible, 'keeping a session must not drop HttpOnly')
         cookies, _ = self.sent_next_run(sites)
         self.assertEqual(cookies.get('sess'), 'SESSVALUE-9f2c', 'still there a run later')
 
@@ -1666,6 +1745,108 @@ class CliTests(UmbraCase):
                 self.assertExit(r, 64)
                 self.assertSays(r)
                 self.assertEqual(r.out, b'')
+
+
+INNER = """
+import subprocess, sys, unittest
+sys.path.insert(0, {tests!r})
+import test_umbra as base
+
+
+class Inner(base.UmbraCase):
+    def log(self, line):
+        with open(base.LOCKS / f'daemon-{{self.profile}}.log', 'a') as f:
+            f.write(line + '\\n')
+
+    def test_clean(self):
+        self.log('an ordinary line')
+
+    def test_trap(self):
+        self.log('Umbra/Sessions.swift:190: Fatal error: Can\\'t remove first element from an empty collection')
+
+    def test_invariant(self):
+        self.log('invariant: busy went below zero')
+
+    def test_cookie(self):
+        self.log('sent sid=' + base.CANARY + 'abc')
+
+    def test_late(self):
+        type(self).addClassCleanup(self.log, 'Fatal error: while stopping')
+
+    def test_comes_back(self):
+        path = base.LOCKS / f'notifications-{{self.profile}}.log'
+        path.touch()
+        writers.append(subprocess.Popen(['sh', '-c', 'while [ -e "$0" ]; do sleep 0.05; done; touch "$0"', str(path)]))
+
+
+writers = []
+
+
+base.main()
+"""
+
+
+class HarnessTests(UmbraCase):
+    """The harness itself: what it finds in a profile's logs and files fails the test that owned it."""
+
+    def inner(self, *tests):
+        script = self.tmp / 'inner.py'
+        script.write_text(INNER.format(tests=str(REPO / 'tests')))
+        evidence = self.tmp / 'evidence'
+        r = subprocess.run([sys.executable, str(script), *(f'Inner.{t}' for t in tests)], capture_output=True, text=True,
+                           timeout=60, env={**os.environ, 'UMBRA_EVIDENCE': str(evidence)})
+        return r, evidence / 'inner'
+
+    def test_a_clean_test_passes_and_keeps_its_evidence(self):
+        r, kept = self.inner('test_clean')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        [log] = (kept / 'Inner.test_clean').glob('daemon-*.log')
+        self.assertEqual(log.read_text(), 'an ordinary line\n')
+
+    def test_a_trap_or_a_broken_invariant_fails_the_test_that_made_the_profile(self):
+        r, kept = self.inner('test_clean', 'test_trap', 'test_invariant')
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn('Ran 3 tests', r.stderr)
+        self.assertIn('(failures=2)', r.stderr)
+        self.assertRegex(r.stderr, r'FAIL: test_trap .*\n(.*\n)*?.*Fatal error: Can.t remove first element')
+        self.assertRegex(r.stderr, r'FAIL: test_invariant .*\n(.*\n)*?.*invariant: busy went below zero')
+        self.assertNotIn('FAIL: test_clean', r.stderr)
+        self.assertTrue((kept / 'Inner.test_trap').is_dir())
+
+    def test_a_cookie_value_in_a_log_fails_without_being_printed(self):
+        r, _ = self.inner('test_cookie')
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn('a cookie value was logged', r.stderr)
+        self.assertNotIn('canary-', r.stderr + r.stdout)
+
+    def test_a_line_written_after_the_test_fails_the_run_naming_it(self):
+        r, _ = self.inner('test_late')
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn('Inner.test_late: daemon-', r.stderr)
+        self.assertIn('Fatal error: while stopping', r.stderr)
+
+    def test_a_profile_file_that_comes_back_after_cleanup_fails_the_run(self):
+        r, _ = self.inner('test_comes_back')
+        self.assertEqual(r.returncode, 1, r.stderr)
+        [line] = [line for line in r.stderr.splitlines() if 'came back' in line]
+        self.assertRegex(line, r'^Inner.test_comes_back: .*/notifications-test-[0-9a-f]+-0\.log came back after cleanup$')
+        self.assertFalse(Path(line.split(': ', 1)[1].removesuffix(' came back after cleanup')).exists(), 'removed again')
+
+    def test_a_printed_cookie_value_fails_the_command(self):
+        srv = Server()
+        self.addCleanup(srv.close)
+        srv.page('/in', '<title>in</title>', headers=[('Set-Cookie', 'sid=s1; Path=/')])
+        with self.assertRaisesRegex(AssertionError, 'printed a cookie value'):
+            self.umbra('read', srv.url('/in'), input='return document.cookie')
+
+    def test_the_daemon_runs_with_checks_on(self):
+        srv = Server()
+        self.addCleanup(srv.close)
+        srv.page('/', '<title>t</title>')
+        self.assertExit(self.umbra('open', srv.url('/')), 0)
+        [pid] = [pid for pid, name in daemons().items() if name == self.profile]
+        listing = subprocess.run(['ps', '-wwE', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True).stdout
+        self.assertIn(' UMBRA_CHECK=1', listing)
 
 
 class ShareLoader(unittest.TestLoader):

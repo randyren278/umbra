@@ -37,7 +37,7 @@ private func acts(_ url: URL) -> Bool {
 private func signsIn(_ url: URL) -> Bool { words(url).contains { word in signInStems.contains { word.hasPrefix($0) } } }
 
 /// Why a link is not followed, or nil to follow it.
-private func skip(_ url: URL, from start: URL, filter: String?) -> String? {
+func skip(_ url: URL, from start: URL, filter: String?) -> String? {
     guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return "not-http" }
     guard url.host?.lowercased() == start.host?.lowercased(), url.port == start.port else { return "off-site" }
     if fileTypes.contains(url.pathExtension.lowercased()) { return "file" }
@@ -49,7 +49,7 @@ private func skip(_ url: URL, from start: URL, filter: String?) -> String? {
 
 /// Why a navigation the server or page starts (a redirect, a refresh, a script) is refused, or nil.
 /// A sign-in page may load, here or on another host, because landing on one is how a wall is seen.
-private func refuse(_ url: URL, from start: URL) -> String? {
+func refuse(_ url: URL, from start: URL) -> String? {
     let why = skip(url, from: start, filter: nil)
     if why == "sign-in" || why == "off-site" && !acts(url) && (signsIn(url) || LoginPage.isShared(url.host ?? "")) { return nil }
     return why
@@ -61,6 +61,11 @@ return [...document.querySelectorAll('a[href], area[href]')].slice(0, 2000).map(
   try { return [new URL(a.getAttribute('href'), document.baseURI).href, a.hasAttribute('download')] } catch { return [null, false] }
 })
 """
+
+/// UMBRA_TIME_SCALE multiplies explore's waits (load cap, settle, pacing, deadline margins), so tests
+/// can prove them in seconds rather than minutes.
+private let timeScale = Double(environment["UMBRA_TIME_SCALE"] ?? "").flatMap { $0 > 0 ? $0 : nil } ?? 1
+private let loadCap = 30 * timeScale
 
 private func pattern(_ url: URL) -> String { learned(url)?.route.url ?? url.absoluteString }
 
@@ -154,13 +159,13 @@ func exploreCommands() -> [Command] {
                     }
                     guard !away else { record["offSite"] = true; pages.append(record); return done(true) }
                     given["tab"] = page.name
-                    lookup("learn")!.run(Args(values: given), engine) { learnt in
+                    engine.runtime.nested("learn", given, of: args) { learnt in
                         switch learnt {
                         case .success(let value): record["routes"] = (value["routes"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
                         case .failure(let error) where error.code == 4: break  // a page with no JSON reads
                         case .failure(let error): finish(.failure(error)); return done(false)
                         }
-                        lookup("learn-forms")!.run(Args(values: given), engine) { found in
+                        engine.runtime.nested("learn-forms", given, of: args) { found in
                             if case .success(let value) = found, let list = value["forms"] as? [Any] { record["forms"] = list.count }
                             links(page, here) { error in
                                 if let error { record["error"] = error }
@@ -177,18 +182,18 @@ func exploreCommands() -> [Command] {
                 if pages.count >= Int(limit) { return finish(.success(summary("pages"))) }
                 guard !queue.isEmpty else { return finish(.success(summary("done"))) }
                 // A page can take its load (30 s at most), a settle and learn's sampling (45 s at most).
-                if deadline.timeIntervalSinceNow < 60 { return finish(.success(summary("time"))) }
+                if deadline.timeIntervalSinceNow < 60 * timeScale { return finish(.success(summary("time"))) }
                 let url = queue.removeFirst()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {  // a person's pace, not a crawler's
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 * timeScale) {  // a person's pace, not a crawler's
                     guard engine.runtime.isActive(operation) else { return }
                     walker.status = nil
                     refused = false
                     let files = walker.downloads.count + walker.activeDownloads, was = walker.web.url
                     var answered = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + loadCap) {
                         guard !answered else { return }
                         walker.web.stopLoading()
-                        walker.finishLoading(.failure(UmbraError(4, "the page did not load within 30 seconds")))
+                        walker.finishLoading(.failure(UmbraError(4, "the page did not load within \(String(format: "%g", loadCap)) seconds")))
                     }
                     walker.load(url) { loaded in
                         answered = true
@@ -199,7 +204,7 @@ func exploreCommands() -> [Command] {
                             pages.append(["url": url.absoluteString, "pattern": pattern(url), "routes": [String](), "error": error.message])
                             return next()
                         }
-                        walker.run(idleJS, ["seconds": 5, "token": UUID().uuidString], in: umbraWorld) { _ in
+                        walker.run(idleJS, ["seconds": 5 * timeScale, "token": UUID().uuidString], in: umbraWorld) { _ in
                             // An attachment leaves the previous page in place: nothing new to learn.
                             guard walker.downloads.count + walker.activeDownloads == files else {
                                 pages.append(["url": url.absoluteString, "pattern": pattern(url), "routes": [String](), "download": true])
@@ -213,7 +218,7 @@ func exploreCommands() -> [Command] {
 
             // Answers with what was learned even when a page's learning runs into the deadline.
             let late = DispatchSource.makeTimerSource(queue: .main)
-            late.schedule(deadline: .now() + deadline.timeIntervalSinceNow - 2)
+            late.schedule(deadline: .now() + deadline.timeIntervalSinceNow - 2 * timeScale)
             late.setEventHandler {
                 // The runtime closes scratch tabs only for an interrupted request: close learn's (its sampling fetch).
                 for other in engine.runtime.jobs.first(where: { $0.operation == operation })?.scratchTabs ?? [] where other !== walker && engine.tabs.contains(where: { $0 === other }) {

@@ -1,12 +1,12 @@
 // The app window's pages beside Accounts: what agents are doing now (live tabs, running commands),
-// the tasks Umbra has learned from agents, the habits it keeps, and the record of recent commands. All of it is
-// read from the daemon that owns the window; nothing here is stored.
+// the habits it keeps, and the record of recent commands. All of it is read from the daemon that owns
+// the window; nothing here is stored.
 import AppKit
 import WebKit
 
 enum Section: String, CaseIterable {
-    case home = "Home", recipes = "Learned", habits = "Habits", activity = "Activity"
-    var symbol: String { ["house", "wand.and.stars", "clock.arrow.circlepath", "list.bullet.rectangle"][Self.allCases.firstIndex(of: self)!] }
+    case home = "Home", habits = "Habits", activity = "Activity"
+    var symbol: String { ["house", "clock.arrow.circlepath", "list.bullet.rectangle"][Self.allCases.firstIndex(of: self)!] }
 }
 
 func working(_ engine: Engine?) -> [Runtime.Job] { engine?.runtime.jobs.filter { !chores.contains($0.command.name) } ?? [] }
@@ -111,7 +111,7 @@ final class Sidebar: NSVisualEffectView {
         let name = label("Umbra", 14, .semibold)
         let brand = stack([icon, name], vertical: false, spacing: 8)
         var views: [NSView] = [brand]
-        for section in Section.allCases where section != .recipes || Recipes.enabled {
+        for section in Section.allCases {
             let b = NSButton(title: "", target: self, action: #selector(tap(_:)))
             b.isBordered = false
             b.wantsLayer = true
@@ -331,154 +331,6 @@ func nowStrip(_ engine: Engine?) -> NSView {
     return strip
 }
 
-// MARK: Recipes
-
-func recipeList() -> [[String: Any]] {
-    Recipes.all().values.sorted { ($0["last"] as? Double ?? $0["created"] as? Double ?? 0) > ($1["last"] as? Double ?? $1["created"] as? Double ?? 0) }
-}
-
-private func step(_ s: [String: Any]) -> String {
-    let command = s["command"] as? String ?? ""
-    if command == "open" { return "open \(s["path"] as? String ?? "/")" }
-    if command == "dialog" { return "dialog \(s["action"] as? String ?? "")" }
-    if command == "signin" { return "sign in (you or keep-signed-in; never a saved password)" }
-    let name = (s["names"] as? [String])?.first ?? ""
-    var text = "\(command) \(s["role"] as? String ?? "") “\(name)”"
-    if let value = s["value"] as? String { text += " ← \(value)" }
-    return text
-}
-
-/// Minutes or hours, as a person says it.
-func span(_ seconds: Double) -> String {
-    seconds < 60 ? "\(Int(seconds.rounded())) s" : seconds < 3600 ? "\(Int((seconds / 60).rounded())) min" : String(format: "%.1f h", seconds / 3600)
-}
-
-/// The … menu on a learned task: pause or resume it, check it on a schedule, or forget it.
-final class RecipeActions: NSObject {
-    static let shared = RecipeActions()
-    var refresh: () -> Void = {}
-
-    func menu(_ r: [String: Any]) -> NSMenu {
-        let name = r["name"] as? String ?? "", menu = NSMenu()
-        let image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "More")?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .medium).applying(.init(hierarchicalColor: .tertiaryLabelColor)))
-        menu.addItem(withTitle: "", action: nil, keyEquivalent: "").image = image
-        menu.addItem(withTitle: r["paused"] as? Bool == true ? "Resume" : "Pause", action: #selector(pause(_:)), keyEquivalent: "")
-        menu.addItem(.separator())
-        let every = r["monitor"] as? Double ?? (r["monitor"] as? Int).map(Double.init) ?? 0
-        let values = !(r["vars"] as? [String] ?? []).isEmpty  // a check needs its values: recipe monitor NAME --vars
-        for (title, minutes) in [("Check Every Hour", 60.0), ("Check Every 6 Hours", 360), ("Check Daily", 1440)] {
-            let item = menu.addItem(withTitle: title, action: values ? nil : #selector(schedule(_:)), keyEquivalent: "")
-            item.tag = Int(minutes); item.state = every == minutes ? .on : .off
-            if values { item.toolTip = "This task needs its values: umbra recipe monitor NAME --every MINUTES --vars '{...}'" }
-        }
-        if every > 0 { menu.addItem(withTitle: "Stop Checking", action: #selector(schedule(_:)), keyEquivalent: "").tag = 0 }
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Forget", action: #selector(forget(_:)), keyEquivalent: "")
-        for item in menu.items.dropFirst() { item.target = self; item.representedObject = name }
-        return menu
-    }
-
-    @objc func pause(_ item: NSMenuItem) {
-        guard let name = item.representedObject as? String, var r = Recipes.all()[name] else { return }
-        r["paused"] = r["paused"] as? Bool == true ? nil : true
-        Recipes.save(name, r)
-        refresh()
-    }
-
-    @objc func schedule(_ item: NSMenuItem) {
-        guard let name = item.representedObject as? String else { return }
-        let minutes = item.tag
-        setAgent(Recipes.monitorLabel(name), minutes > 0 ? ["recipe", "check", name] : nil, ["StartInterval": minutes * 60]) { [weak self] error in
-            guard error == nil, var r = Recipes.all()[name] else { return }
-            r["monitor"] = minutes > 0 ? Double(minutes) : nil
-            Recipes.save(name, r)
-            self?.refresh()
-        }
-    }
-
-    @objc func forget(_ item: NSMenuItem) {
-        guard let name = item.representedObject as? String else { return }
-        Recipes.forget(name)
-        setAgent(Recipes.monitorLabel(name), nil) { [weak self] _ in self?.refresh() }
-    }
-}
-
-/// A learned task as a row: its name and request, whether it's trusted yet, its replays and the time
-/// they saved; with `controls`, the … menu.
-func recipeRow(_ r: [String: Any], steps showSteps: Bool, controls: Bool = false) -> NSView {
-    let steps = r["steps"] as? [[String: Any]] ?? [], runs = r["runs"] as? Int ?? 0, clean = r["clean"] as? Int ?? 0
-    let paused = r["paused"] as? Bool == true, trusted = clean >= 1
-    let name = code(r["name"] as? String ?? "", 12.5, .labelColor)
-    name.font = .monospacedSystemFont(ofSize: 12.5, weight: .medium)
-    let intent = label(r["intent"] as? String ?? "", 12, .regular, .secondaryLabelColor)
-    intent.lineBreakMode = .byTruncatingTail
-    let badge = NSTextField(labelWithAttributedString: {
-        let (mark, color, words): (String, NSColor, String) = paused ? ("○ ", .tertiaryLabelColor, "Paused")
-            : trusted ? ("● ", .systemGreen, "Trusted") : ("◐ ", amber, "Learning · first replay is checked")
-        let s = NSMutableAttributedString(string: mark, attributes: [.foregroundColor: color, .font: NSFont.systemFont(ofSize: 10, weight: .bold)])
-        s.append(NSAttributedString(string: words, attributes: [.foregroundColor: NSColor.labelColor, .font: NSFont.systemFont(ofSize: 11.5)]))
-        return s
-    }())
-    badge.setContentCompressionResistancePriority(.required, for: .horizontal)
-    intent.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    var facts = ["learned from \(r["learned"] as? Int ?? 2) runs", "\(steps.count) step\(steps.count == 1 ? "" : "s")", "\(runs) replay\(runs == 1 ? "" : "s")"]
-    if let saved = r["saved"] as? Double, saved >= 1 { facts.append("≈ \(span(saved)) saved") }
-    if let every = r["monitor"] as? Double ?? (r["monitor"] as? Int).map(Double.init) { facts.append("checked every \(ago(every * 60))") }
-    if let last = r["last"] as? Double { facts.append("last \(ago(Date().timeIntervalSince1970 - last)) ago") }
-    let meta = code(facts.joined(separator: " · "), 10.5)
-    let left = stack([stack([name, intent], vertical: false, spacing: 10), meta], spacing: 3)
-    var top: [NSView] = [left, gap(), badge]
-    if controls {
-        let more = NSPopUpButton(frame: .zero, pullsDown: true)
-        more.menu = RecipeActions.shared.menu(r)
-        more.isBordered = false
-        more.imagePosition = .imageOnly
-        (more.cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
-        more.toolTip = "More"
-        more.setAccessibilityLabel("More for \(r["name"] as? String ?? "")")
-        NSLayoutConstraint.activate([more.widthAnchor.constraint(equalToConstant: 22), more.heightAnchor.constraint(equalToConstant: 22)])
-        top.append(more)
-    }
-    var lines: [NSView] = [stack(top, vertical: false, spacing: 12)]
-    if showSteps, !steps.isEmpty {
-        let list = steps.prefix(5).enumerated().map { "\($0.offset + 1)  \(step($0.element))" } + (steps.count > 5 ? ["   … \(steps.count - 5) more"] : [])
-        let text = code(list.joined(separator: "\n"), 10.5, .secondaryLabelColor)
-        text.maximumNumberOfLines = 0
-        text.lineBreakMode = .byTruncatingTail
-        let well = Fill(tone(0xf0eff5, 0x2c2c31), radius: 6)
-        well.addSubview(text)
-        text.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([text.leadingAnchor.constraint(equalTo: well.leadingAnchor, constant: 10), text.trailingAnchor.constraint(lessThanOrEqualTo: well.trailingAnchor, constant: -10),
-                                     text.topAnchor.constraint(equalTo: well.topAnchor, constant: 8), text.bottomAnchor.constraint(equalTo: well.bottomAnchor, constant: -8)])
-        lines.append(well)
-    }
-    let s = stack(lines, spacing: 8)
-    for v in s.arrangedSubviews { v.widthAnchor.constraint(equalTo: s.widthAnchor).isActive = true }
-    s.edgeInsets = NSEdgeInsets(top: 10, left: 0, bottom: 10, right: 0)
-    return s
-}
-
-func recipesPage() -> [NSView] {
-    let all = recipeList()
-    let runs = all.reduce(0) { $0 + ($1["runs"] as? Int ?? 0) }
-    let saved = all.reduce(0.0) { $0 + ($1["saved"] as? Double ?? 0) }
-    let trusted = all.filter { ($0["clean"] as? Int ?? 0) >= 1 && $0["paused"] as? Bool != true }.count
-    let tiles = [("Learned", "\(all.count)"), ("Trusted", "\(trusted)"), ("Replays", "\(runs)"), ("Time saved", saved >= 1 ? span(saved) : saved > 0 ? "< 1 s" : "—")].map { title, value -> NSView in
-        let big = label(value, 26, .semibold)
-        big.font = .monospacedDigitSystemFont(ofSize: 26, weight: .semibold)
-        return card(title, stack([big]))
-    }
-    let row = NSStackView(views: tiles)
-    row.distribution = .fillEqually
-    row.spacing = 12
-    let list = card("From your agents", trailing: code(Recipes.learning ? "learned after 2 successful runs · checked after every step" : "learning is off", 10.5, .tertiaryLabelColor),
-                    rows(all.map { recipeRow($0, steps: true, controls: true) },
-                         empty: Recipes.learning ? "Nothing learned yet. When an agent does the same task through Umbra twice, it shows up here and replays without the agent deciding each step."
-                                                 : "Learning is off. umbra recipe learning on starts it again."))
-    return [row, list]
-}
-
 // MARK: Habits
 
 private func bare(_ origin: String) -> String { origin.replacing(#/^https?:\/\//#, with: "") }
@@ -494,10 +346,9 @@ func habitsPage() -> [NSView] {
         padded(stack([code(bare(site), 12, .labelColor), gap(), code("\(uses)× around \(hour % 12 == 0 ? 12 : hour % 12) \(hour < 12 ? "am" : "pm")", 10.5)], vertical: false))
     }
     let week = Date().timeIntervalSince1970 - 7 * 86400
-    var counts: [String: Int] = [:], tasks: [String: Int] = [:]
+    var counts: [String: Int] = [:]
     for e in Habits.entries() where (e["t"] as? Double ?? 0) > week {
         if let s = e["site"] as? String { counts[bare(s) + (e["path"] as? String ?? ""), default: 0] += 1 }
-        if let t = e["task"] as? String { tasks[t, default: 0] += 1 }
     }
     let most = max(1, counts.values.max() ?? 1)
     let bars = counts.sorted { $0.value > $1.value }.prefix(8).map { site, n -> NSView in
@@ -515,15 +366,7 @@ func habitsPage() -> [NSView] {
     }
     let usualSites = card("Usual around now", rows(usual, empty: "Nothing yet. Umbra learns which sites you use at this hour."))
     let pages = card("Pages this week", trailing: code("addresses only · never queries or content", 10.5, .tertiaryLabelColor), rows(bars, empty: "No pages opened this week."))
-    guard Recipes.enabled else { return [usualSites, pages] }
-    let monitors = recipeList().filter { $0["monitor"] != nil }.map { recipeRow($0, steps: false) }
-    let taskRows = tasks.sorted { $0.value > $1.value }.prefix(6).map { padded(stack([code($0.key, 12, .labelColor), gap(), code("\($0.value)× this week", 10.5)], vertical: false)) }
-    let pair = NSStackView(views: [usualSites, card("Tasks this week", rows(taskRows, empty: "No learned tasks replayed this week."))])
-    pair.distribution = .fillEqually
-    pair.alignment = .top
-    pair.spacing = 12
-    return [pair, pages,
-            card("Monitors", trailing: code("learned tasks replayed on a schedule", 10.5, .tertiaryLabelColor), rows(monitors, empty: "No monitors. In Learned, a task's … menu checks it on a schedule and tells you when the result changes."))]
+    return [usualSites, pages]
 }
 
 // MARK: Activity

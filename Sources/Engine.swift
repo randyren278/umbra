@@ -133,7 +133,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     var operation: String?
     var dirty = false
     var activeDownloads: Int { saving.count }
-    var busy = 0                                     // commands on it still running
+    fileprivate(set) var busy = 0                    // holds on it: commands still running (see hold)
     private var watchdog = 0                         // the live load watch; older timers and late answers stand down
     var recovered: String?                           // what the next command reports: the web process crashed and the page reloaded
     private var recovering = false                   // the reload after a crash is under way; commands wait for it
@@ -578,6 +578,35 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if handoff != nil { endHandoff() }
         return false  // the tab lives on, hidden again
+    }
+}
+
+extension Tab {
+    /// Claims the tab for a running command, so it never rests, closes for being idle or goes to
+    /// another request; with an operation, the tab is that request's until the hold is released.
+    func hold(_ operation: String?) -> Hold {
+        busy += 1
+        if let operation { self.operation = operation }
+        return Hold(self, operation)
+    }
+}
+
+/// A tab's claim, released once however many times `release` is called.
+final class Hold {
+    private weak var tab: Tab?
+    private let operation: String?
+    private var held = true
+
+    fileprivate init(_ tab: Tab, _ operation: String?) { self.tab = tab; self.operation = operation }
+
+    func release() {
+        guard held else { return }
+        held = false
+        guard let tab else { return }
+        invariant(tab.busy > 0, "tab \(tab.name) released more holds than it took")
+        tab.busy = max(0, tab.busy - 1)
+        if let operation, tab.operation == operation { tab.operation = nil }
+        tab.lastUsed = Date()
     }
 }
 

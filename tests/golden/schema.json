@@ -1,0 +1,3868 @@
+{
+ "commands": [
+  {
+   "aliases": [
+    "goto",
+    "navigate"
+   ],
+   "description": "Load a URL in a tab (the current one, or --tab NAME, created if new) and wait for it to load.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "new": {
+      "description": "Open in a new tab",
+      "type": "boolean"
+     },
+     "nonvisual": {
+      "description": "Create a windowless tab. Timers/animation frames may pause; native input and capture promote it, or use render explicitly. Chosen only when creating a tab.",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "sign-in": {
+      "description": "If the page is the sign-in wall of a site in the sites file, show the person its sign-in window (waiting up to --timeout seconds, default 60), then open the URL again, instead of failing with exit 3",
+      "type": "boolean"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "until": {
+      "description": "JavaScript condition to wait for after load, across redirects",
+      "type": "string"
+     },
+     "url": {
+      "description": "URL, host name or file path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "open",
+   "usage": "usage: umbra open <url> [--new] [--nonvisual] [--until <string>] [--sign-in]"
+  },
+  {
+   "aliases": [],
+   "description": "Promote a windowless tab to normal offscreen rendering without reloading it. Resumes visibility-dependent work and animation frames; the view remains invisible to the person.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "render",
+   "usage": "usage: umbra render"
+  },
+  {
+   "aliases": [],
+   "description": "Go back in the tab's history.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "back",
+   "usage": "usage: umbra back"
+  },
+  {
+   "aliases": [],
+   "description": "Go forward in the tab's history.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "forward",
+   "usage": "usage: umbra forward"
+  },
+  {
+   "aliases": [],
+   "description": "Reload the page.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "reload",
+   "usage": "usage: umbra reload"
+  },
+  {
+   "aliases": [],
+   "description": "List open tabs; * marks the current one.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "tabs",
+   "usage": "usage: umbra tabs"
+  },
+  {
+   "aliases": [],
+   "description": "Make a tab current, open a new one, or close one.",
+   "inputSchema": {
+    "properties": {
+     "action": {
+      "description": "select, new or close",
+      "type": "string"
+     },
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "name": {
+      "description": "Tab name",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "tab",
+   "usage": "usage: umbra tab <action> [<name>]"
+  },
+  {
+   "aliases": [],
+   "description": "Run JavaScript in the page as the body of an async function; prints what it returns. Sees the page's own globals.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "script": {
+      "description": "JavaScript (use `return`); `-` or omitted reads stdin on the CLI",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "eval",
+   "usage": "usage: umbra eval [<script>]"
+  },
+  {
+   "aliases": [],
+   "description": "Wait until a selector is visible, text appears, the URL matches, a JavaScript condition holds, an element is gone, or the network is idle.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "gone": {
+      "description": "CSS selector that must disappear",
+      "type": "string"
+     },
+     "idle": {
+      "description": "No new network requests for 500 ms",
+      "type": "boolean"
+     },
+     "js": {
+      "description": "JavaScript condition",
+      "type": "string"
+     },
+     "ms": {
+      "description": "Just wait this many milliseconds",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "selector": {
+      "description": "CSS selector that must be visible",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "text": {
+      "description": "Text that must appear on the page",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "url": {
+      "description": "Substring of the URL, or /regex/",
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "wait",
+   "usage": "usage: umbra wait [--selector <string>] [--text <string>] [--url <string>] [--js <string>] [--gone <string>] [--idle] [--ms <number>]"
+  },
+  {
+   "aliases": [],
+   "description": "Files the page downloaded in this tab, with where they were saved.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "downloads",
+   "usage": "usage: umbra downloads"
+  },
+  {
+   "aliases": [],
+   "description": "Show the tab to the person so they can do a step Umbra can't (2FA, CAPTCHA, consent); returns when they close the window or --until holds, and hides it again.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "message": {
+      "description": "What the person should do",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "until": {
+      "description": "JavaScript condition that ends the handoff by itself",
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "handoff",
+   "usage": "usage: umbra handoff [<message>] [--until <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "Cookie names, domains and expiry in this profile's store. Never values.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "domain": {
+      "description": "Only cookies within this domain",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "cookies",
+   "usage": "usage: umbra cookies [<domain>]"
+  },
+  {
+   "aliases": [],
+   "description": "The daemon's profile, uptime and tabs.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "status",
+   "usage": "usage: umbra status"
+  },
+  {
+   "aliases": [],
+   "description": "Close every tab and stop this profile's daemon.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": false,
+   "name": "stop",
+   "usage": "usage: umbra stop"
+  },
+  {
+   "aliases": [],
+   "description": "Load a page in a scratch tab, run a script (or return its HTML), and close it.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "cookie": {
+      "description": "Fail with exit 3 unless this cookie is set for the page",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "script": {
+      "description": "JavaScript (async function body)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "until": {
+      "description": "JavaScript condition to wait for, across redirects",
+      "type": "string"
+     },
+     "url": {
+      "description": "Page URL",
+      "type": "string"
+     },
+     "wait": {
+      "description": "Seconds to let the page settle",
+      "type": "number"
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "read",
+   "usage": "usage: umbra read <url> [--script <string>] [--cookie <string>] [--wait <number>] [--until <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "GET a URL with the browser's session, from a page on the same site; returns status and body.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "from": {
+      "description": "Same-site page to fetch from (default: /robots.txt)",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "url": {
+      "description": "URL to fetch",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "fetch",
+   "usage": "usage: umbra fetch <url> [--from <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "Download a URL with the browser's session to a file, replacing it once complete.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "file": {
+      "description": "Where to save it",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "url": {
+      "description": "URL to download",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url",
+     "file"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "download",
+   "usage": "usage: umbra download <url> <file>"
+  },
+  {
+   "aliases": [],
+   "description": "Outline the page for reading and acting: one line per element with its role, name, state, value and ref. Lines look like `- button \"Sign in\" [ref=e5]`, `- textbox \"Email\" [ref=e3] [required] value=\"a@b.c\"`, `- link \"Help\" [ref=e8] → /help`, `- heading \"Welcome\" [level=1]`, `- paragraph: text…`, indented by nesting. Every interactive element gets a ref that the action commands take as their target; a ref stays the same for the same element until the page navigates. Hidden elements are left out; open shadow roots and same-origin iframes are included, cross-origin iframes are marked.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "boxes": {
+      "description": "Add each ref's box in the viewport as box=x,y,width,height (CSS pixels)",
+      "type": "boolean"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "depth": {
+      "description": "Maximum outline nesting depth, 0–100 (default 100)",
+      "type": "number"
+     },
+     "goal": {
+      "description": "Rank the elements by how well their names and row or section text match this goal; return the best with their ancestor lines",
+      "type": "string"
+     },
+     "interactive": {
+      "description": "Only elements with refs, plus headings: compact",
+      "type": "boolean"
+     },
+     "main": {
+      "description": "Only the main content region; says what banner, navigation, footer and sidebar content it left out",
+      "type": "boolean"
+     },
+     "max": {
+      "description": "Outline character budget, 1–100000 (default 25000)",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "scope": {
+      "description": "Only this part of the page: a ref, text=…, or CSS selector",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "snapshot",
+   "usage": "usage: umbra snapshot [--interactive] [--scope <string>] [--max <number>] [--depth <number>] [--boxes] [--goal <string>] [--main]"
+  },
+  {
+   "aliases": [],
+   "description": "Click an element with a trusted native mouse click. First waits (up to --timeout, default 10 s) until it is visible, enabled, scrolled into view and not covered; if something covers it, the error names the cover's ref. When the click starts a navigation, waits for the new page and reports its title and URL; a link that opens a new tab reports that tab's name. A dialog the click raises is answered as `dialog` set up (accept by default) and reported. A <select> or a date input can't be clicked: use select or fill.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "button": {
+      "description": "left (default), right or middle",
+      "type": "string"
+     },
+     "count": {
+      "description": "2 for a double click, 3 for a triple click",
+      "type": "number"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "modifiers": {
+      "description": "Keys held during the click, comma-separated: Shift,Meta,Alt,Control",
+      "type": "string"
+     },
+     "receipt": {
+      "description": "Capture detailed target state before and after (two additional script calls)",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "Element: a ref from snapshot (e5 or @e5), text=Visible text, or a CSS selector",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "click",
+   "usage": "usage: umbra click <target> [--button <string>] [--count <number>] [--modifiers <string>] [--receipt]"
+  },
+  {
+   "aliases": [],
+   "description": "Replace what a text field, textarea or contenteditable holds with a value, typed as trusted input. Focuses it with a native click, selects the old contents and inserts the value as a keyboard would, so React and other framework-controlled fields see it. An empty value clears the field. Date, time, color and range inputs are set directly. The result says which input path was used.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "receipt": {
+      "description": "Capture detailed target state before and after (two additional script calls)",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "Field: a ref (e3), text=Label, or a CSS selector; a label targets its control",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "value": {
+      "description": "Text to put in the field",
+      "type": "string"
+     }
+    },
+    "required": [
+     "target",
+     "value"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "fill",
+   "usage": "usage: umbra fill <target> <value> [--receipt]"
+  },
+  {
+   "aliases": [],
+   "description": "Type text as trusted input without clearing the field first. Types into --target (focused with a native click, caret at the end) or into whatever has focus; with nothing editable focused, the text goes out as key presses.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "receipt": {
+      "description": "Capture detailed target state before and after (two additional script calls)",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "Field to type into (default: the focused element)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "text": {
+      "description": "Text to type",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "type",
+   "usage": "usage: umbra type <text> [--target <string>] [--receipt]"
+  },
+  {
+   "aliases": [],
+   "description": "Press keys or chords as trusted keyboard input, in order, on the focused element (or --target, focused first). Keys: Enter, Tab, Escape, Backspace, Delete, ArrowUp/Down/Left/Right, Home, End, PageUp, PageDown, Space, F1–F12 or a single character; chords: Meta+a, Shift+Tab, Control+Enter. Meta+a/c/x/v select all, copy, cut and paste unless the page handles them. Tab moves as in Safari, between text fields and menus; Alt+Tab also reaches buttons, checkboxes and links. Waits for a navigation the keys start (Enter submitting a form).",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "keys": {
+      "description": "Keys or chords, pressed one after another",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "receipt": {
+      "description": "Capture detailed target state before and after (two additional script calls)",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "Element to focus first",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "keys"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "press",
+   "usage": "usage: umbra press <keys …> [--target <string>] [--receipt]"
+  },
+  {
+   "aliases": [],
+   "description": "Choose options in a <select> by value or visible label (several for a multi-select), then fire input and change. A custom (ARIA) combobox or listbox is not a <select>: click it, then click the option.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "receipt": {
+      "description": "Capture detailed target state before and after (two additional script calls)",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "The <select>: a ref, text=Label, or a CSS selector",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "values": {
+      "description": "Option values or labels",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "target",
+     "values"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "select",
+   "usage": "usage: umbra select <target> <values …> [--receipt]"
+  },
+  {
+   "aliases": [],
+   "description": "Make a checkbox, radio button or switch checked: clicks it natively only if it isn't, then verifies. A label works as the target.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "receipt": {
+      "description": "Capture detailed target state before and after (two additional script calls)",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "Element: a ref from snapshot (e5 or @e5), text=Visible text, or a CSS selector",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "check",
+   "usage": "usage: umbra check <target> [--receipt]"
+  },
+  {
+   "aliases": [],
+   "description": "Make a checkbox or switch unchecked: clicks it natively only if it is checked, then verifies.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "receipt": {
+      "description": "Capture detailed target state before and after (two additional script calls)",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "Element: a ref from snapshot (e5 or @e5), text=Visible text, or a CSS selector",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "uncheck",
+   "usage": "usage: umbra uncheck <target> [--receipt]"
+  },
+  {
+   "aliases": [],
+   "description": "Move the mouse over an element (a native mouse move), for menus and tooltips that open on hover.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "receipt": {
+      "description": "Capture detailed target state before and after (two additional script calls)",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "Element: a ref from snapshot (e5 or @e5), text=Visible text, or a CSS selector",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "hover",
+   "usage": "usage: umbra hover <target> [--receipt]"
+  },
+  {
+   "aliases": [],
+   "description": "Scroll the page or a scrollable element with native mouse-wheel input. --dy scrolls down by that many pixels (negative: up) and --dx right, over --target or the middle of the page; --to top|bottom jumps there; --target alone scrolls that element into view. With no options, scrolls down most of a screen. Reports the position.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "dx": {
+      "description": "Pixels to scroll right (negative: left)",
+      "type": "number"
+     },
+     "dy": {
+      "description": "Pixels to scroll down (negative: up)",
+      "type": "number"
+     },
+     "receipt": {
+      "description": "Capture detailed target state before and after (two additional script calls)",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "Element to scroll over, or to bring into view",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "to": {
+      "description": "top or bottom",
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "scroll",
+   "usage": "usage: umbra scroll [--target <string>] [--dx <number>] [--dy <number>] [--to <string>] [--receipt]"
+  },
+  {
+   "aliases": [],
+   "description": "Drag one element onto another. Uses a native mouse press, moves and release (sliders, sortable lists, canvases); for HTML5 drag and drop (draggable elements, links, images) it dispatches the drag events in the page instead, since a native drag session would act on the real desktop, and those events are untrusted.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "from": {
+      "description": "Element to drag: a ref, text=…, or CSS",
+      "type": "string"
+     },
+     "receipt": {
+      "description": "Capture detailed target state before and after (two additional script calls)",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "to": {
+      "description": "Element to drop on: a ref, text=…, or CSS",
+      "type": "string"
+     }
+    },
+    "required": [
+     "from",
+     "to"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "drag",
+   "usage": "usage: umbra drag <from> <to> [--receipt]"
+  },
+  {
+   "aliases": [],
+   "description": "Upload files through a file input. Clicks the target (an <input type=file>, its label, or the button that opens the file chooser) natively and answers the chooser with the files; a hidden input that nothing visible opens gets the files set directly, with input and change events.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "files": {
+      "description": "Paths of files to upload",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "receipt": {
+      "description": "Capture detailed target state before and after (two additional script calls)",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "File input, its label, or the button that opens the chooser",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "target",
+     "files"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "upload",
+   "usage": "usage: umbra upload <target> <files …> [--receipt]"
+  },
+  {
+   "aliases": [],
+   "description": "Set how the next alert, confirm or prompt is answered, and list the dialogs this tab has seen. Run it before the action that raises the dialog. Dialogs never block: by default each is accepted, a prompt with its default text.",
+   "inputSchema": {
+    "properties": {
+     "action": {
+      "description": "accept or dismiss (omit to only list the dialogs seen)",
+      "type": "string"
+     },
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "text": {
+      "description": "Text to answer a prompt with",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "dialog",
+   "usage": "usage: umbra dialog [<action>] [--text <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "Move keyboard focus to an element (for press or type without --target).",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "receipt": {
+      "description": "Capture detailed target state before and after (two additional script calls)",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "Element: a ref from snapshot (e5 or @e5), text=Visible text, or a CSS selector",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "focus",
+   "usage": "usage: umbra focus <target> [--receipt]"
+  },
+  {
+   "aliases": [],
+   "description": "Read one element for a quick check: prints its text, or a field's value. --attr NAME prints that attribute and --attr box prints x,y,width,height in the viewport; the structured result also has its role, name, visibility and state.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "attr": {
+      "description": "An attribute name, or box",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "Element: a ref from snapshot (e5 or @e5), text=Visible text, or a CSS selector",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "get",
+   "usage": "usage: umbra get <target> [--attr <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "Capture the page as an image: the visible viewport by default, the whole scrolling page with --full (up to 16384 CSS px tall), or one element with --target (an e<N> ref from `snapshot`, text=…, or a CSS selector; it is scrolled into view first). With a path the image is written there; without one it comes back base64-encoded in `data` with its `mime`. `width` and `height` are CSS pixels; `scale` is image pixels per CSS pixel. The tab stays invisible throughout.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "format": {
+      "description": "png (default) or jpeg; a .jpg path implies jpeg",
+      "type": "string"
+     },
+     "full": {
+      "description": "The whole page, not just the viewport",
+      "type": "boolean"
+     },
+     "path": {
+      "description": "File to write (.png or .jpg); omit to get base64 in `data`",
+      "type": "string"
+     },
+     "quality": {
+      "description": "JPEG quality from 0 to 1 (default 0.8)",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "One element to capture: an e<N> ref from `snapshot`, text=…, or a CSS selector",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "screenshot",
+   "usage": "usage: umbra screenshot [<path>] [--full] [--target <string>] [--format <string>] [--quality <number>]"
+  },
+  {
+   "aliases": [],
+   "description": "Save the whole page (not just the viewport) as a PDF file, as WebKit renders it on screen: one tall page, selectable text and working links. Returns the path, page count and size in bytes.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "path": {
+      "description": "Where to write the PDF",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "pdf",
+   "usage": "usage: umbra pdf <path>"
+  },
+  {
+   "aliases": [],
+   "description": "The visible text of the page, or of one element with --target, as the browser lays it out (innerText): hidden elements are left out and blocks are separated by line breaks. The cheapest way to read a page.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "One element: an e<N> ref from `snapshot`, text=…, or a CSS selector (default: the whole page)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "text",
+   "usage": "usage: umbra text [--target <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "The page as markdown: headings, paragraphs, lists, links and images with absolute URLs, GFM tables, fenced code blocks, quotes and emphasis. --main keeps only the main content (the article, without navigation, sidebars, header and footer), which is usually what an agent wants to read. --target converts one element.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "main": {
+      "description": "Only the main content, without navigation and page chrome",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "One element: an e<N> ref from `snapshot`, text=…, or a CSS selector (default: the whole page)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "markdown",
+   "usage": "usage: umbra markdown [--target <string>] [--main]"
+  },
+  {
+   "aliases": [],
+   "description": "The page's current HTML (the live DOM, after scripts ran). With --target, that element's inner HTML, or its outer HTML with --outer.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "outer": {
+      "description": "Include the element's own tag",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "One element: an e<N> ref from `snapshot`, text=…, or a CSS selector (default: the whole page)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "html",
+   "usage": "usage: umbra html [--target <string>] [--outer]"
+  },
+  {
+   "aliases": [],
+   "description": "Every link on the page as {text, href}: absolute URLs, each once, in page order. --filter keeps links whose text or URL contains a substring (case-insensitive).",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "filter": {
+      "description": "Substring the link text or URL must contain",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "links",
+   "usage": "usage: umbra links [--filter <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "What the page logged: console.log/info/warn/error/debug calls, failed console.assert, uncaught exceptions and unhandled promise rejections, each with level, text, time and source URL and line, since the current page started loading (up to the last 500; iframes included). --level keeps that level and more severe ones (warn gives warnings and errors). --clear empties the log after returning it, so the next call shows only what is new.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "clear": {
+      "description": "Empty the log after returning it",
+      "type": "boolean"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "level": {
+      "description": "Minimum level: debug, log, info, warn or error",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "console",
+   "usage": "usage: umbra console [--level <string>] [--clear]"
+  },
+  {
+   "aliases": [],
+   "description": "The tab's requests: page documents (with HTTP status and MIME type), fetch and XMLHttpRequest calls (method, status, duration, size) and every resource from the browser's resource timing (images, scripts, stylesheets…), plus resources that failed to load, since the current page started loading (up to the last 1000; iframes included). `inflight` counts fetch/XHR requests still running. --failed keeps errors and HTTP 4xx/5xx; --filter keeps URLs containing a substring; --clear empties the log after returning it.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "clear": {
+      "description": "Empty the log after returning it",
+      "type": "boolean"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "failed": {
+      "description": "Only failed requests and HTTP errors",
+      "type": "boolean"
+     },
+     "filter": {
+      "description": "Substring the URL must contain",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "network",
+   "usage": "usage: umbra network [--filter <string>] [--failed] [--clear]"
+  },
+  {
+   "aliases": [],
+   "description": "Stop the tab from loading kinds of content, to make pages faster and quieter: images, fonts, media, stylesheets, scripts, and trackers (common analytics and ad hosts such as Google Analytics, Tag Manager, DoubleClick, the Facebook pixel, Hotjar, Segment, Mixpanel and Amplitude). Adds to what is already blocked; --none stops all blocking. --all applies to every open tab and to tabs opened later. Takes effect from the next load (reload to apply it to the current page). With no arguments, reports what is blocked.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "all": {
+      "description": "Every open tab and tabs opened later",
+      "type": "boolean"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "none": {
+      "description": "Stop blocking everything",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "types": {
+      "description": "images, fonts, media, stylesheets, scripts, trackers (spaces or commas)",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "block",
+   "usage": "usage: umbra block [<types …>] [--none] [--all]"
+  },
+  {
+   "aliases": [],
+   "description": "Set the tab's viewport size in CSS pixels, as a responsive-design check would. --mobile sends iPhone Safari's user agent and defaults to 390×844; --scale sets the device pixel ratio (1, 2, 3). Each call sets the whole state: without --mobile the desktop user agent returns, without --scale the screen's own ratio. The user agent applies from the next navigation (reload to see a site's mobile version). With no arguments, reports the current viewport.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "height": {
+      "description": "Height in CSS pixels",
+      "type": "number"
+     },
+     "mobile": {
+      "description": "iPhone Safari user agent, 390×844 unless sized",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "scale": {
+      "description": "Device pixel ratio, for example 2 or 3",
+      "type": "number"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "width": {
+      "description": "Width in CSS pixels",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "viewport",
+   "usage": "usage: umbra viewport [<width>] [<height>] [--mobile] [--scale <number>]"
+  },
+  {
+   "aliases": [],
+   "description": "A quick orientation on the current page: URL, title, HTTP status, viewport and device pixel ratio, scroll position, document size, readyState, visibilityState, and how many links, forms, images and iframes it has.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "info",
+   "usage": "usage: umbra info"
+  },
+  {
+   "aliases": [],
+   "description": "Show the person Umbra's sign-in window. With site names or login URLs, it opens each one still signed out and answers once all are signed in (exit 3 if the window is closed first); a site already signed in answers at once and is never shown. With no sites, the window lists every site.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "save": {
+      "description": "Add the one site named (a login URL, the site's address such as github.com, or a well-known name such as GitHub) to the sites file under this name, as the window's Add Account does: Umbra finds its login page, learns its sign-in cookie, and agents can use it",
+      "type": "string"
+     },
+     "sites": {
+      "description": "Site names from the sites file, or login URLs",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "sign-in",
+   "usage": "usage: umbra sign-in [<sites …>] [--save <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "Remove a site's cookies from this profile, so its next sign-in starts fresh. The person's sign-in is gone afterwards: ask them first.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "site": {
+      "description": "A site name from the sites file, or a domain",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "site"
+    ],
+    "type": "object"
+   },
+   "mcp": false,
+   "name": "sign-out",
+   "usage": "usage: umbra sign-out <site>"
+  },
+  {
+   "aliases": [],
+   "description": "Keep sites from signing you out for being idle: Umbra visits each site marked keepSignedIn in the sites file every ten minutes, from a launch agent that runs this command. With site names, marks them (installing the agent) and visits them now; with --off, unmarks them (the agent goes with the last one). With no names, visits every marked site now. Each site gets what keeps its session alive (a request, its page loaded so its JavaScript refreshes the session, a login-URL retry, or a reminder before a fixed-age session ends), learned from its history and overridable with keepAlive in the sites file; a sign-out is notified once. Prints a line per site (with --json, also each site's strategy, state and learned limits); exits 3 if one is signed out, 4 if one couldn't be checked.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "off": {
+      "description": "Stop keeping these sites signed in",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "sites": {
+      "description": "Site names from the sites file",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": false,
+   "name": "keep-signed-in",
+   "usage": "usage: umbra keep-signed-in [<sites …>] [--off]"
+  },
+  {
+   "aliases": [],
+   "description": "Inspect bounded scheduler, memory pressure, admission and queue counters.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "reclaim": {
+      "description": "Reclaim clean abandoned tabs using critical-pressure policy",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "runtime",
+   "usage": "usage: umbra runtime [--reclaim]"
+  },
+  {
+   "aliases": [],
+   "description": "List pending requests and the last 128 completion records (no command arguments).",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "tasks",
+   "usage": "usage: umbra tasks"
+  },
+  {
+   "aliases": [],
+   "description": "Cancel a request by its --request identifier; requires matching agent/task.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "id": {
+      "description": "Request identifier",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "cancel",
+   "usage": "usage: umbra cancel <id>"
+  },
+  {
+   "aliases": [],
+   "description": "Acquire or renew exclusive agent/task ownership of a tab; release with --release.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "release": {
+      "description": "Release this agent/task's lease",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "seconds": {
+      "description": "Lease duration, 1–86400 seconds (default 300)",
+      "type": "number"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "lease",
+   "usage": "usage: umbra lease [--seconds <number>] [--release]"
+  },
+  {
+   "aliases": [],
+   "description": "Observe the page, or return a line replacement patch against --since baseline. Baselines are document-local, at most 8 and 512 KiB of serialized UTF-16 content per tab, including metadata. Missing/evicted/navigation baselines return full content and metadata. Apply patch.start and patch.delete to the requested baseline's snapshot lines, then insert patch.lines. Delta metadata (refs, url, title, truncated, depthLimited, doc) inherits from that baseline when omitted. changed reports outline changes only. Use identical scope/budgets for deltas.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "depth": {
+      "description": "Maximum outline nesting depth, 0–100 (default 100)",
+      "type": "number"
+     },
+     "interactive": {
+      "description": "Only controls and headings",
+      "type": "boolean"
+     },
+     "max": {
+      "description": "Outline character budget, 1–100000 (default 25000)",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "scope": {
+      "description": "Limit observation to a ref, text=… or CSS selector",
+      "type": "string"
+     },
+     "since": {
+      "description": "Baseline token returned by an earlier observe, or last: this tab's previous observation with the same options (\"no change\" when nothing changed)",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "observe",
+   "usage": "usage: umbra observe [--interactive] [--scope <string>] [--max <number>] [--depth <number>] [--since <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "Deterministically extract table rows/cells, typed form fields, or list items with source refs. Password values are omitted. JSON Schema subset: type, properties, required, additionalProperties, items, bounds, enum and const. Unsupported constraints fail explicitly.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "kind": {
+      "description": "table, form or list (inferred from root)",
+      "type": "string"
+     },
+     "limit": {
+      "description": "Maximum rows/fields/items, 1–1000 (default 100)",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "schema": {
+      "description": "JSON Schema object to validate extracted data",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "Element: a ref from snapshot (e5 or @e5), text=Visible text, or a CSS selector",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "text-max": {
+      "description": "Maximum characters per value, 1–10000 (default 1000)",
+      "type": "number"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "extract",
+   "usage": "usage: umbra extract <target> [--kind <string>] [--limit <number>] [--text-max <number>] [--schema <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "Wait for a DOM condition using mutation and input/change/load events; no polling or retained log. Returns matched=false on expiry. Watches clean up after completion, at most 16 per document. Programmatic property changes without DOM events cannot be observed; use input/change events.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "duration": {
+      "description": "Maximum watch seconds, 0–25 (default 10)",
+      "type": "number"
+     },
+     "equals": {
+      "description": "Exact expected text/value for those states",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "state": {
+      "description": "visible, hidden, attached, detached, text or value",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "target": {
+      "description": "Element: a ref from snapshot (e5 or @e5), text=Visible text, or a CSS selector",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "watch",
+   "usage": "usage: umbra watch <target> [--state <string>] [--equals <string>] [--duration <number>]"
+  },
+  {
+   "aliases": [],
+   "description": "Report browser observation capabilities and explicit limitations.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "capabilities",
+   "usage": "usage: umbra capabilities"
+  },
+  {
+   "aliases": [],
+   "description": "Execute 1...64 JSON command steps in order, stop on failure, and return bounded action receipts. Steps may include before/after wait conditions. No rollback or automatic retry.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "steps": {
+      "description": "JSON array of {command,args,before?,after?}",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "steps"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "batch",
+   "usage": "usage: umbra batch <steps>"
+  },
+  {
+   "aliases": [],
+   "description": "Run a parameterized JSON workflow with an atomic, secret-free checkpoint. Resume never repeats an uncertain side effect unless marked repeatable or explicitly resolved. Variables use ${name} placeholders.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "checkpoint": {
+      "description": "Atomic checkpoint file (mode 0600)",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "file": {
+      "description": "JSON workflow file with steps array",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "resolve": {
+      "description": "Resolve pending step: verified (check postcondition) or retry (explicitly repeat)",
+      "type": "string"
+     },
+     "resume": {
+      "description": "Resume an existing matching checkpoint",
+      "type": "boolean"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "vars": {
+      "description": "JSON variable object; values are not written to checkpoints",
+      "type": "string"
+     }
+    },
+    "required": [
+     "file",
+     "checkpoint"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "workflow",
+   "usage": "usage: umbra workflow <file> [--vars <string>] --checkpoint <string> [--resume] [--resolve <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "Keep this profile's daemon running from login, so the first command after a while answers in milliseconds instead of starting a browser. on installs a launch agent that runs umbra status at login and every 5 minutes; off removes it. Idle tabs still close after 15 minutes.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "state": {
+      "description": "on or off",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "state"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "at-login",
+   "usage": "usage: umbra at-login <state>"
+  },
+  {
+   "aliases": [],
+   "description": "What this profile uses and when, from a local log of the pages it opens (origin and path; never queries or content). --warm opens each site usually used around this hour at its most used page, in windowless tabs, so pages, connections and sign-ins are ready; --schedule on runs that at 55 past every hour; --forget clears the log.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "forget": {
+      "description": "Delete the log",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "schedule": {
+      "description": "on or off: warm at 55 past every hour",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "warm": {
+      "description": "Open the sites usually used around now",
+      "type": "boolean"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "habits",
+   "usage": "usage: umbra habits [--warm] [--schedule <string>] [--forget]"
+  },
+  {
+   "aliases": [],
+   "description": "Set this tab's resource preset: lean blocks images/fonts/media/trackers; balanced blocks trackers; visual blocks nothing. Optional --reload --until tests the restricted page and restores previous rules/reloads on failure. Never blocks scripts or stylesheets in a preset.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "preset": {
+      "description": "lean, balanced or visual",
+      "type": "string"
+     },
+     "reload": {
+      "description": "Reload after applying the preset",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "until": {
+      "description": "JS readiness condition; if unmet, restore previous rules and reload",
+      "type": "string"
+     }
+    },
+    "required": [
+     "preset"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "resources",
+   "usage": "usage: umbra resources <preset> [--reload] [--until <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "Read public UTF-8 HTML/text/JSON through bounded ephemeral HTTP without creating a WebKit tab. No JavaScript or login cookies. Use fetch or open when the page needs Umbra's authenticated browser.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "max": {
+      "description": "Maximum response bytes, 1...4194304 (default 1048576)",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "url": {
+      "description": "Public HTTP(S) URL",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "http",
+   "usage": "usage: umbra http <url> [--max <number>]"
+  },
+  {
+   "aliases": [],
+   "description": "Start an on-demand, token-protected loopback dashboard with queue/ownership metadata, requested screenshots and human takeover. --stop shuts its listener down. No background page capture.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "stop": {
+      "description": "Stop the local dashboard",
+      "type": "boolean"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "inspector",
+   "usage": "usage: umbra inspector [--stop]"
+  },
+  {
+   "aliases": [],
+   "description": "Explicitly start/stop a bounded PNG frame recording of this tab. Disabled until start; at most 600 frames, 10 minutes and 64 MiB. A JSON manifest records times; no video encoder or background capture service is required.",
+   "inputSchema": {
+    "properties": {
+     "action": {
+      "description": "start, stop or status",
+      "type": "string"
+     },
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "fps": {
+      "description": "Capture rate, 0.1...5 (default 1)",
+      "type": "number"
+     },
+     "max": {
+      "description": "Maximum frame bytes, 1024...67108864 (default 16777216)",
+      "type": "number"
+     },
+     "path": {
+      "description": "New directory for frame files (start)",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "seconds": {
+      "description": "Duration, 1...600 seconds (default 60)",
+      "type": "number"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "record",
+   "usage": "usage: umbra record <action> [--path <string>] [--fps <number>] [--seconds <number>] [--max <number>]"
+  },
+  {
+   "aliases": [],
+   "description": "Write a bounded diagnostic JSON bundle (mode 0600, at most 512 KiB). Default: metadata and failure codes only. Explicit --observations --target <tab> with matching agent/task adds a bounded page outline with field values and URLs redacted. Never includes cookies, headers, screenshots or command arguments.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "max": {
+      "description": "Observation byte budget, 1...65536 (default 16384)",
+      "type": "number"
+     },
+     "observations": {
+      "description": "Include redacted page content; requires target, agent and task",
+      "type": "boolean"
+     },
+     "path": {
+      "description": "Diagnostic JSON output file",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "target": {
+      "description": "Named tab for explicit page observation",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "diagnose",
+   "usage": "usage: umbra diagnose <path> [--target <string>] [--observations] [--max <number>]"
+  },
+  {
+   "aliases": [],
+   "description": "List registered main and cross-origin frames by stable document id. IDs change on navigation; stale handles fail. Native frame evaluation reaches cross-origin DOM without disabling browser security.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "frames",
+   "usage": "usage: umbra frames"
+  },
+  {
+   "aliases": [],
+   "description": "Run a supported operation in a registered frame: snapshot, observe, extract, get, watch, eval, click, fill, check, uncheck, select. Pass the operation's arguments as a JSON object. Native input uses ancestor frame coordinates, rejecting hidden/transformed/zoomed/offscreen frames; eval uses an async function body in the selected frame's page world (use return). No implicit current-frame selection or shared routing state.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "args": {
+      "description": "Operation arguments as a JSON object (at most 64 KiB)",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "id": {
+      "description": "Frame id from frames",
+      "type": "string"
+     },
+     "operation": {
+      "description": "Supported frame operation",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "operation"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "frame",
+   "usage": "usage: umbra frame <id> <operation> [--args <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "Send trusted native pointer input at CSS viewport coordinates, including canvas content. No DOM semantics are inferred; the result reports coordinates and input delivery only.",
+   "inputSchema": {
+    "properties": {
+     "action": {
+      "description": "click, move, down or up",
+      "type": "string"
+     },
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "button": {
+      "description": "left (coordinate input currently supports left button only)",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "x": {
+      "description": "CSS viewport x",
+      "type": "number"
+     },
+     "y": {
+      "description": "CSS viewport y",
+      "type": "number"
+     }
+    },
+    "required": [
+     "action",
+     "x",
+     "y"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "pointer",
+   "usage": "usage: umbra pointer <action> --x <number> --y <number> [--button <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "Subscribe to bounded native URL/dialog/download/network events for a named tab without blocking its action queue. Logging starts on first use, holds 256 metadata events, and never stores response bodies or cookie/header values. --wait returns on a matching event or at its duration.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "kind": {
+      "description": "url, dialog, download or network (default all)",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "since": {
+      "description": "Last cursor (default: current cursor)",
+      "type": "number"
+     },
+     "target": {
+      "description": "Named tab to observe",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "wait": {
+      "description": "Event-driven wait seconds, 0...25 (default 0)",
+      "type": "number"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "events",
+   "usage": "usage: umbra events <target> [--since <number>] [--kind <array>] [--wait <number>]"
+  },
+  {
+   "aliases": [],
+   "description": "Read best-effort native memory and cumulative CPU for this daemon and attributable WebKit processes. Bytes are counted once per PID, not allocated per tab; coverage gaps are explicit. Cached for at most two seconds.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "processes",
+   "usage": "usage: umbra processes"
+  },
+  {
+   "aliases": [],
+   "description": "Use an explicitly declared same-origin JSON API session without a browser. open NAME --contract FILE; read NAME ROUTE (GET/HEAD only); call NAME ROUTE [--data JSON] [--query JSON]; browser NAME --url URL [--tab NAME] [--render]; list; close NAME. Cookies and captured tokens stay private; mutations are never automatically replayed. Browser fallback uses its own ephemeral store.",
+   "inputSchema": {
+    "properties": {
+     "action": {
+      "description": "open, read, call, browser, list or close",
+      "type": "string"
+     },
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "contract": {
+      "description": "JSON contract file for open",
+      "type": "string"
+     },
+     "data": {
+      "description": "JSON request object for a mutation",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "name": {
+      "description": "Logical API session",
+      "type": "string"
+     },
+     "query": {
+      "description": "Scalar JSON query object",
+      "type": "string"
+     },
+     "render": {
+      "description": "Render the browser fallback immediately instead of keeping it nonvisual",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "route": {
+      "description": "Declared route name for call",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Browser fallback tab name",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "url": {
+      "description": "Declared same-origin browser fallback URL",
+      "type": "string"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "api",
+   "usage": "usage: umbra api <action> [<name>] [<route>] [--contract <string>] [--data <string>] [--query <string>] [--url <string>] [--tab <string>] [--render]"
+  },
+  {
+   "aliases": [],
+   "description": "Explicit structural live-DOM read, find or links without style/layout, hit testing, scrolling or input. Uses a retained WebKit context; does not create a render host on a new nonvisual tab. CSS-hidden text may be included. Scripts, form values, frames and shadow trees are excluded. Results are not visible/actionable state or proof of server freshness. No synthetic actions or automatic navigation.",
+   "inputSchema": {
+    "properties": {
+     "action": {
+      "description": "read, find or links",
+      "type": "string"
+     },
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "limit": {
+      "description": "Maximum find/link records, 1–200 (default 50)",
+      "type": "number"
+     },
+     "max": {
+      "description": "Total output text/URL character budget, 1–100000 (default 16000)",
+      "type": "number"
+     },
+     "query": {
+      "description": "Case-insensitive substring for find; matches individual text nodes",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "selector": {
+      "description": "One tag/id/class compound root (default body); no attributes, combinators, colons or escapes",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "dom",
+   "usage": "usage: umbra dom <action> [--selector <string>] [--query <string>] [--limit <number>] [--max <number>]"
+  },
+  {
+   "aliases": [],
+   "description": "Save the JSON reads this tab's page made (fetch and XMLHttpRequest GETs answered 2xx with JSON, on the page's own site) as named routes of SITE, so `call SITE ROUTE` (and an MCP tool SITE_ROUTE in new MCP sessions) gets the same data with the browser's session in one request, without the page. Use the site in the tab first, then learn. IDs in a path become parameters; query values whose names look like credentials are dropped. Only the current page's requests are seen: learn on each page whose data you want, before moving on. Reads only: nothing that writes is learned. Learning again adds to the site's routes and updates the same ones. Each new route is read once with the values the page sent, to show its records' key and fields.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "filter": {
+      "description": "Only requests whose URL contains this",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "site": {
+      "description": "Name for the site: lowercase letters, digits and -",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "site"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "learn",
+   "usage": "usage: umbra learn <site> [--filter <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "The routes `learn` saved, for one site or all, as `site route  GET url`: {param}s are required by `call`, query values are defaults. A route whose answer has been seen also shows its records' key and fields. --forget deletes the site's routes.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "forget": {
+      "description": "Delete the site's routes",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "site": {
+      "description": "Only this site",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "routes",
+   "usage": "usage: umbra routes [<site>] [--forget]"
+  },
+  {
+   "aliases": [],
+   "description": "GET a learned route (see `routes`) with the browser's signed-in session and return its JSON, without loading the site's page. --params is a JSON object: every {param} in the route is required; other keys are sent as query values, replacing the learned ones of that name (include for include[]; when a b and a_b were both learned, a_b means a_b and a b is set only by its exact name); an array sends one each. --records answers {key, fields, count, rows} instead: the answer's records, each with a _key (its key field, or a digest of its content), one per line in text; --fields keeps only those fields. Exits 3 if the site answers 401 or 403 (sign in again), 5 for another HTTP error, 4 if the answer is not JSON (signed out, or the site changed: use it in a tab and `learn` again).",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "fields": {
+      "description": "Keep only this field of each record (repeat for more; implies --records)",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "params": {
+      "description": "JSON object of path parameters and query values",
+      "type": "string"
+     },
+     "records": {
+      "description": "Answer the records with their keys and field types instead of the raw JSON",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "route": {
+      "description": "Route name from routes",
+      "type": "string"
+     },
+     "site": {
+      "description": "Site name given to learn",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "site",
+     "route"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "call",
+   "usage": "usage: umbra call <site> <route> [--params <string>] [--records] [--fields <array>]"
+  },
+  {
+   "aliases": [],
+   "description": "Run a command, or wake Claude Code or Codex, when a signed-in page or a learned route changes. add NAME --url URL [--select CSS] | --route SITE/ROUTE [--params JSON], then --run 'shell command' or --wake claude|codex --prompt TEXT (the agent runs locked down: no shell, no MCP servers, no user settings; its answer goes to the triggers log); A route whose answer has rows fires on rows added, changed or removed (stored as `sync` stores them), not on its text; --contains TEXT fires when TEXT appears in the page or JSON instead. Adding reads it once (what is there now never fires) and installs a launch agent that checks every five minutes; remove NAME (the agent goes with the last one); list; check [NAME] checks now. A fired command gets UMBRA_TRIGGER, UMBRA_TRIGGER_SOURCE, UMBRA_TRIGGER_FILE (the new content; for a route of rows, the rows added, changed or removed as JSON lines) and UMBRA_TRIGGER_PROMPT (the prompt, why it fired and that content), runs in the folder it was added from with that PATH, and logs to the triggers log.",
+   "inputSchema": {
+    "properties": {
+     "action": {
+      "description": "add, remove, list or check",
+      "type": "string"
+     },
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "contains": {
+      "description": "Fire when this text appears, not on a change",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "name": {
+      "description": "Trigger name: lowercase letters, digits and -",
+      "type": "string"
+     },
+     "params": {
+      "description": "JSON object of the route's parameters",
+      "type": "string"
+     },
+     "prompt": {
+      "description": "What the agent should do with the new content",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "route": {
+      "description": "Learned route to watch, as SITE/ROUTE",
+      "type": "string"
+     },
+     "run": {
+      "description": "Shell command to run when it fires",
+      "type": "string"
+     },
+     "select": {
+      "description": "CSS selector: watch only that element's text",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "url": {
+      "description": "Page to watch",
+      "type": "string"
+     },
+     "wake": {
+      "description": "claude or codex: run it once, locked down, with --prompt",
+      "type": "string"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "type": "object"
+   },
+   "mcp": false,
+   "name": "trigger",
+   "usage": "usage: umbra trigger <action> [<name>] [--url <string>] [--select <string>] [--route <string>] [--params <string>] [--contains <string>] [--run <string>] [--wake <string>] [--prompt <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "Learn a whole site's JSON reads from the page this tab is on: runs `learn SITE` here, then loads the site's links (same host only) one page at a time in a scratch tab, breadth first, letting each page settle and learning it, until --pages pages. The tab you are on is never navigated. Pages that share a URL pattern (/courses/1, /courses/2) are visited once. Safe on signed-in sessions: links are only loaded, never clicked, and links that look like actions (log out, delete, pay, confirm, unsubscribe…), sign-in pages, files (pdf, zip, csv…), other sites and same-page anchors are skipped, and a redirect or refresh to such an address is refused before it is requested. Stops with exit 3 if a page lands on a sign-in wall; what it learned is kept either way. Then `routes SITE` and `call SITE ROUTE`.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "filter": {
+      "description": "Only follow links whose URL contains this (stay under a section)",
+      "type": "string"
+     },
+     "pages": {
+      "description": "Most pages to visit, counting this one (default 20, at most 100)",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "site": {
+      "description": "Name for the site, as for learn: lowercase letters, digits and -",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "site"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "explore",
+   "usage": "usage: umbra explore <site> [--pages <number>] [--filter <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "Save the visible forms on this tab's page as actions of SITE, so `act SITE ACTION` fills (and with --submit, submits) one in a single call. Each action keeps the page URL (IDs become {params}, query dropped), the method, the action path, how to find the form again, its fields (name, label, type, required, options) and its submit button's label; never what the fields hold. Hidden inputs are left to the page (it keeps its own CSRF tokens). Forms asking for a password, a one-time code or a file, and log-out forms, are never learned. A page without forms saves nothing and is not an error. Learning again updates the same actions.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "site": {
+      "description": "Name for the site: lowercase letters, digits and -",
+      "type": "string"
+     },
+     "tab": {
+      "description": "Tab to act on (default: the current tab)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "site"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "learn-forms",
+   "usage": "usage: umbra learn-forms <site>"
+  },
+  {
+   "aliases": [],
+   "description": "The form actions `learn-forms` saved, for one site or all, as `site action  METHOD page  fields` (* marks a required field; {param}s in the page are required by `act --params`). --forget deletes the site's actions.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "forget": {
+      "description": "Delete the site's form actions",
+      "type": "boolean"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "site": {
+      "description": "Only this site",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "forms",
+   "usage": "usage: umbra forms [<site>] [--forget]"
+  },
+  {
+   "aliases": [],
+   "description": "Run a form action learned by learn-forms: load its page in a tab (default act-SITE), find the form again (same action path, method and fields), and fill --values (a JSON object, field name → value: text, an option's value or label for a select or radio, true or false for a checkbox, a list for several) with native input. Without --submit it only fills and returns a preview: each field's value read back, validation messages, and the button it would press; the page's own navigations are refused while it fills (listed as blocked), though a page script's fetch autosave can't be. With --submit it presses only the learned button and returns the page it led to, what changed and any message the page showed. Refuses unknown fields, and credential-like names: containing token, secret, passw, csrf, xsrf, sessid, sessionid, apikey, credential, signature, nonce, jwt, verifier or passcode, or with the word pass, otp, pin, session, sid, auth, ticket, sig, mfa or totp (code, state and key fill). Exits 4 if the form is gone or its button changed (learn-forms again) or several forms match (ambiguous).",
+   "inputSchema": {
+    "properties": {
+     "action": {
+      "description": "Action name from forms",
+      "type": "string"
+     },
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "params": {
+      "description": "JSON object of the page's {params}",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "site": {
+      "description": "Site name given to learn-forms",
+      "type": "string"
+     },
+     "submit": {
+      "description": "Press the submit button (otherwise only fill and preview)",
+      "type": "boolean"
+     },
+     "tab": {
+      "description": "Tab to work in (default: act-SITE, created if new)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     },
+     "values": {
+      "description": "JSON object of field name → value",
+      "type": "string"
+     }
+    },
+    "required": [
+     "site",
+     "action"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "act",
+   "usage": "usage: umbra act <site> <action> [--values <string>] [--params <string>] [--submit] [--tab <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "Store a learned route's rows (see `routes`) in Umbra's local database, fetched with the browser's signed-in session, so `query` answers from them without a tab. Without ROUTE, syncs every route of SITE that needs no params (the others are listed as skipped). --params gives path params and query values as for `call`; --each runs a read-only SQL query and syncs ROUTE once per result row with its columns as params (at most 200), e.g. --each \"select id as course_id from canvas_courses\". Each route becomes a view SITE_ROUTE (- becomes _). Replies added/changed/removed/unchanged per route; `changes` lists them. Exits 3 when signed out (rows already stored are kept).",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "each": {
+      "description": "Read-only SQL whose rows' columns are the params of one call each",
+      "type": "string"
+     },
+     "params": {
+      "description": "JSON object of path parameters and query values",
+      "type": "string"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "route": {
+      "description": "Route name from routes (default: every route that needs no params)",
+      "type": "string"
+     },
+     "site": {
+      "description": "Site name given to learn",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "site"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "sync",
+   "usage": "usage: umbra sync <site> [<route>] [--params <string>] [--each <string>]"
+  },
+  {
+   "aliases": [],
+   "description": "Read Umbra's local database (rows stored by `sync`) with one SQL SELECT; `tables` lists the views SITE_ROUTE and their columns. Each view has _key, _updated, a column per param and per JSON field; the raw tables are records (row JSON, removed time) and changes. JSON fields work with json_extract(). Read-only: writes, ATTACH, PRAGMA writes and several statements are refused (exit 64).",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "limit": {
+      "description": "Most rows to return (default 200)",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "sql": {
+      "description": "One SELECT (or WITH … SELECT) statement",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [
+     "sql"
+    ],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "query",
+   "usage": "usage: umbra query <sql> [--limit <number>]"
+  },
+  {
+   "aliases": [],
+   "description": "What `sync` found added, changed or removed in Umbra's local database, newest first: for every site, one SITE, or SITE/ROUTE. Each change carries the row (the removed row for removed).",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "limit": {
+      "description": "Most changes to return (default 200)",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "since": {
+      "description": "An ISO time, or how far back: 30m, 1h, 2d (default 1d)",
+      "type": "string"
+     },
+     "source": {
+      "description": "SITE or SITE/ROUTE (default: all)",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "changes",
+   "usage": "usage: umbra changes [<source>] [--since <string>] [--limit <number>]"
+  },
+  {
+   "aliases": [],
+   "description": "The views `query` can read in Umbra's local database, one per synced route (SITE_ROUTE): columns, row count and last sync time.",
+   "inputSchema": {
+    "properties": {
+     "agent": {
+      "description": "Agent owning the task and any tab lease",
+      "type": "string"
+     },
+     "deadline": {
+      "description": "Absolute UNIX time after which the request must not start",
+      "type": "number"
+     },
+     "request": {
+      "description": "Caller-chosen request ID for status and cancellation",
+      "type": "string"
+     },
+     "task": {
+      "description": "Task owning the request and any tab lease",
+      "type": "string"
+     },
+     "timeout": {
+      "description": "Seconds before the command gives up",
+      "type": "number"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "mcp": true,
+   "name": "tables",
+   "usage": "usage: umbra tables"
+  }
+ ]
+}

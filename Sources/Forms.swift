@@ -83,7 +83,7 @@ private struct SeenForm: Decodable {
 /// selector only it matches) or read (a form's values, validation and the page's messages).
 /// The form's own properties are read through attributes and the prototype, since a control named id,
 /// action or elements shadows them.
-private let formsJS = #"""
+let formsJS = #"""
 const text = s => String(s || '').replace(/\s+/g, ' ').trim();
 const shown = el => el.checkVisibility({ checkVisibilityCSS: true }) && el.getClientRects().length > 0;
 const elementsOf = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'elements').get;
@@ -117,9 +117,10 @@ const methodOf = f => (f.getAttribute('method') || 'get').toUpperCase();
 const pathFits = (tpl, path) => new RegExp('^' + tpl.split(/\{[^}]*\}/).map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^/]+') + '$').test(path);
 const sameFields = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 const OTP = /(^|[^a-z])(otp|totp|mfa|2fa)([^a-z]|$)|one.?time|verif\w*.?code|passcode/i;
+const words = s => s.replace(/([a-z0-9])([A-Z])/g, '$1 $2');  // otpCode reads as otp Code: the OTP check is case-blind
 const OUT = /(log|sign)[-_ ]?(out|off)/i;
 const refused = f => [...elementsOf.call(f)].some(e => e.type === 'password' || e.type === 'file'
-    || /one-time-code/i.test(e.getAttribute('autocomplete') || '') || (e.type !== 'hidden' && OTP.test(`${e.name} ${e.id}`)))
+    || /one-time-code/i.test(e.getAttribute('autocomplete') || '') || (e.type !== 'hidden' && OTP.test(words(`${e.name} ${e.id}`))))
   || OUT.test(f.getAttribute('action') || '') || OUT.test(submitLabel(submitOf(f)));
 const HEAD = 'h1,h2,h3,h4,h5,h6,[role=heading]';
 const heading = f => {
@@ -357,7 +358,7 @@ private func validSite(_ site: String) -> Bool {
 /// name those words alone don't refuse it.
 private let credentialWords: Set = ["pass", "passcode", "otp", "pin", "session", "sid", "auth", "ticket", "sig", "mfa", "totp"]
 
-private func credential(_ name: String) -> Bool {
+func credential(_ name: String) -> Bool {
     let letters = name.lowercased().filter(\.isLetter)
     var words: [String] = [], word = ""
     for c in name {
@@ -435,7 +436,7 @@ func formCommands() -> [Command] {
             reply(.success(["sites": chosen.map { site, forms in ["site": site, "actions": forms.sorted { $0.key < $1.key }.map { summary($0.key, $0.value) }] },
                             "text": lines.isEmpty ? "no forms learned; open a page with a form, then `umbra learn-forms SITE`" : lines.joined(separator: "\n")]))
         },
-        Command(name: "act", help: "Run a form action learned by learn-forms: load its page in a tab (default act-SITE), find the form again (same action path, method and fields), and fill --values (a JSON object, field name → value: text, an option's value or label for a select or radio, true or false for a checkbox, a list for several) with native input. Without --submit it only fills and returns a preview: each field's value read back, validation messages, and the button it would press; the page's own navigations are refused while it fills (listed as blocked), though a page script's fetch autosave can't be. With --submit it presses only the learned button and returns the page it led to, what changed and any message the page showed. Refuses unknown fields, and credential-like names: containing token, secret, passw, csrf, xsrf, sessid, sessionid, apikey, credential, signature, nonce, jwt or verifier, or with the word pass, passcode, otp, pin, session, sid, auth, ticket, sig, mfa or totp (code, state and key fill). Exits 4 if the form is gone or its button changed (learn-forms again) or several forms match (ambiguous).",
+        Command(name: "act", help: "Run a form action learned by learn-forms: load its page in a tab (default act-SITE), find the form again (same action path, method and fields), and fill --values (a JSON object, field name → value: text, an option's value or label for a select or radio, true or false for a checkbox, a list for several) with native input. Without --submit it only fills and returns a preview: each field's value read back, validation messages, and the button it would press; the page's own navigations are refused while it fills (listed as blocked), though a page script's fetch autosave can't be. With --submit it presses only the learned button and returns the page it led to, what changed and any message the page showed. Refuses unknown fields, and credential-like names: containing token, secret, passw, csrf, xsrf, sessid, sessionid, apikey, credential, signature, nonce, jwt, verifier or passcode, or with the word pass, otp, pin, session, sid, auth, ticket, sig, mfa or totp (code, state and key fill). Exits 4 if the form is gone or its button changed (learn-forms again) or several forms match (ambiguous).",
                 params: [Param(name: "site", kind: .string, help: "Site name given to learn-forms", required: true, positional: true),
                          Param(name: "action", kind: .string, help: "Action name from forms", required: true, positional: true),
                          Param(name: "values", kind: .string, help: "JSON object of field name → value"),
@@ -476,15 +477,13 @@ func formCommands() -> [Command] {
             }
             // The tab is this request's while it runs, as a command's own tab is (see Runtime.drain).
             let operation = args.operation
-            tab.busy += 1; tab.operation = operation
+            let hold = tab.hold(operation)
             if let operation {
                 engine.runtime.onCancel(operation) { [weak tab] in tab?.cancelOperation() }
-                engine.runtime.onFinish(operation) { [weak tab] in
-                    guard let tab else { return }; tab.busy = max(0, tab.busy - 1); tab.operation = nil; tab.lastUsed = Date()
-                }
+                engine.runtime.onFinish(operation, hold.release)
             }
             let run = { (command: String, input: [String: Any], done: @escaping Reply) in
-                lookup(command)!.run(Args(values: input.merging(["tab": tabName]) { $1 }), engine, done)
+                engine.runtime.nested(command, input.merging(["tab": tabName]) { $1 }, of: args, done)
             }
             let others = (all[site] ?? [:]).filter { $0.key != name && $0.value.url == form.url && $0.value.action != nil }.values
                 .map { ["action": $0.action!, "method": $0.method, "submit": $0.submit, "fields": $0.fields.map(\.name)] as [String: Any] }

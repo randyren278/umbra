@@ -191,8 +191,13 @@ extension Tab {
         let delivered = kind == "Key" ? { self.afterKeysSeen(guarded) } : guarded
         let selector = NSSelectorFromString("_doAfterProcessingAllPending\(kind)Events:")
         guard web.responds(to: selector) else { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: delivered) }
-        let block: @convention(block) () -> Void = delivered
+        // A private completion with no promise to run: macOS 15's WebKit never ran it for a held-button drag, and drag hung
+        // to its deadline. Whichever comes first, it or a second, goes on, once.
+        var gone = false
+        let once = { if !gone { gone = true; delivered() } }
+        let block: @convention(block) () -> Void = once
         web.perform(selector, with: block)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: once)
     }
 
     /// A native click at a point the library reported.
@@ -324,14 +329,13 @@ func settled(_ tab: Tab, limit: Double = 5, _ then: @escaping () -> Void) {
 /// Retries `prepare` until the target is actionable (attached, visible, enabled, in view, not
 /// covered) or the deadline passes, then answers with where to act. With `absent`, a target still
 /// missing once the page has settled (loaded, no fetch or XHR under way, no DOM change for `absent`
-/// seconds) fails at once: a step of a batch or recipe. A page that never settles fails after three
+/// seconds) fails at once: a step of a batch or workflow. A page that never settles fails after three
 /// times that. A target the page renders a moment later (after a timer or a fetch) is still waited for.
 func locate(_ tab: Tab, _ args: [String: Any], until deadline: Date, absent: Double? = nil, done: @escaping (Result<[String: Any], UmbraError>) -> Void) {
     var tries = 0
     var missing: Date?
     let started = Date(), operation = tab.operation
     var args = args
-    if let learn = tab.extras["learn"] { args["learn"] = learn }  // an agent's action Umbra is learning from (Recipes)
     if tab.extras["track"] != nil { args["track"] = true }  // an action that will report what it changed
     func attempt() {
         guard operation == tab.operation else { return }
@@ -342,7 +346,6 @@ func locate(_ tab: Tab, _ args: [String: Any], until deadline: Date, absent: Dou
             case .success(let info):
                 switch info["status"] as? String {
                 case "ok":
-                    if let learned = info["learn"] { tab.extras["learned"] = learned }
                     if info["healed"] as? Bool == true { tab.extras["healed"] = [info["healedFrom"] as? String ?? "", info["ref"] as? String ?? ""] }
                     return done(.success(info))
                 case "error": return done(.failure(UmbraError(64, info["message"] as? String ?? "can't act on that")))
@@ -627,38 +630,24 @@ func typeInto(_ tab: Tab, _ args: Args, target: String, text: String, clear: Boo
 }
 
 /// Actions on one tab run one at a time in arrival order: an agent's parallel tool calls must not
-/// interleave their mouse and key events. A stuck action frees the tab after `limit` seconds.
-final class ActionQueue {
-    var busy = false
-    var waiting: [() -> Void] = []
-}
-
+/// interleave their mouse and key events. A stuck action frees the tab after `limit` seconds, and
+/// its answer, if it ever comes, is dropped.
 func serial(_ tab: Tab, limit: Double, _ reply: @escaping Reply, _ body: @escaping (@escaping Reply) -> Void) {
-    let queue = tab.extras["actions"] as? ActionQueue ?? ActionQueue()
-    tab.extras["actions"] = queue
+    let actions = tab.extras["actions"] as? Gate ?? Gate()
+    tab.extras["actions"] = actions
     let operation = tab.operation
-    let start = {
+    actions.run("", timeout: limit) { turn in
         guard operation == tab.operation, operation.map(tab.engine.runtime.isActive) ?? true else {
             reply(.failure(UmbraError(2, "request interrupted")))
-            if !queue.waiting.isEmpty { queue.waiting.removeFirst()() }
-            return
+            return turn.release()
         }
-        queue.busy = true
-        var finished = false
-        let next = {
-            guard !finished else { return }
-            finished = true
-            queue.busy = false
-            if !queue.waiting.isEmpty { queue.waiting.removeFirst()() }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + limit, execute: next)
-        if let operation = tab.operation { tab.engine.runtime.onCancel(operation, next) }
+        if let operation { tab.engine.runtime.onCancel(operation, turn.release) }
         body { result in
-            guard !finished else { return }
-            reply(result); next()
+            guard turn.held else { return }
+            reply(result)
+            turn.release()
         }
     }
-    if queue.busy { queue.waiting.append(start) } else { start() }
 }
 
 /// Marks the tab dirty after a form edit that left the page in place: FormState counts only trusted
@@ -868,7 +857,7 @@ func interactCommands() -> [Command] {
                                     if now["picker"] as? Bool == true {
                                         return reply(.failure(UmbraError(64, "\(label(now)) has focus, and that key would open a native popup; use select or fill instead")))
                                     }
-                                    rest.removeFirst()
+                                    guard rest.popFirst() != nil else { return invariant(false, "press: a picker check answered twice") }
                                     tab.press(key)
                                     next(finished)
                                 }

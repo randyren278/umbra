@@ -1,0 +1,36 @@
+# swift-format findings per file (scripts/lint.py --format). A count may only fall; then run
+# scripts/lint.py --format --update-baseline. file<TAB>rule<TAB>count
+API.swift	NeverForceUnwrap	4
+Activity.swift	NeverForceUnwrap	2
+CaptureObserve.swift	NeverForceUnwrap	3
+CaptureObserve.swift	NeverUseForceTry	1
+CoreCommands.swift	NeverForceUnwrap	5
+Database.swift	NeverForceUnwrap	30
+Engine.swift	NeverForceUnwrap	1
+Events.swift	NeverForceUnwrap	5
+Explore.swift	NeverForceUnwrap	2
+Forms.swift	NeverForceUnwrap	8
+Frames.swift	NeverForceUnwrap	1
+Home.swift	NeverForceUnwrap	4
+Inspector.swift	NeverForceUnwrap	1
+Interact.swift	NeverForceUnwrap	2
+LoginPage.swift	NeverForceUnwrap	1
+Logo.swift	NeverForceUnwrap	1
+MCP.swift	NeverForceUnwrap	1
+MCP.swift	NeverUseForceTry	1
+OneShot.swift	NeverForceUnwrap	1
+OneShot.swift	NeverUseForceTry	1
+ProcessMetrics.swift	NeverForceUnwrap	2
+Records.swift	NeverForceUnwrap	2
+Resources.swift	NeverUseImplicitlyUnwrappedOptionals	1
+Routes.swift	NeverForceUnwrap	16
+Server.swift	NeverForceUnwrap	1
+SignIn.swift	NeverForceUnwrap	6
+Store.swift	NeverForceUnwrap	2
+Triggers.swift	NeverForceUnwrap	6
+Triggers.swift	NeverUseForceTry	1
+Update.swift	NeverForceUnwrap	1
+Update.swift	NeverUseImplicitlyUnwrappedOptionals	1
+main.swift	NeverForceUnwrap	7
+main.swift	NeverUseForceTry	3
+main.swift	NeverUseImplicitlyUnwrappedOptionals	1

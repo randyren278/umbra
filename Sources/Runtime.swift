@@ -51,8 +51,9 @@ final class Runtime {
         var onFinish: [() -> Void] = []
         var failureDetails: (() -> [String: Any])?
         var timer: DispatchSourceTimer?
+        var hold: Hold?
         var finished = false
-        var coordinator: Bool { ["batch", "workflow", "replay", "recipe", "do", "habits", "events", "diagnose", "keep-signed-in"].contains(command.name) }
+        var coordinator: Bool { ["batch", "workflow", "habits", "events", "diagnose", "keep-signed-in"].contains(command.name) }
         init(_ id: String, _ operation: String, _ command: Command, _ args: Args, _ tab: Tab?, _ lane: String, _ deadline: Date, _ reply: @escaping Reply) {
             self.id = id; self.operation = operation; self.command = command; self.args = args; self.tab = tab
             self.lane = lane; self.deadline = deadline; self.reply = reply
@@ -120,6 +121,7 @@ final class Runtime {
     }
 
     func submit(_ command: Command, _ input: Args, _ reply: @escaping Reply) {
+        let reply = Once("\(command.name) answered its client twice", reply).call
         if let parentID = input.string("_parent") {
             guard let parent = jobs.first(where: { $0.id == parentID && !$0.finished && $0.deadline > Date() }),
                   input.string("_parentOperation").map({ $0 == parent.operation }) ?? true,
@@ -189,7 +191,7 @@ final class Runtime {
         values["request"] = id
         let lane = command.name == "api" ? "api:\(input.string("name") ?? "")"
             : tab.map { ($0.extras["apiSession"] as? String).map { "api:\($0)" } ?? "tab:\($0.name)" }
-                ?? (["batch", "workflow", "replay", "recipe", "do", "habits"].contains(command.name) ? "coordinator:\(id)" : "global:\(id)")
+                ?? (["batch", "workflow", "habits"].contains(command.name) ? "coordinator:\(id)" : "global:\(id)")
         let job = Job(id, operation, command, Args(values: values), tab, lane, deadline, reply)
         jobs.append(job)
         peakQueued = max(peakQueued, jobs.filter { $0.started == nil }.count)
@@ -236,25 +238,17 @@ final class Runtime {
                 guard engine.tabs.contains(where: { $0 === tab }) else { finish(job, .failure(UmbraError(64, "target tab closed before request started"))); continue }
                 if let error = ownerError(tab, job.args) { finish(job, .failure(error)); continue }
                 guard tab.handoff == nil || job.command.name == "handoff" else { finish(job, .failure(UmbraError(1, "tab is under human control"))); continue }
-                tab.busy += 1
-                tab.operation = job.operation
+                job.hold = tab.hold(job.operation)
             }
             job.started = Date(); if !job.coordinator { active += 1 }
             peakActive = max(peakActive, active)
             let execute = { [weak self, weak job] in
                 guard let self, let job, !job.finished else { return }
-                Recipes.before(job.command.name, job.args, job.tab) { [weak self, weak job] in
-                    guard let self, let job, !job.finished else { return }
-                    job.command.run(job.args, self.engine) { [weak self, weak job] result in
-                        guard let self, let job else { return }
-                        guard case .success(let value) = result else { Recipes.failed(job.command.name, job.args, job.tab); return self.finish(job, result) }
-                        Habits.note(job.command.name, job.args, value)
-                        Recipes.after(job.command.name, job.args, job.tab, value) { [weak self, weak job] in
-                            guard let self, let job else { return }
-                            self.finish(job, result)
-                        }
-                    }
-                }
+                job.command.run(job.args, self.engine, Once("\(job.command.name) replied twice") { [weak self, weak job] result in
+                    guard let self, let job else { return }
+                    if case .success(let value) = result { Habits.note(job.command.name, job.args, value) }
+                    self.finish(job, result)
+                }.call)
             }
             if let tab = job.tab {
                 let native = ["click", "fill", "type", "press", "select", "check", "uncheck", "hover", "scroll", "drag", "upload", "focus", "pointer"]
@@ -307,12 +301,8 @@ final class Runtime {
                 finish(child, .failure(UmbraError(2, "parent request interrupted")), interrupt: true)
             }
         }
-        if job.started != nil, let tab = job.tab {
-            if interrupt { tab.cancelOperation() }
-            tab.busy = max(0, tab.busy - 1)
-            tab.operation = nil
-            tab.lastUsed = Date()
-        }
+        if interrupt, job.started != nil, let tab = job.tab { tab.cancelOperation() }
+        job.hold?.release()
         completed += 1
         var record = job.json
         record["state"] = interrupt ? "interrupted" : "completed"
@@ -388,6 +378,15 @@ final class Runtime {
     func run(command name: String, args: [String: Any], reply: @escaping Reply) {
         guard let command = lookup(name) else { return reply(.failure(UmbraError(64, "unknown command: \(name)"))) }
         submit(command, Args(values: args), reply)
+    }
+
+    /// Runs another command as a step of the caller's request: under the caller's operation, agent and
+    /// task, so it shares that request's tab, deadline and cancellation instead of queueing behind it.
+    func nested(_ name: String, _ values: [String: Any], of caller: Args, _ reply: @escaping Reply) {
+        guard let command = lookup(name) else { return reply(.failure(UmbraError(1, "no command named \(name)"))) }
+        var values = values
+        for key in ["_operation", "agent", "task"] { values[key] = caller.values[key] }
+        command.run(Args(values: values), engine, Once("\(name) replied twice", reply).call)
     }
 
     func snapshot() -> [String: Any] {

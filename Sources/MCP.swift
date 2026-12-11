@@ -261,7 +261,7 @@ func runMCP() -> Never {
                 return timer
             }()
             calls.enter()
-            Thread.detachNewThread {
+            Thread.detachNewThread { [arguments] in
                 var values = arguments.filter { !($0.value is NSNull) }  // models send null for "not given"
                 values["cwd"] = values["cwd"] ?? FileManager.default.currentDirectoryPath  // relative paths mean the client's directory
                 let problem = argumentProblem(command, values)

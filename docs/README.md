@@ -29,5 +29,5 @@ Install Umbra, add an account, then use the same signed-in session from your she
 - [Architecture](how-it-works.md)
 - [Security and limitations](security.md)
 - [Evaluations, comparisons and all recorded data](evaluation/README.md): [command latency](evaluation/latency/README.md), [idle-tab memory](evaluation/memory/README.md), and [external agent tasks](evaluation/miniwob/2026-10-13/RESULTS.md)
-- [Testing, development and graphics](development.md)
+- [Testing, development and graphics](development.md), [test tiers](testing.md) and [test evidence](testing-evidence.md)
 - [Penumbra design guide](design.md)

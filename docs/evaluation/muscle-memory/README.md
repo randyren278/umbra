@@ -1,5 +1,7 @@
 # Muscle memory: the third run of a task
 
+Task learning and recipe replay were removed from Umbra on 2026-12-11; this page and its data are kept as a historical record.
+
 Task learning and replay are deprecated for the regular release. In the paired Northwind agent evaluation, both builds passed all 14 tasks and used a median of 11 tool calls on the third attempts. The notes below describe the experimental implementation. To reproduce it, set `UMBRA_EXPERIMENTAL_LEARNING=1` before starting a disposable named profile and use the same setting for its commands.
 
 An agent shouldn't decide every step of a task it has already done. Umbra watches agents work, and a

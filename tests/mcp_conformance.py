@@ -61,7 +61,7 @@ def store_dir(name):
 
 def environment(profile):
     assert profile.startswith('mcp-') and store_dir(profile).name != REAL_STORE, 'never the default store'
-    return dict(os.environ, UMBRA_PROFILE=profile, UMBRA_IDLE='60', UMBRA_SITES=str(NO_SITES))
+    return dict(os.environ, UMBRA_PROFILE=profile, UMBRA_IDLE='60', UMBRA_SITES=str(NO_SITES), UMBRA_CHECK='1')
 
 
 def umbra(*args, profile=PROFILE, timeout=60):
@@ -132,6 +132,15 @@ def cleanup():
             time.sleep(0.1)
     alive = daemons()
     left = []
+    # As in test_umbra.py: keep the daemon logs (UMBRA_EVIDENCE) and fail on a trap or a broken invariant.
+    for name in (PROFILE, COLD):
+        for path in (SUPPORT / f'daemon-{name}.log', SUPPORT / f'activity-{name}.jsonl'):
+            if os.environ.get('UMBRA_EVIDENCE') and path.exists():
+                kept = Path(os.environ['UMBRA_EVIDENCE']) / 'mcp_conformance' / name
+                kept.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, kept)
+    broken = [f'{log.name}: {line}' for name in (PROFILE, COLD) for log in SUPPORT.glob(f'*-{name}.log')
+              for line in log.read_text(errors='replace').splitlines() if 'Fatal error' in line or line.startswith('invariant:')]
     # A WebKit helper can outlive its daemon by a moment, so check the stores stay gone.
     for _ in range(5 if not alive else 0):
         for name in (PROFILE, COLD):
@@ -148,7 +157,9 @@ def cleanup():
     cleaned = not left
     print(f'cleanup: left behind {", ".join(left)}' if left else
           f'cleanup: every daemon exited; removed the stores and files of {PROFILE} and {COLD}', file=sys.stderr)
-    return left
+    if broken:
+        print('cleanup: the daemon logs show\n' + '\n'.join(broken), file=sys.stderr)
+    return broken + left
 
 
 def tearDownModule():

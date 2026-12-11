@@ -8,3 +8,6 @@ build-*/
 bench/site_apis/campus.json
 bench/site_apis/result-*.json
 bench/site_apis/summary.json
+
+# tests/run.sh writes each suite's latest seconds here
+tests/.times

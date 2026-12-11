@@ -13,6 +13,9 @@ import test_umbra as base
 from server import Server
 
 PROPERTY = re.compile(r'^[a-zA-Z0-9_.-]{1,64}$')
+# The deadline tests run explore's waits at a fifth (UMBRA_TIME_SCALE): a 6 s load cap, a 12 s margin.
+SCALE = 0.2
+FAST = {'UMBRA_TIME_SCALE': str(SCALE)}
 
 
 def page(title, links=(), fetches=()):
@@ -68,7 +71,7 @@ class ExploreTests(base.UmbraCase):
         srv.page('/slow', page('slow', ['/stall', '/fine']))
         srv.route('/stall')(lambda h: h.stall())
         srv.page('/lag', page('lag', ['/lagging']))
-        srv.route('/lagging')(lambda h: (time.sleep(20), h.reply(200, page('lagging', [], ['/api/v1/flaky']))))
+        srv.route('/lagging')(lambda h: (time.sleep(20 * SCALE), h.reply(200, page('lagging', [], ['/api/v1/flaky']))))
         srv.route('/api/v1/flaky')(lambda h: h.stall() if len(srv.requests('/api/v1/flaky')) > 1 else h.reply(200, '[{"id": 1}]', 'application/json'))
 
     @classmethod
@@ -87,8 +90,9 @@ class ExploreTests(base.UmbraCase):
         self.assertExit(r, code)
         return json.loads(r.out or r.err)
 
-    def visit(self, path):
-        self.assertExit(self.umbra('open', self.srv.url(path), '--tab', 'work'), 0)
+    def visit(self, path, env=None):
+        """Opens path in tab work; the first command starts the daemon, so env here is the daemon's."""
+        self.assertExit(self.umbra('open', self.srv.url(path), '--tab', 'work', env=env), 0)
         self.assertExit(self.umbra('wait', '--idle', '--tab', 'work'), 0)
 
     def requested(self, path):
@@ -190,18 +194,19 @@ class ExploreTests(base.UmbraCase):
             self.assertEqual((route.get('key'), set(route.get('fields') or ())), ('id', {'id', 'name'}), name)
 
     def test_a_slow_page_still_answers_with_what_was_learned_before_the_deadline(self):
-        self.visit('/slow')
-        r = self.umbra('explore', 'site', '--tab', 'work', '--timeout', '70', '--json', timeout=120)
+        # 15 s leaves room for one page (more than the 12 s margin) but not a second after a 6 s stall.
+        self.visit('/slow', env=FAST)
+        r = self.umbra('explore', 'site', '--tab', 'work', '--timeout', '15', '--json', timeout=120)
         self.assertExit(r, 0)
         done = json.loads(r.out)
         self.assertEqual(done['stopped'], 'time')
-        self.assertIn('error', done['pages'][-1])
-        self.assertLess(r.elapsed, 45)
+        self.assertEqual(done['pages'][-1]['error'], 'the page did not load within 6 seconds')
+        self.assertLess(r.elapsed, 12, 'stopped once no page could fit, not at the deadline')
         self.assertEqual([t['tab'] for t in self.tabs()], ['work'])
 
     def test_a_page_whose_learning_runs_past_the_deadline_still_answers(self):
-        self.visit('/lag')
-        r = self.umbra('explore', 'site', '--tab', 'work', '--timeout', '65', '--json', timeout=120)
+        self.visit('/lag', env=FAST)
+        r = self.umbra('explore', 'site', '--tab', 'work', '--timeout', '15', '--json', timeout=120)
         self.assertExit(r, 0)
         self.assertEqual(json.loads(r.out)['stopped'], 'time')
         self.assertEqual(len(self.requested('/api/v1/flaky')), 2, 'learn was still sampling')

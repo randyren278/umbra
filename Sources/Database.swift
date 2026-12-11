@@ -390,7 +390,7 @@ func databaseCommands() -> [Command] {
                 values["each"] = nil
                 values["route"] = name
                 values["params"] = params
-                lookup("call")!.run(Args(values: values), engine) { result in
+                engine.runtime.nested("call", values, of: args) { result in
                     do {
                         let found = try store(name, params, result.get()["data"] ?? NSNull())
                         if counts[name] == nil { order.append(name) }

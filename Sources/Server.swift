@@ -11,6 +11,8 @@ let idleLimit = environment["UMBRA_IDLE"].flatMap(Double.init) ?? 900
 // and Umbra never comes forward or shows a Dock icon, so the person at the Mac can keep working.
 let unseen = environment["UMBRA_UNSEEN"] == "1"
 let startedAt = Date()
+/// The longest a stopping daemon takes to exit: persisting cookies gets this long, then it exits anyway.
+let exitCap = 5.0
 
 /// JSON-safe copy of a value that came from WebKit (dates, data and other objects included).
 func jsonSafe(_ value: Any) -> Any {
@@ -67,20 +69,20 @@ final class Daemon {
     let connections = DispatchSemaphore(value: runtimeLimit("UMBRA_CONNECTIONS", 64, 2...1024))
     let connectionLock = NSLock()
     var activeConnections = 0
+    var connected: Int { connectionLock.lock(); defer { connectionLock.unlock() }; return activeConnections }
 
     func run() -> Never {
         // A client that hangs up mid-reply must not take every tab down with it.
         signal(SIGPIPE, SIG_IGN)
         SignInWindow.engine = engine
-        engine.runtime.connectionCount = { [weak self] in
-            guard let self else { return 0 }
-            self.connectionLock.lock(); defer { self.connectionLock.unlock() }
-            return self.activeConnections
-        }
-        // One daemon per profile: a second one bows out before touching the socket, after
-        // giving a stopping predecessor a moment to let go.
+        engine.runtime.connectionCount = { [weak self] in self?.connected ?? 0 }
+        // One daemon per profile: a second one bows out before touching the socket. One already
+        // serving answers the client; a stopping one (its socket gone) gets its whole exit cap to let
+        // go, since the client spawns only once and giving up sooner would leave it no daemon at all.
         var owned = takeLock("daemon", wait: false)
-        for _ in 0..<40 where owned == nil {
+        let patience = Date().addingTimeInterval(exitCap + 1)
+        while owned == nil, Date() < patience {
+            if let fd = daemonConnection().fd { close(fd); exit(0) }
             usleep(50_000)
             owned = takeLock("daemon", wait: false)
         }
@@ -119,8 +121,11 @@ final class Daemon {
         Timer.scheduledTimer(withTimeInterval: min(15, max(1, idleLimit / 8)), repeats: true) { _ in
             self.engine.rest(after: idleLimit)
             if !self.engine.tabs.isEmpty { self.engine.attend(knownSites().filter { $0.keepSignedIn == true }) }
-            let busy = self.inFlight > 0 || SignInWindow.handingOff() || SignInWindow.shown != nil || self.engine.tabs.contains { $0.dirty || $0.activeDownloads > 0 || self.engine.runtime.lease($0) != nil }
+            // A client connected counts as work: its request may be on its way or queued for main.
+            let busy = self.inFlight > 0 || self.connected > 0 || SignInWindow.handingOff() || SignInWindow.shown != nil || self.engine.tabs.contains { $0.dirty || $0.activeDownloads > 0 || self.engine.runtime.lease($0) != nil }
             if !busy, Date().timeIntervalSince(self.lastUsed) > idleLimit {
+                invariant(self.engine.runtime.jobs.isEmpty, "idle exit with \(self.engine.runtime.jobs.count) request(s) pending")
+                for tab in self.engine.tabs { invariant(tab.busy == 0, "idle exit with tab \(tab.name) busy \(tab.busy)") }
                 unlink(socketPath)  // a command arriving now starts the next daemon instead of waiting on this one
                 Updates.installStaged()
                 self.shutdown()
@@ -144,7 +149,7 @@ final class Daemon {
     func shutdown() {
         unlink(socketPath)
         persist { exit(0) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { exit(0) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + exitCap) { exit(0) }
     }
 
     /// One thread per connection; its requests run in order, on the main thread.
@@ -203,6 +208,7 @@ final class Daemon {
         inFlight += 1
         engine.runtime.submit(command, args) { result in
             self.inFlight -= 1
+            invariant(self.inFlight >= 0, "inFlight fell to \(self.inFlight)")
             if used { self.lastUsed = Date() }
             switch result {
             case .success(let value): reply(["id": id, "ok": true, "result": value])

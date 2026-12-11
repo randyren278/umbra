@@ -32,7 +32,7 @@ func writeRoutes(_ routes: Routes) throws {
 
 /// Query names that would replay someone's credentials or a one-time value: names containing a
 /// telltale stem (access_token, X-Amz-Credential, PHPSESSID), or that are a short ambiguous word.
-let secretStems = ["token", "secret", "passw", "csrf", "xsrf", "sessid", "sessionid", "apikey", "credential", "signature", "nonce", "jwt", "verifier"]
+let secretStems = ["token", "secret", "passw", "csrf", "xsrf", "sessid", "sessionid", "apikey", "credential", "signature", "nonce", "jwt", "verifier", "passcode"]
 private let secretWords: Set = ["code", "state", "key", "auth", "sig", "sid", "ticket", "session", "pass", "otp"]
 
 func secret(_ name: String) -> Bool {
@@ -115,8 +115,9 @@ func resolve(_ route: Route, _ given: [String: Any]) -> Result<URL, UmbraError> 
         guard text != ".", text != ".." else { return .failure(UmbraError(64, "\(param) can't be \(text)")) }
         url = url.replacingOccurrences(of: "{\(param)}", with: text.addingPercentEncoding(withAllowedCharacters: path) ?? text)
     }
+    let params = queryParams(route)
     for (key, given) in given.sorted(by: { $0.key < $1.key }) where route.examples[key] == nil {
-        let learned = query.first { alias($0[0]) == key || ($0[0].removingPercentEncoding ?? $0[0]) == key }?[0]
+        let learned = params[key] ?? query.first { ($0[0].removingPercentEncoding ?? $0[0]) == key }?[0]
         query.removeAll { $0[0] == learned }
         let name = learned ?? key.addingPercentEncoding(withAllowedCharacters: value) ?? key
         for item in given as? [Any] ?? [given] { query.append([name, "\(item)".addingPercentEncoding(withAllowedCharacters: value) ?? "\(item)"]) }
@@ -140,14 +141,26 @@ func routeTools() -> [String: (site: String, route: String, value: Route)] {
     return tools
 }
 
-/// Its {params} (required) and learned query values (optional), under names both clients accept;
-/// a query name that can't be one is still sent, just not offered.
+/// Each learned query name's parameter (parameter → name), under a name both clients accept. Names
+/// that alias alike (a b, a_b, a+b) can't share one: a name already spelled that way keeps it, else
+/// the first in the route's order. The others, and a name that can't be a parameter, get none: they
+/// are still sent with their learned values, and `call` replaces them only when given by exact name.
+func queryParams(_ route: Route) -> [String: String] {
+    var names: [String] = [], params: [String: String] = [:]
+    for pair in route.query where !names.contains(pair[0]) { names.append(pair[0]) }
+    for name in names.filter({ alias($0) == $0 }) + names.filter({ alias($0) != $0 }) {
+        let key = alias(name)
+        guard params[key] == nil, route.examples[key] == nil, key.range(of: "^[a-zA-Z0-9_.-]{1,64}$", options: .regularExpression) != nil else { continue }
+        params[key] = name
+    }
+    return params
+}
+
+/// Its {params} (required) and learned query values (optional, see queryParams).
 func routeSchema(_ route: Route) -> [String: Any] {
     var properties: [String: Any] = [:]
     for (param, example) in route.examples { properties[param] = ["type": "string", "description": example.isEmpty ? "Required" : "For example \(example)"] }
-    for name in Set(route.query.map { $0[0] }) {
-        let key = alias(name)
-        guard properties[key] == nil, key.range(of: "^[a-zA-Z0-9_.-]{1,64}$", options: .regularExpression) != nil else { continue }
+    for (key, name) in queryParams(route) {
         let values = route.query.filter { $0[0] == name }.map { $0[1].removingPercentEncoding ?? $0[1] }
         properties[key] = values.count > 1 ? ["type": "array", "items": ["type": "string"], "description": "Default \(values.joined(separator: ", "))"]
             : ["type": "string", "description": "Default \(values[0])"]
@@ -194,7 +207,7 @@ private func get(_ site: String, _ name: String, _ route: Route, _ url: URL, _ a
     var values = args.values
     for key in ["site", "route", "params", "records", "fields", "filter"] { values[key] = nil }
     values["url"] = url.absoluteString
-    lookup("fetch")!.run(Args(values: values), engine) { result in
+    engine.runtime.nested("fetch", values, of: args) { result in
         let answer: [String: Any]
         switch result {
         case .failure(let error): return done(.failure(error))
@@ -311,7 +324,7 @@ func routeCommands() -> [Command] {
                                 ["site": site, "routes": routes.sorted { $0.key < $1.key }.map { entry(site, $0.key, $0.value) }] },
                             "text": lines.isEmpty ? "no routes learned; use a site in a tab, then `umbra learn SITE`" : lines.joined(separator: "\n")]))
         },
-        Command(name: "call", help: "GET a learned route (see `routes`) with the browser's signed-in session and return its JSON, without loading the site's page. --params is a JSON object: every {param} in the route is required; other keys are sent as query values, replacing the learned ones of that name (include for include[]); an array sends one each. --records answers {key, fields, count, rows} instead: the answer's records, each with a _key (its key field, or a digest of its content), one per line in text; --fields keeps only those fields. Exits 3 if the site answers 401 or 403 (sign in again), 5 for another HTTP error, 4 if the answer is not JSON (signed out, or the site changed: use it in a tab and `learn` again).",
+        Command(name: "call", help: "GET a learned route (see `routes`) with the browser's signed-in session and return its JSON, without loading the site's page. --params is a JSON object: every {param} in the route is required; other keys are sent as query values, replacing the learned ones of that name (include for include[]; when a b and a_b were both learned, a_b means a_b and a b is set only by its exact name); an array sends one each. --records answers {key, fields, count, rows} instead: the answer's records, each with a _key (its key field, or a digest of its content), one per line in text; --fields keeps only those fields. Exits 3 if the site answers 401 or 403 (sign in again), 5 for another HTTP error, 4 if the answer is not JSON (signed out, or the site changed: use it in a tab and `learn` again).",
                 params: [Param(name: "site", kind: .string, help: "Site name given to learn", required: true, positional: true),
                          Param(name: "route", kind: .string, help: "Route name from routes", required: true, positional: true),
                          Param(name: "params", kind: .string, help: "JSON object of path parameters and query values"),

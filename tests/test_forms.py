@@ -31,6 +31,8 @@ PROFILE = """<!doctype html><title>Settings</title>
 <form method="post" action="/login"><input name="user"><input type="password" name="pass"><button>Sign in</button></form>
 <h2>Verify</h2>
 <form method="post" action="/verify"><input name="code" autocomplete="one-time-code"><button>Verify</button></form>
+<h2>Confirm sign-in</h2>
+<form method="post" action="/confirm"><input name="otpCode" aria-label="Code from your app"><button>Confirm</button></form>
 <form method="post" action="/logout"><label><input type="checkbox" name="everywhere"> All devices</label><button>Log out</button></form>
 <h2>Display name</h2>
 <form id="react-form"><input id="display" aria-label="Display name"><button>Save name</button><p role="status" id="out"></p></form>

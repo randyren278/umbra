@@ -849,7 +849,6 @@ function prepareTarget(a) {
   }
   const info = { ref: ref(el), desc: describe(el), count: f.count, url: location.href, doc };
   if (f.healed) Object.assign(info, { healed: true, healedFrom: f.healed });
-  if (a.learn) info.learn = learnOf(el, a.learn);
   const fail = (status, why) => Object.assign(info, { status, message: `${info.desc} (${info.ref}) ${why}` });
   const role = roleOf(el);
   if (act === 'fill' || act === 'type') {
@@ -1212,123 +1211,7 @@ function watch(a) {
 }
 
 // find(target) → {el, count} or {error, fatal}: the Capture lane resolves --target with it too.
-// MARK: Learning: what an agent's action used, so Umbra can learn the task. Page text read here goes
-// back to the daemon only to be hashed; it is never stored.
-
-const ROLE_QUERY = { button: 'button,[role=button],input[type=button],input[type=submit],input[type=reset],input[type=image],summary',
-  link: 'a[href],area[href],[role=link]', checkbox: 'input[type=checkbox],[role=checkbox]', radio: 'input[type=radio],[role=radio]',
-  combobox: 'select,[role=combobox]', searchbox: 'input[type=search],[role=searchbox]',
-  textbox: 'input:not([type]),input[type=text],input[type=email],input[type=tel],input[type=url],input[type=password],textarea,[role=textbox],[contenteditable]' };
-const whole = v => new RegExp('(?<![\\p{L}\\p{N}])' + v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'u');
-
-// Whether it is the only visible element with its role: stops at the second one.
-function soleOf(el, role) {
-  if (!role) return false;
-  let n = 0;
-  for (const x of document.querySelectorAll(ROLE_QUERY[role] || `[role="${role}"]`)) if (roleOf(x) === role && visible(x) && ++n > 1) return false;
-  return n === 1;
-}
-
-// The value (one of `values`) its smallest enclosing container names, when that container holds no
-// other element like it: the row an order number picks out.
-function scopeOf(el, role, name, values) {
-  const tests = values.filter(v => v).map(v => [v, whole(v)]);
-  if (!tests.length) return null;
-  for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
-    const text = p.textContent || '', hit = tests.find(t => t[1].test(text));
-    if (!hit) continue;
-    let same = 0;
-    for (const x of p.querySelectorAll(ROLE_QUERY[role] || '*')) if (roleOf(x) === role && nameOf(x, role) === name && ++same > 1) return null;
-    return hit[0];
-  }
-  return null;
-}
-
-// What changed on the page since an action began, as lines: the confirmation Umbra checks for.
-let watching = null;
-function learnTake() {
-  if (!watching) return { lines: [], title: document.title };
-  const lines = watching.texts.flatMap(t => String(t).split('\n')).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 300);
-  return { lines, title: document.title, from: watching.title };
-}
-function learnWatch(token) {
-  if (watching && watching.token === token) return watching.prior;
-  const prior = watching ? learnStop() : null, texts = [];
-  const observer = new MutationObserver(list => {
-    for (const m of list) {
-      if (m.type === 'characterData') texts.push(m.target.data || '');
-      for (const n of m.addedNodes) {
-        const raw = n.textContent || '';
-        if (raw) texts.push(n.nodeType === 1 && raw.length < 5000 ? (n.innerText ?? raw) : raw.slice(0, 5000));
-      }
-    }
-    if (texts.length > 300) texts.splice(0, texts.length - 300);
-  });
-  observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true });
-  watching = { observer, texts, title: document.title, token, prior };
-  return prior;
-}
-function learnStop() {
-  const out = learnTake();
-  if (watching) watching.observer.disconnect();
-  watching = null;
-  return out;
-}
-
-function learnOf(el, a) {
-  const role = roleOf(el), name = nameOf(el, role);
-  const auto = ((el.getAttribute && el.getAttribute('autocomplete')) || '').toLowerCase();
-  const password = el.type === 'password' || /current-password|new-password/.test(auto);
-  const field = [name, el.name, el.id, el.placeholder].filter(Boolean).join(' ');
-  const secret = password || auto.includes('one-time-code') || /verification[\W_]*code|security[\W_]*code|one[\W_]*time|passcode|\b(?:otp|mfa|2fa|pin|api[\W_]*key|secret|token)\b/i.test(field);
-  const out = { role, name, ref: ref(el), sole: soleOf(el, role), secret, password };
-  if (a.scope && a.scope.length) { const s = scopeOf(el, role, name, a.scope); if (s) out.scope = s; }
-  if (/^(checkbox|radio|switch|menuitemcheckbox|menuitemradio|option|tab)$/.test(role)) out.checkable = true;
-  if (a.watch) { const prior = learnWatch(a.watch); if (prior) out.prior = prior; }
-  return out;
-}
-
-// The focused element, for typing or pressing keys with no target.
-function learnFocus(a) {
-  fresh();
-  const el = deepActive();
-  if (!el || el === document.body || el === document.documentElement) return { status: 'unknown' };
-  return Object.assign(learnOf(el, a), { status: 'ok', value: el.type === 'password' ? '' : current(el) });
-}
-
-// The page's lines (or, with `changed`, what changed since the watch began), at once on the first
-// call and then as soon as the page has changed since the `count` the last call returned (or after
-// `timeout` ms). For checking a kept confirmation; no change between calls is missed.
-let changeCount = 0, changeObserver = null, changeWaiters = [];
-function learnWait(a) {
-  if (!changeObserver) {
-    changeObserver = new MutationObserver(() => { changeCount++; for (const w of changeWaiters.splice(0)) setTimeout(w, 0); });
-    changeObserver.observe(document.documentElement, { subtree: true, childList: true, characterData: true });
-  }
-  const read = () => Object.assign(a.changed ? learnTake() : { title: document.title,
-    lines: (document.body ? document.body.innerText.slice(0, 200000) : '').split('\n').map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean) },
-    { count: changeCount, doc });
-  if (a.doc !== doc || changeCount > (a.count ?? -1)) return read();
-  return new Promise(done => {
-    const timer = setTimeout(() => done(read()), a.timeout || 250);
-    changeWaiters.push(() => { clearTimeout(timer); done(read()); });
-  });
-}
-function learnQuiet() {
-  if (changeObserver) changeObserver.disconnect();
-  changeObserver = null; changeWaiters = [];
-  return learnStop();
-}
-
-// Among elements alike (same role and name), the one whose own row or card names `value`.
-function learnPick(a) {
-  fresh();
-  const hits = (a.refs || []).map(deref).filter(Boolean).filter(el => { const role = roleOf(el); return scopeOf(el, role, nameOf(el, role), [a.value]) === a.value; });
-  return hits.length === 1 ? { ref: ref(hits[0]) } : { count: hits.length };
-}
-
-globalThis.__umbra = { learnFocus, learnPick, learnTake, learnStop, learnWait, learnQuiet, learnWatch: a => ({ prior: learnWatch(a.token) }),
-  find: t => { fresh(); return find(t); }, where: () => ({ title: document.title, url: location.href, doc }), snapshot, observe, extract, watch, cancelWatch, receipt: a => { const f = a.document && a.document !== doc ? {} : a.target ? find(a.target) : { el: deepActive() }; let el = f.el; if (el?.localName === 'label' && el.control) el = el.control; return { state: receiptState(el), url: location.href, document: doc }; }, prepare, begin, changed, observed, fillStart, fillCheck, setValue, focused, armKeys, keyPrevented, selectOptions, stateOf,
+globalThis.__umbra = { find: t => { fresh(); return find(t); }, where: () => ({ title: document.title, url: location.href, doc }), snapshot, observe, extract, watch, cancelWatch, receipt: a => { const f = a.document && a.document !== doc ? {} : a.target ? find(a.target) : { el: deepActive() }; let el = f.el; if (el?.localName === 'label' && el.control) el = el.control; return { state: receiptState(el), url: location.href, document: doc }; }, prepare, begin, changed, observed, fillStart, fillCheck, setValue, focused, armKeys, keyPrevented, selectOptions, stateOf,
   scrollState, syntheticDrag, setFiles, filesOf, get };
 })();
 """#

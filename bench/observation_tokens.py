@@ -6,7 +6,6 @@ installed Umbra or owner profiles. See the adjacent protocol for claim limits.
 """
 import argparse
 from datetime import datetime, timezone
-import hashlib
 import importlib.metadata
 import json
 import os

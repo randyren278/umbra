@@ -59,6 +59,8 @@ The suite never takes your focus, so you can keep working while it runs. It sets
 
 ```sh
 make build     # build/Umbra.app (BUILD=dir builds elsewhere), signed as com.randyren.umbra (see below)
+make dev       # the same unoptimized in build-dev/, in seconds: UMBRA=build-dev/Umbra.app/Contents/MacOS/umbra python3 tests/test_x.py
+scripts/lane.sh NAME [COMMIT]   # a worktree for parallel work, checked to be at COMMIT, on branch lane/NAME
 make icon      # rebuild the app icon and brand assets (assets/build.py)
 make release   # universal build-release/Umbra.app, zipped as dist/Umbra-<version>.zip with its .sha256
 make help      # list targets and overrides
@@ -71,6 +73,27 @@ python3 assets/verify_doc_figures.py  # check text bounds in real WebKit, using 
 The loop, WebKit, handoff and profile diagrams are hand-drawn SVGs in the same style; edit them directly.
 
 [AGENTS.md](../AGENTS.md) explains the architecture and the safety rules for working on Umbra, including never touching the default profile. [CHANGELOG.md](../CHANGELOG.md) has release notes, and [releasing.md](releasing.md) how to publish one.
+
+## Checks
+
+`make check` is the static gate. Run it before the tests; CI runs it before the test shards. It takes about 10 s here and prints each step's time:
+
+1. One `swiftc -dump-ast -warnings-as-errors` pass over `Sources/`. A warning fails it, and the AST it writes to `build/check/ast.txt` feeds the next two steps. `make build` uses `-warnings-as-errors` too.
+2. `scripts/lint.py` runs Umbra's own rules: `unguarded-remove`, `cold-cookie-read`, `swallowed-result`, `runtime-bypass`, `bare-return-in-run`, `page-world`, `cookie-value`, `lookup-literal` and `background-hop`. Each rule comes from a real bug or an AGENTS.md rule. `scripts/lint.py` gives the reason for each one.
+3. `scripts/deps.py` lets each file use only the files `scripts/deps.txt` allows. The back-edges at its end are allowed for now.
+4. A swift-format ratchet on force unwraps, `try!` and `T!` (`.swift-format`, `scripts/format-baseline.txt`). It counts these per file and never reformats anything.
+5. A typecheck of `sdk/swift/Umbra.swift` and a parse of `sdk/typescript/umbra.ts`. `node --check` passes any ES module `.ts`, so the check strips the types instead.
+6. `scripts/pycheck.py`: every Python file in `tests/`, `sdk/python`, `bench/` and `scripts/` compiles, no import goes unused and no test method shadows another.
+7. `zsh -n` on the zsh scripts and `sh -n install.sh`.
+
+A finding prints as `file:line: rule: why`. If a line must keep it, end the line with `// lint:allow RULE WHY`; a site kept for good goes in `ALLOW` in `scripts/lint.py`. Findings that predate a rule live in `scripts/lint-baseline.txt`, keyed by file, rule and the line's text, so moving a line doesn't break it. A new finding fails, and so does an entry that no longer occurs, so the baseline and the dependency map only shrink. After fixing one, run `make check` and then:
+
+```sh
+python3 scripts/lint.py --ast build/check/ast.txt --update-baseline
+python3 scripts/lint.py --format --update-baseline           # a swift-format count fell
+python3 scripts/deps.py build/check/ast.txt scripts/deps.txt --update   # an edge went away
+python3 tests/test_lint.py                                   # the rules' own tests
+```
 
 ## Editing documentation figures
 

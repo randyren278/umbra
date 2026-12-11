@@ -15,6 +15,7 @@ private final class Recording {
     var pending = false
     var ended = false
     var reason = "recording"
+    var hold: Hold?
 
     init(_ tab: Tab, _ directory: URL, _ engine: Engine, _ args: Args, maxBytes: Int) {
         self.tab = tab; self.tabName = tab.name; self.directory = directory; self.engine = engine; self.maxBytes = maxBytes
@@ -22,7 +23,7 @@ private final class Recording {
     }
 
     func start(fps: Double, seconds: Double) {
-        tab?.busy += 1
+        hold = tab?.hold(nil)
         timer = Timer.scheduledTimer(withTimeInterval: 1 / fps, repeats: true) { [weak self] _ in self?.capture() }
         deadline = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in self?.stop("duration reached") }
         capture()
@@ -62,7 +63,7 @@ private final class Recording {
         ended = true; self.reason = reason
         timer?.invalidate(); timer = nil
         deadline?.invalidate(); deadline = nil
-        if let tab { tab.busy = max(0, tab.busy - 1) }
+        hold?.release()
         manifest()
     }
 

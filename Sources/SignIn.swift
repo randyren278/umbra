@@ -251,7 +251,7 @@ final class Check: NSObject, WKNavigationDelegate {
 
     /// One check of a site at a time: a refresh in progress (or another check) finishes first.
     static func run(_ site: Site, done: @escaping (Signed) -> Void) {
-        SiteLock.run(site.name) { release in runNow(site) { release(); done($0) } }
+        siteTurns.run(site.name, timeout: 150) { turn in runNow(site) { turn.release(); done($0) } }
     }
 
     /// The check itself, for a caller already holding the site's lock.
@@ -1397,10 +1397,9 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             both.spacing = 8
             return both
         }() : nil
-        let counts: [Section: Int] = [.recipes: Recipes.all().count, .activity: Activity.count]
+        let counts: [Section: Int] = [.activity: Activity.count]
         let side = Sidebar(selected: section, counts: counts, status: liveStatus(engine), extra: updates)
         side.pick = { [weak self] picked in self?.section = picked; self?.showList() }
-        RecipeActions.shared.refresh = { [weak self] in if self?.page == nil { self?.showList() } }
 
         var page: [NSView] = []
         let heading: NSView
@@ -1436,25 +1435,11 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             now.addArrangedSubview(nowStrip(engine))
             page.append(card("Now", trailing: NSTextField(labelWithAttributedString: NSAttributedString(string: "live", attributes: [.foregroundColor: NSColor.tertiaryLabelColor, .font: NSFont.monospacedSystemFont(ofSize: 10.5, weight: .regular)])), now))
             page.append(accounts())
-            let learned = recipeList()
-            if !learned.isEmpty {
-                let all = Pill("All Learned", target: self, action: #selector(allRecipes(_:)))
-                let holder = NSStackView()
-                holder.orientation = .vertical
-                holder.spacing = 0
-                for (i, recipe) in learned.prefix(3).enumerated() {
-                    if i > 0 { holder.addArrangedSubview(hairline(inset: 0)) }
-                    holder.addArrangedSubview(recipeRow(recipe, steps: false))
-                }
-                for view in holder.arrangedSubviews { view.widthAnchor.constraint(equalTo: holder.widthAnchor).isActive = true }
-                page.append(card("Learned", trailing: all, holder))
-            }
-        case .recipes, .habits, .activity:
+        case .habits, .activity:
             let title = NSTextField(labelWithString: section.rawValue)
             title.font = .systemFont(ofSize: 24, weight: .semibold)
-            let note = NSTextField(labelWithString: ["What Umbra learned by watching your agents. A task done the same way twice replays without them deciding each step, checks every step, and repairs itself when a page changes.",
-                                                     "Which sites this profile opens and when, so Umbra can have them ready.",
-                                                     "Every command agents sent, kept 30 days: what ran and how it ended, never what was typed."][[Section.recipes, .habits, .activity].firstIndex(of: section)!])
+            let note = NSTextField(labelWithString: section == .habits ? "Which sites this profile opens and when, so Umbra can have them ready."
+                                                                       : "Every command agents sent, kept 30 days: what ran and how it ended, never what was typed.")
             note.font = .systemFont(ofSize: 12.5)
             note.textColor = .secondaryLabelColor
             note.lineBreakMode = .byWordWrapping
@@ -1465,7 +1450,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             words.spacing = 4
             words.edgeInsets = NSEdgeInsets(top: titlebar + 18, left: 28, bottom: 6, right: 28)
             heading = words
-            page += section == .recipes ? recipesPage() : section == .habits ? habitsPage() : activityPage(engine)
+            page += section == .habits ? habitsPage() : activityPage(engine)
         }
         if let version = Updates.available, installable, section == .home {
             let dot = Fill(amber, radius: 3)
@@ -1582,12 +1567,10 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         guard let hero else { return }
         let engine = SignInWindow.engine, jobs = working(engine), tabs = engine?.tabs.count ?? 0
         let signed = sites.filter { states[$0.name] == .yes }.count
-        let learned = Recipes.all().values.filter { $0["paused"] as? Bool != true }.count
         hero.flow.live = !jobs.isEmpty
         hero.title.stringValue = jobs.isEmpty ? "Ready when your agents are" : jobs.count == 1 ? "Working on 1 command" : "Working on \(jobs.count) commands"
         hero.line.stringValue = ["\(tabs) invisible tab\(tabs == 1 ? "" : "s") open",
-                                 sites.isEmpty ? "no accounts yet" : "\(signed) of \(sites.count) accounts signed in",
-                                 learned > 0 ? "\(learned) task\(learned == 1 ? "" : "s") learned" : nil].compactMap { $0 }.joined(separator: "  ·  ")
+                                 sites.isEmpty ? "no accounts yet" : "\(signed) of \(sites.count) accounts signed in"].joined(separator: "  ·  ")
     }
 
     /// Every two seconds while the window lists: the hero's words, Now, the sidebar's status and the record.
@@ -1605,11 +1588,6 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             if mark != activityMark { activityMark = mark; showList() }
         default: break
         }
-    }
-
-    @objc private func allRecipes(_ sender: Any?) {
-        section = .recipes
-        showList()
     }
 
     private func row(_ site: Site, kept: Bool?) -> NSView {
@@ -1945,46 +1923,6 @@ private final class Hover: NSView {
     }
     override func mouseEntered(with event: NSEvent) { inside = true }
     override func mouseExited(with event: NSEvent) { inside = false }
-}
-
-/// The header's art, the brand's penumbra: dotted streamlines of a flow bending round a dark disc,
-/// one of them amber (an agent's path), fading out before the title.
-private final class Eclipse: NSView {
-    private let flow = tone(0x6258b8, 0x9a92d6)
-    private let disc = tone(0x141318, 0x060608)
-
-    override func draw(_ dirtyRect: NSRect) {
-        let w = bounds.width, h = bounds.height, r: CGFloat = 22, spacing: CGFloat = 7, tilt: CGFloat = 0.42
-        let c = NSPoint(x: w * 0.64, y: h - 46), (co, si) = (cos(tilt), sin(tilt))
-        var faint: [NSRect] = [], bright: [NSRect] = [], path: [NSRect] = []
-        for y in stride(from: CGFloat(1), to: h, by: 2) {
-            for x in stride(from: w * 0.3, to: w, by: 2) {
-                // Potential flow past a cylinder, tilted: psi is constant along a streamline.
-                let X = x - c.x, Y = y - c.y, dx = X * co + Y * si, dy = -X * si + Y * co, d2 = dx * dx + dy * dy
-                guard d2 > r * r else { continue }
-                let q = r * r / (d2 * d2), speed = hypot(1 - (dx * dx - dy * dy) * q, 2 * dx * dy * q)
-                let psi = dy * (1 - r * r / d2), along = dx * (1 + r * r / d2)
-                let off = abs((psi / spacing).rounded() - psi / spacing) * spacing / max(speed, 0.05)
-                guard off < 0.6, (along / 4.5 - (along / 4.5).rounded(.down)) < 0.36 else { continue }
-                // Gone by the title and the summary, and toward the left and bottom edges.
-                let fade = min(1, (x - w * 0.3) / (w * 0.22)) * min(1, max(0, (y - 44) / 28)) * min(1, (w - x) / 30)
-                let seed = sin(x * 12.9898 + y * 78.233) * 43758.5453
-                guard seed - seed.rounded(.down) < fade * 0.9 else { continue }
-                let dot = NSRect(x: x, y: y, width: 1.5, height: 1.5)
-                if abs(psi - spacing) < spacing / 2, dx < 0 { path.append(dot) }
-                else if sqrt(d2) - r < 18 { bright.append(dot) }
-                else { faint.append(dot) }
-            }
-        }
-        flow.withAlphaComponent(0.5).setFill()
-        faint.forEach { $0.fill() }
-        flow.setFill()
-        bright.forEach { $0.fill() }
-        amber.setFill()
-        path.forEach { $0.fill() }
-        disc.setFill()
-        NSBezierPath(ovalIn: NSRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)).fill()
-    }
 }
 
 /// Removes the cookies within a site's domain from this profile's store.

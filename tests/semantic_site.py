@@ -1,5 +1,4 @@
 """Signed-in-like semantic-read extension; keeps the earlier fixture unchanged."""
-import html
 import urllib.parse
 from hybrid_site import Handler, make_server as base_server, contract as base_contract
 

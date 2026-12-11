@@ -19,7 +19,7 @@ Pairs are light / dark. In code they are `tone(light, dark)` (`Sources/SignIn.sw
 - **Surface:** `#ffffff` light, white at 4% dark. Cards and lists.
 - **Ink / Bone:** `#141318` light, `#ebe9f3` dark. Primary text, the disc's lit rim in dark.
 - **Mute:** `#686677` light, `#8e8b9e` dark. Secondary text.
-- **Well:** `#f0eff5` light, `#2c2c31` dark. Code and recipe step boxes.
+- **Well:** `#f0eff5` light, `#2c2c31` dark. Code boxes.
 - **Disc:** `#121116` light, `#050507` dark. The eclipse.
 - **Flow:** `#6258b8` light, `#9a92d6` dark. Braille field, bars.
 - **Path (amber):** `#d9700f` light, `#ff9f43` dark. Live agent motion, refs, the icon's bead.
@@ -36,8 +36,8 @@ Pairs are light / dark. In code they are `tone(light, dark)` (`Sources/SignIn.sw
 
 Moon phases, everywhere a sign-in or run has a state:
 
-- ● Signed in, trusted, done
-- ◐ Checking, learning, running
+- ● Signed in, done
+- ◐ Checking, running
 - ○ Signed out, idle
 - ! Couldn't check, failed: needs the person
 

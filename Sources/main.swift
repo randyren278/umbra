@@ -19,7 +19,7 @@ if let index = args.firstIndex(of: "--profile"), index + 1 < args.count {
 }
 
 registry = coreCommands() + interactCommands() + captureCommands() + signInCommands() + keepSignedInCommands()
-registry += runtimeCommands() + observeCommands() + executionCommands() + recipeCommands() + habitCommands() + resourceCommands() + inspectorCommands()
+registry += runtimeCommands() + observeCommands() + executionCommands() + habitCommands() + resourceCommands() + inspectorCommands()
 registry += recordingCommands()
 registry += frameCommands()
 registry += eventCommands()

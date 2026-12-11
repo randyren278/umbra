@@ -13,6 +13,7 @@ import json
 import os
 import re
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -301,6 +302,21 @@ class LifecycleTests(SessionCase):
         self.assertGreaterEqual(gone - sent, 3)
         self.assertLessEqual(gone - last, 3 + 15 + 2.5)
         self.assertFalse(socket_file(self.profile).exists())
+
+    def test_an_idle_daemon_waits_for_a_client_that_has_connected(self):
+        # Regression: the idle check counted only requests in flight, so a daemon could exit between
+        # accepting a client and running its request: "Umbra's daemon closed the connection".
+        self.assertExit(self.umbra('tabs', env={'UMBRA_IDLE': '2'}), 0)
+        [pid] = daemon_pids(self.profile)
+        with socket.socket(socket.AF_UNIX) as client:
+            client.connect(str(socket_file(self.profile)))
+            time.sleep(5)  # past the idle limit, checked every second
+            self.assertTrue(base.alive(pid), 'the daemon exited with a client connected')
+            client.sendall(b'{"id": 1, "command": "tabs", "args": {}}\n')
+            client.settimeout(10)
+            reply = json.loads(client.makefile().readline())
+        self.assertTrue(reply['ok'], reply)
+        self.assertTrue(wait_for(lambda: not base.alive(pid), 10), 'the daemon stayed up after the client left')
 
     def test_sigterm_shuts_down_cleanly(self):
         self.assertExit(self.umbra('open', self.srv.url('/page')), 0)

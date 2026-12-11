@@ -66,7 +66,9 @@ func inferShape(_ json: Any, route: String) -> RecordShape? {
     guard let (path, rows) = found else { return nil }
     var fields: [String: String] = [:]
     for row in rows {
-        for (name, value) in row where fields.count < 64 || fields[name] != nil {
+        // In name order: a dictionary lists its keys in a per-process order, and past 64 fields that
+        // would keep a different set, and so infer a different key, in each daemon.
+        for (name, value) in row.sorted(by: { $0.key < $1.key }) where fields.count < 64 || fields[name] != nil {
             let type = jsonType(value)
             guard type != "null" else { continue }
             fields[name] = fields[name].map { $0 == type ? $0 : "mixed" } ?? type

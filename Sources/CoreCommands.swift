@@ -123,11 +123,12 @@ func scratch(_ engine: Engine, _ kind: String, _ args: Args, _ reply: @escaping 
         engine.close(tab); reply(.failure(UmbraError(2, "request is no longer active"))); return nil
     }
     if engine.current === tab { engine.current = nil }  // never the tab a session command lands on
-    tab.busy += 1  // closed here, never for being idle
+    let hold = tab.hold(nil)  // closed here, never for being idle
     var answered = false
     let finish: Reply = { result in
         guard !answered else { return }
         answered = true
+        hold.release()
         engine.close(tab)
         reply(result)
     }
@@ -320,13 +321,14 @@ func coreCommands() -> [Command] {
             let uptime = Int(Date().timeIntervalSince(startedAt))
             reply(.success(["pid": Int(getpid()), "profile": profile ?? "default", "uptime": uptime, "idleLimit": Int(idleLimit),
                             "tabs": engine.tabs.map(\.summary), "profileStoreUsed": profileStoreUsed,
+                            "invariantViolations": invariantViolations,
                             "text": "umbra daemon \(getpid()) · profile \(profile ?? "default") · up \(uptime) s · \(engine.tabs.count) tab(s)"]))
         },
         Command(name: "stop", help: "Close every tab and stop this profile's daemon.", usesTab: false, mcp: false) { _, _, reply in
             unlink(socketPath)  // from here on, a new command starts a fresh daemon instead of reaching this one
             reply(.success(["text": "stopped"]))
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { persist { exit(0) } }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { exit(0) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + exitCap) { exit(0) }
         },
         // The one-shot commands, served by a running daemon so scripts never wait on its lock.
         Command(name: "read", help: "Load a page in a scratch tab, run a script (or return its HTML), and close it.",

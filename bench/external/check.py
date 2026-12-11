@@ -2,7 +2,6 @@
 """Calibrate the transport adapter against upstream success, failure and unfinished episodes."""
 import argparse
 import http.server
-import json
 import os
 from pathlib import Path
 import secrets

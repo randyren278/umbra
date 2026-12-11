@@ -2,7 +2,6 @@
 """Matched semantic task coverage; C3 layout, C3 equivalent script, and new DOM."""
 import argparse
 import hashlib
-import importlib.util
 import json
 import os
 import re

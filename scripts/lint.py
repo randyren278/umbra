@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+"""Umbra's own rules over Sources/*.swift, each one a bug this codebase has had (make check runs it).
+  scripts/lint.py [--ast FILE] [--update-baseline]    the rules; cookie-value needs the AST of make check
+  scripts/lint.py --format [--update-baseline]        the swift-format ratchet (force unwrap, try!, T!)
+Prints `file:line: rule: message` for each finding that is not in scripts/lint-baseline.txt, and each
+baseline entry that no longer occurs, so the baseline only shrinks. Exits 1 if there are any.
+A line opts out with `// lint:allow RULE WHY`; sites kept on purpose for good are in ALLOW below."""
+import argparse, collections, re, subprocess, sys, time
+from pathlib import Path
+
+RULES = {
+    'unguarded-remove': 'removeFirst()/removeLast() traps on an empty collection; check it on this line or the 3 before (the SiteLock crash)',
+    'cold-cookie-read': "getAllCookies outside withCookiesLoaded { } reads a fresh process's store before it has loaded",
+    'swallowed-result': 'try? on a Result drops its failure; handle .failure on this line or the 3 before (Explore once lost every link this way)',
+    'runtime-bypass': "lookup(...)!.run skips the runtime's reply-once and deadline; go through the runtime",
+    'bare-return-in-run': "returns from a command's run closure without calling reply, so the caller waits for the deadline",
+    'page-world': "runs in the page's world, where the page can see and break it; use umbraWorld",
+    'cookie-value': "reads a cookie's value; never print, log or return one (only the comparisons in ALLOW may read it)",
+    'lookup-literal': 'names no registered command, so the ! crashes the daemon',
+    'background-hop': 'leaves the main thread, where handlers run; allowlist it in ALLOW with the reason',
+}
+
+# Sites kept on purpose: (rule, file, text the line contains, why). Each entry covers one line; an entry
+# that matches nothing fails too.
+ALLOW = [
+    ('page-world', 'CaptureObserve.swift', 'forName: "umbraObserve", contentWorld: .page', 'observe instruments the page'),
+    ('page-world', 'CaptureObserve.swift', 'contentWorld: .page, name: "umbraObserve"', 'observe instruments the page'),
+    ('page-world', 'Engine.swift', 'source: conditionWaitScript', "wait evaluates the caller's condition in the page"),
+    ('page-world', 'Frames.swift', 'frame.run(tab, script, world: .page)', "a frame's eval is the user's script"),
+    ('page-world', 'Interact.swift', 'source: navigateJS', "instruments the page's navigations"),
+    ('page-world', 'Interact.swift', 'source: listenJS', "instruments the page's listeners"),
+    ('page-world', 'OneShot.swift', 'callAsyncJavaScript(body,', "read --script is the user's script"),
+    ('page-world', 'OneShot.swift', 'callAsyncJavaScript(fetchScript,', "fetch uses the page's own fetch and cookies"),
+    ('page-world', 'Sessions.swift', 'contentWorld: .page, name: "umbraRequests"', "counts the page's requests"),
+    ('page-world', 'SignIn.swift', 'contentWorld: .page, name: "umbraRequests"', "counts the page's requests"),
+    ('page-world', 'SignIn.swift', 'callAsyncJavaScript(script,', "a site's probe script runs as the page"),
+    ('cookie-value', 'API.swift', '$1.value.utf8.count', 'sums sizes for the cookie budget'),
+    ('cookie-value', 'API.swift', 'cookies.map(\\.value)', 'collects secrets to redact'),
+    ('cookie-value', 'API.swift', 'cookies.map(\\.value)', 'collects secrets to redact from the response'),
+    ('cookie-value', 'SignIn.swift', '!$0.value.isEmpty', 'a fresh cookie must have a value'),
+    ('cookie-value', 'SignIn.swift', 'self.stale = cookies.first', 'kept to compare after sign-in'),
+    ('cookie-value', 'SignIn.swift', 'let value = cookies.first', 'compared with the stale value'),
+    ('background-hop', 'Database.swift', 'DispatchQueue.global().async', 'query runs SQLite off main'),
+    ('background-hop', 'Habits.swift', 'DispatchQueue.global(qos: .userInitiated).async', 'launchctl blocks'),
+    ('background-hop', 'MCP.swift', 'signal: SIGCHLD, queue: .global()', 'the MCP process, not the daemon'),
+    ('background-hop', 'MCP.swift', 'DispatchQueue.global().async', 'the MCP process, not the daemon'),
+    ('background-hop', 'MCP.swift', 'makeTimerSource(queue: .global())', 'the MCP process, not the daemon'),
+    ('background-hop', 'MCP.swift', 'Thread.detachNewThread', 'the MCP process, not the daemon'),
+    ('background-hop', 'Server.swift', 'Thread.detachNewThread {', 'the accept loop blocks'),
+    ('background-hop', 'Server.swift', 'Thread.detachNewThread {', 'a connection reads its socket, then hands each request to main'),
+    ('background-hop', 'SignIn.swift', 'DispatchQueue.global().async', 'the update download blocks'),
+    ('background-hop', 'Triggers.swift', 'Thread { output =', 'drains a child process pipe'),
+    ('background-hop', 'Update.swift', 'DispatchQueue.global().async', 'staging an update blocks'),
+]
+
+ROOT = Path(__file__).resolve().parent.parent
+UPDATE = 'python3 scripts/lint.py --ast build/check/ast.txt --update-baseline'
+TOP = re.compile(r'//|/\*|(#*)("""|")|(#+)/')
+INNER = re.compile(r'//|/\*|(#*)("""|")|(#+)/|[()]')
+ENDS = {}
+
+
+def strip(s):
+    """The source with comments, string and regex literal contents blanked: same length and lines, quotes kept."""
+    out, i, n = [], 0, len(s)
+    stack = []  # (string to resume, open parens) per interpolation we are inside
+    string = None  # (closing delimiter, raw) while inside a literal
+
+    def blank(a, b):
+        out.append(re.sub(r'[^\n]', ' ', s[a:b]))
+
+    while i < n:
+        if string:
+            close, raw = string
+            if string not in ENDS:
+                ENDS[string] = re.compile(re.escape(close) + ('' if raw else r'|\\\(|\\.') + ('' if close.startswith('"""') else r'|\n'))
+            m = ENDS[string].search(s, i)
+            if not m:
+                blank(i, n)
+                break
+            t = m.group(0)
+            if t == close or t == '\n':
+                blank(i, m.start())
+                out.append(t)
+                i, string = m.end(), None
+            elif t == '\\(':
+                blank(i, m.end())
+                stack.append((string, 0))
+                i, string = m.end(), None
+            else:
+                blank(i, m.end())
+                i = m.end()
+            continue
+        m = (INNER if stack else TOP).search(s, i)
+        if not m:
+            out.append(s[i:])
+            break
+        out.append(s[i:m.start()])
+        t = m.group(0)
+        if t == '//':
+            e = s.find('\n', m.start())
+            e = n if e < 0 else e
+            blank(m.start(), e)
+            i = e
+        elif t == '/*':
+            e = s.find('*/', m.end())
+            e = n if e < 0 else e + 2
+            blank(m.start(), e)
+            i = e
+        elif t == '(':
+            stack[-1] = (stack[-1][0], stack[-1][1] + 1)
+            out.append(t)
+            i = m.end()
+        elif t == ')':
+            resume, depth = stack.pop()
+            if depth:
+                stack.append((resume, depth - 1))
+                out.append(t)
+            else:
+                out.append(' ')
+                string = resume
+            i = m.end()
+        else:
+            out.append(t)
+            string = ('/' + m.group(3), True) if m.group(3) else (m.group(2) + m.group(1), bool(m.group(1)))
+            i = m.end()
+    return ''.join(out)
+
+
+def closing(code, start, opener):
+    """Index of the bracket that closes the one at start."""
+    pair = {'{': '}', '(': ')'}[opener]
+    depth = 0
+    for m in re.compile('[' + re.escape(opener + pair) + ']').finditer(code, start):
+        depth += 1 if m.group(0) == opener else -1
+        if not depth:
+            return m.start()
+    return len(code)
+
+
+def line_of(text, offset):
+    return text.count('\n', 0, offset) + 1
+
+
+REMOVE = re.compile(r'\.(removeFirst|removeLast)\(\)')
+GUARDED = re.compile(r'isEmpty|\.first\b|\.last\b|\bcount\b|!= *nil|hasPrefix|hasSuffix')
+SWALLOW = re.compile(r'try\?\s*[\w$]+(\.[\w$]+)*\.get\(\)')
+HANDLED = re.compile(r'\.failure\b|\.success\b')
+BYPASS = re.compile(r'(?<![.\w])lookup\([^)]*\)!\.run\(')
+PAGE = re.compile(r'\b(in|world|contentWorld):\s*\.page\b')
+HOP = re.compile(r'\bThread\s*[{(]|\bThread\.detachNewThread|\.global\(|\bDispatchQueue\(|\bOperationQueue\(|\bTask\.detached')
+LOOKUP = re.compile(r'(?<![.\w])lookup\("([^"\\]*)"\)')
+COOKIE = re.compile(r'decl="Foundation\.\(file\)\.HTTPCookie\.value@')
+WHERE = re.compile(r'(?:location=|range=\[)([^\s:\]]+\.swift):(\d+):')
+
+
+def source_findings(files):
+    """(file, line, rule) for every rule that reads the source text."""
+    found = []
+    commands = set()
+    for raw, code in files.values():
+        commands.update(re.findall(r'Command\(name:\s*"([^"]+)"', raw))
+        for group in re.findall(r'aliases:\s*\[([^\]]*)\]', raw):
+            commands.update(re.findall(r'"([^"]+)"', group))
+    for name, (raw, code) in files.items():
+        lines = code.split('\n')
+        for i, line in enumerate(lines):
+            if REMOVE.search(line) and not any(GUARDED.search(l) for l in lines[max(0, i - 3):i + 1]):
+                found.append((name, i + 1, 'unguarded-remove'))
+            if SWALLOW.search(line) and not any(HANDLED.search(l) for l in lines[max(0, i - 3):i + 1]):
+                found.append((name, i + 1, 'swallowed-result'))
+            if BYPASS.search(line) and not name.endswith('Runtime.swift'):
+                found.append((name, i + 1, 'runtime-bypass'))
+            if PAGE.search(line):
+                found.append((name, i + 1, 'page-world'))
+            if HOP.search(line):
+                found.append((name, i + 1, 'background-hop'))
+        loaded = [(m.end(), closing(code, code.index('{', m.end()), '{'))
+                  for m in re.finditer(r'\bwithCookiesLoaded\b', code) if '{' in code[m.end():]]
+        for m in re.finditer(r'\bgetAllCookies\b', code):
+            if not any(a <= m.start() <= b for a, b in loaded):
+                found.append((name, line_of(code, m.start()), 'cold-cookie-read'))
+        for m in LOOKUP.finditer(raw):
+            if code[m.start():m.start() + 7] == 'lookup(' and m.group(1) not in commands:
+                found.append((name, line_of(raw, m.start()), 'lookup-literal'))
+        found += [(name, line, 'bare-return-in-run') for line in bare_returns(code)]
+    return found
+
+
+def bare_returns(code):
+    """Lines of a top-level bare `return` in a Command's trailing run closure that never mentions reply."""
+    for m in re.finditer(r'(?<![.\w])Command\(', code):
+        after = closing(code, m.end() - 1, '(') + 1
+        head = re.compile(r'\s*\{\s*(?:\w+),\s*(?:\w+),\s*(\w+)\s+in\b').match(code, after)
+        if not head:
+            continue
+        reply, start = head.group(1), head.end()
+        body = code[start:closing(code, code.index('{', after), '{')]
+        depth, offset = 0, start
+        for line in body.split('\n'):
+            depth += line.count('{') - line.count('}')
+            if depth <= 0 and re.search(r'\breturn\s*(\}|$)', line) and not re.search(r'\b' + reply + r'\b', line):
+                yield line_of(code, offset)
+            offset += len(line) + 1
+
+
+def ast_findings(ast):
+    """(file, line, 'cookie-value') for each HTTPCookie.value the compiler resolved, key paths included."""
+    found = set()
+    for m in COOKIE.finditer(ast):
+        start = ast.rfind('\n', 0, m.start()) + 1
+        indent = None
+        while start > 0:
+            line = ast[start:ast.find('\n', start)]
+            depth = len(line) - len(line.lstrip())
+            if indent is None or depth < indent:
+                indent = depth
+                where = WHERE.search(line)
+                if where:
+                    found.add((where.group(1), int(where.group(2)), 'cookie-value'))
+                    break
+            start = ast.rfind('\n', 0, start - 1) + 1
+    return sorted(found)
+
+
+def norm(text):
+    return ' '.join(text.split())
+
+
+def ratchet(current, baseline_path, update, header):
+    """Compares a multiset of keys with the baseline: returns (new, stale) and rewrites it on --update-baseline."""
+    old = collections.Counter()
+    if baseline_path.exists():
+        old.update(l for l in baseline_path.read_text().split('\n') if l and not l.startswith('#'))
+    now = collections.Counter(current)
+    if update:
+        baseline_path.write_text(header + ''.join(k + '\n' for k in sorted(now.elements())))
+        return [], []
+    return list((now - old).elements()), sorted((old - now).elements())
+
+
+def lint(args):
+    root = Path(args.root)
+    files = {}
+    for path in sorted((root / 'Sources').glob('*.swift')):
+        raw = path.read_text()
+        files[str(path.relative_to(root))] = (raw, strip(raw))
+    found = source_findings(files)
+    if args.ast:
+        found += ast_findings(Path(args.ast).read_text())
+    allowed = collections.Counter((rule, file, text) for rule, file, text, _ in ALLOW)
+    keyed = []
+    for name, line, rule in sorted(set(found)):
+        if name not in files:
+            continue
+        text = files[name][0].split('\n')[line - 1]
+        if re.search(r'//.*\blint:allow\s+' + re.escape(rule) + r'\s+\S', text):
+            continue
+        hit = next((a for a in allowed if allowed[a] and a[0] == rule and name.endswith('/' + a[1]) and a[2] in text), None)
+        if hit:
+            allowed[hit] -= 1
+            continue
+        keyed.append(('\t'.join((Path(name).name, rule, norm(text))), name, line, rule, text))
+    problems = 0
+    if args.root == str(ROOT):
+        for (rule, file, text), left in allowed.items():
+            if left and (rule != 'cookie-value' or args.ast):
+                print(f'scripts/lint.py: ALLOW entry ({rule}, {file}, {text!r}) no longer matches a line; delete it')
+                problems += 1
+    header = ('# scripts/lint.py findings that predate their rule, as file<TAB>rule<TAB>line with spaces collapsed.\n'
+              f'# Fix one, then run make check and {UPDATE}: the list only shrinks.\n')
+    current = [k[0] for k in keyed]
+    if args.update_baseline and not args.ast and Path(args.baseline).exists():
+        current += [l for l in Path(args.baseline).read_text().split('\n') if '\tcookie-value\t' in l]
+    new, stale = ratchet(current, Path(args.baseline), args.update_baseline, header)
+    if not args.ast:
+        stale = [s for s in stale if s.split('\t')[1] != 'cookie-value']
+    pending = collections.Counter(new)
+    for key, name, line, rule, text in keyed:
+        if pending[key]:
+            pending[key] -= 1
+            print(f'{name}:{line}: {rule}: {RULES[rule]}\n    {text.strip()}')
+            problems += 1
+    for key in stale:
+        file, rule, text = key.split('\t', 2)
+        print(f'{args.baseline}: {file} {rule} no longer occurs ({text}); run {UPDATE}')
+        problems += 1
+    return problems, len(keyed)
+
+
+FORMAT_RULES = ('NeverForceUnwrap', 'NeverUseForceTry', 'NeverUseImplicitlyUnwrappedOptionals')
+
+
+def format_ratchet(args):
+    """Counts the three swift-format rules per file; a count may fall (then update the baseline), never grow."""
+    root = Path(args.root)
+    run = subprocess.run(['xcrun', 'swift-format', 'lint', '--parallel', '--configuration', str(root / '.swift-format'), '-r', 'Sources'],
+                         cwd=root, capture_output=True, text=True)
+    counts = collections.Counter()
+    for m in re.finditer(r'^Sources/(\w+\.swift):\d+:\d+: \w+: \[(\w+)\]', run.stderr + run.stdout, re.M):
+        if m.group(2) in FORMAT_RULES:
+            counts[f'{m.group(1)}\t{m.group(2)}'] += 1
+    if not counts and run.returncode not in (0, 1):
+        print(run.stderr.strip())
+        return 1, 0
+    path = Path(args.format_baseline)
+    if args.update_baseline:
+        path.write_text('# swift-format findings per file (scripts/lint.py --format). A count may only fall; then run\n'
+                        '# scripts/lint.py --format --update-baseline. file<TAB>rule<TAB>count\n'
+                        + ''.join(f'{k}\t{v}\n' for k, v in sorted(counts.items())))
+        return 0, sum(counts.values())
+    old = collections.Counter()
+    for line in path.read_text().split('\n'):
+        if line and not line.startswith('#'):
+            file, rule, count = line.split('\t')
+            old[f'{file}\t{rule}'] = int(count)
+    problems = 0
+    for key in sorted(set(counts) | set(old)):
+        file, rule = key.split('\t')
+        if counts[key] > old[key]:
+            lines = [l for l in (run.stderr + run.stdout).split('\n') if l.startswith(f'Sources/{file}:') and f'[{rule}]' in l]
+            print(f'Sources/{file}: {rule} {old[key]} -> {counts[key]}; remove the new one of these:')
+            print('\n'.join('    ' + l for l in lines))
+            problems += 1
+        elif counts[key] < old[key]:
+            print(f'{args.format_baseline}: {file} {rule} fell {old[key]} -> {counts[key]}; run scripts/lint.py --format --update-baseline')
+            problems += 1
+    return problems, sum(counts.values())
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('--ast', help='swiftc -dump-ast output of Sources (make check writes build/check/ast.txt)')
+    parser.add_argument('--root', default=str(ROOT))
+    parser.add_argument('--baseline', default=str(ROOT / 'scripts/lint-baseline.txt'))
+    parser.add_argument('--format', action='store_true', help='run the swift-format ratchet instead of the rules')
+    parser.add_argument('--format-baseline', default=str(ROOT / 'scripts/format-baseline.txt'))
+    parser.add_argument('--update-baseline', action='store_true', help='rewrite the baseline with what is found now')
+    args = parser.parse_args()
+    started = time.monotonic()
+    problems, total = (format_ratchet if args.format else lint)(args)
+    kind = 'swift-format findings' if args.format else 'findings'
+    print(f'lint: {total} {kind}, {problems} problem{"" if problems == 1 else "s"} ({time.monotonic() - started:.1f} s)', file=sys.stderr)
+    sys.exit(1 if problems else 0)
+
+
+if __name__ == '__main__':
+    main()

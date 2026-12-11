@@ -1,0 +1,57 @@
+# Which Sources files each file may use (scripts/deps.py, from the AST make check writes). A new edge
+# fails: reach for something the file already uses, or add the edge here when the design wants it.
+# An edge that no longer occurs fails too: delete it, so the map only shrinks.
+# Registry, Records, DaemonReply, InteractJS and Gate are leaves; past the edges allowed for now, Store and
+# Engine use none of SignIn, Server, Interact or Sessions, Runtime never uses Recipes and only main uses main.
+API: CoreCommands, Engine, Registry, Runtime, Store
+Activity: Store
+BrowserView: Credentials, Server
+Capture: CaptureObserve, CaptureText, Engine, Registry, Runtime, Store
+CaptureObserve: Capture, Engine, Events, Registry, Runtime
+CaptureText: Capture, Engine, Registry
+CoreCommands: Capture, Engine, Gate, LoginPage, OneShot, Registry, Runtime, Server, SignIn, Store
+Credentials: Server
+DaemonReply:
+Database: Engine, Records, Registry, Routes, Runtime, Store
+Engine: BrowserView, Events, Gate, Registry, Runtime, Store
+Events: Engine, Registry, Runtime
+Execution: Engine, Registry, Runtime, Server
+Explore: Capture, CoreCommands, Engine, LoginPage, Registry, Routes, Runtime, Store
+Forms: Capture, CoreCommands, Engine, Interact, Registry, Routes, Runtime, Store
+Frames: Engine, Interact, Observe, OneShot, Registry, Runtime, Server, Store
+Gate: 
+Habits: Engine, KeepSignedIn, Registry, Runtime, Store
+Home: Activity, Engine, Habits, Registry, Runtime, SignIn
+Inspector: Engine, ProcessMetrics, Registry, Runtime, Server
+Interact: CaptureObserve, Engine, Gate, InteractJS, Observe, Registry, Runtime
+InteractJS:
+KeepSignedIn: Gate, Notify, Registry, Sessions, SignIn, Store
+LoginPage: Logo, SignIn, Store
+Logo: Store
+MCP: OneShot, Registry, Routes, Server, Store, Update
+Notify: Sessions, Store
+Observe: Engine, Interact, Registry, Runtime
+OneShot: Store
+ProcessMetrics: Engine, Registry
+Recording: Capture, Engine, Registry, Runtime, Server
+Records:
+Registry:
+Resources: Capture, CaptureObserve, Engine, Registry, Runtime
+Routes: Capture, CaptureObserve, Engine, Records, Registry, Runtime, Store
+Runtime: Activity, CoreCommands, Engine, Gate, Habits, Interact, Registry, Store
+Semantic: Capture, Engine, Registry
+Server: BrowserView, DaemonReply, Engine, Gate, Registry, Runtime, SignIn, Store, Update
+Sessions: Gate, Server, SignIn, Store
+SignIn: Activity, BrowserView, Engine, Gate, Home, KeepSignedIn, LoginPage, Logo, OneShot, Registry, Runtime, Server, Sessions, Store, Update, Welcome
+Store:
+Triggers: Database, KeepSignedIn, Records, Registry, Routes, Store
+Update: Registry, Store
+Welcome: Home, Server, SignIn, Store, Update
+main: API, Capture, CoreCommands, Database, Events, Execution, Explore, Forms, Frames, Habits, Inspector, Interact, KeepSignedIn, MCP, Observe, OneShot, ProcessMetrics, Recording, Registry, Resources, Routes, Runtime, Semantic, Server, SignIn, Store, Triggers, Update
+
+# Allowed for now: the back-edges from the core into the lanes. Delete each once its edge is gone.
+Engine -> Interact
+Engine -> Server
+Engine -> SignIn
+MCP -> main
+Store -> Sessions

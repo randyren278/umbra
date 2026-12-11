@@ -104,7 +104,8 @@ func parseArguments(_ command: Command, _ argv: [String]) -> Result<[String: Any
     func convert(_ param: Param, _ text: String) -> Any? {
         switch param.kind {
         case .number: return Double(text).flatMap { $0.isFinite ? $0 : nil }  // JSON has no NaN or infinity
-        case .boolean: return ["1", "true", "yes"].contains(text.lowercased())
+        case .boolean:  // a typo such as --new=ture is refused, not taken for false
+            return ["1", "true", "yes"].contains(text.lowercased()) ? true : ["0", "false", "no"].contains(text.lowercased()) ? false : nil
         case .string, .array: return text
         }
     }

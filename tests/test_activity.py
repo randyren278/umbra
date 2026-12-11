@@ -10,8 +10,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'bench'))
-import muscle_memory as mm  # noqa: E402
-from bench import SUPPORT  # noqa: E402
+from bench import SUPPORT, Failed, Umbra, start_site  # noqa: E402
 
 BINARY = os.environ.get('UMBRA') or str(REPO / 'build/Umbra.app/Contents/MacOS/umbra')
 FIELDS = {'t', 'command', 'ms', 'session', 'tab', 'agent', 'task', 'exit', 'interrupted'}
@@ -25,25 +24,27 @@ def log(umbra):
 class ActivityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.site = mm.Site()
+        cls.site, cls.origin = start_site()
 
     @classmethod
     def tearDownClass(cls):
-        cls.site.close()
+        cls.site.terminate()
+        cls.site.wait()
+        cls.site.stdout.close()
 
     def setUp(self):
-        self.umbra = mm.Umbra(BINARY, self.site.base)
+        self.umbra = Umbra(BINARY, self.origin)
 
     def tearDown(self):
         self.umbra.cleanup()
 
     def test_keeps_what_ran_never_what_was_typed(self):
         u = self.umbra
-        u.cli('open', url=self.site.origin + '/login?q=QUERY-MARK', tab='work')
+        u.cli('open', url=self.origin + '/login?q=QUERY-MARK', tab='work')
         u.call('fill', target='#username', value='USER-MARK', tab='work', agent='claude', task='sign in')
         u.call('fill', target='#password', value='PASSWORD-MARK', tab='work')
         u.call('eval', script='"SCRIPT-MARK".length', tab='work')
-        with self.assertRaises(mm.Failed):
+        with self.assertRaises(Failed):
             u.call('click', target='text=No such button', tab='work', timeout=1)
         u.call('status')  # the daemon looking after itself: not an agent's work
         entries = log(u)
@@ -59,10 +60,10 @@ class ActivityTests(unittest.TestCase):
 
     def test_survives_a_restart_as_another_session(self):
         u = self.umbra
-        u.cli('open', url=self.site.origin + '/login', tab='one')
+        u.cli('open', url=self.origin + '/login', tab='one')
         first = log(u)
         u.stop()
-        u.cli('open', url=self.site.origin + '/login', tab='two')
+        u.cli('open', url=self.origin + '/login', tab='two')
         entries = log(u)
         self.assertEqual(entries[:len(first)], first)
         self.assertEqual(len({e['session'] for e in entries}), 2)
@@ -73,7 +74,7 @@ class ActivityTests(unittest.TestCase):
         fresh = [{'t': now - 86400 + i, 'command': 'click', 'ms': 1, 'session': 2} for i in range(10_500)]
         path = SUPPORT / f'activity-{u.profile}.jsonl'
         path.write_text(''.join(json.dumps(e) + '\n' for e in old + fresh))
-        u.cli('open', url=self.site.origin + '/login', tab='bound')
+        u.cli('open', url=self.origin + '/login', tab='bound')
         entries = log(u)
         self.assertEqual(len(entries), 9_000)  # over 10,000 with this command: trimmed to the newest 9,000
         self.assertTrue(all(e['t'] > now - 30 * 86400 for e in entries))

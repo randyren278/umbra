@@ -147,6 +147,26 @@ class RunTests(KeepAliveCase):
         self.assertTrue(base.alive(daemon), 'the daemon died when the queued check ended')
         self.umbra('stop', sites=sites)
 
+    def test_overlapping_runs_for_different_sites_keep_both_sites_memories(self):
+        # Regression: a run loaded sessions.json before its sites' turns and saved the whole file at
+        # its end, so a run that finished in between lost what it had learned.
+        def slow(h):
+            time.sleep(3)
+            h.reply(200, '{}', 'application/json')
+        self.srv.route('/api/slow')(slow)
+        self.srv.route('/api/me')(lambda h: h.reply(200, '{}', 'application/json'))
+        one = base.write_sites([self.site('One', probe='/api/slow')])
+        two = base.write_sites([self.site('Two')])
+        self.assertExit(self.umbra('open', self.srv.url('/login'), sites=one), 0)
+        first = base.spawn('keep-signed-in', profile=self.profile, sites=one)
+        time.sleep(0.5)  # the first has loaded the file and waits on its slow probe
+        self.assertExit(self.umbra('keep-signed-in', sites=two, timeout=40), 0)
+        first.communicate(timeout=40)
+        self.assertEqual(first.returncode, 0)
+        memory = json.loads((base.LOCKS / f'sessions-{self.profile}.json').read_text())
+        self.assertEqual(sorted(memory), ['One', 'Two'])
+        self.umbra('stop', sites=one)
+
     def test_a_run_while_offline_is_not_contact(self):
         self.srv.route('/api/me')(lambda h: h.reply(200, '{}', 'application/json'))
         sites = base.write_sites([self.site()])

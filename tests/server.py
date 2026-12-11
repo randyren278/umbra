@@ -2,13 +2,20 @@
 
 Each Server listens on a free port, maps paths to handlers and logs every request with a
 monotonic timestamp, so tests can assert what Umbra sent and in what order.
+
+Every cookie value a Server sends starts with CANARY, so the harness can tell a printed or logged
+cookie value from anything else (AGENTS.md safety rule 6). Request.cookies strips it again, so a route
+sees the values it set.
 """
 import http.server
+import secrets
 import socket
 import threading
 import time
 import urllib.parse
 from http.cookies import SimpleCookie
+
+CANARY = 'canary-' + secrets.token_hex(6) + '-'
 
 
 class Request:
@@ -21,7 +28,7 @@ class Request:
         self.headers = handler.headers
         self.body = body
         jar = SimpleCookie(handler.headers.get('Cookie', ''))
-        self.cookies = {name: morsel.value for name, morsel in jar.items()}
+        self.cookies = {name: morsel.value.removeprefix(CANARY) for name, morsel in jar.items()}
 
     def __repr__(self):
         return f'<{self.method} {self.path} {self.query or ""}>'
@@ -55,6 +62,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body)))
         for name, value in headers:
+            if name.lower() == 'set-cookie':
+                pair, sep, rest = value.partition(';')
+                key, _, val = pair.partition('=')
+                value = f'{key}={CANARY}{val}{sep}{rest}' if val else value  # an empty value clears a cookie: keep it empty
             self.send_header(name, value)
         self.end_headers()
         if self.command != 'HEAD':

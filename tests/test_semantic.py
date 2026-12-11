@@ -1,12 +1,8 @@
 """Explicit structural reads, never a replacement for rendered/trusted actions."""
 import json
 import queue
-import socket
 import subprocess
 import threading
-import time
-import unittest
-from pathlib import Path
 
 import test_umbra as base
 import test_low_memory as low

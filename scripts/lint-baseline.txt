@@ -1,0 +1,39 @@
+# scripts/lint.py findings that predate their rule, as file<TAB>rule<TAB>line with spaces collapsed.
+# Fix one, then run make check and python3 scripts/lint.py --ast build/check/ast.txt --update-baseline: the list only shrinks.
+API.swift	cold-cookie-read	browserStore.httpCookieStore.getAllCookies { [weak self] found in
+API.swift	cold-cookie-read	browserStore.httpCookieStore.getAllCookies { [weak self] old in
+CoreCommands.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
+CoreCommands.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
+CoreCommands.swift	swallowed-result	let pair = (try? result.get()) as? [String]
+CoreCommands.swift	swallowed-result	let parts = (try? result.get()) as? [Any]
+Execution.swift	swallowed-result	engine.runtime.run(command: "observe", args: values) { done(try? $0.get()) }
+Explore.swift	swallowed-result	let info = (try? landing.get()) ?? [:]
+Forms.swift	swallowed-result	let state = object((try? read.get()) ?? "")
+Interact.swift	swallowed-result	if (try? result.get())?["prevented"] as? Bool != true { tab.edit(command) }
+Interact.swift	swallowed-result	if let to { return tab.umbra("scrollState", ["to": to]) { result in report((try? result.get()) ?? [:], "scrolled") } }
+Interact.swift	swallowed-result	let accepted = (try? result.get())?["accepted"] as? Bool == true
+Interact.swift	swallowed-result	let before = (try? captured.get()) ?? [:]
+Interact.swift	swallowed-result	let info = (try? result.get()) ?? [:]
+Interact.swift	swallowed-result	let info = (try? result.get()) ?? [:]
+Interact.swift	swallowed-result	let now = (try? result.get()) ?? [:]
+Interact.swift	swallowed-result	let now = (try? result.get())?["checked"] as? Bool
+Interact.swift	swallowed-result	let page = (try? result.get()) ?? [:]
+Interact.swift	swallowed-result	let seen = (try? result.get()) ?? [:]
+Interact.swift	swallowed-result	let startY = (try? start.get())?["y"] as? Int, startX = (try? start.get())?["x"] as? Int
+Interact.swift	swallowed-result	let state = (try? result.get()) ?? [:]
+Interact.swift	swallowed-result	let state = (try? result.get()) ?? [:]
+Interact.swift	swallowed-result	let view = (try? start.get())?["view"] as? Double ?? Double(tab.web.bounds.height)
+Interact.swift	swallowed-result	report(((try? result.get()) ?? [:]).merging(["ref": info["ref"] ?? ""]) { $1 }, "brought \(label(info)) into view;")
+Interact.swift	swallowed-result	var seen = (try? result.get()) ?? ["navigating": true] // the call fails when the page is unloading
+Interact.swift	unguarded-remove	rest.removeFirst()
+OneShot.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
+Registry.swift	unguarded-remove	positionals.removeFirst()
+SignIn.swift	bare-return-in-run	guard let operation = args.operation else { return }
+SignIn.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
+SignIn.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
+SignIn.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
+SignIn.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
+SignIn.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
+SignIn.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
+SignIn.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
+Store.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in

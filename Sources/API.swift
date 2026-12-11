@@ -471,12 +471,10 @@ func apiCommands() -> [Command] {
             }
             let operation = args.operation
             let active = { operation.map(engine.runtime.isActive) ?? true }
-            tab.busy += 1; tab.operation = operation
+            let hold = tab.hold(operation)
             if let operation {
                 engine.runtime.onCancel(operation) { [weak tab] in tab?.cancelOperation() }
-                engine.runtime.onFinish(operation) { [weak tab] in
-                    guard let tab else { return }; tab.busy = max(0, tab.busy - 1); tab.operation = nil; tab.lastUsed = Date()
-                }
+                engine.runtime.onFinish(operation, hold.release)
             }
             session.prepareBrowser(existing: hadBrowser) {
                 guard active() else { return }

@@ -1,5 +1,6 @@
 """A smaller agent surface, all opt-in: UMBRA_MCP_TOOLS=core, snapshot --goal and snapshot --main.
-The default snapshot is unchanged.
+The default snapshot is unchanged. Also the commands no other suite calls (drag, focus, console,
+html, links, network, upload), and a guard that every command in `umbra schema` is named by a test.
 
     python3 tests/test_surface.py [-v] [SurfaceTests.test_name ...]
 """
@@ -7,6 +8,7 @@ import json
 import re
 import subprocess
 import unittest
+from pathlib import Path
 
 import test_umbra as base
 from server import Server
@@ -263,6 +265,133 @@ class CoreToolsTests(base.UmbraCase):
         generic = request('tools/call', {'name': 'call', 'arguments': {'site': 'canvas', 'route': 'courses'}})['result']
         self.assertNotIn('isError', generic)
         self.assertEqual(request('tools/call', {'name': 'nonesuch', 'arguments': {}})['error']['code'], -32602)
+
+
+COMMANDS = """<!doctype html><title>Commands</title>
+<a href="/one">One link</a> <a href="/two?x=1">Two</a> <a href="/one">One again</a>
+<input id=name aria-label=Name> <input id=other aria-label=Other>
+<div id=src style="position:absolute;left:20px;top:200px;width:50px;height:50px;background:red"></div>
+<div id=dst style="position:absolute;left:300px;top:200px;width:80px;height:80px;background:blue"></div>
+<input type=file id=file aria-label=Attachment style="position:absolute;top:320px">
+<script>
+console.log('hello log'); console.warn('careful'); console.error('broke');
+fetch('/api/data').then(r => r.json()).then(d => { document.title = 'loaded ' + d.n });
+fetch('/missing');
+document.body.insertAdjacentHTML('beforeend', '<p id=late>added by script</p>');
+let down = null;
+src.addEventListener('mousedown', e => { down = e.isTrusted });
+addEventListener('mouseup', e => {
+  const r = dst.getBoundingClientRect();
+  if (down !== null) window.dropped = { inside: e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom, trusted: down && e.isTrusted };
+});
+file.addEventListener('change', async () => {
+  const f = file.files[0], body = new FormData();
+  body.append('file', f);
+  await fetch('/upload', { method: 'POST', body });
+  window.uploaded = { name: f.name, size: f.size, text: await f.text() };
+});
+</script>"""
+
+
+class CommandTests(base.UmbraCase):
+    """One assertion-bearing test for each command no other suite calls."""
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = srv = Server()
+        srv.page('/cmds', COMMANDS)
+        srv.route('/api/data')(lambda h: h.reply(200, '{"n": 3}', 'application/json'))
+        srv.route('/upload')(lambda h: h.reply(200, 'ok', 'text/plain'))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.close()
+
+    def setUp(self):
+        super().setUp()
+        self.assertExit(self.umbra('open', self.srv.url('/cmds'), '--until', 'document.title == "loaded 3"'), 0)
+
+    def tearDown(self):
+        self.umbra('stop')
+
+    def json(self, *args):
+        r = self.umbra(*args, '--json')
+        self.assertExit(r, 0)
+        return json.loads(r.text)
+
+    def eval(self, script):
+        return self.json('eval', script)['value']
+
+    def test_links_lists_each_link_once_in_page_order(self):
+        links = self.json('links')['links']
+        self.assertEqual(links, [{'text': 'One link', 'href': self.srv.url('/one')}, {'text': 'Two', 'href': self.srv.url('/two?x=1')}])
+        self.assertEqual([link['text'] for link in self.json('links', '--filter', 'X=1')['links']], ['Two'])
+
+    def test_console_keeps_levels_and_clears(self):
+        self.assertEqual([(e['level'], e['text']) for e in self.json('console')['entries']],
+                         [('log', 'hello log'), ('warn', 'careful'), ('error', 'broke')])
+        self.assertEqual([e['text'] for e in self.json('console', '--level', 'warn', '--clear')['entries']], ['careful', 'broke'])
+        self.assertEqual(self.json('console')['entries'], [])
+        self.eval("console.info('after'); return 1")
+        self.assertEqual([e['text'] for e in self.json('console')['entries']], ['after'])
+
+    def test_network_lists_the_pages_requests(self):
+        entries = self.json('network')['entries']
+        self.assertEqual(entries[0]['url'], self.srv.url('/cmds'), 'the document comes first')
+        # The page's two fetches run at once, so they may finish in either order.
+        self.assertEqual(sorted((e['type'], e['url'], e['status']) for e in entries),
+                         sorted([('document', self.srv.url('/cmds'), 200), ('fetch', self.srv.url('/api/data'), 200), ('fetch', self.srv.url('/missing'), 404)]))
+        self.assertEqual([e['url'] for e in self.json('network', '--failed')['entries']], [self.srv.url('/missing')])
+        self.assertEqual([e['url'] for e in self.json('network', '--filter', 'api', '--clear')['entries']], [self.srv.url('/api/data')])
+        self.assertEqual(self.json('network')['entries'], [])
+
+    def test_html_is_the_live_dom(self):
+        page = self.json('html')['value']
+        self.assertIn('<p id="late">added by script</p>', page, 'what scripts added, not the served source')
+        self.assertIn('<title>loaded 3</title>', page)
+        self.assertEqual(self.json('html', '--target', '#late')['value'], 'added by script')
+        self.assertEqual(self.json('html', '--target', '#late', '--outer')['value'], '<p id="late">added by script</p>')
+
+    def test_focus_sends_untargeted_typing_to_that_field(self):
+        self.assertTrue(self.json('focus', '#other')['focused'])
+        self.assertEqual(self.eval('return document.activeElement.id'), 'other')
+        self.assertExit(self.umbra('type', 'typed here'), 0)
+        self.assertEqual(self.eval("return ['name', 'other'].map(id => document.getElementById(id).value)"), ['', 'typed here'])
+
+    def test_drag_drops_one_element_on_another_with_trusted_input(self):
+        result = self.json('drag', '#src', '#dst')
+        self.assertEqual((result['method'], result['trusted']), ('native', True))
+        self.assertEqual(self.eval('return window.dropped'), {'inside': True, 'trusted': True})
+
+    def test_upload_gives_the_page_the_file(self):
+        path = self.tmp / 'notes.txt'
+        path.write_text('umbra upload check\n')
+        self.assertExit(self.umbra('upload', '#file', str(path)), 0)
+        self.assertExit(self.umbra('wait', '--js', 'window.uploaded'), 0)
+        self.assertEqual(self.eval('return window.uploaded'), {'name': 'notes.txt', 'size': 19, 'text': 'umbra upload check\n'})
+        posted = self.srv.wait_for('/upload')
+        self.assertEqual(posted.method, 'POST')
+        self.assertIn(b'filename="notes.txt"', posted.body)
+        self.assertIn(b'umbra upload check\n', posted.body)
+
+
+# Commands no test names, each with why. A new command must get a test or a line here.
+UNTESTED = {
+}
+
+
+class CoverageTests(base.UmbraCase):
+    def test_every_command_is_named_by_a_test(self):
+        r = self.umbra('schema')
+        self.assertExit(r, 0)
+        tests = Path(__file__).resolve().parent
+        text = '\n'.join(p.read_text() for p in sorted(tests.glob('*.py')) + [tests / 'smoke.sh'])
+        missing = set()
+        for command in json.loads(r.text)['commands']:
+            names = [command['name'], *command['aliases']]
+            if not any(re.search(rf"""['"]{re.escape(n)}['"]|\$umbra {re.escape(n)}\b""", text) for n in names):
+                missing.add(command['name'])
+        self.assertEqual(missing - set(UNTESTED), set(), 'commands no test calls: test them, or say why in UNTESTED')
+        self.assertEqual(set(UNTESTED) - missing, set(), 'UNTESTED lists commands a test now names: remove them')
 
 
 if __name__ == '__main__':

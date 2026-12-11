@@ -91,7 +91,11 @@ enum Sessions {
         (try? Data(contentsOf: privateFile("sessions", "json"))).flatMap { try? JSONDecoder().decode([String: Memory].self, from: $0) } ?? [:]
     }
 
-    static func save(_ all: [String: Memory]) {
+    /// Writes one site's memory over what the file holds now: a run never puts back another site's
+    /// entry as it was when the run began. The caller holds the site's turn.
+    static func save(_ name: String, _ memory: Memory) {
+        var all = load()
+        all[name] = memory
         if let data = try? JSONEncoder().encode(all) { writePrivate(data, to: privateFile("sessions", "json")) }
     }
 
@@ -174,25 +178,9 @@ enum Sessions {
 }
 
 /// One thing at a time per site: a check, a refresh by the page's own JavaScript and a window's
-/// re-check each wait their turn, so a single-use token is never spent twice at once.
-enum SiteLock {
-    private static var held: Set<String> = []
-    private static var waiting: [String: [(@escaping () -> Void) -> Void]] = [:]
-
-    static func run(_ name: String, _ work: @escaping (@escaping () -> Void) -> Void) {
-        guard !held.contains(name) else { return waiting[name, default: []].append(work) }
-        held.insert(name)
-        var released = false
-        let release = {
-            guard !released else { return }
-            released = true
-            held.remove(name)
-            if waiting[name]?.isEmpty == false, let next = waiting[name]?.removeFirst() { DispatchQueue.main.async { run(name, next) } }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 150, execute: release)  // a stuck holder frees the others
-        work(release)
-    }
-}
+/// re-check each wait their turn, so a single-use token is never spent twice at once. A stuck holder
+/// loses its turn after 150 seconds.
+let siteTurns = Gate()
 
 /// A site's page, loaded where nobody sees it so its own JavaScript runs, and held until the page's
 /// requests are done: a refresh the page starts (a rotating token's single use) is never cut off.

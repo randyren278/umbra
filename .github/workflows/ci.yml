@@ -10,13 +10,44 @@ on:
 permissions:
   contents: read
 
+# One toolchain for every job: an exact Xcode on the macos-15 image (its README lists them) and the
+# Python the suites are written for, so a runner image update can't change the compiler under us.
+env:
+  XCODE: /Applications/Xcode_26.3.app
+
 jobs:
+  # make check: the static gate (warnings, lint and dependency rules, SDKs, Python, shell) in about a
+  # minute, so a broken rule fails before four runners spend 15 minutes on the tests.
+  check:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Toolchain
+        run: |
+          sudo xcode-select -s "$XCODE"
+          {
+            echo '```'
+            sw_vers
+            xcrun swiftc --version 2>&1
+            python3 -V
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - run: make check
+
   test:
     # The tests load real pages in WebKit, which needs a logged-in GUI session even off screen.
     # GitHub's hosted macOS runners have one (the runner user is logged in to Aqua); a self-hosted
     # runner started as a launch daemon or over plain SSH does not, and its WebKit runs fail.
     # Four runners each take a share of the tests (tests/run.sh, UMBRA_SHARD): one runner took 22 minutes.
     name: test (${{ matrix.share }}/4)
+    needs: check
     runs-on: macos-15
     timeout-minutes: 30
     strategy:
@@ -26,21 +57,34 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Select the newest stable Xcode
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Select Xcode
         run: |
-          xcode=$(printf '%s\n' /Applications/Xcode_*.app | grep -iv beta | sort -V | tail -n 1)
-          sudo xcode-select -s "$xcode"
+          sudo xcode-select -s "$XCODE"
           xcrun swiftc --version
 
       - run: make build
 
       # Daemons the tests start exit after 60 idle seconds instead of 15 minutes. Nobody works at
-      # this Mac, so the sign-in and handoff windows show for real (UMBRA_TEST_GUI=1).
+      # this Mac, so the sign-in and handoff windows show for real (UMBRA_TEST_GUI=1). A failing
+      # test leaves its evidence in UMBRA_EVIDENCE, uploaded below.
       - run: make test
         env:
           UMBRA_IDLE: 60
           UMBRA_TEST_GUI: 1
           UMBRA_SHARD: ${{ matrix.share }}/4
+          UMBRA_EVIDENCE: ${{ runner.temp }}/evidence
+
+      - name: Upload evidence
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: evidence-${{ matrix.share }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: ignore
 
       - name: WebKit diagnostics
         if: failure()
@@ -62,10 +106,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Select the newest stable Xcode
-        run: |
-          xcode=$(printf '%s\n' /Applications/Xcode_*.app | grep -iv beta | sort -V | tail -n 1)
-          sudo xcode-select -s "$xcode"
+      - name: Select Xcode
+        run: sudo xcode-select -s "$XCODE"
 
       - name: Package
         run: |

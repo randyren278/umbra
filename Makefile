@@ -17,9 +17,12 @@ ID := $(call plist,CFBundleIdentifier)
 VERSION := $(call plist,CFBundleShortVersionString)
 MINOS := $(call plist,LSMinimumSystemVersion)
 ZIP := dist/Umbra-$(VERSION).zip
+# swiftc compiles one frontend job per file; without -j it runs them one at a time (106 s vs 28 s here).
+JOBS ?= $(shell sysctl -n hw.ncpu)
+OPT ?= -O
 RELEASE := build-release
 
-.PHONY: build install uninstall test icon release clean help
+.PHONY: build dev install uninstall test check icon release clean help
 
 build: $(SIGNED)
 
@@ -29,7 +32,7 @@ build: $(SIGNED)
 # the release build, which sets UMBRA_RELEASE so only downloaded copies check for updates.
 $(BUILD)/umbra-%: $(wildcard Sources/*.swift) Info.plist Makefile
 	mkdir -p $(@D)
-	xcrun swiftc -O -swift-version 5 -target $*-apple-macos$(MINOS) $(DEFINES) \
+	xcrun swiftc $(OPT) -j $(JOBS) -swift-version 5 -warnings-as-errors -target $*-apple-macos$(MINOS) $(DEFINES) \
 		-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker Info.plist \
 		-o $@.tmp $(wildcard Sources/*.swift)
 	mv $@.tmp $@
@@ -88,6 +91,25 @@ uninstall:
 	if [ "$$(readlink "$(LINK)")" = "$(INSTALLED)/Contents/MacOS/umbra" ]; then rm "$(LINK)"; fi
 	@echo 'Kept the cookie stores in $(HOME)/Library/WebKit/$(ID)/ (delete that folder to sign out everywhere).'
 
+# The static gate, before any test: each step prints its time. zsh gives a step its own clock:
+# with SECONDS made a float, it counts from the start of the step's shell.
+check: SHELL := /bin/zsh
+check:
+	@mkdir -p $(BUILD)/check
+	@typeset -F SECONDS; xcrun swiftc -dump-ast -j $(JOBS) -swift-version 5 -warnings-as-errors -target $(shell uname -m)-apple-macos$(MINOS) \
+		$(wildcard Sources/*.swift) >$(BUILD)/check/ast.txt 2>&1 \
+		|| { grep -E -A4 '^[^ (].*\.swift:[0-9]+:[0-9]+: (error|warning)' $(BUILD)/check/ast.txt; exit 1 } && printf '%-36s %5.1fs\n' 'swiftc -warnings-as-errors' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/lint.py --ast $(BUILD)/check/ast.txt && printf '%-36s %5.1fs\n' 'scripts/lint.py' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/deps.py $(BUILD)/check/ast.txt scripts/deps.txt && printf '%-36s %5.1fs\n' 'scripts/deps.py' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/lint.py --format && printf '%-36s %5.1fs\n' 'swift-format ratchet' $$SECONDS
+	@typeset -F SECONDS; xcrun swiftc -typecheck -swift-version 5 -warnings-as-errors -target $(shell uname -m)-apple-macos$(MINOS) sdk/swift/Umbra.swift \
+		&& printf '%-36s %5.1fs\n' 'sdk/swift typecheck' $$SECONDS
+	@# node --check passes any ES module .ts, broken or not; stripping the types parses the whole file.
+	@typeset -F SECONDS; node --no-warnings -e "require('node:module').stripTypeScriptTypes(require('node:fs').readFileSync('sdk/typescript/umbra.ts', 'utf8'))" \
+		&& printf '%-36s %5.1fs\n' 'sdk/typescript syntax' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/pycheck.py && printf '%-36s %5.1fs\n' 'scripts/pycheck.py' $$SECONDS
+	@typeset -F SECONDS; for f in tests/*.sh scripts/*.sh; do zsh -n $$f || exit 1; done && sh -n install.sh && printf '%-36s %5.1fs\n' 'zsh -n, sh -n' $$SECONDS
+
 # Tests the build output, never the installed app.
 test: build
 	UMBRA=$(abspath $(BIN)) tests/run.sh
@@ -112,8 +134,15 @@ $(ZIP).sha256: $(ZIP)
 clean:
 	rm -rf $(BUILD) $(RELEASE) dist
 
+# An unoptimized build in its own folder, for the edit-test loop: run a suite against it with
+# UMBRA=build-dev/Umbra.app/Contents/MacOS/umbra. Timing suites assume -O, so they use `make build`.
+dev:
+	$(MAKE) build BUILD=build-dev OPT=-Onone
+
 help:
 	@echo 'make build      compile $(APP) and sign it ad hoc as $(ID)'
+	@echo 'make dev        the same unoptimized into build-dev/, in seconds, for trying a change'
+	@echo 'make check      the static gate before tests: warnings, lint and dependency rules, SDKs, Python, shell'
 	@echo 'make test       run tests/run.sh against $(APP)'
 	@echo 'make install    copy the app to $(APPDIR) and link umbra into $(BINDIR)'
 	@echo 'make uninstall  remove that app and link (cookie stores are kept)'

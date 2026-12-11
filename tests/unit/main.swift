@@ -1,0 +1,351 @@
+// The unit tier: properties of Umbra's pure functions over seeded random inputs, compiled with
+// Sources/*.swift minus main.swift by tests/test_units.py. SEED picks the inputs; a failure prints
+// the property and its first counterexample. The last line is a digest of outputs that must not
+// depend on the process's hash seed: test_units.py compares it across runs.
+import CryptoKit
+import Foundation
+
+var args: [String] = []  // main.swift's global, which some sources read
+
+struct Rng {
+    var s: UInt64
+    mutating func next() -> UInt64 {
+        s &+= 0x9E3779B97F4A7C15
+        var z = s
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        return z ^ (z >> 31)
+    }
+    mutating func int(_ n: Int) -> Int { Int(next() % UInt64(n)) }
+    mutating func pick<T>(_ a: [T]) -> T { a[int(a.count)] }
+    mutating func shuffled<T>(_ a: [T]) -> [T] {
+        var a = a
+        for i in stride(from: a.count - 1, to: 0, by: -1) { a.swapAt(i, int(i + 1)) }
+        return a
+    }
+}
+
+let seed = UInt64(ProcessInfo.processInfo.environment["SEED"] ?? "1") ?? 1
+var r = Rng(s: seed)
+var failed: [String: (count: Int, example: String)] = [:]
+var digest = SHA256()
+
+func check(_ ok: Bool, _ property: String, _ example: @autoclosure () -> String) {
+    guard !ok else { return }
+    failed[property] = ((failed[property]?.count ?? 0) + 1, failed[property]?.example ?? example())
+}
+
+func record(_ value: Any) { digest.update(data: canonical(value)) }
+
+func queryItems(_ url: URL) -> [[String]] {
+    (URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQueryItems ?? []).map { [$0.name, $0.value ?? ""] }
+}
+
+func aliasIdempotentAndInCharset() {
+    let chars = Array("abcXYZ09_-.~ %/?#[]&=+@:é\u{0}")
+    for _ in 0..<5000 {
+        let s = String((0..<r.int(80)).map { _ in r.pick(chars) })
+        let a = alias(s)
+        check(alias(a) == a, "alias is idempotent", s)
+        check(a.count <= 64 && a.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "_.-".contains($0)) }, "alias is in charset", s)
+    }
+}
+
+func learnedResolveRoundTrip() {
+    let segs = ["courses", "users", "api", "v2", "123", "4567", "a1b2c3d4e5f6a7b8", "x", "items", "%E2%9C%93", "ab;jsessionid=9"]
+    let names = ["page", "per_page", "include[]", "sort", "q", "filter[state]", "token", "a%20b"]
+    let values = ["1", "a b", "x%2By", "", "%E2%9C%93", "a=b"]
+    for _ in 0..<3000 {
+        var text = "https://ex.com/" + (0..<r.int(5)).map { _ in r.pick(segs) }.joined(separator: "/")
+        let query = (0..<r.int(4)).map { _ in "\(r.pick(names))=\(r.pick(values).addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")" }
+        if !query.isEmpty { text += "?" + query.joined(separator: "&") }
+        guard let url = URL(string: text), let (_, route) = learned(url), !route.examples.values.contains("") else { continue }
+        guard case .success(let back) = resolve(route, route.examples) else { check(false, "resolve takes learned examples", text); continue }
+        var want = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+        want.percentEncodedQueryItems = (want.percentEncodedQueryItems ?? []).filter { !secret($0.name) }
+        if want.percentEncodedQueryItems?.isEmpty == true { want.percentEncodedQuery = nil }
+        want.percentEncodedPath = want.percentEncodedPath.replacingOccurrences(of: ";jsessionid=9", with: "")
+        check(back.absoluteString == want.string!, "learned -> resolve round trip", "\(text) => \(back.absoluteString)")
+    }
+}
+
+func resolveStaysOnRoute() {
+    let route = learned(URL(string: "https://ex.com/api/v1/courses/123/users/456?page=1")!)!.route
+    let evil = ["..", ".", "/", "a/b", "../x", "%2e%2e", "?x=1", "#f", "@evil.com", "a b", "é", "%", "\\", "//evil.com", ":80", "a;b"]
+    for _ in 0..<3000 {
+        var given: [String: Any] = [:]
+        for key in route.examples.keys { given[key] = (0..<1 + r.int(3)).map { _ in r.pick(evil) }.joined() }
+        if r.int(2) == 0 { given[r.pick(["page", "x", "page[]", "a b"])] = r.pick(evil) }
+        guard case .success(let url) = resolve(route, given) else { continue }
+        let path = URLComponents(url: url, resolvingAgainstBaseURL: false)!.percentEncodedPath
+        check(url.host == "ex.com" && url.scheme == "https" && path.split(separator: "/", omittingEmptySubsequences: false).count == 7,
+              "resolve keeps scheme, host and segments", "\(given) -> \(url.absoluteString)")
+    }
+}
+
+/// Names that alias alike (a b, a_b, a+b) never share a parameter: each offered parameter sets one
+/// learned name, shows that name's defaults, and the same route always offers the same ones.
+func queryParametersAreDistinct() {
+    let names = ["a%20b", "a_b", "a+b", "a%5Fb", "sort%5B%5D", "sort", "a.b", "a-b", "page", "include%5B%5D", "include", "q"]
+    for _ in 0..<2000 {
+        var query: [String] = []
+        for name in r.shuffled(names).prefix(2 + r.int(3)) {
+            for _ in 0..<1 + r.int(2) { query.append(name + "=" + r.pick(["1", "2", "x", "y%20z"])) }
+        }
+        let route = learned(URL(string: "https://ex.com/api/items?" + r.shuffled(query).joined(separator: "&"))!)!.route
+        let schema = routeSchema(route)
+        for _ in 0..<3 {
+            let again = Route(url: route.url, query: route.query.map { [String($0[0]), String($0[1])] }, examples: [:])
+            check(canonical(routeSchema(again)) == canonical(schema), "routeSchema is deterministic", "\(route.query)")
+        }
+        let properties = (schema["properties"] as! [String: Any]).filter { !["records", "fields"].contains($0.key) }
+        var owners: [String: String] = [:]
+        for (key, property) in properties {
+            guard case .success(let url) = resolve(route, [key: "ZZ"]) else { check(false, "an offered parameter resolves", "\(key) \(route.query)"); continue }
+            let sent = queryItems(url)
+            let changed = Set(route.query.map { $0[0] }).filter { name in
+                sent.filter { $0[0] == name }.map { $0[1] } != route.query.filter { $0[0] == name }.map { $0[1] }
+            }
+            check(changed.count == 1, "a parameter sets exactly one learned name", "\(key) \(route.query) -> \(sent)")
+            guard let name = changed.first else { continue }
+            check(sent.filter { $0[0] == name }.map { $0[1] } == ["ZZ"], "a parameter replaces its name's values", "\(key) \(route.query) -> \(sent)")
+            let defaults = route.query.filter { $0[0] == name }.map { $0[1].removingPercentEncoding ?? $0[1] }.joined(separator: ", ")
+            check((property as! [String: Any])["description"] as? String == "Default \(defaults)", "a parameter shows its own name's defaults",
+                  "\(key) sets \(name) \(route.query) but says \(property)")
+            check(owners.updateValue(key, forKey: name) == nil, "two parameters set one name", "\(name) \(route.query)")
+        }
+        if case .success(let url) = resolve(route, [:]) {
+            check(queryItems(url) == route.query, "resolve without values sends every learned name", "\(route.query) -> \(url)")
+        }
+    }
+}
+
+func recordKeysDistinct() {
+    for _ in 0..<2000 {
+        let rows: [[String: Any]] = (0..<1 + r.int(6)).map { _ in
+            var row: [String: Any] = [:]
+            if r.int(4) > 0 { row["id"] = r.pick([1, 2, "1", "2", "", "1#x"] as [Any]) }
+            row["v"] = r.int(3)
+            return row
+        }
+        let keys = recordKeys(rows, RecordShape(path: [], key: r.pick(["id", "v", nil]), fields: [:]))
+        check(Set(keys).count == Set(rows.map { canonical($0) }).count, "recordKeys distinct iff rows distinct", "\(rows) -> \(keys)")
+    }
+}
+
+func inferShapeProperties() {
+    // Past the 64-field cap the kept fields must not depend on the order a dictionary lists them in.
+    let names = (0..<90).map { "f\($0)" } + ["id", "item_id", "zz_id"]
+    let rows = { (order: [String]) -> [[String: Any]] in
+        (0..<3).map { i in
+            var row: [String: Any] = [:]
+            for name in order { row[name] = name == "id" ? "\(i)" : i }
+            return row
+        }
+    }
+    let first = inferShape(rows(names), route: "items")!
+    for _ in 0..<50 {
+        let shape = inferShape(rows(r.shuffled(names)), route: "items")!
+        check(shape == first, "inferShape is deterministic", "kept \(shape.fields.count) fields, first missing \(names.first { shape.fields[$0] == nil } ?? "-")")
+    }
+    record(["fields": first.fields, "key": first.key ?? ""])
+    check(first.fields.keys.sorted() == Array(names.sorted().prefix(64)), "inferShape keeps the first 64 field names", "\(first.fields.keys.sorted())")
+    let nulls = inferShape([["id": 1, "a": NSNull(), "b": NSNull()], ["id": 2, "a": "x", "b": NSNull()]], route: "items")!
+    check(nulls.fields == ["id": "number", "a": "string"], "a null gives a field no type", "\(nulls.fields)")
+    // A learned shape holds while its rows share a field with it; else the rows are found again.
+    let learned = RecordShape(path: ["data"], key: "id", fields: ["id": "number", "name": "string"], list: true)
+    let kept = answerRows(["data": [["id": 1, "name": "a", "extra": true]]], learned, route: "items")
+    check(kept?.shape == learned, "a learned shape holds while its rows share a field", "\(String(describing: kept?.shape))")
+    let moved = answerRows(["data": [["x": 1]], "items": [["id": 1, "name": "a"]]], learned, route: "items")
+    check(moved?.shape.path == ["items"], "rows that share no field with the learned shape are found again", "\(String(describing: moved?.shape))")
+    for _ in 0..<2000 {
+        let list: [[String: Any]] = (0..<1 + r.int(5)).map { _ in
+            var row: [String: Any] = ["v": r.int(3)]
+            if r.int(5) > 0 { row["id"] = r.pick([1, 2, 3, "a", "", 2.5] as [Any]) }
+            if r.int(2) == 0 { row["item_id"] = r.int(4) }
+            return row
+        }
+        let json: Any = r.int(2) == 0 ? list : ["data": list]
+        guard let shape = inferShape(json, route: "items"), let key = shape.key, let found = records(json, shape) else { continue }
+        let values = found.map { $0[key].map { "\($0)" } ?? "" }
+        check(!values.contains("") && Set(values).count == found.count, "an inferred key is unique over its rows", "\(json) keyed by \(key)")
+    }
+}
+
+func parseRoundTrip() {
+    let texts = ["a", "-1", "--x", "a=b", "", "1.5", "é", "true"]
+    for command in registry {
+        for _ in 0..<50 {
+            var flags: [String] = [], bare: [String] = [], want: [String: Any] = [:]
+            var positional = true  // bare words fill positionals in order, so stop at the first one given as a flag
+            for p in parameters(command) {
+                guard p.required || r.int(2) == 0 else { if p.positional { positional = false }; continue }
+                var words: [String] = []
+                switch p.kind {
+                case .boolean:
+                    let v = r.int(2) == 0
+                    words = v ? [r.pick(["--\(p.name)", "--\(p.name)=true", "--\(p.name)=yes", "--\(p.name)=1", "--\(p.name)=True"])]
+                        : [r.pick(["--\(p.name)=false", "--\(p.name)=no", "--\(p.name)=0", "--\(p.name)=FALSE"])]
+                    want[p.name] = v
+                case .number:
+                    let v = Double(r.int(100))
+                    words = ["--\(p.name)", "\(v)"]
+                    want[p.name] = v
+                case .string:
+                    let v = r.pick(texts)
+                    if positional, p.positional, !v.hasPrefix("--"), r.int(2) == 0 { bare.append(v); want[p.name] = v; continue }
+                    words = ["--\(p.name)=\(v)"]
+                    want[p.name] = v
+                case .array:
+                    let v = [r.pick(texts), r.pick(texts)]
+                    words = v.flatMap { ["--\(p.name)=\($0)"] }
+                    want[p.name] = v
+                }
+                if p.positional { positional = false }
+                flags += words
+            }
+            let argv = bare + flags
+            switch parseArguments(command, argv) {
+            case .failure(let e): check(false, "parseArguments round trip", "\(command.name) \(argv): \(e.message)")
+            case .success(let got): check(canonical(got) == canonical(want), "parseArguments round trip", "\(command.name) \(argv) -> \(got)")
+            }
+        }
+    }
+    for command in registry {
+        let required = command.params.filter(\.required).map { "--\($0.name)=\($0.kind == .number ? "1" : "a")" }
+        for p in parameters(command) where p.kind == .boolean {
+            for typo in ["ture", "flase", "on", "off", "2", ""] {
+                guard case .failure(let e) = parseArguments(command, required + ["--\(p.name)=\(typo)"]) else {
+                    check(false, "a boolean flag refuses a word that isn't a boolean", "\(command.name) --\(p.name)=\(typo)"); continue
+                }
+                check(e.code == 64 && e.message.contains("--\(p.name)"), "a boolean flag refuses a word that isn't a boolean", "\(command.name) --\(p.name)=\(typo): \(e.message)")
+            }
+        }
+    }
+}
+
+func exploreSkips() {
+    let start = URL(string: "https://ex.com/courses")!
+    let safe = ["courses", "users", "grades", "modules", "items", "news", "people", "calendar", "inbox", "topics", "123", "page2"]
+    let actions = ["logout", "log/out", "sign-out", "Log_Off", "delete", "deleteItem", "remove", "unsubscribe", "pay", "checkout", "confirm",
+                   "vote", "approve", "cancel", "archive", "destroy", "reset", "transfer", "masquerade", "like", "follow", "close", "join", "markread"]
+    let secrets = ["access_token", "csrf", "authenticity_token", "_wpnonce", "sesskey", "PHPSESSID", "X-Amz-Signature", "apikey", "jwt", "client_secret"]
+    let hosts = ["evil.com", "ex.com.evil.com", "sub.ex.com", "ex.co", "127.0.0.1", "ex.com:8443"]
+    func path() -> String { (0..<r.int(3)).map { _ in r.pick(safe) }.joined(separator: "/") }
+    for _ in 0..<3000 {
+        let page = URL(string: "https://ex.com/\(path())?page=\(r.int(9))")!
+        check(skip(page, from: start, filter: nil) == nil, "explore follows a plain page", page.absoluteString)
+        let off = URL(string: "https://\(r.pick(hosts))/\(path())")!
+        check(skip(off, from: start, filter: nil) == "off-site", "explore skips another host", off.absoluteString)
+        check(refuse(off, from: start) != nil, "explore refuses a redirect to another host", off.absoluteString)
+        let action = r.pick(actions)
+        let acting = URL(string: r.pick(["https://ex.com/\(path())/\(action)", "https://ex.com/\(path())?do=\(action)", "https://ex.com/\(path())?\(action)=1"]))!
+        check(skip(acting, from: start, filter: nil) == "action", "explore skips an action", acting.absoluteString)
+        check(refuse(acting, from: start) == "action", "explore refuses a redirect to an action", acting.absoluteString)
+        let keyed = URL(string: "https://ex.com/\(path())?\(r.pick(secrets))=abc")!
+        check(skip(keyed, from: start, filter: nil) == "action", "explore skips a link carrying a secret", keyed.absoluteString)
+        check(refuse(keyed, from: start) == "action", "explore refuses a redirect carrying a secret", keyed.absoluteString)
+    }
+}
+
+/// Three checks of a credential-like name: act refuses to fill credential(), learn drops query
+/// values with secret(), and learn-forms refuses a whole form with a field matching formsJS's OTP.
+/// They differ by design only as listed, each with its reason; anything else is a drift.
+func credentialChecksAgree() {
+    let source = formsJS.split(separator: "\n").first { $0.hasPrefix("const OTP = /") }!
+    let pattern = String(source.dropFirst("const OTP = /".count).dropLast("/i;".count))
+    let otp = try! NSRegularExpression(pattern: pattern, options: .caseInsensitive)
+    func isOTP(_ name: String) -> Bool {
+        let split = name.replacingOccurrences(of: "([a-z0-9])([A-Z])", with: "$1 $2", options: .regularExpression)  // formsJS's words()
+        return otp.firstMatch(in: "\(split) ", range: NSRange(location: 0, length: split.utf16.count + 1)) != nil
+    }
+    // name → (credential, secret, otp) where they differ.
+    let intended: [String: (Bool, Bool, Bool)] = [
+        // A form's code, state or key field is a coupon or an address; as a query value it may be an OAuth code.
+        "code": (false, true, false), "state": (false, true, false), "key": (false, true, false), "coupon_code": (false, false, false),
+        // A form's PIN is a credential; a query's pin (?pin=true, pinned posts) is a page option.
+        "pin": (true, false, false),
+        // The OTP check refuses the whole form at learn time, so act never sees these fields; credential() is
+        // the second line for words act's help names (otp, mfa, totp, passcode).
+        "otp": (true, true, true), "mfa": (true, false, true), "totp": (true, false, true),
+        "2fa": (false, false, true), "one_time_code": (false, false, true), "verification_code": (false, false, true), "verifyCode": (false, false, true),
+        "mfa_code": (true, false, true),
+        // A camelCase field name is split into words before the OTP check, and a passcode is never learned.
+        "otpCode": (true, false, true), "passcode": (true, true, true),
+        // Credentials the OTP check leaves to learn-forms' password-type and autocomplete checks.
+        "password": (true, true, false), "passwd": (true, true, false), "pass": (true, true, false), "token": (true, true, false),
+        "access_token": (true, true, false), "csrf_token": (true, true, false), "PHPSESSID": (true, true, false), "sessionid": (true, true, false),
+        "session": (true, true, false), "sid": (true, true, false), "auth": (true, true, false), "ticket": (true, true, false),
+        "sig": (true, true, false), "signature": (true, true, false), "nonce": (true, true, false), "jwt": (true, true, false),
+        "apikey": (true, true, false), "api_key": (true, true, false), "client_secret": (true, true, false), "authToken": (true, true, false),
+        "session_id": (true, true, false), "user_sid": (true, true, false), "x-auth": (true, true, false), "sessionToken": (true, true, false),
+        "credentials": (true, true, false), "code_verifier": (true, true, false),
+        // An empty query name can't be replayed under a name.
+        "": (false, true, false),
+    ]
+    let plain = ["email", "username", "name", "q", "page", "zip", "address", "keyword", "stateful", "author", "side", "signal",
+                 "pinned", "passage", "otpaddress", "ticketing", "codename", "per_page", "sort", "include[]"]
+    for name in intended.keys.sorted() + plain {
+        let got = (credential(name), secret(name), isOTP(name))
+        let want = intended[name] ?? (false, false, false)
+        check(got == want, "credential checks differ only as listed", "\(name): credential \(got.0) secret \(got.1) otp \(got.2)")
+    }
+}
+
+/// `query` runs one read on a read-only connection with an authorizer: nothing that writes, attaches
+/// or changes settings gets through, and the database files stay byte for byte the same.
+func sqlOnlyReads() {
+    guard let name = ProcessInfo.processInfo.environment["UMBRA_PROFILE"], name.hasPrefix("unit-") else {
+        return check(false, "the SQL check runs under a unit- profile", "UMBRA_PROFILE=\(ProcessInfo.processInfo.environment["UMBRA_PROFILE"] ?? "")")
+    }
+    _ = try? selectRows("select 1", limit: 1, seconds: 1)  // creates the profile's database
+    func state() -> [String] {
+        let dir = databaseFile.deletingLastPathComponent()
+        // -shm is the WAL index every reader rewrites (macOS 15's SQLite does on each read); the data is the database and its WAL.
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)
+            .filter { $0.hasPrefix(databaseFile.lastPathComponent) && !$0.hasSuffix("-shm") }.sorted()) ?? []
+        return files.map { $0 + " " + SHA256.hash(data: (try? Data(contentsOf: dir.appendingPathComponent($0))) ?? Data()).description }
+    }
+    let reads = ["select 1", "select * from meta", "with x as (select 1) select * from x", "values(1)", "pragma table_info(meta)",
+                 "select * from sqlite_master", "select 1;", "select 1; -- x", "/* */ select 1", "  \n select 1", "select * from pragma_table_info('meta')",
+                 "select (with recursive c(n) as (select 1 union all select n+1 from c where n<1000) select count(*) from c)"]
+    let writes = ["with x as (insert into meta values('a','b') returning *) select * from x", "insert into meta values('z','z')",
+                  "update meta set value='q'", "delete from meta", "drop table meta", "create table t(a)", "create temp table t(a)",
+                  "attach 'x.db' as x", "attach ':memory:' as m", "detach x", "pragma writable_schema=1", "pragma journal_mode=delete",
+                  "pragma user_version=5", "vacuum", "vacuum into '/tmp/umbra-unit-vacuum.db'", "reindex", "analyze", "begin", "commit",
+                  "savepoint s", "select load_extension('x')", "select writefile('x','y')", "explain insert into meta values('e','e')",
+                  "replace into meta values('id','x')", "select 1; insert into meta values('w','w')", "create view v as select 1",
+                  "create trigger g after insert on meta begin select 1; end", "insert or replace into meta select 'id', 'y'",
+                  "update meta set value = (select 1) where name = 'id'", "pragma foreign_keys=off", "select * from pragma_journal_mode('delete')"]
+    for sql in reads { do { _ = try selectRows(sql, limit: 5, seconds: 2) } catch { check(false, "query reads", "\(sql): \(error)") } }
+    let before = state()
+    check(!before.isEmpty, "the SQL check has a database", databaseFile.path)
+    for sql in writes {
+        let accepted = (try? selectRows(sql, limit: 5, seconds: 2)) != nil
+        check(!accepted, "query refuses a writing statement", sql)
+        check(state() == before, "a refused statement leaves the database unchanged", sql)
+    }
+    check(!FileManager.default.fileExists(atPath: "/tmp/umbra-unit-vacuum.db"), "vacuum into wrote nothing", "")
+}
+
+let properties: [(String, () -> Void)] = [
+    ("alias", aliasIdempotentAndInCharset), ("learned/resolve", learnedResolveRoundTrip), ("resolve", resolveStaysOnRoute),
+    ("query parameters", queryParametersAreDistinct), ("recordKeys", recordKeysDistinct), ("inferShape", inferShapeProperties),
+    ("parseArguments", parseRoundTrip), ("explore", exploreSkips), ("credentials", credentialChecksAgree), ("sql", sqlOnlyReads),
+]
+
+loadRegistry()
+let only = Set(CommandLine.arguments.dropFirst())
+for (name, run) in properties where only.isEmpty || only.contains(name) {
+    let start = Date()
+    run()
+    print(name.padding(toLength: 18, withPad: " ", startingAt: 0) + String(format: "%.2fs", Date().timeIntervalSince(start)))
+}
+let route = learned(URL(string: "https://ex.com/api/items?a%20b=1&a_b=2&a+b=3&sort%5B%5D=x&sort=y")!)!.route
+record(routeSchema(route))
+print("digest", digest.finalize().map { String(format: "%02x", $0) }.joined())
+for (property, failure) in failed.sorted(by: { $0.key < $1.key }) {
+    print("FAIL \(property): \(failure.count)x, e.g. \(failure.example)")
+}
+print(failed.isEmpty ? "all properties held (seed \(seed))" : "\(failed.count) properties failed (seed \(seed))")
+exit(failed.isEmpty ? 0 : 1)

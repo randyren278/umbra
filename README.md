@@ -57,7 +57,6 @@ clicked link "Orders →" (e1) → Orders · Northwind Ops · http://127.0.0.1:8
 - The redesigned Accounts window opens after a short welcome on first launch or after an update.
 - Activity shows up to 30 days of command history. Page habits can warm frequently used sites, and `umbra at-login on` starts the daemon at login.
 - Add Account can find a sign-in page from a site name or address. Batches report what changed on the page.
-- Automatic task learning and recipe replay are disabled by default after missing the repeat-task efficiency target.
 
 [Release notes](https://github.com/randyren278/umbra/releases/tag/v0.5.1) · [Penumbra design guide](docs/design.md)
 

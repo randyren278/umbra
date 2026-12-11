@@ -142,16 +142,22 @@ func probe(_ site: Site, done: @escaping (_ result: Signed, _ reached: Bool) -> 
 /// One site's turn: its strategy's action, the check, and, when a session has just ended, a try at
 /// getting it back with no credentials (the site's page refreshing it, then its login URL following
 /// an identity provider). What happened is remembered, and a lapse is told to the person once.
-func tend(_ site: Site, _ memory: Memory, done: @escaping (Memory, Signed) -> Void) {
-    SiteLock.run(site.name) { release in
-        var memory = memory
+func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
+    siteTurns.run(site.name, timeout: 150) { turn in
+        var memory = Sessions.load()[site.name] ?? Memory()
         let strategy = site.keepAlive?.rawValue ?? memory.strategy ?? "ping"
         var seen = Date().timeIntervalSince1970  // when the site answered, not after a recovery's page loads
+        let end = { (result: Signed) in
+            // A turn that timed out is another run's now, and so is the site's memory.
+            if turn.held { Sessions.save(site.name, memory) }
+            turn.release()
+            done(memory, result)
+        }
         let finish = { (result: Signed, reached: Bool, by: String?) in
             let event = Sessions.record(&memory, result, contact: reached, strategy: strategy, recoveredBy: by,
                                         override: site.keepAlive, at: seen)
             let say = { (kind: String, title: String, body: String) in
-                Notify.post(kind, site: site.name, title: title, body: body) { release(); done(memory, result) }
+                Notify.post(kind, site: site.name, title: title, body: body) { end(result) }
             }
             switch event {
             case .lapse where !memory.notified:
@@ -161,7 +167,7 @@ func tend(_ site: Site, _ memory: Memory, done: @escaping (Memory, Signed) -> Vo
             case .recovered: say("recovered", "\(site.name) signed in", "\(site.name) is signed in again")
             case .remind:
                 say("remind", "\(site.name) will sign out soon", "Its sessions last about \(Int((memory.lifetime ?? 0).rounded())) seconds; run `umbra sign-in \(site.name)` to start a new one")
-            default: release(); done(memory, result)
+            default: end(result)
             }
         }
         let recover = { (result: Signed, reached: Bool) in
@@ -213,12 +219,11 @@ func visitAll(_ chosen: [Site], scheduled: Bool = false, reply: @escaping Reply)
             found[site.name] = result
             group.leave()
         }
-        tend(site, memory) { memories[site.name] = $0; end($1) }
+        tend(site) { memories[site.name] = $0; end($1) }
         // The run is answered whatever a site does: a site never goes unreported.
         DispatchQueue.main.asyncAfter(deadline: .now() + 110) { Check.why[site.name] = "no answer in 110 seconds"; end(.unknown) }
     }
     group.notify(queue: .main) {
-        Sessions.save(memories)
         persist {
             let states = chosen.map { site -> (Site, String) in
                 (site, found[site.name] == .yes ? "signedIn" : found[site.name] == .no ? "signedOut" : "unknown")

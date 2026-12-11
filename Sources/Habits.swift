@@ -1,6 +1,6 @@
-// Habits: a small local log of which pages and tasks this profile uses, and when (never page content),
-// so Umbra can be ready before it is asked. Also the launch agents that keep the daemon running from
-// login, warm the usual sites ahead of time, and replay recipes on a schedule as monitors.
+// Habits: a small local log of which pages this profile uses, and when (never page content), so Umbra
+// can be ready before it is asked. Also the launch agents that keep the daemon running from login and
+// warm the usual sites ahead of time.
 import Foundation
 
 private let usageFile = supportDir.appendingPathComponent(profileFile("usage", "jsonl"))
@@ -9,18 +9,13 @@ private let agentsDir = environment["UMBRA_AGENTS"].map { URL(fileURLWithPath: $
 let agentSuffix = profile.map { "." + $0.replacingOccurrences(of: "/", with: "_") } ?? ""
 
 enum Habits {
-    /// After a command succeeded: the page it opened (origin and path) or the task it did, with the time.
+    /// After a command succeeded: the page it opened (origin and path), with the time.
     static func note(_ command: String, _ args: Args, _ result: [String: Any]) {
-        guard args.string("_parent") == nil else { return }
-        var entry: [String: Any] = ["t": Int(Date().timeIntervalSince1970)]
-        switch command {
-        case "open":  // no query, fragment or content
-            guard let url = URL(string: result["url"] as? String ?? ""), let host = url.host, let scheme = url.scheme else { return }
-            entry["site"] = "\(scheme)://\(host)" + (url.port.map { ":\($0)" } ?? "")
-            entry["path"] = url.path.isEmpty ? "/" : "/" + url.path.split(separator: "/").map { token($0) ? "*" : String($0) }.joined(separator: "/")
-        case "do": guard let name = result["recipe"] as? String else { return }; entry["task"] = name
-        default: return
-        }
+        guard command == "open", args.string("_parent") == nil,
+              let url = URL(string: result["url"] as? String ?? ""), let host = url.host, let scheme = url.scheme else { return }
+        let entry: [String: Any] = ["t": Int(Date().timeIntervalSince1970),  // no query, fragment or content
+                                    "site": "\(scheme)://\(host)" + (url.port.map { ":\($0)" } ?? ""),
+                                    "path": url.path.isEmpty ? "/" : "/" + url.path.split(separator: "/").map { token($0) ? "*" : String($0) }.joined(separator: "/")]
         guard var data = try? JSONSerialization.data(withJSONObject: entry, options: [.withoutEscapingSlashes]) else { return }
         data.append(10)
         if let size = (try? FileManager.default.attributesOfItem(atPath: usageFile.path)[.size] as? NSNumber)?.intValue, size > 1_048_576,
@@ -93,10 +88,7 @@ private func loadAgent(_ label: String, _ program: [String]?, _ schedule: [Strin
     for _ in 0..<50 where launchctl("print", job) { usleep(100_000) }
     guard let program else { try? FileManager.default.removeItem(at: file); return nil }
     var agent: [String: Any] = ["Label": label, "ProgramArguments": [path] + program, "StandardOutPath": log, "StandardErrorPath": log]
-    var variables: [String: String] = [:]
-    variables["UMBRA_PROFILE"] = profile
-    if Recipes.enabled, label.hasPrefix("com.randyren.umbra.monitor.") { variables[Recipes.experimentFlag] = "1" }
-    agent["EnvironmentVariables"] = variables.isEmpty ? nil : variables
+    agent["EnvironmentVariables"] = profile.map { ["UMBRA_PROFILE": $0] }
     agent.merge(schedule) { _, new in new }
     do {
         try FileManager.default.createDirectory(at: agentsDir, withIntermediateDirectories: true)
@@ -140,13 +132,10 @@ func habitCommands() -> [Command] {
             let now = Calendar.current.component(.hour, from: Date())
             let next = Calendar.current.component(.hour, from: Date().addingTimeInterval(300))
             let usual = Habits.usual(at: next)
-            let taskEntries = Recipes.enabled ? Habits.entries() : []
-            let tasks = Dictionary(grouping: taskEntries.compactMap { $0["task"] as? String }, by: { $0 }).mapValues(\.count)
-                .sorted { $0.value > $1.value }.prefix(5)
             guard args.bool("warm") else {
                 let sites = usual.prefix(5).map { "\($0.site) (\($0.uses))" }.joined(separator: ", ")
-                return reply(.success(["hour": now, "sites": usual.map { ["site": $0.site, "uses": $0.uses] }, "tasks": tasks.map { ["task": $0.key, "uses": $0.value] },
-                                       "text": "around \(next):00: " + (sites.isEmpty ? "nothing yet" : sites) + (tasks.isEmpty ? "" : "\ntasks: " + tasks.map { "\($0.key) (\($0.value))" }.joined(separator: ", "))]))
+                return reply(.success(["hour": now, "sites": usual.map { ["site": $0.site, "uses": $0.uses] },
+                                       "text": "around \(next):00: " + (sites.isEmpty ? "nothing yet" : sites)]))
             }
             let picks = Array(usual.prefix(2))
             guard !picks.isEmpty else { return reply(.success(["warmed": [String](), "text": "nothing is usually used around now"])) }
