@@ -2,10 +2,34 @@
 
 All notable changes to Umbra are recorded here. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.6.0 - 2026-12-11
+
+### Added
+
+- **Site APIs.** `learn` saves the JSON requests a page made as routes, `call` replays them with the browser's session, and each route is an MCP tool named `SITE_ROUTE`. `explore SITE` learns a whole site's routes and forms from one page. It follows same-host links in a scratch tab at a person's pace, and never clicks or opens action, sign-in or file links. Learned routes know their records (path, key, field types), so `call --records [--fields]` returns typed rows. See [routes](docs/routes.md) and [explore](docs/explore.md).
+- **Learned forms.** `learn-forms`, `forms` and `act` make a form one call: `act` fills it with native input and shows a preview, and `--submit` sends it. A form is identified by its page, action, method, submit button and fields. Its controls are found again by name before each step, only the learned button is pressed, and a preview refuses the page's own navigations. See [forms](docs/forms.md).
+- **A local database of synced sites.** `sync` stores route records in `records-<profile>.sqlite`. `query` runs read-only SQL over them, `tables` lists each view's host and sync age, and `changes` reads the change log. Query answers name the views, host and sync age they came from. See [database](docs/database.md).
+- **Triggers.** `trigger` runs a command when a page or route changes, or wakes Claude Code or Codex locked down. A launch agent checks every five minutes. A route trigger of rows fires on rows added, changed or removed, and passes only those rows.
+- **Keeping each site signed in the way it needs.** `keep-signed-in` picks a strategy per site: `ping`, `render`, `sso` or `remind`. It learns each site's idle limit and session lifetime without storing a cookie value, and posts one macOS notification when a site signs out. See [sessions](docs/sessions.md#keeping-sessions-alive).
+- `open --sign-in` signs in to a listed site and resumes. `open`, `reload`, `back` and `forward` exit 3 on a listed site's sign-in wall. Opening a site's own login page is flagged with `signInWall`, `site` and `loginURL` instead of failing.
+- `snapshot --goal` and `--main` show only the part of a page an agent needs. `UMBRA_MCP_TOOLS=core` gives agents a smaller tool list.
+- Snapshots name icon-only controls and show elements that are clickable only through a script listener. Actions report what they changed, after waiting for the short timers the action made the page set.
+
+### Changed
+
+- A stale ref heals to the one element that still matches it, and a tab reloads after its web process crashes.
+- Web views no longer spell check or substitute text, so typed text arrives exactly as sent.
+- MCP structured content carries the text too, since Claude Code shows a model only that. `query`, `changes` and `tables` are marked read-only, and `act` is marked destructive.
+
+### Removed
+
+- Task learning and recipe replay, disabled since 0.5.0, are gone: the `do` and `recipe` commands, their hooks on every command and the Learned page.
 
 ### Fixed
 
+- A same-site keep-alive check queued behind another could crash the daemon.
+- Reading a session's expiry before the cookie store had loaded said signed out.
+- `drag` could hang on macOS 15 waiting for a WebKit completion that never ran; Umbra now waits for it at most a second.
 - A cancelled `fill` could still type a key or two after the cancel was answered, on a slow Mac. WebKit says its key events are delivered while a key can still be with the input method, so Umbra now also counts the keydowns each frame receives: typing waits for the page to have each key before sending the next, and a cancel's answer waits for keys already sent (at most a second, as before).
 
 ## 0.5.2 - 2026-12-10
