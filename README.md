@@ -118,6 +118,6 @@ The tab retains its WebKit view and JavaScript state. Native input and capture p
 
 ## Go deeper
 
-[Explicit no-render reads](docs/semantic.md) · [Learned site APIs and triggers](docs/routes.md) · [Runtime guide](docs/runtime/README.md) · [Workflow examples](docs/recipes.md) · [Accounts and handoff](docs/sessions.md) · [Architecture](docs/how-it-works.md) · [Security and limitations](docs/security.md) · [Testing and development](docs/development.md) · [FAQ](docs/faq.md)
+[Explicit no-render reads](docs/semantic.md) · [Learned site APIs and triggers](docs/routes.md) · [Explore a site](docs/explore.md) · [Site data as SQL](docs/database.md) · [Learned forms](docs/forms.md) · [Runtime guide](docs/runtime/README.md) · [Workflow examples](docs/recipes.md) · [Accounts and handoff](docs/sessions.md) · [Architecture](docs/how-it-works.md) · [Security and limitations](docs/security.md) · [Testing and development](docs/development.md) · [FAQ](docs/faq.md)
 
 [MIT](LICENSE) © 2026 Randy Ren

@@ -45,7 +45,8 @@ CORE = {'open', 'back', 'forward', 'reload', 'tabs', 'tab', 'eval', 'wait', 'sta
         'downloads', 'fetch'}
 READ_ONLY = {'dom', 'snapshot', 'text', 'markdown', 'screenshot', 'tabs', 'status', 'cookies', 'links', 'html', 'info',
              'console', 'network', 'downloads', 'get', 'observe', 'extract', 'watch', 'capabilities', 'frames', 'events', 'tasks', 'processes',
-             'call'}
+             'call', 'query', 'changes', 'tables'}
+DESTRUCTIVE = {'act'}  # submits a site's form
 TYPES = {'string', 'number', 'integer', 'boolean', 'array', 'object', 'null'}
 PAGE = '<!doctype html><title>Umbra MCP</title><h1>Hello from MCP</h1>'
 
@@ -359,7 +360,7 @@ class Tools(unittest.TestCase):
             with self.subTest(tool=tool['name']):
                 writes = bool({'path', 'file'} & set(tool['inputSchema']['properties']))  # may replace a file
                 self.assertEqual(tool['annotations'], {'readOnlyHint': tool['name'] in READ_ONLY and not writes,
-                                                       'destructiveHint': writes, 'openWorldHint': True})
+                                                       'destructiveHint': writes or tool['name'] in DESTRUCTIVE, 'openWorldHint': True})
         hints = {tool['name']: tool['annotations'] for tool in self.tools}
         for name in {'download', 'screenshot', 'pdf'} & set(hints):
             self.assertIs(hints[name]['destructiveHint'], True, name)

@@ -16,14 +16,15 @@ let mcpInstructions = """
     instead of sleeping. For 2FA, CAPTCHA or consent, use `handoff` for the human step. Give each task \
     a named `tab` and close it when done; idle tabs close after 15 minutes. Use `screenshot` for layout; \
     `text` or `markdown` for reading. For signed-in JSON APIs, `fetch` directly with the browser's cookies; \
-    no tab needed. After using a site in a tab, `learn` saves the JSON reads its page made; each becomes a \
-    SITE_ROUTE tool in later sessions, and `call` reaches them now.
+    no tab needed. `learn` (a page) or `explore` (a site) saves its JSON reads as SITE_ROUTE \
+    tools (`call` now). Before browsing for signed-in data, check `tables`: `query` answers synced \
+    rows with SQL. `act` runs a learned form.
     """
 
 /// Tools that only look, unless they write a file where the caller says (a `path` or `file`
 /// param), which may replace one. Every tool may reach any site.
 let readOnlyTools: Set = ["dom", "snapshot", "text", "markdown", "screenshot", "tabs", "status", "cookies", "links",
-                          "html", "info", "console", "network", "downloads", "get", "observe", "extract", "watch", "capabilities", "frames", "events", "tasks", "processes", "call"]
+                          "html", "info", "console", "network", "downloads", "get", "observe", "extract", "watch", "capabilities", "frames", "events", "tasks", "processes", "call", "query", "changes", "tables"]
 
 let errorHints: [Int32: String] = [
     1: "Umbra itself failed; the next call starts it again.",
@@ -38,6 +39,9 @@ let coreTools: Set = ["open", "snapshot", "click", "fill", "type", "press", "sel
                       "fetch", "sign-in", "handoff", "eval"]
 let coreOnly = ProcessInfo.processInfo.environment["UMBRA_MCP_TOOLS"] == "core"
 
+/// Commands that change something on a site (act submits forms), marked for clients that confirm those.
+let destructiveTools: Set = ["act"]
+
 func mcpTools() -> [[String: Any]] {
     registry.filter { $0.mcp && (!coreOnly || coreTools.contains($0.name)) }.map { command in
         var schema = inputSchema(command)
@@ -45,11 +49,16 @@ func mcpTools() -> [[String: Any]] {
         if (schema["required"] as? [String])?.isEmpty == true { schema["required"] = nil }  // draft-04 forbids []
         let writes = command.params.contains { ["path", "file"].contains($0.name) }
         return ["name": command.name, "description": command.help, "inputSchema": schema,
-                "annotations": ["readOnlyHint": readOnlyTools.contains(command.name) && !writes, "destructiveHint": writes,
+                "annotations": ["readOnlyHint": readOnlyTools.contains(command.name) && !writes, "destructiveHint": writes || destructiveTools.contains(command.name),
                                 "openWorldHint": true]]
     } + routeTools().sorted { $0.key < $1.key }.map { name, tool in
-        ["name": name, "description": "GET \(tool.value.url) with the browser's signed-in session and return its JSON (a route learned for \(tool.site); same as `call \(tool.site) \(tool.route)`).",
-         "inputSchema": routeSchema(tool.value), "annotations": ["readOnlyHint": true, "destructiveHint": false, "openWorldHint": true]]
+        let options = recordOptions(tool.value)
+        var description = "GET \(tool.value.url) with the browser's signed-in session and return its JSON (a route learned for \(tool.site); same as `call \(tool.site) \(tool.route)`)."
+        if let shape = tool.value.records { description += " Its records are \(shapeSummary(shape))." }
+        if options.contains("records") { description += " records: true answers {key, fields, count, rows} instead, each row with its _key." }
+        if options.contains("fields") { description += " fields keeps only those fields of each record." }
+        return ["name": name, "description": description,
+                "inputSchema": routeSchema(tool.value), "annotations": ["readOnlyHint": true, "destructiveHint": false, "openWorldHint": true]]
     }
 }
 
@@ -91,7 +100,8 @@ func toolResult(_ result: Result<[String: Any], UmbraError>) -> [String: Any] {
         var text = value["text"] as? String ?? ""
         // A long field the text ends with (snapshot's outline under its header) is a copy too.
         let fields = value.filter { field in
-            guard field.key != "text", field.key != "data" else { return false }
+            // data and rows are what the text already shows (route JSON, records, query results), so a client never reads them twice.
+            guard field.key != "text", field.key != "data", field.key != "rows" || text.isEmpty else { return false }
             guard !text.isEmpty, let string = field.value as? String else { return true }
             return string != text && !(string.utf8.count >= 1024 && text.hasSuffix(string))
         }
@@ -208,7 +218,11 @@ func runMCP() -> Never {
             }
             // A learned route's tool is `call` with its site, route and the arguments as params.
             if !registry.contains(where: { $0.mcp && $0.name == name }), let tool = routeTools()[name] {
-                arguments = ["site": tool.site, "route": tool.route, "params": arguments.filter { !($0.value is NSNull) }]
+                var params = arguments.filter { !($0.value is NSNull) }
+                var routed: [String: Any] = ["site": tool.site, "route": tool.route]
+                for option in recordOptions(tool.value) { routed[option] = params.removeValue(forKey: option) }
+                routed["params"] = params
+                arguments = routed
                 name = "call"
             }
             guard let command = registry.first(where: { $0.mcp && $0.name == name }) else {

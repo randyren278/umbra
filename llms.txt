@@ -41,8 +41,11 @@ Commands:
 - Capture: `screenshot [path] [--full] [--target t]`, `pdf <path>`, `record start|stop|status` (`start --path new-directory`), `inspector [--stop]`, `diagnose --path file`
 - Observe: `console [--level error]`, `network [--failed] [--filter s]`, `downloads`, `cookies [domain]` (names only, never values)
 - One-shot: `read <url> < script.js` (`--cookie NAME`, `--until`, `--wait`), `fetch <url> [--from page]`, `download <url> <file>`, `keep-signed-in [site…] [--off]` (a launch agent visits the marked sites every 10 minutes so their sessions don't idle out; exit 3 if any is signed out)
-- Learned site APIs: `learn SITE` saves the JSON GETs a tab's page made as routes; `routes`, `call SITE ROUTE --params JSON` (the browser's session, no page); each route is also an MCP tool `SITE_ROUTE`. See docs/routes.md
-- Triggers: `trigger add NAME --url URL [--select CSS] | --route SITE/ROUTE [--params JSON], --run CMD | --wake claude|codex --prompt TEXT [--contains TEXT]`, `trigger list|remove|check`; a launch agent checks every 5 minutes; a woken agent runs locked down. See docs/routes.md
+- Learned site APIs: `learn SITE` saves the JSON GETs a tab's page made as routes; `routes`, `call SITE ROUTE --params JSON` (the browser's session, no page); each route is also an MCP tool `SITE_ROUTE`; `call --records [--fields F]` answers keyed rows. See docs/routes.md
+- Explore: `explore SITE [--pages N] [--filter TEXT]` learns a whole site from one page: loads its same-host links in a scratch tab, skips action, sign-in and file links. See docs/explore.md
+- Site data as SQL: `sync SITE [ROUTE] [--params JSON] [--each SQL]` stores route rows locally; `tables`, `query SQL` (read-only), `changes [SITE[/ROUTE]] --since 1d`. See docs/database.md
+- Learned forms: `learn-forms SITE`, `forms`, `act SITE ACTION --values JSON [--params JSON] [--submit]` (previews unless --submit). See docs/forms.md
+- Triggers: `trigger add NAME --url URL [--select CSS] | --route SITE/ROUTE [--params JSON], --run CMD | --wake claude|codex --prompt TEXT [--contains TEXT]`, `trigger list|remove|check`; a launch agent checks every 5 minutes; a woken agent runs locked down; a route of rows fires on rows added, changed or removed. See docs/routes.md
 - Humans: `sign-in [site|url]` opens Umbra's window on the login page and returns once the user is signed in (a signed-in site is never shown; `--save NAME` adds a login URL as a new site); `handoff` shows a tab for 2FA, a CAPTCHA or consent, then hides it again
 
 Exit codes: 0 done; 1 Umbra itself failed; 2 timed out or a script threw; 3 signed out (run `umbra sign-in <site>` and the user signs in in a window); 4 the page or download failed to load; 5 HTTP error status; 64 usage error; 78 `sites.json` can't be parsed.

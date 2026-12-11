@@ -107,12 +107,30 @@ class TriggerTests(base.UmbraCase):
         type(self).courses = [{'id': 1}]
         self.assertIn('grades: unchanged', self.trigger('check').text)
         type(self).courses = [{'id': 1}, {'id': 2}]
-        self.assertIn('grades: fired: changed', self.trigger('check').text)
-        self.assertIn('"id" : 2', self.fired())
+        self.assertIn('grades: fired: rows 1 added', self.trigger('check').text)
+        self.assertIn('"id":2', self.fired())
         self.assertExit(self.umbra('eval', 'document.cookie = "sid=; Max-Age=0; Path=/"', '--tab', 'w'), 0)
         out = self.trigger('check')
         self.assertExit(out, 3)
         self.assertIn('grades: couldn\'t check (signed out', out.text)
+
+    def test_a_route_of_rows_fires_on_row_changes_only_and_sync_never_hides_one(self):
+        type(self).courses = [{'id': 1, 'name': 'a'}, {'id': 2, 'name': 'b'}, {'id': 3, 'name': 'c'}]
+        self.assertExit(self.umbra('open', self.srv.url('/login'), '--tab', 'w'), 0)
+        self.assertExit(self.umbra('open', self.srv.url('/app'), '--tab', 'w', '--until', 'document.title == "done"'), 0)
+        self.assertExit(self.umbra('learn', 'uni', '--tab', 'w'), 0)
+        self.add('grades', '--route', 'uni/courses', '--run', RECORD)
+        type(self).courses = list(reversed(self.courses))
+        self.assertIn('grades: unchanged', self.trigger('check').text, 'a reordered list is not a change')
+        type(self).courses = [{'id': 1, 'name': 'A'}, {'id': 3, 'name': 'c'}, {'id': 4, 'name': 'd'}]
+        self.assertExit(self.umbra('sync', 'uni', 'courses'), 0)
+        self.assertIn('grades: fired: rows 1 added, 1 changed, 1 removed', self.trigger('check').text, 'the sync before it hid nothing')
+        changes = [json.loads(line) for line in self.fired().split('|', 1)[1].splitlines()[1:] if line.startswith('{')]
+        self.assertEqual(sorted((c['kind'], c['key']) for c in changes), [('added', '4'), ('changed', '1'), ('removed', '2')])
+        self.assertNotIn('"c"', self.fired(), 'only the rows that changed')
+        self.assertIn('grades: unchanged', self.trigger('check').text)
+        rows = json.loads(self.umbra('query', 'select _key, name from uni_courses order by _key', '--json').out)['rows']
+        self.assertEqual(rows, [{'_key': '1', 'name': 'A'}, {'_key': '3', 'name': 'c'}, {'_key': '4', 'name': 'd'}])
 
     def test_agents_are_started_the_way_each_cli_runs_unattended(self):
         bin = self.tmp / 'bin'

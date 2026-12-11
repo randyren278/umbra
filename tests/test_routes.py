@@ -189,7 +189,7 @@ class RoutesTests(base.UmbraCase):
             self.assertNotIn('0123456789abcdef', json.dumps(tools))
             tool = tools['canvas_courses_assignments']
             self.assertEqual(tool['inputSchema']['required'], ['course_id'])
-            self.assertEqual(set(tool['inputSchema']['properties']), {'course_id', 'include'})
+            self.assertEqual(set(tool['inputSchema']['properties']), {'course_id', 'include', 'records', 'fields'})
             self.assertTrue(tool['annotations']['readOnlyHint'])
             result = request(3, 'tools/call', {'name': 'canvas_courses_assignments', 'arguments': {'course_id': '456'}})
             self.assertNotIn('isError', result)

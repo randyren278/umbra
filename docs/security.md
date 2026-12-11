@@ -27,6 +27,9 @@
 
 </details>
 <!-- /umbra-figure -->
+- **Site data you sync stays local.** `records-<profile>.sqlite` in the same folder (mode 0600, with its `-wal` and `-shm` files) holds the rows of routes you or a trigger synced: page data, never cookies. `query` opens it read-only and refuses writes, `ATTACH` and multiple statements. Learned forms (`forms-<profile>.json`, mode 0600) hold field names and labels, never values.
+- **`explore` only loads links.** It walks the site's own links (same host) in a scratch tab at about two pages a second at most, never clicks or submits, and skips links that look like actions (log out, delete, pay, confirm, unsubscribe and similar), sign-in pages and files. A site that acts on a plain link with an ordinary-looking address can still be triggered by it, so explore only sites where you'd let an agent browse.
+- **`act --submit` acts as you.** It submits the form with the values given. Without `--submit` it only fills and previews. It refuses values for fields named like credentials and one-time codes, and never learns password, code or file forms.
 - **Your account protects the store.** As with Safari, anyone who can read your home folder can reuse your sessions.
 
 

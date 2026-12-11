@@ -20,6 +20,7 @@ struct Trigger: Codable {
     var checked: String?
     var fired: String?
     var error: String?
+    var cursor: Int?                 // the last change to the route's stored rows this trigger has seen
 
     var source: String { url ?? "\(site ?? "") \(route ?? "")" + (params.map { " \($0)" } ?? "") }
 }
@@ -142,6 +143,25 @@ private func fire(_ name: String, _ trigger: Trigger, _ text: String, _ why: Str
     return nil
 }
 
+/// A route that answers rows fires on the rows added, changed or removed since this trigger last
+/// looked, and passes only those, so a reordered list or a timestamp beside the rows never fires
+/// it. The rows go into the same store `sync` and `query` use. nil when the answer has no rows.
+private func rowChanges(_ trigger: inout Trigger, _ text: String) throws -> [[String: Any]]? {
+    guard let site = trigger.site, let name = trigger.route, let json = routeJSON(text),
+          var routes = try? readRoutes(), let route = routes[site]?[name] else { return nil }
+    guard let shape = route.records.flatMap({ records(json, $0) != nil ? $0 : nil }) ?? inferShape(json),
+          let rows = records(json, shape) else { return nil }
+    if shape != route.records {
+        routes[site]![name]!.records = shape
+        try? writeRoutes(routes)
+    }
+    let params = trigger.params.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
+    try storeRecords(site: site, route: name, params: params, rows: rows, shape: shape)
+    let (changes, last) = try changesAfter(trigger.cursor ?? Int.max, site: site, route: name, params: params)
+    trigger.cursor = last
+    return changes
+}
+
 /// Checks one trigger and fires it on a change (or on --contains appearing). A first check only
 /// records what is there.
 func check(_ name: String, _ trigger: inout Trigger) -> (state: String, code: Int32) {
@@ -153,6 +173,25 @@ func check(_ name: String, _ trigger: inout Trigger) -> (state: String, code: In
         return ("couldn't check (\(error.message))", error.code == 3 ? 3 : 4)
     case .success(let text):
         trigger.error = nil
+        if trigger.contains == nil {
+            let first = trigger.cursor == nil
+            do {
+                if let changes = try rowChanges(&trigger, text) {
+                    guard !first, !changes.isEmpty else { return (first ? "watching" : "unchanged", 0) }
+                    let why = "rows " + ["added", "changed", "removed"].compactMap { kind in
+                        let count = changes.filter { $0["kind"] as? String == kind }.count
+                        return count == 0 ? nil : "\(count) \(kind)"
+                    }.joined(separator: ", ")
+                    let lines = changes.map { String(decoding: canonical($0), as: UTF8.self) }.joined(separator: "\n")
+                    if let problem = fire(name, trigger, lines, why) { trigger.error = problem; return ("couldn't fire (\(problem))", 1) }
+                    trigger.fired = now
+                    return ("fired: \(why)", 0)
+                }
+            } catch {
+                trigger.error = "could not store rows: \(error)"
+                return ("couldn't store rows (\(error))", 1)
+            }
+        }
         let hash = digest(text), matched = trigger.contains.map { text.contains($0) }
         let first = trigger.hash == nil
         defer { trigger.hash = hash; trigger.matched = matched }

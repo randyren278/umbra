@@ -14,6 +14,10 @@
 </details>
 <!-- /umbra-figure -->
 
+## Site APIs: December 10, 2026
+
+On a local course site that Umbra had already explored and synced, fresh Claude Code sessions answered a question spanning five pages without loading any of them: 5 Umbra calls instead of 11–12, in about two-thirds of the time. Codex answered from the store in one of two runs and browsed in the other. Two runs per cell, one fixture. [Method, results and limits](site-apis/README.md).
+
 ## Releases, updates and help agents: December 8, 2026
 
 A friend's install-and-update path ran end to end in a sandbox before 0.4.0 shipped, and found one bug the tests had missed (updating through the `~/.local/bin` link), now fixed and tested. umbra-doctor gave the supported fix for the reported Canvas bug in every run, where the Umbra skill alone suggested hand-editing JSON. [Method, results and limits](updates/README.md).

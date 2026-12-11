@@ -18,6 +18,7 @@ Install Umbra, add an account, then use the same signed-in session from your she
 - [Commands and exit codes](commands.md)
 - [Explicit API/DOM reads without rendering](semantic.md)
 - [Learned site APIs and triggers](routes.md)
+- [Exploring a whole site](explore.md), [learned forms](forms.md) and [site data as SQL](database.md)
 - [Sign-in, handoff and profiles](sessions.md)
 - [Account configuration](sites.md)
 - [Workflow examples](recipes.md)
