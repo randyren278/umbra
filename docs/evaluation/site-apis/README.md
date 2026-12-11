@@ -1,6 +1,6 @@
 # Site APIs: does a learned, synced site save an agent work?
 
-Run 2026-12-10 on a MacBook Pro (M1 Pro), from the working tree after `e5e8831` with `explore`, records, learned forms, `sync`/`query` and row triggers. Harness: `bench/site_apis/harness.py`; fixture: `bench/site_apis/campus.py`. Per-run numbers: [summary.json](summary.json).
+Run 2026-12-10 on a MacBook Pro (M1 Pro), from the working tree after `e5e8831` with `explore`, records, learned forms, `sync`/`query` and row triggers. Harness: `bench/site_apis/harness.py`; fixture: `bench/site_apis/campus.py`. Per-run numbers: [summary.json](summary.json), made by `harness.py summary` from each run's result file.
 
 ## Question
 
@@ -13,8 +13,8 @@ Can a fresh agent answer a question whose data spans several pages without loadi
 - **Conditions:**
   - **browse:** a throwaway profile that has only signed in.
   - **synced:** the same, then `explore campus` from the dashboard, `sync campus`, and `sync campus courses_assignments --each "select id as course_id from campus_courses"`. This took about 3.6 s.
-- **Clients:** a fresh `claude -p` (Claude Code) with only the Umbra MCP server and no built-in tools, and a fresh `codex exec --ephemeral` with the Umbra MCP server, run the way `bench/eval/eval.py` runs Codex. Both used their installed skills and the build's MCP instructions. Each client's environment pinned the throwaway profile.
-- **Grading:** every qualifying assignment named in the answer. Calls are Umbra tool calls; Codex's own shell reads of its skill files are left out.
+- **Clients:** a fresh `claude -p` (Claude Code) with only the Umbra MCP server and no built-in tools, so it could not load a skill, and a fresh `codex exec --ephemeral` with the Umbra MCP server, run the way `bench/eval/eval.py` runs Codex. Codex read its installed Umbra skill, an older copy without this change's commands. So what either client knew of `explore`, `tables` and `query` came from the build's MCP instructions and tool descriptions; this branch's skill text was not tested. Each client's environment pinned the throwaway profile.
+- **Grading:** every qualifying assignment named in the answer. It does not check that the others are left out; by hand, Codex's answers left them out and Claude Code's named them only as outside the window. Calls are Umbra tool calls; Codex's own shell commands and Claude Code's tool search are left out.
 
 ## Results
 
@@ -26,7 +26,11 @@ Can a fresh agent answer a question whose data spans several pages without loadi
 | Codex | synced | 7, 11 | 1, 5 | 40.5, 25.3 | 2 of 2 |
 
 - **Claude Code** used the learned route tools: `campus_courses` once, then `campus_courses_assignments` once per course. It loaded no pages, made fewer than half the calls and took about two-thirds of the time.
-- **Codex** was inconsistent. In one run it read `tables`, synced again, queried and answered in 7 calls. In the other it never looked at the store and browsed every course page.
+- **Codex** was inconsistent. In one run it read `tables`, synced again, queried and answered in 7 calls, but took 40.5 s, longer than browsing. In the other it never looked at the store and browsed every course page.
+
+## Recheck after review fixes
+
+The synced cells ran again on the build after the independent review's fixes (forms, explore, records and triggers). Claude Code: 5 and 5 Umbra calls, no page loads, 12.5 s and 12.3 s. Codex: one run browsed all five pages (11 calls, 26.6 s); the other read `tables`, synced, queried and still opened two pages (9 calls, 36.2 s). All four answers were correct. The pattern above holds.
 
 ## What the runs changed
 

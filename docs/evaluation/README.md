@@ -16,7 +16,7 @@
 
 ## Site APIs: December 10, 2026
 
-On a local course site that Umbra had already explored and synced, fresh Claude Code sessions answered a question spanning five pages without loading any of them: 5 Umbra calls instead of 11–12, in about two-thirds of the time. Codex answered from the store in one of two runs and browsed in the other. Two runs per cell, one fixture. [Method, results and limits](site-apis/README.md).
+On a local course site that Umbra had already explored and synced, fresh Claude Code sessions answered a question spanning five pages without loading any of them: 5 Umbra calls instead of 11–12, in about two-thirds of the time. Codex answered from the store in one of two runs, more slowly than browsing, and browsed in the other. Two runs per cell, one fixture. [Method, results and limits](site-apis/README.md).
 
 ## Releases, updates and help agents: December 8, 2026
 

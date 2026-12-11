@@ -1,6 +1,8 @@
 // Learned forms: a page's <form>s saved by `learn-forms` as named actions of a site, which `act`
 // fills (and, asked to, submits) in one call with native input. Only a form's shape is saved, never
-// what it holds; forms asking for a password, a one-time code or a file are never learned.
+// what it holds; forms asking for a password, a one-time code or a file are never learned. A form is
+// its page, where it submits, how, its button's label and its field names: act presses only that
+// button of that form.
 import Foundation
 
 struct FormOption: Codable {
@@ -20,20 +22,23 @@ struct FormField: Codable {
 }
 
 struct FormLocator: Codable {
-    var id: String?
+    var id: String?                  // nil for forms that look alike (one per row): theirs don't say which row
     var name: String?
-    var index: Int                   // among the page's forms, to break a tie between equal matches
-    var fields: [String]             // what finds it again once its id or name changed
+    var index: Int                   // among the page's forms when learned; act never picks by position
+    var fields: [String]
 }
 
 struct FormAction: Codable {
     var url: String                  // the page, IDs as {params}
-    var query: [[String]]
+    var query: [[String]]            // empty since query values are page data; older files may have some
     var examples: [String: String]
     var method: String
+    var action: String? = nil        // the path it submits to; nil in files from before it was kept
     var locator: FormLocator
     var fields: [FormField]
     var submit: String               // the label of the control act presses
+
+    var identity: [String] { [url, action ?? "", method, submit] + fields.map(\.name).sorted() }
 }
 
 typealias Forms = [String: [String: FormAction]]  // site → action name → form
@@ -74,22 +79,14 @@ private struct SeenForm: Decodable {
 }
 
 /// Runs in umbraWorld with `a.op`: learn (the visible forms worth learning), find (a learned form
-/// again, with a selector per control) or read (a form's values, validation and the page's messages).
+/// again, by `a.want`), mark (tag one control of that form, found again right now, and return a
+/// selector only it matches) or read (a form's values, validation and the page's messages).
 /// The form's own properties are read through attributes and the prototype, since a control named id,
 /// action or elements shadows them.
 private let formsJS = #"""
 const text = s => String(s || '').replace(/\s+/g, ' ').trim();
 const shown = el => el.checkVisibility({ checkVisibilityCSS: true }) && el.getClientRects().length > 0;
 const elementsOf = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'elements').get;
-const unique = el => el.id && document.querySelectorAll('#' + CSS.escape(el.id)).length === 1;
-const path = el => {
-  const parts = [];
-  for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
-    if (unique(n)) { parts.unshift('#' + CSS.escape(n.id)); return parts.join(' > '); }
-    parts.unshift(`${n.localName}:nth-child(${[...n.parentElement.children].indexOf(n) + 1})`);
-  }
-  return ['html', ...parts].join(' > ');
-};
 const SKIP = new Set(['hidden', 'submit', 'button', 'reset', 'image']);
 const controls = f => [...elementsOf.call(f)].filter(e => /^(input|select|textarea)$/.test(e.localName) && !SKIP.has(e.type));
 const keyOf = e => e.name || e.id;
@@ -99,13 +96,26 @@ const groups = (f, only = () => true) => {
   for (const e of controls(f)) { const k = keyOf(e); if (k && only(e)) m.set(k, [...(m.get(k) || []), e]); }
   return m;
 };
+const visibleGroups = f => groups(f, e => shown(e) || [...(e.labels || [])].some(shown));
+// A label's own words: a control wrapped in it would add what it holds (a textarea's text, a select's options).
+const labelText = l => {
+  const c = l.cloneNode(true);
+  for (const x of c.querySelectorAll('input,select,textarea,button,datalist,output,script,style')) x.remove();
+  return text(c.textContent);
+};
 const labelOf = e => {
-  for (const l of e.labels || []) { const t = text(l.innerText || l.textContent); if (t) return t; }
+  for (const l of e.labels || []) { const t = labelText(l); if (t) return t; }
   const by = e.getAttribute('aria-labelledby');
   return text(e.getAttribute('aria-label') || (by && by.split(/\s+/).map(i => document.getElementById(i)?.textContent || '').join(' ')) || e.placeholder || e.title);
 };
-const submitOf = f => [...elementsOf.call(f)].filter(e => /^(button|input)$/.test(e.localName) && (e.type === 'submit' || e.type === 'image')).find(shown) || null;
+const submits = f => [...elementsOf.call(f)].filter(e => /^(button|input)$/.test(e.localName) && (e.type === 'submit' || e.type === 'image'));
+const submitOf = f => submits(f).find(shown) || null;
 const submitLabel = b => b ? text(b.innerText || b.value || b.getAttribute('aria-label') || b.alt) : '';
+const actionOf = f => new URL(f.getAttribute('action') || location.href, location.href).pathname;
+const methodOf = f => (f.getAttribute('method') || 'get').toUpperCase();
+// A learned action path is a template: /orders/{order_id}/refund matches /orders/2048/refund.
+const pathFits = (tpl, path) => new RegExp('^' + tpl.split(/\{[^}]*\}/).map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^/]+') + '$').test(path);
+const sameFields = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 const OTP = /(^|[^a-z])(otp|totp|mfa|2fa)([^a-z]|$)|one.?time|verif\w*.?code|passcode/i;
 const OUT = /(log|sign)[-_ ]?(out|off)/i;
 const refused = f => [...elementsOf.call(f)].some(e => e.type === 'password' || e.type === 'file'
@@ -123,7 +133,7 @@ const forms = [...document.forms];
 
 if (a.op === 'learn') return JSON.stringify({ url: location.href, forms: forms.map((f, index) => {
   if (!shown(f) || refused(f)) return null;
-  const fields = [...groups(f, e => shown(e) || [...(e.labels || [])].some(shown))].map(([name, els]) => {
+  const fields = [...visibleGroups(f)].map(([name, els]) => {
     const e = els[0], field = { name, label: labelOf(e), type: kind(e), required: els.some(x => x.required) };
     if (e.type === 'radio' || (e.type === 'checkbox' && els.length > 1)) {
       field.label = text(e.closest('fieldset')?.querySelector('legend')?.textContent);
@@ -138,36 +148,64 @@ if (a.op === 'learn') return JSON.stringify({ url: location.href, forms: forms.m
     return field;
   });
   if (!fields.length) return null;
-  const action = new URL(f.getAttribute('action') || location.href, location.href).pathname;
   return { index, id: f.getAttribute('id'), name: f.getAttribute('name'), aria: f.getAttribute('aria-label'), heading: heading(f),
-           submit: submitLabel(submitOf(f)), action, method: (f.getAttribute('method') || 'get').toUpperCase(), fields };
+           submit: submitLabel(submitOf(f)), action: actionOf(f), method: methodOf(f), fields };
 }).filter(Boolean) });
 
+for (const x of document.querySelectorAll('[data-umbra-act]')) x.removeAttribute('data-umbra-act');
+
+// Only a form that submits where the learned one did, with every learned field, is that form; when its
+// id and name are gone, a form that is another learned action's is never taken for it.
+const find = w => {
+  if (!w) return {};
+  const fits = f => methodOf(f) === w.method && (w.action == null || pathFits(w.action, actionOf(f)))
+    && (keys => w.fields.every(k => keys.has(k)))(new Set(controls(f).map(keyOf)));
+  const another = f => w.others.some(o => o.method === methodOf(f) && pathFits(o.action, actionOf(f))
+    && o.submit === submitLabel(submitOf(f)) && sameFields(o.fields, visibleGroups(f).keys()));
+  const pick = (list, how) => list.length === 1 ? { f: list[0], how } : list.length ? { ambiguous: list.length } : null;
+  const hit = (w.id && pick(forms.filter(x => x.getAttribute('id') === w.id && fits(x)), 'id'))
+    || (w.name && pick(forms.filter(x => x.getAttribute('name') === w.name && fits(x)), 'name'))
+    || pick(forms.filter(x => fits(x) && !another(x)), 'fields')
+    || { missing: true };
+  if (hit.f && refused(hit.f)) return { refused: true };
+  return hit;
+};
+
 if (a.op === 'find') {
-  const loc = a.locator;
-  let f = null, how = '';
-  if (loc.id) { f = forms.find(x => x.getAttribute('id') === loc.id); how = 'id'; }
-  if (!f && loc.name) { f = forms.find(x => x.getAttribute('name') === loc.name); how = 'name'; }
-  if (!f) {
-    let best = 0;
-    forms.forEach((x, index) => {
-      const keys = new Set(controls(x).map(keyOf)), hits = loc.fields.filter(k => keys.has(k)).length;
-      if (hits > best || (hits && hits === best && index === loc.index)) { best = hits; f = x; }
-    });
-    how = 'fields';
-    if (best * 2 < loc.fields.length) f = null;
-  }
-  if (!f) return JSON.stringify({ missing: true });
-  if (refused(f)) return JSON.stringify({ refused: true });
+  const { f, how, ...status } = find(a.want);
+  if (!f) return JSON.stringify(status);
   const fields = {};
-  for (const [k, els] of groups(f)) fields[k] = { type: kind(els[0]), els: els.map(e => ({ sel: path(e), label: labelOf(e), value: /^(radio|checkbox)$/.test(e.type) ? e.value : '' })) };
-  const b = submitOf(f);
-  return JSON.stringify({ how, form: path(f), fields, submit: b ? { sel: path(b), label: submitLabel(b) } : null });
+  for (const [k, els] of groups(f)) fields[k] = { type: kind(els[0]), els: els.map(e => ({ label: labelOf(e), value: /^(radio|checkbox)$/.test(e.type) ? e.value : '' })) };
+  return JSON.stringify({ how, url: location.href, fields });
+}
+
+if (a.op === 'mark') {
+  const { f, how, ...status } = find(a.want);
+  if (!f) return JSON.stringify(status);
+  let el = null;
+  if (a.field != null) {
+    const els = groups(f).get(a.field) || [];
+    el = a.value == null ? els[0] : els.find(e => e.value === a.value);
+    if (!el) return JSON.stringify({ gone: a.field });
+  } else if (a.press) {
+    const buttons = submits(f).filter(shown), want = a.press.toLowerCase();
+    el = buttons.find(b => submitLabel(b).toLowerCase() === want);
+    if (!el) return JSON.stringify({ button: buttons.map(submitLabel) });
+  } else {
+    if (submits(f).length) return JSON.stringify({ button: submits(f).map(submitLabel) });
+    el = a.enter.map(k => groups(f).get(k)?.[0]).find(Boolean);
+    if (!el) return JSON.stringify({ button: [] });
+  }
+  el.setAttribute('data-umbra-act', a.token);
+  const sel = `[data-umbra-act="${a.token}"]` + (el.name ? `[name="${CSS.escape(el.name)}"]` : el.id ? `[id="${CSS.escape(el.id)}"]` : '')
+    + (a.value != null && el.hasAttribute('value') ? `[value="${CSS.escape(el.value)}"]` : '');
+  if (document.querySelectorAll(sel).length !== 1) return JSON.stringify({ gone: a.field ?? 'button' });
+  return JSON.stringify({ sel });
 }
 
 if (a.op === 'read') {
-  const f = a.form ? document.querySelector(a.form) : null, values = {}, invalid = {};
-  if (f && f.localName === 'form') for (const [k, els] of groups(f)) {
+  const { f } = find(a.want), values = {}, invalid = {};
+  if (f) for (const [k, els] of groups(f)) {
     const e = els[0];
     if (e.type === 'password') continue;
     if (e.type === 'radio') values[k] = els.find(x => x.checked)?.value ?? null;
@@ -182,7 +220,7 @@ if (a.op === 'read') {
     const t = text(m.innerText).slice(0, 200);
     if (t && shown(m) && messages.length < 8 && !messages.some(x => x.includes(t) || t.includes(x))) messages.push(t);
   }
-  return JSON.stringify({ url: location.href, title: document.title, found: !!(f && f.localName === 'form'), values, invalid, messages });
+  return JSON.stringify({ url: location.href, title: document.title, found: !!f, values, invalid, messages });
 }
 """#
 
@@ -245,52 +283,94 @@ private func literal(_ value: Any?) -> String {
         .map { String(decoding: $0, as: UTF8.self) } ?? "\(value)"
 }
 
-/// The native commands that give each value: fill, select, or check and uncheck, against the live
-/// form's controls (radio and checkbox options by value or label).
-private func steps(_ form: FormAction, _ values: [String: Any], _ live: [String: Any], site: String) -> Result<[(field: String, command: String, args: [String: Any])], UmbraError> {
-    var out: [(String, String, [String: Any])] = []
+/// The native commands that give each value: fill, select, or check and uncheck, each with the control
+/// to mark right before it runs (radio and checkbox options by value or label).
+private typealias Step = (field: String, command: String, args: [String: Any], control: [String: Any])
+
+private func steps(_ form: FormAction, _ values: [String: Any], _ live: [String: Any], site: String) -> Result<[Step], UmbraError> {
+    var out: [Step] = []
     for field in form.fields {
         guard let given = values[field.name], !(given is NSNull) else { continue }
-        guard let control = live[field.name] as? [String: Any], let els = control["els"] as? [[String: String]], let first = els.first else {
+        guard let control = live[field.name] as? [String: Any], let els = control["els"] as? [[String: String]], !els.isEmpty else {
             return .failure(UmbraError(4, "the form no longer has a \(field.name) field; open the page and run `learn-forms \(site)` again"))
         }
         let matches = { (el: [String: String], want: String) in el["value"] == want || el["label"]?.caseInsensitiveCompare(want) == .orderedSame }
         let choices = els.map { $0["value"] ?? "" }.joined(separator: ", ")
+        let mark = { (value: String?) -> [String: Any] in ["field": field.name, "value": value ?? NSNull()] }
         switch control["type"] as? String ?? "" {
         case "radio":
             guard let el = els.first(where: { matches($0, "\(given)") }) else { return .failure(UmbraError(64, "\(field.name) takes one of: \(choices)")) }
-            out.append((field.name, "check", ["target": el["sel"] ?? ""]))
+            out.append((field.name, "check", [:], mark(el["value"])))
         case "checkbox" where els.count > 1:
             let wanted = strings(given)
             if let odd = wanted.first(where: { want in !els.contains { matches($0, want) } }) {
                 return .failure(UmbraError(64, "\(field.name) has no option \(odd); it takes: \(choices)"))
             }
-            for el in els { out.append((field.name, wanted.contains { matches(el, $0) } ? "check" : "uncheck", ["target": el["sel"] ?? ""])) }
+            for el in els { out.append((field.name, wanted.contains { matches(el, $0) } ? "check" : "uncheck", [:], mark(el["value"]))) }
         case "checkbox":
             guard let on = truth(given) else { return .failure(UmbraError(64, "\(field.name) is a checkbox: give true or false")) }
-            out.append((field.name, on ? "check" : "uncheck", ["target": first["sel"] ?? ""]))
+            out.append((field.name, on ? "check" : "uncheck", [:], mark(nil)))
         case "select":
-            out.append((field.name, "select", ["target": first["sel"] ?? "", "values": strings(given)]))
+            out.append((field.name, "select", ["values": strings(given)], mark(nil)))
         default:
-            out.append((field.name, "fill", ["target": first["sel"] ?? "", "value": "\(given)"]))
+            out.append((field.name, "fill", ["value": "\(given)"], mark(nil)))
         }
     }
     return .success(out)
+}
+
+/// What a find or mark that found no single control means.
+private func lost(_ got: [String: Any], _ form: FormAction, site: String, name: String, page: String) -> UmbraError {
+    let again = "open the page and run `learn-forms \(site)` again"
+    if got["refused"] as? Bool == true { return UmbraError(4, "the \(name) form now asks for a password, a one-time code or a file; act won't fill it") }
+    if let count = got["ambiguous"] as? Int {
+        return UmbraError(4, "\(count) forms on \(page) match \(name), so which one is ambiguous; act won't guess (fill one yourself with fill and click)")
+    }
+    if let field = got["gone"] as? String { return UmbraError(4, "the \(name) form's \(field) control is gone; \(again)") }
+    if let buttons = got["button"] as? [String] {
+        let now = buttons.isEmpty ? "no button" : buttons.map { "\"\($0)\"" }.joined(separator: ", ")
+        return UmbraError(4, form.submit.isEmpty ? "the \(name) form had no button and now has \(now); act won't press it; \(again)"
+                                                 : "the \(name) form's button changed: learned \"\(form.submit)\", now \(now); act presses only the learned one; \(again)")
+    }
+    return UmbraError(4, "the \(name) form is not on \(page) any more; \(again)")
+}
+
+/// An action path with its IDs as {params}, as the page URL has them: a form without an action
+/// attribute submits to its own page, /orders/1017/refund.
+private func template(_ path: String) -> String {
+    guard let url = URL(string: "http://h" + path), let route = learned(url)?.route else { return path }
+    return String(route.url.dropFirst("http://h".count))
+}
+
+/// A refused navigation, without its query: a GET form's would carry the form's hidden values.
+private func bare(_ url: URL) -> String {
+    guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return "" }
+    parts.query = nil; parts.fragment = nil
+    return parts.string ?? ""
 }
 
 private func validSite(_ site: String) -> Bool {
     site.range(of: "^[a-z0-9][a-z0-9-]{0,31}\\z", options: .regularExpression) != nil
 }
 
-/// Only unambiguous names: a form's state, code or key field is an address or a coupon, not a credential.
+/// A form's state, code or key field is an address or a coupon, not a credential, so unlike a query
+/// name those words alone don't refuse it.
+private let credentialWords: Set = ["pass", "passcode", "otp", "pin", "session", "sid", "auth", "ticket", "sig", "mfa", "totp"]
+
 private func credential(_ name: String) -> Bool {
-    let lower = name.lowercased()
-    return secretStems.contains { lower.filter(\.isLetter).contains($0) } || lower.split { !$0.isLetter }.contains("otp")
+    let letters = name.lowercased().filter(\.isLetter)
+    var words: [String] = [], word = ""
+    for c in name {
+        if !c.isLetter || (c.isUppercase && word.last?.isLowercase == true) { if !word.isEmpty { words.append(word) }; word = "" }
+        if c.isLetter { word.append(c) }
+    }
+    words.append(word)
+    return secretStems.contains { letters.contains($0) } || words.contains { credentialWords.contains($0.lowercased()) }
 }
 
 func formCommands() -> [Command] {
     [
-        Command(name: "learn-forms", help: "Save the visible forms on this tab's page as actions of SITE, so `act SITE ACTION` fills (and with --submit, submits) one in a single call. Each action keeps the page URL (IDs become {params}), the method, how to find the form again, its fields (name, label, type, required, options) and its submit button's label; never what the fields hold. Hidden inputs are left to the page (it keeps its own CSRF tokens). Forms asking for a password, a one-time code or a file, and log-out forms, are never learned. A page without forms saves nothing and is not an error. Learning again updates the same actions.",
+        Command(name: "learn-forms", help: "Save the visible forms on this tab's page as actions of SITE, so `act SITE ACTION` fills (and with --submit, submits) one in a single call. Each action keeps the page URL (IDs become {params}, query dropped), the method, the action path, how to find the form again, its fields (name, label, type, required, options) and its submit button's label; never what the fields hold. Hidden inputs are left to the page (it keeps its own CSRF tokens). Forms asking for a password, a one-time code or a file, and log-out forms, are never learned. A page without forms saves nothing and is not an error. Learning again updates the same actions.",
                 params: [Param(name: "site", kind: .string, help: "Name for the site: lowercase letters, digits and -", required: true, positional: true)]) { args, engine, reply in
             let site = args.string("site") ?? ""
             guard validSite(site) else { return reply(.failure(UmbraError(64, "site names are lowercase letters, digits and -, at most 32"))) }
@@ -304,23 +384,30 @@ func formCommands() -> [Command] {
                     }
                     var all: Forms
                     do { all = try readForms() } catch { return reply(.failure(error as! UmbraError)) }
-                    var actions = all[site] ?? [:], saved: [String] = []
+                    // Only actions from before this call are found again, so two forms seen now never merge.
+                    let before = all[site] ?? [:]
+                    var actions = before, saved: [String] = [], taken: Set<String> = []
+                    let shape = { (form: SeenForm) in [route.url, template(form.action), form.method, form.submit] + form.fields.map(\.name).sorted() }
                     for form in seen.forms {
-                        let locator = FormLocator(id: form.id, name: form.name, index: form.index, fields: form.fields.map(\.name))
-                        let action = FormAction(url: route.url, query: route.query, examples: route.examples, method: form.method,
+                        let key = shape(form)
+                        guard !saved.contains(where: { actions[$0]?.identity == key }) else { continue }
+                        // Forms that look alike (one per row of a cart) are one action; their ids don't say which row.
+                        let alike = seen.forms.filter { shape($0) == key }.count > 1
+                        let id = alike ? nil : form.id
+                        let locator = FormLocator(id: id, name: alike ? nil : form.name, index: form.index, fields: form.fields.map(\.name))
+                        let action = FormAction(url: route.url, query: [], examples: route.examples, method: form.method, action: template(form.action),
                                                 locator: locator, fields: form.fields, submit: form.submit)
-                        let same = actions.first { _, old in
-                            old.url == route.url && (form.id != nil && old.locator.id == form.id || Set(old.locator.fields) == Set(locator.fields))
-                        }?.key
-                        var name = same ?? ""
-                        if same == nil {
+                        let old = before.keys.sorted().filter { !taken.contains($0) && before[$0]!.url == route.url }
+                        var name = old.first { id != nil && before[$0]!.locator.id == id } ?? old.first { before[$0]!.identity == key } ?? ""
+                        if name.isEmpty {
                             let base = [form.aria, form.heading, form.submit, form.action].map(snake).first { !$0.isEmpty } ?? "form"
                             name = base
                             var number = 2
                             while actions[name] != nil { name = base.prefix(31 - "_\(number)".count) + "_\(number)"; number += 1 }
                         }
+                        taken.insert(name)
                         actions[name] = action
-                        if !saved.contains(name) { saved.append(name) }
+                        saved.append(name)
                     }
                     all[site] = actions
                     do { try writeForms(all) } catch { return reply(.failure(UmbraError(1, "could not save \(formsFile.path): \(error.localizedDescription)"))) }
@@ -348,7 +435,7 @@ func formCommands() -> [Command] {
             reply(.success(["sites": chosen.map { site, forms in ["site": site, "actions": forms.sorted { $0.key < $1.key }.map { summary($0.key, $0.value) }] },
                             "text": lines.isEmpty ? "no forms learned; open a page with a form, then `umbra learn-forms SITE`" : lines.joined(separator: "\n")]))
         },
-        Command(name: "act", help: "Run a form action learned by learn-forms: load its page in a tab (default act-SITE), find the form again, and fill --values (a JSON object, field name → value: text, an option's value or label for a select or radio, true or false for a checkbox, a list for several) with native input. Without --submit it only fills and returns a preview: each field's value read back, validation messages, and the button it would press. With --submit it presses that button and returns the page it led to, what changed and any message the page showed. Refuses unknown fields and credential-like names (passwords, tokens, codes). Exits 4 if the form is gone (learn-forms again).",
+        Command(name: "act", help: "Run a form action learned by learn-forms: load its page in a tab (default act-SITE), find the form again (same action path, method and fields), and fill --values (a JSON object, field name → value: text, an option's value or label for a select or radio, true or false for a checkbox, a list for several) with native input. Without --submit it only fills and returns a preview: each field's value read back, validation messages, and the button it would press; the page's own navigations are refused while it fills (listed as blocked), though a page script's fetch autosave can't be. With --submit it presses only the learned button and returns the page it led to, what changed and any message the page showed. Refuses unknown fields, and credential-like names: containing token, secret, passw, csrf, xsrf, sessid, sessionid, apikey, credential, signature, nonce, jwt or verifier, or with the word pass, passcode, otp, pin, session, sid, auth, ticket, sig, mfa or totp (code, state and key fill). Exits 4 if the form is gone or its button changed (learn-forms again) or several forms match (ambiguous).",
                 params: [Param(name: "site", kind: .string, help: "Site name given to learn-forms", required: true, positional: true),
                          Param(name: "action", kind: .string, help: "Action name from forms", required: true, positional: true),
                          Param(name: "values", kind: .string, help: "JSON object of field name → value"),
@@ -399,72 +486,105 @@ func formCommands() -> [Command] {
             let run = { (command: String, input: [String: Any], done: @escaping Reply) in
                 lookup(command)!.run(Args(values: input.merging(["tab": tabName]) { $1 }), engine, done)
             }
-            let locator: [String: Any] = ["id": form.locator.id ?? NSNull(), "name": form.locator.name ?? NSNull(), "index": form.locator.index, "fields": form.locator.fields]
+            let others = (all[site] ?? [:]).filter { $0.key != name && $0.value.url == form.url && $0.value.action != nil }.values
+                .map { ["action": $0.action!, "method": $0.method, "submit": $0.submit, "fields": $0.fields.map(\.name)] as [String: Any] }
+            let want: [String: Any] = ["id": form.locator.id ?? NSNull(), "name": form.locator.name ?? NSNull(), "action": form.action ?? NSNull(),
+                                       "method": form.method, "fields": form.fields.map(\.name), "others": others]
+            var blocked: [String] = []
+            let finish: Reply = { [weak tab] result in tab?.allowNavigation = nil; reply(result) }
+            if let operation { engine.runtime.onCancel(operation) { [weak tab] in tab?.allowNavigation = nil } }
+            let token = UUID().uuidString.lowercased()
+            var marks = 0
+            // Each command gets its control from the form found again just before it, so a page that
+            // changed in between can't turn one control's address into another's.
+            func mark(_ target: [String: Any], _ done: @escaping (String) -> Void) {
+                marks += 1
+                formJS(tab, ["op": "mark", "want": want, "token": "\(token)-\(marks)"].merging(target) { $1 }) { result in
+                    guard case .success(let json) = result else { if case .failure(let e) = result { finish(.failure(e)) }; return }
+                    let got = object(json)
+                    if let sel = got["sel"] as? String { return done(sel) }
+                    finish(.failure(lost(got, form, site: site, name: name, page: tab.web.url.map(bare) ?? url.absoluteString)))
+                }
+            }
             tab.status = nil
             // Loaded here rather than through open, which would make this tab the caller's current one.
             tab.wake(render: true) { tab.load(url, done: settle(tab, engine, Args(values: [:]), { opened in
                 if case .failure(let error) = opened { return reply(.failure(error)) }
-                formJS(tab, ["op": "find", "locator": locator]) { result in
-                    guard case .success(let json) = result else { if case .failure(let e) = result { reply(.failure(e)) }; return }
+                // Until it presses the learned button, nothing act does may send the form: a page that
+                // submits when a field changes is stopped. Its own fetch or XHR can't be.
+                tab.allowNavigation = { url in blocked.append(bare(url)); return false }
+                formJS(tab, ["op": "find", "want": want]) { result in
+                    guard case .success(let json) = result else { if case .failure(let e) = result { finish(.failure(e)) }; return }
                     let found = object(json)
-                    if found["refused"] as? Bool == true {
-                        return reply(.failure(UmbraError(4, "the \(name) form now asks for a password, a one-time code or a file; act won't fill it")))
+                    guard let live = found["fields"] as? [String: Any] else {
+                        return finish(.failure(lost(found, form, site: site, name: name, page: tab.web.url.map(bare) ?? url.absoluteString)))
                     }
-                    guard let formPath = found["form"] as? String, let live = found["fields"] as? [String: Any] else {
-                        return reply(.failure(UmbraError(4, "the \(name) form is not on \(tab.web.url?.absoluteString ?? url.absoluteString) any more; open the page and run `learn-forms \(site)` again")))
-                    }
-                    let plan: [(field: String, command: String, args: [String: Any])]
+                    let plan: [Step]
                     switch steps(form, values, live, site: site) {
-                    case .failure(let error): return reply(.failure(error))
+                    case .failure(let error): return finish(.failure(error))
                     case .success(let list): plan = list
                     }
-                    let button = found["submit"] as? [String: Any]
-                    let label = button?["label"] as? String ?? form.submit
-                    var base: [String: Any] = ["site": site, "action": name, "found": found["how"] ?? "", "submit": label]
+                    let start = found["url"] as? String ?? ""
+                    var base: [String: Any] = ["site": site, "action": name, "found": found["how"] ?? "", "submit": form.submit]
+                    var notes: [String] = []
                     func fill(_ index: Int, then: @escaping () -> Void) {
                         guard index < plan.count else { return then() }
                         let step = plan[index]
-                        run(step.command, step.args) { result in
-                            if case .failure(let error) = result { return reply(.failure(UmbraError(error.code, "\(step.field): \(error.message)", details: error.details))) }
-                            fill(index + 1, then: then)
+                        mark(step.control) { sel in
+                            run(step.command, step.args.merging(["target": sel]) { $1 }) { result in
+                                if case .failure(let error) = result { return finish(.failure(UmbraError(error.code, "\(step.field): \(error.message)", details: error.details))) }
+                                fill(index + 1, then: then)
+                            }
                         }
                     }
                     fill(0) {
+                        if !blocked.isEmpty {
+                            base["blocked"] = blocked
+                            notes.append("the page tried to send the form when a field changed; Umbra stopped it: " + blocked.joined(separator: ", "))
+                        }
                         guard args.bool("submit") else {
-                            return formJS(tab, ["op": "read", "form": formPath]) { read in
+                            return formJS(tab, ["op": "read", "want": want]) { read in
                                 let state = object((try? read.get()) ?? "")
                                 let shownValues = state["values"] as? [String: Any] ?? [:], invalid = state["invalid"] as? [String: String] ?? [:]
                                 let messages = state["messages"] as? [String] ?? []
-                                var lines = ["filled \(site) \(name) at \(state["url"] as? String ?? url.absoluteString); not submitted (--submit would press \"\(label)\")"]
+                                let now = state["url"] as? String ?? url.absoluteString
+                                if !start.isEmpty, now != start {
+                                    base["moved"] = now
+                                    notes.append("the page changed its address to \(now) while filling (no new page loaded; a script may have saved something)")
+                                }
+                                let button = form.submit.isEmpty ? "Enter" : "\"\(form.submit)\""
+                                var lines = ["filled \(site) \(name) at \(now); not submitted (--submit would press \(button))"]
                                 lines += form.fields.filter { shownValues.keys.contains($0.name) }.map { "  \($0.name) = \(literal(shownValues[$0.name]))" }
                                 if !invalid.isEmpty { lines.append("invalid:"); lines += invalid.sorted { $0.key < $1.key }.map { "  \($0.key): \($0.value)" } }
                                 if !messages.isEmpty { lines.append("messages:"); lines += messages.map { "  " + $0 } }
-                                base.merge(["submitted": false, "url": state["url"] ?? url.absoluteString, "values": shownValues, "invalid": invalid,
+                                lines += notes
+                                base.merge(["submitted": false, "url": now, "values": shownValues, "invalid": invalid,
                                             "messages": messages, "text": lines.joined(separator: "\n")]) { $1 }
-                                reply(.success(base))
+                                finish(.success(base))
                             }
                         }
-                        let press: (String, [String: Any])
-                        if let sel = button?["sel"] as? String { press = ("click", ["target": sel]) }
-                        else if let field = form.fields.first(where: { !["checkbox", "radio", "select"].contains($0.type) }),
-                                let sel = ((live[field.name] as? [String: Any])?["els"] as? [[String: String]])?.first?["sel"] {
-                            press = ("press", ["target": sel, "keys": ["Enter"]])  // a form without a button submits on Enter
-                        } else { return reply(.failure(UmbraError(4, "the \(name) form has no submit button to press"))) }
-                        run(press.0, press.1) { pressed in
-                            guard case .success(let value) = pressed else { return reply(pressed) }
-                            let navigated = value["navigated"] as? Bool == true || value["newTab"] != nil
-                            formJS(tab, ["op": "read", "form": navigated ? "" : formPath]) { read in
-                                let state = object((try? read.get()) ?? "")
-                                let invalid = state["invalid"] as? [String: String] ?? [:], messages = state["messages"] as? [String] ?? []
-                                if !navigated, !invalid.isEmpty {
-                                    return reply(.failure(UmbraError(4, "the page did not accept the form: " + invalid.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "; "),
-                                                                     details: ["invalid": invalid, "messages": messages])))
+                        let target: [String: Any] = form.submit.isEmpty
+                            ? ["enter": form.fields.filter { !["checkbox", "radio", "select", "textarea"].contains($0.type) }.map(\.name)]
+                            : ["press": form.submit]
+                        mark(target) { sel in
+                            tab.allowNavigation = nil
+                            run(form.submit.isEmpty ? "press" : "click", form.submit.isEmpty ? ["target": sel, "keys": ["Enter"]] : ["target": sel]) { pressed in
+                                guard case .success(let value) = pressed else { return finish(pressed) }
+                                let navigated = value["navigated"] as? Bool == true || value["newTab"] != nil
+                                formJS(tab, ["op": "read", "want": navigated ? NSNull() : want]) { read in
+                                    let state = object((try? read.get()) ?? "")
+                                    let invalid = state["invalid"] as? [String: String] ?? [:], messages = state["messages"] as? [String] ?? []
+                                    if !navigated, !invalid.isEmpty {
+                                        return finish(.failure(UmbraError(4, "the page did not accept the form: " + invalid.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "; "),
+                                                                          details: ["invalid": invalid, "messages": messages])))
+                                    }
+                                    var text = "submitted \(site) \(name): \(value["text"] as? String ?? "")"
+                                    if !messages.isEmpty { text += "\nmessages:\n" + messages.map { "  " + $0 }.joined(separator: "\n") }
+                                    if !notes.isEmpty { text += "\n" + notes.joined(separator: "\n") }
+                                    base.merge(["submitted": true, "navigated": navigated, "url": value["url"] ?? state["url"] ?? "", "title": value["title"] ?? state["title"] ?? "",
+                                                "changed": value["changed"] ?? [], "messages": messages, "text": text]) { $1 }
+                                    finish(.success(base))
                                 }
-                                var text = "submitted \(site) \(name): \(value["text"] as? String ?? "")"
-                                if !messages.isEmpty { text += "\nmessages:\n" + messages.map { "  " + $0 }.joined(separator: "\n") }
-                                base.merge(["submitted": true, "navigated": navigated, "url": value["url"] ?? state["url"] ?? "", "title": value["title"] ?? state["title"] ?? "",
-                                            "changed": value["changed"] ?? [], "messages": messages, "text": text]) { $1 }
-                                reply(.success(base))
                             }
                         }
                     }

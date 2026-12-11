@@ -117,6 +117,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     }
     unowned let engine: Engine
     var extras: [String: Any] = [:]                  // lanes keep per-tab state here
+    var allowNavigation: ((URL) -> Bool)?            // a command that must not leave the page vetoes main-frame navigations, redirects included
     var status: Int?                                 // the last main-frame HTTP status
     var loading: [(Result<Void, UmbraError>) -> Void] = []
     var dialogs: [[String: Any]] = []                // what each alert, confirm or prompt said and got
@@ -333,6 +334,9 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if navigationAction.targetFrame?.isMainFrame != false, let url = navigationAction.request.url, let allow = allowNavigation, !allow(url) {
+            decisionHandler(.cancel); return
+        }
         decisionHandler(navigationAction.shouldPerformDownload ? .download : .allow)
     }
 

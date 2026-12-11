@@ -132,6 +132,61 @@ class TriggerTests(base.UmbraCase):
         rows = json.loads(self.umbra('query', 'select _key, name from uni_courses order by _key', '--json').out)['rows']
         self.assertEqual(rows, [{'_key': '1', 'name': 'A'}, {'_key': '3', 'name': 'c'}, {'_key': '4', 'name': 'd'}])
 
+    def learn(self):
+        self.assertExit(self.umbra('open', self.srv.url('/login'), '--tab', 'w'), 0)
+        self.assertExit(self.umbra('open', self.srv.url('/app'), '--tab', 'w', '--until', 'document.title == "done"'), 0)
+        self.assertExit(self.umbra('learn', 'uni', '--tab', 'w'), 0)
+
+    def test_a_list_that_starts_empty_fires_on_its_first_row(self):
+        type(self).courses = []
+        self.learn()
+        self.add('grades', '--route', 'uni/courses', '--run', RECORD)
+        type(self).courses = [{'id': 1, 'name': 'new'}]
+        self.assertIn('grades: fired: rows 1 added', self.trigger('check').text)
+        self.assertIn('"name":"new"', self.fired())
+        self.assertIn('grades: unchanged', self.trigger('check').text)
+
+    def test_a_trigger_saved_before_row_changes_fires_on_what_changed(self):
+        self.learn()
+        self.add('grades', '--route', 'uni/courses', '--run', RECORD)
+        saved = base.LOCKS / f'triggers-{self.profile}.json'
+        old = json.loads(saved.read_text())
+        self.assertIn('hash', old['grades'], 'a route of rows keeps its hash too')
+        for field in ('cursor', 'database'):
+            old['grades'].pop(field, None)
+        saved.write_text(json.dumps(old))
+        type(self).courses = [{'id': 1}, {'id': 2}]
+        self.assertIn('grades: fired: rows 1 added', self.trigger('check').text)
+        self.assertIn('"id":2', self.fired())
+        self.assertIn('grades: unchanged', self.trigger('check').text)
+
+    def test_a_wrapped_list_or_an_error_answer_never_fires(self):
+        type(self).courses = [{'id': 1, 'name': 'a'}, {'id': 2, 'name': 'b'}]
+        self.learn()
+        self.add('grades', '--route', 'uni/courses', '--run', RECORD)
+        type(self).courses = {'data': [{'id': 1, 'name': 'a'}, {'id': 2, 'name': 'b'}], 'meta': {'page': 1}}
+        self.assertIn('grades: unchanged', self.trigger('check').text, 'the same rows, wrapped')
+        type(self).courses = {'errors': [{'message': 'try later'}]}
+        out = self.trigger('check')
+        self.assertIn('grades: the answer has no rows; skipped', out.text)
+        type(self).courses = {'id': 9, 'error': 'try later'}
+        self.assertIn('grades: the answer has no rows; skipped', self.trigger('check').text, 'one object is not the list')
+        type(self).courses = [{'id': 1, 'name': 'a'}, {'id': 2, 'name': 'b'}]
+        self.assertIn('grades: unchanged', self.trigger('check').text)
+        self.assertFalse((self.tmp / 'fired.txt').exists())
+        self.assertEqual(self.umbra('changes', 'uni/courses', '--json').text.count('"removed"'), 0, 'no row was ever removed')
+
+    def test_a_new_database_never_fires_rows_already_seen(self):
+        self.learn()
+        self.add('grades', '--route', 'uni/courses', '--run', RECORD)
+        db = base.LOCKS / f'records-{self.profile}.sqlite'
+        for path in (db, db.with_name(db.name + '-wal'), db.with_name(db.name + '-shm')):
+            path.unlink(missing_ok=True)
+        self.assertExit(self.umbra('sync', 'uni', 'courses', '--params', '{"page": 2}'), 0)
+        self.assertExit(self.umbra('sync', 'uni', 'courses'), 0)
+        self.assertIn('grades: unchanged', self.trigger('check').text)
+        self.assertFalse((self.tmp / 'fired.txt').exists())
+
     def test_agents_are_started_the_way_each_cli_runs_unattended(self):
         bin = self.tmp / 'bin'
         bin.mkdir()

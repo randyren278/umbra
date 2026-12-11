@@ -10,9 +10,9 @@ umbra routes canvas
 umbra call canvas courses_assignments --params '{"course_id": 456}'
 ```
 
-- It runs `learn SITE` on the tab's page, then visits the links it finds breadth first in a scratch tab of its own, which it closes at the end. The tab you are on is never navigated. On each page it waits for the network to go quiet (at most 5 seconds), then learns. A page with no JSON reads is fine. If a `learn-forms` command exists, it runs on each page too.
+- It runs `learn SITE` on the tab's page, then visits the links it finds breadth first in a scratch tab of its own, which it closes at the end. The tab you are on is never navigated. On each page it waits for the network to go quiet (at most 5 seconds), then learns. A page with no JSON reads is fine. It also learns each page's forms (`learn-forms`), and each new route is read once to learn its records' shape, as `learn` does.
 - Pages that share a URL pattern are visited once: `/courses/1` and `/courses/2` are both `/courses/{course_id}`, by the same rule `learn` uses for route parameters. The query is not part of the pattern, so `/search?q=a` and `/search?page=2` count once as well.
-- `--pages` caps the pages visited, counting the first (default 20, at most 100). `--filter` follows only links whose URL contains it. The request has 600 seconds by default (`--timeout`); with 15 seconds left it stops and answers with what it learned. `cancel` stops it between pages. Routes are saved page by page, so nothing learned is lost when it stops early.
+- `--pages` caps the pages visited, counting the first (default 20, at most 100). `--filter` follows only links whose URL contains it. The request has 600 seconds by default (`--timeout`); with 60 seconds left it starts no new page, and a page still being learned at the deadline is left so the request answers with what it learned. A page that takes over 30 seconds to load gets an `error` and the walk moves on. `cancel` stops it between pages. Routes are saved page by page, so nothing learned is lost when it stops early.
 - It goes at a person's pace: at least half a second between page loads.
 
 ## Safe on a signed-in session
@@ -21,7 +21,7 @@ umbra call canvas courses_assignments --params '{"course_id": 456}'
 
 | reason | links |
 | --- | --- |
-| `action` | a path or query word starting with logout, signout, delete, remove, destroy, unsubscribe, cancel, revoke, deactivate, disable, disconnect, approve, reject, decline, accept, pay, checkout, purchase, buy, confirm, archive, leave, reset, transfer, send, submit, publish, vote, flag, withdraw, dismiss, restore, uninstall and the like (also when split, as `log-out`), or the word close, drop, join, hide, block, mute, follow, like, star, pin, watch, subscribe, enroll, install, undo, ban, mark, toggle, favorite or report |
+| `action` | a path or query word starting with logout, signout, delete, remove, destroy, unsubscribe, cancel, revoke, deactivate, disable, disconnect, approve, reject, decline, accept, pay, checkout, purchase, buy, confirm, archive, leave, reset, transfer, send, submit, publish, vote, flag, withdraw, dismiss, restore, uninstall, trash, spam, activate, upgrade, duplicate, endsession and the like (also when split, as `log-out`), or the word close, drop, join, hide, block, mute, follow, like, star, pin, watch, subscribe, enroll, install, undo, ban, mark, toggle, favorite or report; also any link whose query carries an anti-forgery token (a name containing token, nonce, csrf, xsrf, sesskey and the like, as WordPress's `_wpnonce` and Moodle's `sesskey`), since a GET that needs one changes state |
 | `sign-in` | login, signin, signup, register, oauth, saml, sso and authorize pages |
 | `file` | `.pdf`, `.zip`, `.docx`, `.xlsx`, `.csv`, `.ics`, `.dmg`, `.mp4`, images and other files, and links with a `download` attribute |
 | `off-site` | another host (or port) |
@@ -29,6 +29,9 @@ umbra call canvas courses_assignments --params '{"course_id": 456}'
 | `same-page` | the page itself, or an anchor in it (`#top`) |
 | `duplicate` | a URL whose pattern was already visited or queued |
 | `filter` | outside `--filter` |
+| `redirect-…` | a navigation the server or page started on its own (a redirect, a meta refresh, a script) to an address skipped for that reason, such as `redirect-action` or `redirect-off-site`; it is refused before it is requested, and the page that asked for it is not counted as visited |
+
+Redirects and refreshes to a sign-in page, on the site or on another host, are let through: that is how a sign-in wall is seen.
 
 A link that looks like a page but answers with a file (`Content-Disposition: attachment`) still downloads to `~/Downloads/Umbra`, as it would in `open`; its entry in `pages` has `download: true`.
 
@@ -43,4 +46,4 @@ If a page lands on a sign-in wall (a redirect to a page with a password field or
  "skipped": {"action": 3, "duplicate": 27, "file": 5, "off-site": 12}}
 ```
 
-`stopped` is `done` (no links left), `pages` (the cap), `time` (the deadline was near) or `signed out` (in the exit-3 error). `unvisited` counts queued pages left. A page that failed to load has `error`; one that redirected to another host has `offSite` and is not learned.
+`stopped` is `done` (no links left), `pages` (the cap), `time` (the deadline was near) or `signed out` (in the exit-3 error). `unvisited` counts queued pages left. A page that failed to load, or whose links could not be read, has `error`; one that redirected to a sign-in page on another host that is not a wall has `offSite` and is not learned.

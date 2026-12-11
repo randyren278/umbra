@@ -177,17 +177,20 @@ func shapeSummary(_ shape: RecordShape, limit: Int = 20) -> String {
         + names.prefix(limit).map { "\($0) \(shape.fields[$0]!)" }.joined(separator: ", ") + (names.count > limit ? " and \(names.count - limit) more" : "")
 }
 
-/// A saved shape still finds the rows when they are where it says and share a field with it; a
-/// root list the site wrapped in an object would otherwise read as one row, the wrapper.
-private func fits(_ json: Any, _ shape: RecordShape) -> Bool {
-    guard let rows = records(json, shape) else { return false }
-    return rows.isEmpty || rows.contains { row in shape.fields.keys.contains { row[$0] != nil } }
+/// The answer's rows (see answerRows), saving the shape when the site moved them.
+func routeRows(_ site: String, _ name: String, _ route: Route, _ json: Any) -> (shape: RecordShape, rows: [[String: Any]])? {
+    guard let found = answerRows(json, route.records, route: name) else { return nil }
+    if found.shape != route.records, var all = try? readRoutes(), all[site]?[name]?.url == route.url {
+        all[site]![name]!.records = found.shape
+        try? writeRoutes(all)
+    }
+    return found
 }
 
-/// GETs a route with the browser's session and parses its JSON, saving where its records are the
-/// first time and whenever the site moves them. Not finding any never fails the GET.
+/// GETs a route with the browser's session and parses its JSON, with its rows when it has any.
+/// Not finding any never fails the GET.
 private func get(_ site: String, _ name: String, _ route: Route, _ url: URL, _ args: Args, _ engine: Engine,
-                 _ done: @escaping (Result<(status: Int, json: Any, shape: RecordShape?), UmbraError>) -> Void) {
+                 _ done: @escaping (Result<(status: Int, json: Any, rows: (shape: RecordShape, rows: [[String: Any]])?), UmbraError>) -> Void) {
     var values = args.values
     for key in ["site", "route", "params", "records", "fields", "filter"] { values[key] = nil }
     values["url"] = url.absoluteString
@@ -206,15 +209,7 @@ private func get(_ site: String, _ name: String, _ route: Route, _ url: URL, _ a
         guard let json = routeJSON(body) else {
             return done(.failure(UmbraError(4, "\(host) answered with something other than JSON: signed out, or the site changed (use it in a tab and `learn \(site)` again)", details: ["status": status])))
         }
-        var shape = route.records
-        if shape.map({ !fits(json, $0) }) ?? true, let found = inferShape(json), found != shape {
-            shape = found
-            if var all = try? readRoutes(), all[site]?[name]?.url == route.url {
-                all[site]![name]!.records = found
-                try? writeRoutes(all)
-            }
-        }
-        done(.success((status, json, shape)))
+        done(.success((status, json, routeRows(site, name, route, json))))
     }
 }
 
@@ -289,7 +284,7 @@ func routeCommands() -> [Command] {
                 guard !answered, let name = pending.popFirst() else { return finish() }
                 guard case .success(let url) = resolve(routes[name]!, routes[name]!.examples) else { return sample() }
                 get(site, name, routes[name]!, url, args, engine) { result in
-                    if case .success(let got) = result { routes[name]!.records = got.shape }
+                    if case .success(let got) = result, let found = got.rows { routes[name]!.records = found.shape }
                     sample()
                 }
             }
@@ -344,17 +339,18 @@ func routeCommands() -> [Command] {
             }
             let wanted = args.strings("fields")
             get(site, name, route, url, args, engine) { result in
-                let status: Int, json: Any, shape: RecordShape?
+                let status: Int, json: Any, found: (shape: RecordShape, rows: [[String: Any]])?
                 switch result {
                 case .failure(let error): return reply(.failure(error))
-                case .success(let got): (status, json, shape) = got
+                case .success(let got): (status, json, found) = got
                 }
                 guard args.bool("records") || !wanted.isEmpty else {
                     let text = (try? JSONSerialization.data(withJSONObject: json, options: [.fragmentsAllowed, .withoutEscapingSlashes]))
                         .map { String(decoding: $0, as: UTF8.self) } ?? ""
                     return reply(.success(["site": site, "route": name, "url": url.absoluteString, "status": status, "data": json, "text": text]))
                 }
-                let rows = shape.map { shape in (records(json, shape) ?? []).map { ($0, recordKey($0, shape)) } } ?? []
+                let shape = found?.shape ?? route.records
+                let rows = found.map { Array(zip($0.rows, recordKeys($0.rows, $0.shape))) } ?? []
                 var fields = shape?.fields ?? [:]
                 if !wanted.isEmpty {
                     if let unknown = wanted.first(where: { field in !rows.isEmpty && fields[field] == nil && !rows.contains { $0.0[field] != nil } }) {
@@ -366,9 +362,11 @@ func routeCommands() -> [Command] {
                     (wanted.isEmpty ? row : row.filter { wanted.contains($0.key) }).merging(["_key": key]) { _, new in new }
                 }
                 let shown = keyed.prefix(200).map { String(decoding: canonical($0), as: UTF8.self) }
-                let text = keyed.isEmpty ? (shape == nil ? "no records in the answer; call without --records for its JSON" : "no records")
+                let text = keyed.isEmpty ? (found == nil ? "no records in the answer; call without --records for its JSON" : "no records")
                     : shown.joined(separator: "\n") + (keyed.count > shown.count ? "\n… and \(keyed.count - shown.count) more records" : "")
-                reply(.success(["site": site, "route": name, "key": shape?.key ?? NSNull(), "fields": fields, "count": keyed.count, "rows": keyed, "text": text]))
+                var answer: [String: Any] = ["site": site, "route": name, "key": shape?.key ?? NSNull(), "fields": fields, "count": keyed.count, "rows": keyed, "text": text]
+                if keyed.count > shown.count { answer["partial"] = true }  // so an MCP result keeps the rows the text left out
+                reply(.success(answer))
             }
         },
     ]

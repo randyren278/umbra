@@ -4,13 +4,14 @@ import Foundation
 
 /// A GET can still act: sites log out, delete, pay or vote from a plain link, and this walks the
 /// person's real signed-in sessions. A word of a link's path or query (or two run together, as
-/// log/out) starting with a stem, or equal to a word, marks an action, not a page.
+/// log/out) starting with a stem, or equal to a word, marks an action, not a page; so does a query that
+/// carries an anti-forgery token (_wpnonce, sesskey, csrf_token): a GET that needs one changes state.
 private let actionStems = ["logout", "logoff", "signout", "signoff", "delete", "remove", "destroy", "erase", "purge", "wipe",
                            "unsubscribe", "unenrol", "unregister", "cancel", "revoke", "deactivate", "disable", "disconnect", "unlink",
                            "approve", "reject", "decline", "accept", "pay", "checkout", "purchase", "buy", "confirm", "archive", "leave",
                            "reset", "transfer", "send", "resend", "submit", "publish", "unpublish", "vote", "upvote", "downvote", "flag",
                            "impersonate", "masquerade", "terminate", "suspend", "withdraw", "dismiss", "snooze", "rollback", "restore",
-                           "uninstall", "deauthori", "unshare", "kick"]
+                           "uninstall", "deauthori", "unshare", "kick", "trash", "spam", "activate", "upgrade", "duplicate", "endsession"]
 private let actionWords: Set = ["close", "drop", "join", "hide", "unhide", "block", "unblock", "mute", "unmute", "follow", "unfollow",
                                 "like", "unlike", "star", "unstar", "pin", "unpin", "watch", "unwatch", "subscribe", "enroll", "rsvp",
                                 "install", "undo", "ban", "unban", "mark", "markread", "toggle", "fave", "unfave", "favorite", "unfavorite", "report"]
@@ -27,19 +28,39 @@ private func words(_ url: URL) -> [String] {
     return parts + zip(parts, parts.dropFirst()).map { $0 + $1 }
 }
 
+private func acts(_ url: URL) -> Bool {
+    let names = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.map { $0.name.lowercased() } ?? []
+    return words(url).contains { word in actionWords.contains(word) || actionStems.contains { word.hasPrefix($0) } }
+        || names.contains { name in (secretStems + ["sesskey"]).contains { name.contains($0) } }
+}
+
+private func signsIn(_ url: URL) -> Bool { words(url).contains { word in signInStems.contains { word.hasPrefix($0) } } }
+
 /// Why a link is not followed, or nil to follow it.
 private func skip(_ url: URL, from start: URL, filter: String?) -> String? {
     guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return "not-http" }
     guard url.host?.lowercased() == start.host?.lowercased(), url.port == start.port else { return "off-site" }
     if fileTypes.contains(url.pathExtension.lowercased()) { return "file" }
-    let said = words(url)
-    if said.contains(where: { word in actionWords.contains(word) || actionStems.contains { word.hasPrefix($0) } }) { return "action" }
-    if said.contains(where: { word in signInStems.contains { word.hasPrefix($0) } }) { return "sign-in" }
+    if acts(url) { return "action" }
+    if signsIn(url) { return "sign-in" }
     if let filter, !url.absoluteString.lowercased().contains(filter) { return "filter" }
     return nil
 }
 
-private let hrefsJS = "return [...document.querySelectorAll('a[href], area[href]')].slice(0, 2000).map(a => [a.href, a.hasAttribute('download')])"
+/// Why a navigation the server or page starts (a redirect, a refresh, a script) is refused, or nil.
+/// A sign-in page may load, here or on another host, because landing on one is how a wall is seen.
+private func refuse(_ url: URL, from start: URL) -> String? {
+    let why = skip(url, from: start, filter: nil)
+    if why == "sign-in" || why == "off-site" && !acts(url) && (signsIn(url) || LoginPage.isShared(url.host ?? "")) { return nil }
+    return why
+}
+
+// SVG links have no string href, and one would fail the whole list.
+private let hrefsJS = """
+return [...document.querySelectorAll('a[href], area[href]')].slice(0, 2000).map(a => {
+  try { return [new URL(a.getAttribute('href'), document.baseURI).href, a.hasAttribute('download')] } catch { return [null, false] }
+})
+"""
 
 private func pattern(_ url: URL) -> String { learned(url)?.route.url ?? url.absoluteString }
 
@@ -51,7 +72,7 @@ private func unfragmented(_ url: URL) -> URL {
 
 func exploreCommands() -> [Command] {
     [
-        Command(name: "explore", help: "Learn a whole site's JSON reads from the page this tab is on: runs `learn SITE` here, then loads the site's links (same host only) one page at a time in a scratch tab, breadth first, letting each page settle and learning it, until --pages pages. The tab you are on is never navigated. Pages that share a URL pattern (/courses/1, /courses/2) are visited once. Safe on signed-in sessions: links are only loaded, never clicked, and links that look like actions (log out, delete, pay, confirm, unsubscribe…), sign-in pages, files (pdf, zip, csv…), other sites and same-page anchors are skipped. Stops with exit 3 if a page lands on a sign-in wall; what it learned is kept either way. Then `routes SITE` and `call SITE ROUTE`.",
+        Command(name: "explore", help: "Learn a whole site's JSON reads from the page this tab is on: runs `learn SITE` here, then loads the site's links (same host only) one page at a time in a scratch tab, breadth first, letting each page settle and learning it, until --pages pages. The tab you are on is never navigated. Pages that share a URL pattern (/courses/1, /courses/2) are visited once. Safe on signed-in sessions: links are only loaded, never clicked, and links that look like actions (log out, delete, pay, confirm, unsubscribe…), sign-in pages, files (pdf, zip, csv…), other sites and same-page anchors are skipped, and a redirect or refresh to such an address is refused before it is requested. Stops with exit 3 if a page lands on a sign-in wall; what it learned is kept either way. Then `routes SITE` and `call SITE ROUTE`.",
                 params: [Param(name: "site", kind: .string, help: "Name for the site, as for learn: lowercase letters, digits and -", required: true, positional: true),
                          Param(name: "pages", kind: .number, help: "Most pages to visit, counting this one (default 20, at most 100)"),
                          Param(name: "filter", kind: .string, help: "Only follow links whose URL contains this (stay under a section)")],
@@ -64,10 +85,21 @@ func exploreCommands() -> [Command] {
             guard let start = tab.web.url.map(unfragmented), ["http", "https"].contains(start.scheme ?? "") else {
                 return reply(.failure(UmbraError(64, "tab \(tab.name) shows no web page; `open` a page of the site first")))
             }
-            guard let (walker, finish) = scratch(engine, "explore", args, reply) else { return }
+            guard let (walker, end) = scratch(engine, "explore", args, reply) else { return }
+            let finish: Reply = { walker.allowNavigation = nil; end($0) }
             let before = Set(((try? readRoutes())?[site] ?? [:]).keys)
+            let deadline = engine.runtime.jobs.first(where: { $0.operation == operation })?.deadline ?? Date()
             var queue: [URL] = [], seen: Set<String> = [], patterns: Set = [pattern(start)]
-            var pages: [[String: Any]] = [], skipped: [String: Int] = [:]
+            var pages: [[String: Any]] = [], skipped: [String: Int] = [:], refused = false
+            walker.allowNavigation = { url in
+                guard let why = refuse(url, from: start) else { return true }
+                skipped["redirect-\(why)", default: 0] += 1
+                refused = true
+                return false
+            }
+            var given = args.values
+            given["pages"] = nil
+            given["filter"] = nil
 
             func summary(_ stopped: String) -> [String: Any] {
                 let names = Set(((try? readRoutes())?[site] ?? [:]).keys), fresh = names.subtracting(before).count
@@ -77,8 +109,10 @@ func exploreCommands() -> [Command] {
                             + (skips.isEmpty ? "" : "\nskipped links: \(skips)")]
             }
 
-            func links(_ page: Tab, _ here: URL, done: @escaping () -> Void) {
+            /// Queues the page's links; done gets an error when they could not be read.
+            func links(_ page: Tab, _ here: URL, done: @escaping (String?) -> Void) {
                 page.run(hrefsJS, in: umbraWorld) { result in
+                    if case .failure(let error) = result { return done("could not read the page's links: \(error.message)") }
                     for item in (try? result.get()) as? [[Any]] ?? [] {
                         guard let href = item.first as? String, let raw = URL(string: href) else { skipped["not-http", default: 0] += 1; continue }
                         let url = unfragmented(raw), key = url.absoluteString
@@ -88,7 +122,7 @@ func exploreCommands() -> [Command] {
                         guard patterns.insert(pattern(url)).inserted else { skipped["duplicate", default: 0] += 1; continue }
                         queue.append(url)
                     }
-                    done()
+                    done(nil)
                 }
             }
 
@@ -119,20 +153,20 @@ func exploreCommands() -> [Command] {
                         return done(false)
                     }
                     guard !away else { record["offSite"] = true; pages.append(record); return done(true) }
-                    lookup("learn")!.run(Args(values: ["site": site, "tab": page.name]), engine) { learnt in
+                    given["tab"] = page.name
+                    lookup("learn")!.run(Args(values: given), engine) { learnt in
                         switch learnt {
                         case .success(let value): record["routes"] = (value["routes"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
                         case .failure(let error) where error.code == 4: break  // a page with no JSON reads
                         case .failure(let error): finish(.failure(error)); return done(false)
                         }
-                        let rest = {
-                            pages.append(record)
-                            links(page, here) { done(true) }
-                        }
-                        guard let forms = lookup("learn-forms") else { return rest() }
-                        forms.run(Args(values: ["site": site, "tab": page.name]), engine) { found in
+                        lookup("learn-forms")!.run(Args(values: given), engine) { found in
                             if case .success(let value) = found, let list = value["forms"] as? [Any] { record["forms"] = list.count }
-                            rest()
+                            links(page, here) { error in
+                                if let error { record["error"] = error }
+                                pages.append(record)
+                                done(true)
+                            }
                         }
                     }
                 })
@@ -142,17 +176,25 @@ func exploreCommands() -> [Command] {
                 guard engine.runtime.isActive(operation) else { return }
                 if pages.count >= Int(limit) { return finish(.success(summary("pages"))) }
                 guard !queue.isEmpty else { return finish(.success(summary("done"))) }
-                // Leave time to answer with what was learned before the request's deadline ends it.
-                if let deadline = engine.runtime.jobs.first(where: { $0.operation == operation })?.deadline, deadline.timeIntervalSinceNow < 15 {
-                    return finish(.success(summary("time")))
-                }
+                // A page can take its load (30 s at most), a settle and learn's sampling (45 s at most).
+                if deadline.timeIntervalSinceNow < 60 { return finish(.success(summary("time"))) }
                 let url = queue.removeFirst()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {  // a person's pace, not a crawler's
                     guard engine.runtime.isActive(operation) else { return }
                     walker.status = nil
-                    let files = walker.downloads.count + walker.activeDownloads
+                    refused = false
+                    let files = walker.downloads.count + walker.activeDownloads, was = walker.web.url
+                    var answered = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
+                        guard !answered else { return }
+                        walker.web.stopLoading()
+                        walker.finishLoading(.failure(UmbraError(4, "the page did not load within 30 seconds")))
+                    }
                     walker.load(url) { loaded in
+                        answered = true
                         guard engine.runtime.isActive(operation) else { return }
+                        // A refused redirect leaves the previous page in place: nothing was visited.
+                        if refused, walker.web.url == was { return next() }
                         if case .failure(let error) = loaded {
                             pages.append(["url": url.absoluteString, "pattern": pattern(url), "routes": [String](), "error": error.message])
                             return next()
@@ -169,6 +211,19 @@ func exploreCommands() -> [Command] {
                 }
             }
 
+            // Answers with what was learned even when a page's learning runs into the deadline.
+            let late = DispatchSource.makeTimerSource(queue: .main)
+            late.schedule(deadline: .now() + deadline.timeIntervalSinceNow - 2)
+            late.setEventHandler {
+                // The runtime closes scratch tabs only for an interrupted request: close learn's (its sampling fetch).
+                for other in engine.runtime.jobs.first(where: { $0.operation == operation })?.scratchTabs ?? [] where other !== walker && engine.tabs.contains(where: { $0 === other }) {
+                    other.cancelOperation()
+                    engine.close(other)
+                }
+                finish(.success(summary("time")))
+            }
+            late.resume()
+            engine.runtime.onFinish(operation) { late.setEventHandler {}; late.cancel() }
             examine(tab, requested: nil) { go in if go { next() } }
         },
     ]

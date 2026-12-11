@@ -6,6 +6,7 @@ page's JSON reads, without ever loading an action link, a file or another site.
 import json
 import re
 import subprocess
+import time
 import unittest
 
 import test_umbra as base
@@ -21,6 +22,11 @@ def page(title, links=(), fetches=()):
 
 
 class ExploreTests(base.UmbraCase):
+    # GETs that act, each carrying an anti-forgery token (WordPress, Moodle)
+    TOKENED = ['/wp-admin/post.php?post=1&action=trash&_wpnonce=abc', '/wp-admin/plugins.php?action=activate&plugin=x&_wpnonce=y',
+               '/wp-admin/update.php?action=upgrade-plugin&plugin=x&_wpnonce=y', '/course/mod.php?duplicate=5&sesskey=x',
+               '/course/view.php?id=2&sesskey=a&edit=on', '/comments/spam?c=1&_wpnonce=z', '/notes?id=3&csrf_token=q']
+
     @classmethod
     def setUpClass(cls):
         cls.srv = srv = Server()
@@ -47,6 +53,23 @@ class ExploreTests(base.UmbraCase):
         srv.page('/start', page('start', ['/private', '/later']))
         srv.route('/private')(lambda h: h.redirect('/gate?next=/private'))
         srv.page('/gate', '<!doctype html><title>Sign in</title><form><input name=u><input type=password name=p></form>')
+        srv.page('/admin', page('admin', [*cls.TOKENED, '/connect/endsession', '/ok']))
+        for path in {a.split('?')[0] for a in cls.TOKENED} | {'/connect/endsession', '/ok', '/fine', '/logout2', '/sign_out_now', '/normal', '/svgtarget'}:
+            srv.page(path, page('page'))
+        srv.page('/hops', page('hops', ['/hop', '/refresher', '/away', '/fine']))
+        srv.route('/hop')(lambda h: h.redirect('/logout2'))
+        srv.route('/away')(lambda h: h.redirect(srv.url('/fine', host='localhost')))
+        srv.page('/refresher', '<!doctype html><title>r</title><meta http-equiv=refresh content="0;url=/sign_out_now">')
+        srv.page('/svg', page('svg', ['/normal']).replace('<script>', '<svg width=10 height=10><a href="/svgtarget"><text y=8>x</text></a></svg><script>'))
+        srv.page('/shop', page('shop', ['/shop/orders'], ['/api/v1/items']))
+        srv.page('/shop/orders', page('orders', [], ['/api/v1/orders']))
+        for path in ('/api/v1/items', '/api/v1/orders'):
+            srv.page(path, '[{"id": 1, "name": "a"}, {"id": 2, "name": "b"}]', ctype='application/json')
+        srv.page('/slow', page('slow', ['/stall', '/fine']))
+        srv.route('/stall')(lambda h: h.stall())
+        srv.page('/lag', page('lag', ['/lagging']))
+        srv.route('/lagging')(lambda h: (time.sleep(20), h.reply(200, page('lagging', [], ['/api/v1/flaky']))))
+        srv.route('/api/v1/flaky')(lambda h: h.stall() if len(srv.requests('/api/v1/flaky')) > 1 else h.reply(200, '[{"id": 1}]', 'application/json'))
 
     @classmethod
     def tearDownClass(cls):
@@ -132,6 +155,57 @@ class ExploreTests(base.UmbraCase):
         self.assertExit(self.umbra('wait', '--ms', '1500', '--tab', 'work'), 0)
         self.assertEqual(len(self.srv.requests()), seen, 'nothing loads after cancel')
         self.assertEqual(self.requested('/stoph'), [])
+
+    def test_get_links_carrying_anti_forgery_tokens_are_actions(self):
+        self.visit('/admin')
+        done = self.json('explore', 'site', '--tab', 'work', timeout=120)
+        self.assertEqual(done['skipped'], {'action': 8})
+        for path in {a.split('?')[0] for a in self.TOKENED} | {'/connect/endsession'}:
+            self.assertEqual(self.requested(path), [], f'{path} must never be requested')
+        self.assertEqual(len(self.requested('/ok')), 1)
+
+    def test_redirects_and_refreshes_into_actions_or_other_sites_are_refused(self):
+        self.visit('/hops')
+        done = self.json('explore', 'site', '--tab', 'work', timeout=120)
+        for path in ('/logout2', '/sign_out_now'):
+            self.assertEqual(self.requested(path), [], f'{path} must never be requested')
+        self.assertEqual([r.headers['Host'] for r in self.requested('/fine')], [f'127.0.0.1:{self.srv.port}'], 'never the other host')
+        paths = [p['url'].removeprefix(self.srv.base) for p in done['pages']]
+        self.assertEqual(set(paths) - {'/refresher'}, {'/hops', '/fine'}, 'a refused load is not a page')
+        self.assertEqual(done['stopped'], 'done')
+        self.assertEqual((done['skipped']['redirect-action'], done['skipped']['redirect-off-site']), (2, 1))
+        self.assertEqual([t['tab'] for t in self.tabs()], ['work'])
+
+    def test_svg_links_do_not_hide_a_pages_links(self):
+        self.visit('/svg')
+        done = self.json('explore', 'site', '--tab', 'work', timeout=120)
+        self.assertEqual({p['url'].removeprefix(self.srv.base) for p in done['pages']}, {'/svg', '/normal', '/svgtarget'})
+
+    def test_explored_routes_learn_their_records(self):
+        self.visit('/shop')
+        self.json('explore', 'shop', '--tab', 'work', timeout=120)
+        routes = {r['name']: r for r in self.json('routes', 'shop')['sites'][0]['routes']}
+        self.assertEqual(set(routes), {'items', 'orders'})
+        for name, route in routes.items():
+            self.assertEqual((route.get('key'), set(route.get('fields') or ())), ('id', {'id', 'name'}), name)
+
+    def test_a_slow_page_still_answers_with_what_was_learned_before_the_deadline(self):
+        self.visit('/slow')
+        r = self.umbra('explore', 'site', '--tab', 'work', '--timeout', '70', '--json', timeout=120)
+        self.assertExit(r, 0)
+        done = json.loads(r.out)
+        self.assertEqual(done['stopped'], 'time')
+        self.assertIn('error', done['pages'][-1])
+        self.assertLess(r.elapsed, 45)
+        self.assertEqual([t['tab'] for t in self.tabs()], ['work'])
+
+    def test_a_page_whose_learning_runs_past_the_deadline_still_answers(self):
+        self.visit('/lag')
+        r = self.umbra('explore', 'site', '--tab', 'work', '--timeout', '65', '--json', timeout=120)
+        self.assertExit(r, 0)
+        self.assertEqual(json.loads(r.out)['stopped'], 'time')
+        self.assertEqual(len(self.requested('/api/v1/flaky')), 2, 'learn was still sampling')
+        self.assertEqual([t['tab'] for t in self.tabs()], ['work'])
 
     def test_bad_arguments(self):
         self.visit('/home')

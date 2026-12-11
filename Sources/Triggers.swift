@@ -1,5 +1,5 @@
 // Triggers: a page (or a learned route) that changes runs a command, or wakes Claude Code or Codex
-// with the new content. A launch agent runs `umbra trigger check` every five minutes; each check
+// with the new content (a route of rows: the rows that changed). A launch agent runs `umbra trigger check` every five minutes; each check
 // reads through `umbra read` or `umbra fetch` (the daemon when one runs, never starting one).
 import CryptoKit
 import Foundation
@@ -21,6 +21,7 @@ struct Trigger: Codable {
     var fired: String?
     var error: String?
     var cursor: Int?                 // the last change to the route's stored rows this trigger has seen
+    var database: String?            // the id of the database that number is in
 
     var source: String { url ?? "\(site ?? "") \(route ?? "")" + (params.map { " \($0)" } ?? "") }
 }
@@ -145,21 +146,23 @@ private func fire(_ name: String, _ trigger: Trigger, _ text: String, _ why: Str
 
 /// A route that answers rows fires on the rows added, changed or removed since this trigger last
 /// looked, and passes only those, so a reordered list or a timestamp beside the rows never fires
-/// it. The rows go into the same store `sync` and `query` use. nil when the answer has no rows.
-private func rowChanges(_ trigger: inout Trigger, _ text: String) throws -> [[String: Any]]? {
+/// it. The rows go into the same store `sync` and `query` use. nil when the route has no rows (its
+/// text is watched instead); `fresh` when the trigger had no cursor in this database (saved before
+/// row changes, or the database is new), so the changes are only this check's own.
+private func rowChanges(_ trigger: inout Trigger, _ text: String) throws -> (changes: [[String: Any]], fresh: Bool)? {
     guard let site = trigger.site, let name = trigger.route, let json = routeJSON(text),
-          var routes = try? readRoutes(), let route = routes[site]?[name] else { return nil }
-    guard let shape = route.records.flatMap({ records(json, $0) != nil ? $0 : nil }) ?? inferShape(json),
-          let rows = records(json, shape) else { return nil }
-    if shape != route.records {
-        routes[site]![name]!.records = shape
-        try? writeRoutes(routes)
+          let route = (try? readRoutes())?[site]?[name] else { return nil }
+    guard let (shape, rows) = routeRows(site, name, route, json) else {
+        if route.records == nil { return nil }
+        throw UmbraError(4, "the answer has no rows; skipped")  // storing it would mark every row removed
     }
     let params = trigger.params.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
+    let (database, now) = try changeCursor()
+    let fresh = trigger.cursor == nil || trigger.database != database
     try storeRecords(site: site, route: name, params: params, rows: rows, shape: shape)
-    let (changes, last) = try changesAfter(trigger.cursor ?? Int.max, site: site, route: name, params: params)
-    trigger.cursor = last
-    return changes
+    let (changes, last) = try changesAfter(fresh ? now : trigger.cursor!, site: site, route: name, params: params)
+    (trigger.cursor, trigger.database) = (last, database)
+    return (changes, fresh)
 }
 
 /// Checks one trigger and fires it on a change (or on --contains appearing). A first check only
@@ -174,10 +177,13 @@ func check(_ name: String, _ trigger: inout Trigger) -> (state: String, code: In
     case .success(let text):
         trigger.error = nil
         if trigger.contains == nil {
-            let first = trigger.cursor == nil
+            let first = trigger.cursor == nil && trigger.hash == nil
             do {
-                if let changes = try rowChanges(&trigger, text) {
-                    guard !first, !changes.isEmpty else { return (first ? "watching" : "unchanged", 0) }
+                if let (changes, fresh) = try rowChanges(&trigger, text) {
+                    let hash = digest(text), before = trigger.hash
+                    trigger.hash = hash
+                    // Without a cursor of its own, only an answer that differs from the last one fires.
+                    guard !first, !changes.isEmpty, !fresh || hash != before else { return (first ? "watching" : "unchanged", 0) }
                     let why = "rows " + ["added", "changed", "removed"].compactMap { kind in
                         let count = changes.filter { $0["kind"] as? String == kind }.count
                         return count == 0 ? nil : "\(count) \(kind)"
@@ -187,6 +193,9 @@ func check(_ name: String, _ trigger: inout Trigger) -> (state: String, code: In
                     trigger.fired = now
                     return ("fired: \(why)", 0)
                 }
+            } catch let error as UmbraError where error.code == 4 {
+                trigger.error = error.message
+                return (error.message, 4)
             } catch {
                 trigger.error = "could not store rows: \(error)"
                 return ("couldn't store rows (\(error))", 1)
@@ -253,7 +262,7 @@ private func agentCommand(_ agent: String, _ path: String) -> String? {
         : "\(quoted) exec --ignore-user-config --sandbox read-only --skip-git-repo-check " + codexLocked + " -- \"$UMBRA_TRIGGER_PROMPT\""
 }
 
-let triggerHelp = "Run a command, or wake Claude Code or Codex, when a signed-in page or a learned route changes. add NAME --url URL [--select CSS] | --route SITE/ROUTE [--params JSON], then --run 'shell command' or --wake claude|codex --prompt TEXT (the agent runs locked down: no shell, no MCP servers, no user settings; its answer goes to the triggers log); --contains TEXT fires when TEXT appears instead of on any change. Adding reads it once (what is there now never fires) and installs a launch agent that checks every five minutes; remove NAME (the agent goes with the last one); list; check [NAME] checks now. A fired command gets UMBRA_TRIGGER, UMBRA_TRIGGER_SOURCE, UMBRA_TRIGGER_FILE (the new content) and UMBRA_TRIGGER_PROMPT (the prompt, why it fired and the content), runs in the folder it was added from with that PATH, and logs to the triggers log."
+let triggerHelp = "Run a command, or wake Claude Code or Codex, when a signed-in page or a learned route changes. add NAME --url URL [--select CSS] | --route SITE/ROUTE [--params JSON], then --run 'shell command' or --wake claude|codex --prompt TEXT (the agent runs locked down: no shell, no MCP servers, no user settings; its answer goes to the triggers log); A route whose answer has rows fires on rows added, changed or removed (stored as `sync` stores them), not on its text; --contains TEXT fires when TEXT appears in the page or JSON instead. Adding reads it once (what is there now never fires) and installs a launch agent that checks every five minutes; remove NAME (the agent goes with the last one); list; check [NAME] checks now. A fired command gets UMBRA_TRIGGER, UMBRA_TRIGGER_SOURCE, UMBRA_TRIGGER_FILE (the new content; for a route of rows, the rows added, changed or removed as JSON lines) and UMBRA_TRIGGER_PROMPT (the prompt, why it fired and that content), runs in the folder it was added from with that PATH, and logs to the triggers log."
 
 func triggerCommands() -> [Command] {
     [Command(name: "trigger", help: triggerHelp,
@@ -263,7 +272,7 @@ func triggerCommands() -> [Command] {
                       Param(name: "select", kind: .string, help: "CSS selector: watch only that element's text"),
                       Param(name: "route", kind: .string, help: "Learned route to watch, as SITE/ROUTE"),
                       Param(name: "params", kind: .string, help: "JSON object of the route's parameters"),
-                      Param(name: "contains", kind: .string, help: "Fire when this text appears, not on any change"),
+                      Param(name: "contains", kind: .string, help: "Fire when this text appears, not on a change"),
                       Param(name: "run", kind: .string, help: "Shell command to run when it fires"),
                       Param(name: "wake", kind: .string, help: "claude or codex: run it once, locked down, with --prompt"),
                       Param(name: "prompt", kind: .string, help: "What the agent should do with the new content")],

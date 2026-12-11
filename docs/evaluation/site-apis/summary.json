@@ -1,1 +1,74 @@
-[["claude", "browse", 1, 12, 5, 19.7, true], ["claude", "browse", 2, 11, 5, 19.7, true], ["claude", "synced", 1, 5, 0, 12.8, true], ["claude", "synced", 2, 5, 0, 12.4, true], ["codex", "browse", 1, 12, 5, 28.3, true], ["codex", "browse", 2, 12, 5, 29.5, true], ["codex", "synced", 1, 7, 1, 40.5, true], ["codex", "synced", 2, 11, 5, 25.3, true]]
+[
+ {
+  "client": "claude",
+  "condition": "browse",
+  "run": 1,
+  "umbra_calls": 12,
+  "page_loads": 5,
+  "seconds": 19.7,
+  "correct": true
+ },
+ {
+  "client": "claude",
+  "condition": "browse",
+  "run": 2,
+  "umbra_calls": 11,
+  "page_loads": 5,
+  "seconds": 19.7,
+  "correct": true
+ },
+ {
+  "client": "claude",
+  "condition": "synced",
+  "run": 1,
+  "umbra_calls": 5,
+  "page_loads": 0,
+  "seconds": 12.8,
+  "correct": true
+ },
+ {
+  "client": "claude",
+  "condition": "synced",
+  "run": 2,
+  "umbra_calls": 5,
+  "page_loads": 0,
+  "seconds": 12.4,
+  "correct": true
+ },
+ {
+  "client": "codex",
+  "condition": "browse",
+  "run": 1,
+  "umbra_calls": 12,
+  "page_loads": 5,
+  "seconds": 28.3,
+  "correct": true
+ },
+ {
+  "client": "codex",
+  "condition": "browse",
+  "run": 2,
+  "umbra_calls": 12,
+  "page_loads": 5,
+  "seconds": 29.5,
+  "correct": true
+ },
+ {
+  "client": "codex",
+  "condition": "synced",
+  "run": 1,
+  "umbra_calls": 7,
+  "page_loads": 1,
+  "seconds": 40.5,
+  "correct": true
+ },
+ {
+  "client": "codex",
+  "condition": "synced",
+  "run": 2,
+  "umbra_calls": 11,
+  "page_loads": 5,
+  "seconds": 25.3,
+  "correct": true
+ }
+]

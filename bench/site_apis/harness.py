@@ -1,13 +1,23 @@
-"""Start campus.py first: python3 campus.py campus.json &
-Fresh Claude Code and Codex sessions answer one cross-page question through Umbra MCP, on a profile
+"""Start campus.py first (python3 campus.py &). Fresh Claude Code and Codex sessions answer one cross-page question through Umbra MCP, on a profile
 that has only signed in (browse) or one that explored and synced the site beforehand (synced).
 Counts each session's tool calls and grades the answer. Throwaway profiles only, removed afterward.
-    python3 harness.py CLIENT CONDITION RUN"""
+    python3 harness.py CLIENT CONDITION RUN      one session: result-CLIENT-CONDITION-RUN.json
+    python3 harness.py summary                   every result as summary.json: Umbra calls (a client's own
+                                                 shell commands and tool search left out), page loads, time"""
 import glob, hashlib, json, os, random, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 HERE = Path(__file__).parent
 BIN = os.environ.get('UMBRA', str(HERE.parents[1] / 'build/Umbra.app/Contents/MacOS/umbra'))
+if sys.argv[1:] == ['summary']:
+    rows = []
+    for path in sorted(HERE.glob('result-*-*-*.json')):
+        d = json.loads(path.read_text())
+        calls = [t for t in d['tools'] if not t.startswith('/bin') and t != 'ToolSearch']
+        rows.append({'client': d['client'], 'condition': d['condition'], 'run': int(d['run']), 'umbra_calls': len(calls),
+                     'page_loads': sum(t.split('__')[-1] == 'open' for t in calls), 'seconds': d['seconds'], 'correct': d['correct']})
+    (HERE / 'summary.json').write_text(json.dumps(rows, indent=1) + '\n')
+    raise SystemExit(0)
 client, condition, run = sys.argv[1], sys.argv[2], sys.argv[3]
 info = json.load(open(HERE / 'campus.json'))
 url = info['url']

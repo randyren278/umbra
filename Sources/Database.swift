@@ -23,6 +23,8 @@ private let schema = """
         key text not null, kind text not null, row text not null);
     create index if not exists changes_time on changes (time);
     create table if not exists synced (view text primary key, site text not null, route text not null, time text not null);
+    create table if not exists meta (name text primary key, value text not null);
+    insert or ignore into meta values ('id', lower(hex(randomblob(16))));
     """
 
 private final class Database {
@@ -105,7 +107,11 @@ private func literal(_ text: String) -> String { "'" + text.replacingOccurrences
 private func jsonText(_ value: Any) -> String { String(decoding: canonical(value), as: UTF8.self) }
 private func parsed(_ text: Any) -> Any { (text as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8), options: .fragmentsAllowed) } ?? NSNull() }
 
-func viewName(_ site: String, _ route: String) -> String { site.replacingOccurrences(of: "-", with: "_") + "_" + route }
+/// SQLite keeps names that start with sqlite_ for itself; a site name never starts with _.
+func viewName(_ site: String, _ route: String) -> String {
+    let name = site.replacingOccurrences(of: "-", with: "_") + "_" + route
+    return name.lowercased().hasPrefix("sqlite_") ? "_" + name : name
+}
 
 /// Params as stored: an integer is a number whether it came from --params "123" or a query's 123,
 /// so both name the same fan-out and a view's param column joins with an integer id.
@@ -129,7 +135,7 @@ private func refreshView(_ db: Database, _ site: String, _ route: String, _ shap
     let params = try db.rows("select distinct j.key from records r, json_each(r.params) j where r.site = ? and r.route = ? order by 1", [site, route]).compactMap { $0[0] as? String }
     let seen = try db.rows("select distinct j.key from records r, json_each(r.row) j where r.site = ? and r.route = ? and r.removed is null and j.type is not null limit 256", [site, route]).compactMap { $0[0] as? String }
     var taken: Set = ["_key", "_updated"], columns = ["key as _key", "updated as _updated"]
-    for name in params where taken.insert(name.lowercased()).inserted {
+    for name in params where !name.contains("\"") && taken.insert(name.lowercased()).inserted {
         columns.append("json_extract(params, \(literal("$.\"\(name)\""))) as \(quoted(name))")
     }
     for name in Set(seen).union(shape.fields.keys).sorted().prefix(200) where !name.contains("\"") && taken.insert(name.lowercased()).inserted {
@@ -146,16 +152,20 @@ private func refreshView(_ db: Database, _ site: String, _ route: String, _ shap
 @discardableResult
 func storeRecords(site: String, route: String, params: [String: Any], rows: [[String: Any]], shape: RecordShape) throws -> [(kind: String, key: String, row: [String: Any])] {
     let db = try Database()
-    let now = clock.string(from: Date()), given = jsonText(normalized(params))
+    let now = clock.string(from: Date()), given = jsonText(normalized(params)), view = viewName(site, route)
     try db.exec("begin immediate")
     do {
+        // site a-b's route c and site a's route b_c would share the view a_b_c.
+        if let owner = try db.rows("select site, route from synced where view = ? collate nocase", [view]).first,
+           owner[0] as? String != site || owner[1] as? String != route {
+            throw UmbraError(64, "the view \(view) already holds \(owner[0])/\(owner[1])'s rows; learn \(site) under another name to sync \(route)")
+        }
         var stored: [String: (hash: String, present: Bool, row: String)] = [:]
         for found in try db.rows("select key, hash, removed is null, row from records where site = ? and route = ? and params = ?", [site, route, given]) {
             stored[found[0] as! String] = (found[1] as! String, found[2] as! Int == 1, found[3] as! String)
         }
         var seen: Set<String> = [], changes: [(kind: String, key: String, row: [String: Any])] = []
-        for row in rows {
-            let key = recordKey(row, shape)
+        for (row, key) in zip(rows, recordKeys(rows, shape)) {
             guard seen.insert(key).inserted else { continue }
             let body = jsonText(row), hash = SHA256.hash(data: Data(body.utf8)).map { String(format: "%02x", $0) }.joined()
             let old = stored[key]
@@ -174,7 +184,7 @@ func storeRecords(site: String, route: String, params: [String: Any], rows: [[St
             try db.rows("insert into changes values (?, ?, ?, ?, ?, ?, ?)", [now, site, route, given, change.key, change.kind, jsonText(change.row)])
         }
         try db.rows("insert into synced values (?, ?, ?, ?) on conflict (view) do update set site = excluded.site, route = excluded.route, time = excluded.time",
-                    [viewName(site, route), site, route, now])
+                    [view, site, route, now])
         try refreshView(db, site, route, shape)
         try db.exec("commit")
         return changes
@@ -184,15 +194,28 @@ func storeRecords(site: String, route: String, params: [String: Any], rows: [[St
     }
 }
 
+/// The database's own id, made with it, and its newest change number. A trigger keeps both: a
+/// number from another database (this one deleted and made again) says nothing about this one.
+func changeCursor() throws -> (database: String, last: Int) {
+    let db = try Database()
+    let id = try db.rows("select value from meta where name = 'id'").first?[0] as? String ?? ""
+    return (id, try db.rows("select coalesce(max(rowid), 0) from changes").first?[0] as? Int ?? 0)
+}
+
 /// Changes logged for (site, route, params) after the change numbered `after`, and the newest
 /// number. A trigger keeps its own number, so a `sync` between its checks never hides a change.
 func changesAfter(_ after: Int, site: String, route: String, params: [String: Any]) throws -> (changes: [[String: Any]], last: Int) {
     let db = try Database()
-    let found = try db.rows("select rowid, kind, key, row from changes where site = ? and route = ? and params = ? and rowid > ? order by rowid",
-                            [site, route, jsonText(normalized(params)), after])
+    // The newest number first, and nothing past it: a sync committing between the two reads would
+    // otherwise move the cursor past changes this read never returned.
     let last = try db.rows("select coalesce(max(rowid), 0) from changes").first?[0] as? Int ?? after
+    let found = try db.rows("select rowid, kind, key, row from changes where site = ? and route = ? and params = ? and rowid > ? and rowid <= ? order by rowid",
+                            [site, route, jsonText(normalized(params)), after, last])
     return (found.map { ["kind": $0[1], "key": $0[2], "row": parsed($0[3])] }, last)
 }
+
+/// The most a query answers, all cells together: past it the daemon's reply would not fit in memory.
+private let answerCap = 16 << 20
 
 private let readPragmas: Set = ["table_info", "table_xinfo", "table_list", "index_list", "index_info"]  // schema reads, whatever their argument
 
@@ -210,9 +233,11 @@ func selectRows(_ sql: String, limit: Int, seconds: Double) throws -> (columns: 
     let until = UnsafeMutablePointer<Double>.allocate(capacity: 1)
     defer { sqlite3_progress_handler(db.db, 0, nil, nil); until.deallocate() }
     until.pointee = Date().timeIntervalSince1970 + seconds
+    sqlite3_limit(db.db, SQLITE_LIMIT_LENGTH, Int32(answerCap))
+    let tooBig = UmbraError(64, "query answers at most 16 MB; select fewer rows or columns, or use substr()")
     sqlite3_progress_handler(db.db, 1000, { Date().timeIntervalSince1970 > $0!.assumingMemoryBound(to: Double.self).pointee ? 1 : 0 }, until)
     var statement: OpaquePointer?, tail: UnsafePointer<CChar>?
-    let refused = { UmbraError(64, sqlite3_errcode(db.db) == SQLITE_AUTH ? "query only reads: \(db.message)" : db.message) }
+    let refused = { sqlite3_errcode(db.db) == SQLITE_TOOBIG ? tooBig : UmbraError(64, sqlite3_errcode(db.db) == SQLITE_AUTH ? "query only reads: \(db.message)" : db.message) }
     let chars = Array(sql.utf8CString)
     try chars.withUnsafeBufferPointer { buffer in
         guard sqlite3_prepare_v2(db.db, buffer.baseAddress, -1, &statement, &tail) == SQLITE_OK else { throw refused() }
@@ -227,13 +252,19 @@ func selectRows(_ sql: String, limit: Int, seconds: Double) throws -> (columns: 
     defer { sqlite3_finalize(statement) }
     guard sqlite3_stmt_readonly(statement) != 0 else { throw UmbraError(64, "query only reads") }
     let columns = (0..<sqlite3_column_count(statement)).map { String(cString: sqlite3_column_name(statement, $0)) }
-    var rows: [[Any]] = []
+    var rows: [[Any]] = [], bytes = 0
     while true {
         let status = sqlite3_step(statement)
         if status == SQLITE_DONE { return (columns, rows, false) }
         if status == SQLITE_INTERRUPT { throw UmbraError(2, "query took longer than \(Int(seconds)) s") }
         guard status == SQLITE_ROW else { throw refused() }
         if rows.count == limit { return (columns, rows, true) }
+        bytes += (0..<Int32(columns.count)).reduce(0) { total, column in
+            // column_bytes turns a number into text, so only text and blobs are measured.
+            let type = sqlite3_column_type(statement, column)
+            return total + 8 + (type == SQLITE_TEXT || type == SQLITE_BLOB ? Int(sqlite3_column_bytes(statement, column)) : 0)
+        }
+        guard bytes <= answerCap else { throw tooBig }
         rows.append(values(statement))
     }
 }
@@ -259,10 +290,12 @@ private func paramsObject(_ args: Args) -> Result<[String: Any], UmbraError> {
     return .success(object)
 }
 
-/// A value for one cell of the text table: tabs and newlines would break its columns.
+/// A value for one cell of the text table, escaped as PostgreSQL's text format does so tabs and
+/// newlines never break its columns and NULL (\N) is never the empty text.
 private func cell(_ value: Any) -> String {
-    let shown = value is NSNull ? "" : value as? String ?? jsonText(value)
-    return shown.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ")
+    guard !(value is NSNull) else { return "\\N" }
+    return (value as? String ?? jsonText(value)).replacingOccurrences(of: "\\", with: "\\\\")
+        .replacingOccurrences(of: "\t", with: "\\t").replacingOccurrences(of: "\n", with: "\\n").replacingOccurrences(of: "\r", with: "\\r")
 }
 
 private func age(_ time: Any?) -> String {
@@ -317,11 +350,12 @@ func databaseCommands() -> [Command] {
                 guard args.string("each") == nil else { return reply(.failure(UmbraError(64, "--each needs a ROUTE"))) }
                 for (name, route) in routes.sorted(by: { $0.key < $1.key }) {
                     let missing = route.examples.keys.sorted().filter { given[$0] == nil }
-                    if missing.isEmpty { calls.append((name, given)) } else { skipped.append(["route": name, "needs": missing]) }
+                    // Only the values this route takes: others would be sent to it and store its rows again under them.
+                    let takes = Set(route.examples.keys).union(route.query.flatMap { [alias($0[0]), $0[0].removingPercentEncoding ?? $0[0]] })
+                    if missing.isEmpty { calls.append((name, given.filter { takes.contains($0.key) })) } else { skipped.append(["route": name, "needs": missing]) }
                 }
                 guard !calls.isEmpty else { return reply(.failure(UmbraError(64, "every route of \(site) needs params: give --params, or a ROUTE with --each"))) }
             }
-            var shapes = routes.compactMapValues(\.records)
             var order: [String] = [], counts: [String: [String: Int]] = [:], errors: [[String: Any]] = []
             func summary() -> [String: Any] {
                 let synced = order.map { name -> [String: Any] in ["route": name, "view": viewName(site, name)].merging(counts[name]!.mapValues { $0 as Any }) { $1 } }
@@ -332,23 +366,16 @@ func databaseCommands() -> [Command] {
                 return ["site": site, "routes": synced, "skipped": skipped, "errors": errors, "text": lines.joined(separator: "\n")]
             }
             func store(_ name: String, _ params: [String: Any], _ data: Any) throws -> [String: Int] {
-                var shape = shapes[name]
-                if shape == nil, let inferred = inferShape(data) {
-                    shape = inferred
-                    shapes[name] = inferred
-                    if var all = try? readRoutes(), all[site]?[name] != nil {
-                        all[site]![name]!.records = inferred
-                        try? writeRoutes(all)
-                    }
-                }
-                if shape == nil, (data as? [Any])?.isEmpty == true { shape = RecordShape(path: [], key: nil, fields: [:]) }
-                guard let shape, let rows = records(data, shape) else {
-                    throw UmbraError(4, "the answer has no rows" + (shape.map { " at \($0.path.isEmpty ? "its root" : $0.path.joined(separator: "."))" } ?? ""))
-                }
+                // The route as saved now: an earlier call may have found its rows somewhere new.
+                let route = (try? readRoutes())?[site]?[name] ?? routes[name]!
+                var found = routeRows(site, name, route, data)
+                if found == nil, route.records == nil, (data as? [Any])?.isEmpty == true { found = (RecordShape(path: [], key: nil, fields: [:], list: true), []) }
+                // Storing an answer without the rows would mark every stored row removed.
+                guard let (shape, rows) = found else { throw UmbraError(4, "the answer has no rows; skipped") }
                 let changes = try storeRecords(site: site, route: name, params: params, rows: rows, shape: shape)
                 let added = changes.filter { $0.kind == "added" }.count, changed = changes.filter { $0.kind == "changed" }.count
                 return ["added": added, "changed": changed, "removed": changes.count - added - changed,
-                        "unchanged": Set(rows.map { recordKey($0, shape) }).count - added - changed]
+                        "unchanged": Set(recordKeys(rows, shape)).count - added - changed]
             }
             func step(_ index: Int) {
                 guard args.operation.map(engine.runtime.isActive) ?? true else { return }

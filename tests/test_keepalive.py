@@ -130,6 +130,23 @@ class RunTests(KeepAliveCase):
         slow.wait(timeout=40)
         self.umbra('stop', sites=sites)
 
+    def test_a_check_queued_behind_another_of_the_same_site_leaves_the_daemon_running(self):
+        def slow(h):
+            time.sleep(3)
+            h.reply(200, '{}', 'application/json')
+        self.srv.route('/api/me')(slow)
+        sites = base.write_sites([self.site()])
+        self.assertExit(self.umbra('open', self.srv.url('/login'), sites=sites), 0)
+        [daemon] = [pid for pid, name in base.daemons().items() if name == self.profile]
+        first = base.spawn('keep-signed-in', profile=self.profile, sites=sites)
+        time.sleep(0.5)  # the first holds the site's turn while its probe waits
+        second = self.umbra('keep-signed-in', sites=sites, timeout=40)
+        first.communicate(timeout=40)
+        self.assertEqual(first.returncode, 0)
+        self.assertExit(second, 0)
+        self.assertTrue(base.alive(daemon), 'the daemon died when the queued check ended')
+        self.umbra('stop', sites=sites)
+
     def test_a_run_while_offline_is_not_contact(self):
         self.srv.route('/api/me')(lambda h: h.reply(200, '{}', 'application/json'))
         sites = base.write_sites([self.site()])

@@ -44,7 +44,7 @@ class DatabaseTests(base.UmbraCase):
             if h.req.cookies.get('sid') != 's1':
                 return h.reply(401, '{"error":"unauthorized"}', 'application/json')
             h.reply(200, json.dumps(data), 'application/json')
-        srv.route('/api/courses')(lambda h: signed(h, COURSES))
+        srv.route('/api/courses')(lambda h: signed(h, cls.courses))
         for course in (123, 456):
             srv.route(f'/api/courses/{course}/assignments')(lambda h, course=course: signed(h, cls.assignments[course]))
 
@@ -55,6 +55,7 @@ class DatabaseTests(base.UmbraCase):
     def setUp(self):
         super().setUp()
         type(self).assignments = copy.deepcopy(ASSIGNMENTS)
+        type(self).courses = copy.deepcopy(COURSES)
         self.assertExit(self.umbra('open', self.srv.url('/login'), '--tab', 'work'), 0)
         self.assertExit(self.umbra('open', self.srv.url('/app'), '--tab', 'work', '--until', 'document.title == "done"'), 0)
         learned = self.json('learn', 'canvas', '--tab', 'work')
@@ -204,6 +205,76 @@ class DatabaseTests(base.UmbraCase):
         self.assertExit(self.umbra('sync', 'canvas'), 3)
         self.assertEqual(self.query('select count(*) as n from canvas_courses')['rows'], [{'n': 2}])
         self.assertEqual([c['kind'] for c in self.json('changes')['changes']], ['added', 'added'])
+
+    def test_a_wrapped_list_or_an_error_answer_never_removes_rows(self):
+        self.assertExit(self.umbra('sync', 'canvas', 'courses'), 0)
+        type(self).courses = {'data': copy.deepcopy(COURSES), 'meta': {'page': 1}}
+        for _ in range(2):
+            wrapped = self.json('sync', 'canvas', 'courses')
+            self.assertEqual(self.counts(wrapped, 'courses'), {'added': 0, 'changed': 0, 'removed': 0, 'unchanged': 2})
+        for answer in ({'errors': [{'message': 'try later'}]}, {'id': 9, 'error': 'try later'}):
+            type(self).courses = answer
+            r = self.umbra('sync', 'canvas', 'courses')
+            self.assertExit(r, 4)
+            self.assertSays(r, 'the answer has no rows; skipped')
+        self.assertEqual(self.query('select _key from canvas_courses order by _key')['rows'], [{'_key': '123'}, {'_key': '456'}])
+        self.assertEqual([c['kind'] for c in self.json('changes', 'canvas/courses')['changes']], ['added', 'added'])
+
+    def test_rows_sharing_a_key_are_all_kept(self):
+        self.assignments[123] = [{'id': 11, 'name': 'Lab 1'}, {'id': 11, 'name': 'Lab 1 retake'}, {'id': 12, 'name': 'Lab 2'}]
+        synced = self.json('sync', 'canvas', 'courses_assignments', '--params', '{"course_id": 123}')
+        self.assertEqual(self.counts(synced, 'courses_assignments'), {'added': 3, 'changed': 0, 'removed': 0, 'unchanged': 0})
+        rows = self.query('select _key, name from canvas_courses_assignments order by name')['rows']
+        self.assertEqual([r['name'] for r in rows], ['Lab 1', 'Lab 1 retake', 'Lab 2'])
+        self.assertEqual(len({r['_key'] for r in rows}), 3)
+        self.assertEqual(rows[2]['_key'], '12', 'a key held once stays plain')
+        called = self.json('call', 'canvas', 'courses_assignments', '--params', '{"course_id": 123}', '--records')['rows']
+        self.assertEqual(sorted(r['_key'] for r in called), sorted(r['_key'] for r in rows), 'call keys rows as sync does')
+        again = self.json('sync', 'canvas', 'courses_assignments', '--params', '{"course_id": 123}')
+        self.assertEqual(self.counts(again, 'courses_assignments'), {'added': 0, 'changed': 0, 'removed': 0, 'unchanged': 3})
+
+    def test_a_site_sync_sends_each_route_only_its_own_params(self):
+        synced = self.json('sync', 'canvas', '--params', '{"course_id": 123}')
+        self.assertEqual(self.counts(synced, 'courses'), {'added': 2, 'changed': 0, 'removed': 0, 'unchanged': 0})
+        self.assertEqual(self.counts(synced, 'courses_assignments'), {'added': 3, 'changed': 0, 'removed': 0, 'unchanged': 0})
+        self.assertNotIn('course_id', [r for r in self.srv.requests() if r.path == '/api/courses'][-1].query)
+        stored = self.query("select route, params, count(*) as n from records group by route, params order by route")['rows']
+        self.assertEqual(stored, [{'route': 'courses', 'params': '{}', 'n': 2},
+                                  {'route': 'courses_assignments', 'params': '{"course_id":123}', 'n': 3}])
+
+    def test_query_text_keeps_null_empty_tabs_and_newlines_apart(self):
+        r = self.umbra('query', "select null as a, '' as b, 'x' || char(9) || 'y' as c, 'l1' || char(10) || 'l2' as d, '\\N' as e")
+        self.assertExit(r, 0)
+        self.assertEqual(r.text.splitlines(), ['\t'.join('abcde'), '\t'.join([r'\N', '', r'x\ty', r'l1\nl2', r'\\N'])])
+
+    def test_query_answers_are_capped(self):
+        for sql in ('select hex(zeroblob(40000000))',
+                    'with recursive c(x) as (select 1 union all select x + 1 from c where x < 5000) select hex(zeroblob(10000)) from c'):
+            r = self.umbra('query', sql, '--limit', '10000')
+            self.assertExit(r, 64)
+            self.assertSays(r, '16 MB')
+        self.assertExit(self.umbra('query', 'select 1'), 0)
+
+    def test_view_names_never_collide_and_odd_names_still_sync(self):
+        saved = base.LOCKS / f'routes-{self.profile}.json'
+        routes = json.loads(saved.read_text())
+        routes['canvas-courses'] = {'assignments': routes['canvas']['courses_assignments']}
+        routes['sqlite'] = {'courses': routes['canvas']['courses']}
+        saved.write_text(json.dumps(routes))
+        self.assertExit(self.umbra('sync', 'canvas', 'courses_assignments', '--params', '{"course_id": 123}'), 0)
+        clash = self.umbra('sync', 'canvas-courses', 'assignments', '--params', '{"course_id": 123}')
+        self.assertExit(clash, 64)
+        self.assertSays(clash, 'canvas_courses_assignments', 'canvas/courses_assignments')
+        self.assertEqual(self.query("select count(*) as n from records where site = 'canvas-courses'")['rows'], [{'n': 0}])
+        self.assertExit(self.umbra('sync', 'sqlite', 'courses'), 0)
+        views = {t['view'] for t in self.json('tables')['tables']}
+        self.assertEqual(len(views), 2, views)
+        odd = next(v for v in views if 'sqlite' in v)
+        self.assertEqual(self.query(f'select count(*) as n from "{odd}"')['rows'], [{'n': 2}])
+        self.assertExit(self.umbra('sync', 'canvas', 'courses', '--params', '{"a\\"b": 1}'), 0)
+        self.assertEqual(self.query('select * from canvas_courses')['count'], 2)
+        columns = {t['view']: t['columns'] for t in self.json('tables')['tables']}['canvas_courses']
+        self.assertNotIn('a"b', columns, 'json_extract would read it as another path: always null')
 
     def test_mcp_offers_the_database_tools(self):
         self.assertExit(self.umbra('sync', 'canvas', 'courses'), 0)

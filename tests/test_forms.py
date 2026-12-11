@@ -52,6 +52,30 @@ REFUND = """<!doctype html><title>Refund</title><h1>Refund order {order}</h1>
 <label>Reason <select name="reason"><option value="">Choose</option><option value="damaged">Damaged</option><option value="late">Late</option></select></label>
 <button>Request refund</button></form>"""
 
+REPO = """<!doctype html><title>Repo</title>RENAME<h2>Danger zone</h2>
+<form id=delete-form method=post action=/repo/delete><label>Type the name to confirm <input name=name></label><button>Delete repository</button></form>"""
+RENAME = '<h2>Rename</h2><form id=rename-form method=post action=/repo/rename><label>Name <input name=name></label>{}<button>Rename</button></form>'
+
+CART = '<!doctype html><title>Cart</title><h2>Cart</h2>' + ''.join(
+    f'<form id=row-{i} method=post action=/cart/qty><label>Qty {i} <input name=qty value=1></label>'
+    f'<input type=hidden name=item value={i}><button>Update</button></form>' for i in (1, 2, 3))
+
+# Typing removes the error line, which shifts every later element's position among its siblings.
+ITEM = """<!doctype html><title>Edit</title><h2>Edit item</h2>
+<form id=f method=post action=/item/save><p class=error id=err>Title is required</p><input name=title aria-label=Title><input name=body aria-label=Body>
+<button>Save</button><button type=button onclick="fetch('/item/delete',{method:'POST'})">Delete</button></form>
+<script>document.querySelector('[name=title]').addEventListener('input', () => document.getElementById('err')?.remove())</script>"""
+
+DRAFT = '<!doctype html><title>Post</title><h2>Draft</h2><form id=d method=post action=/post/save><label>Text <input name=text></label>BUTTONS</form>'
+
+PREFS = """<!doctype html><title>Prefs</title><h2>Preferences</h2>
+<form method=post action=/prefs/save><label>Sort <select name=sort onchange="this.form.submit()"><option value=a>A</option><option value=b>B</option></select></label>
+<label>Note <input name=note oninput="history.replaceState(null, '', '/prefs?typed=1')"></label><button>Save</button></form>"""
+
+BIO = """<!doctype html><title>Bio</title><h2>About you</h2>
+<form method=post action=/bio/save><label style="display:contents">Bio <textarea name=bio>My private medical history note</textarea></label>
+<label>Card <select name=card><option value=tok_4242>Visa ending 4242</option></select></label><button>Save</button></form>"""
+
 PROPERTY = re.compile(r'^[a-zA-Z0-9_.-]{1,64}$')
 VALUES = {'name': 'Jordan Lee', 'plan': 'Pro', 'notify': True, 'contact': 'phone', 'bio': 'Hi there'}
 
@@ -80,6 +104,13 @@ class FormsTests(base.UmbraCase):
                              '<input name="street" aria-label="Street"><input name="state" aria-label="State">'
                              '<input name="code" aria-label="Postal code"><button>Save address</button></form>')
         srv.route('/address/save')(lambda h: h.reply(200, '<title>Address saved</title>'))
+        cls.rename, cls.buttons = RENAME.format(''), '<button name=op value=save>Save draft</button>'
+        srv.route('/repo')(lambda h: h.reply(200, REPO.replace('RENAME', cls.rename)))
+        srv.route('/post')(lambda h: h.reply(200, DRAFT.replace('BUTTONS', cls.buttons)))
+        for path, page in (('/cart', CART), ('/item', ITEM), ('/prefs', PREFS), ('/bio', BIO)):
+            srv.page(path, page)
+        for path in ('/repo/rename', '/repo/delete', '/cart/qty', '/item/save', '/item/delete', '/post/save', '/prefs/save', '/bio/save'):
+            srv.page(path, '<title>Done</title>')
 
     @classmethod
     def tearDownClass(cls):
@@ -88,6 +119,7 @@ class FormsTests(base.UmbraCase):
     def setUp(self):
         super().setUp()
         type(self).form_id = 'profile-form'
+        type(self).rename, type(self).buttons = RENAME.format(''), '<button name=op value=save>Save draft</button>'
         self.srv.log.clear()
         self.assertExit(self.umbra('open', self.srv.url('/settings'), '--tab', 'work'), 0)
 
@@ -220,11 +252,120 @@ class FormsTests(base.UmbraCase):
         self.assertExit(refused, 64)
         self.assertSays(refused, 'password_hint', 'credential')
 
+    def test_forms_learned_before_action_paths_were_kept_still_act(self):
+        self.learn()
+        saved = base.LOCKS / f'forms-{self.profile}.json'
+        forms = json.loads(saved.read_text())
+        for action in forms['shop'].values():
+            del action['action']
+        saved.write_text(json.dumps(forms))
+        self.assertEqual(self.act('profile', {'name': 'Jordan Lee'})['values']['name'], 'Jordan Lee')
+
     def test_forget(self):
         self.learn()
         self.assertExit(self.umbra('forms', 'shop', '--forget'), 0)
         self.assertIn('no forms learned', self.umbra('forms').text)
         self.assertExit(self.umbra('act', 'shop', 'profile'), 64)
+
+    def visit(self, path):
+        self.assertExit(self.umbra('open', self.srv.url(path), '--tab', 'work'), 0)
+        return self.learn()
+
+    def test_forms_with_the_same_fields_stay_apart(self):
+        learned = self.visit('/repo')
+        self.assertEqual(set(learned), {'rename', 'danger_zone'})
+        self.assertEqual(learned['rename']['submit'], 'Rename')
+        self.assertEqual(learned['danger_zone']['submit'], 'Delete repository')
+        self.assertEqual(set(self.learn()), {'rename', 'danger_zone'}, 'learning again finds each one again')
+        self.act('rename', {'name': 'repo2'}, '--submit')
+        [post] = self.posts('/repo/rename')
+        self.assertEqual(form(post.body), {'name': ['repo2']})
+        self.assertEqual(self.posts('/repo/delete'), [])
+
+    def test_a_gone_form_never_falls_back_to_one_that_submits_elsewhere(self):
+        type(self).rename = RENAME.format('<label>Description <input name=description></label>')
+        self.visit('/repo')
+        type(self).rename = ''
+        gone = self.umbra('act', 'shop', 'rename', '--values', '{"name": "repo2"}', '--submit')
+        self.assertExit(gone, 4)
+        self.assertSays(gone, 'learn-forms shop')
+        self.assertEqual(self.posts('/repo/delete'), [])
+
+    def test_per_row_forms_learn_as_one_action_that_act_calls_ambiguous(self):
+        learned = self.visit('/cart')
+        self.assertEqual(list(learned), ['cart'])
+        refused = self.umbra('act', 'shop', 'cart', '--values', '{"qty": 7}', '--submit')
+        self.assertExit(refused, 4)
+        self.assertSays(refused, 'ambiguous')
+        self.assertEqual(self.posts('/cart/qty'), [])
+
+    def test_a_page_that_shifts_while_typing_still_gets_the_learned_button(self):
+        self.visit('/item')
+        done = self.act('edit_item', {'title': 'T2', 'body': 'B'}, '--submit')
+        self.assertEqual(done['submit'], 'Save')
+        [post] = self.posts('/item/save')
+        self.assertEqual(form(post.body), {'title': ['T2'], 'body': ['B']})
+        self.assertEqual(self.posts('/item/delete'), [])
+
+    def test_submit_presses_only_the_learned_button(self):
+        self.visit('/post')
+        type(self).buttons = '<button name=op value=delete>Delete draft</button><button name=op value=save>Save draft</button>'
+        self.act('draft', {'text': 'hi'}, '--submit')
+        [post] = self.posts('/post/save')
+        self.assertEqual(form(post.body), {'text': ['hi'], 'op': ['save']})
+        type(self).buttons = '<button name=op value=delete>Delete draft</button>'
+        changed = self.umbra('act', 'shop', 'draft', '--values', '{"text": "hi"}', '--submit')
+        self.assertExit(changed, 4)
+        self.assertSays(changed, 'Save draft')
+        self.assertEqual(len(self.posts('/post/save')), 1)
+
+    def test_enter_only_submits_a_form_that_still_has_no_button(self):
+        type(self).buttons = ''
+        self.visit('/post')
+        self.act('draft', {'text': 'hi'}, '--submit')
+        [post] = self.posts('/post/save')
+        self.assertEqual(form(post.body), {'text': ['hi']})
+        type(self).buttons = '<button name=op value=delete>Delete draft</button>'
+        refused = self.umbra('act', 'shop', 'draft', '--values', '{"text": "hi"}', '--submit')
+        self.assertExit(refused, 4)
+        self.assertSays(refused, 'button')
+        self.assertEqual(len(self.posts('/post/save')), 1)
+
+    def test_a_preview_stops_a_page_that_submits_when_a_field_changes(self):
+        self.visit('/prefs')
+        preview = self.act('preferences', {'sort': 'b', 'note': 'n'})
+        self.assertFalse(preview['submitted'])
+        self.assertEqual(self.posts('/prefs/save'), [], 'the page\'s own submit() was stopped')
+        self.assertEqual(preview['blocked'], [self.srv.url('/prefs/save')])
+        said = self.umbra('act', 'shop', 'preferences', '--values', '{"sort": "b"}')
+        self.assertExit(said, 0)
+        self.assertIn('stopped', said.text)
+        self.assertEqual(preview['moved'], self.srv.url('/prefs?typed=1'), 'a same-page address change is reported')
+        self.assertEqual(preview['values'], {'sort': 'b', 'note': 'n'})
+        done = self.act('preferences', {'sort': 'b', 'note': 'n'}, '--submit')
+        self.assertTrue(done['submitted'])
+        [post] = self.posts('/prefs/save')
+        self.assertEqual(form(post.body), {'sort': ['b'], 'note': ['n']}, 'only the learned button sent it, once, whole')
+
+    def test_forms_file_keeps_no_page_data(self):
+        self.assertExit(self.umbra('open', self.srv.url('/bio?email=alex%40example.com&q=diagnosis'), '--tab', 'work'), 0)
+        about = self.learn()['about_you']
+        self.assertEqual(about['url'], self.srv.url('/bio'))
+        self.assertEqual({f['name']: f['label'] for f in about['fields']}, {'bio': 'Bio', 'card': 'Card'})
+        text = (base.LOCKS / f'forms-{self.profile}.json').read_text()
+        for leak in ('alex', 'diagnosis', 'medical'):
+            self.assertNotIn(leak, text)
+        self.assertIn('Visa ending 4242', text, 'option labels are part of the shape')
+        self.assertExit(self.umbra('act', 'shop', 'about_you', '--values', '{"bio": "x"}'), 0)
+        self.assertEqual(self.srv.requests('/bio')[-1].query, {})
+
+    def test_refuses_every_credential_word(self):
+        self.learn()
+        for name in ('pin', 'user_pin', 'passcode', 'pass', 'mfa', 'totp_code', 'auth', 'sid', 'ticket', 'sig', 'session',
+                     'csrf_x', 'api_key', 'nonce', 'userPin'):
+            refused = self.umbra('act', 'shop', 'profile', '--values', json.dumps({name: 'x'}))
+            self.assertExit(refused, 64)
+            self.assertSays(refused, name, 'credential')
 
     def test_mcp_marks_act_destructive(self):
         mcp = base.spawn('mcp', profile=self.profile, stdin=subprocess.PIPE)

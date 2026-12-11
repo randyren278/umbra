@@ -100,8 +100,9 @@ func toolResult(_ result: Result<[String: Any], UmbraError>) -> [String: Any] {
         var text = value["text"] as? String ?? ""
         // A long field the text ends with (snapshot's outline under its header) is a copy too.
         let fields = value.filter { field in
-            // data and rows are what the text already shows (route JSON, records, query results), so a client never reads them twice.
-            guard field.key != "text", field.key != "data", field.key != "rows" || text.isEmpty else { return false }
+            // data and rows are what the text already shows (route JSON, records, query results), so a
+            // client never reads them twice; a partial text (the first 200 records) keeps rows for the rest.
+            guard field.key != "text", field.key != "data", field.key != "rows" || text.isEmpty || value["partial"] as? Bool == true else { return false }
             guard !text.isEmpty, let string = field.value as? String else { return true }
             return string != text && !(string.utf8.count >= 1024 && text.hasSuffix(string))
         }

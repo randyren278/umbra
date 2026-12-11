@@ -12,7 +12,7 @@ import test_umbra as base
 from server import Server
 
 READS = ['/api/v1/courses', '/api/v1/feed', '/api/v1/profiles/7', '/api/v1/notes', '/api/v1/grades',
-         '/api/v1/empty', '/api/v1/many', '/api/v1/search?fields=title']
+         '/api/v1/empty', '/api/v1/many', '/api/v1/search?fields=title', '/api/v1/scores']
 APP = ('<!doctype html><title>loading</title><script>(async () => {'
        f'for (const url of {json.dumps(READS)}) await fetch(url);'
        "document.title = 'done' })()</script>")
@@ -28,17 +28,18 @@ class RecordsTests(base.UmbraCase):
     @classmethod
     def setUpClass(cls):
         cls.srv = srv = Server()
-        cls.wrapped = cls.emptied = False
+        cls.wrapped = cls.emptied = cls.broken = False
         srv.page('/robots.txt', 'User-agent: *\n', ctype='text/plain')
         srv.page('/app', APP)
         answer = lambda body: lambda h: h.reply(200, body() if callable(body) else body, 'application/json')
-        srv.route('/api/v1/courses')(answer(lambda: json.dumps({'data': {'items': COURSES}} if cls.wrapped else COURSES)))
+        srv.route('/api/v1/courses')(answer(lambda: json.dumps({'id': 9, 'error': 'try later'} if cls.broken else {'data': {'items': COURSES}} if cls.wrapped else COURSES)))
         srv.route('/api/v1/feed')(answer(lambda: json.dumps({'data': {'items': [] if cls.emptied else FEED}, 'meta': {'total': 2}})))
         srv.route('/api/v1/profiles/7')(answer(json.dumps({'id': 7, 'name': 'Randy', 'tags': ['a']})))
         srv.route('/api/v1/notes')(answer(json.dumps(NOTES)))
         srv.route('/api/v1/grades')(answer(")]}'\n" + json.dumps({'results': [{'grade_id': 'g1', 'score': 90}, {'grade_id': 'g2', 'score': 85}]})))
         srv.route('/api/v1/empty')(answer(json.dumps({'data': {'items': []}})))
         srv.route('/api/v1/many')(answer(json.dumps([{'id': n, 'n': n} for n in range(250)])))
+        srv.route('/api/v1/scores')(answer(json.dumps([{'user_id': 1, 'score': 1}, {'user_id': 2, 'score': 2}])))
         srv.route('/api/v1/search')(lambda h: h.reply(200, json.dumps([{'id': 1, 'fields': h.req.query.get('fields')}]), 'application/json'))
 
     @classmethod
@@ -47,7 +48,7 @@ class RecordsTests(base.UmbraCase):
 
     def setUp(self):
         super().setUp()
-        type(self).wrapped = type(self).emptied = False
+        type(self).wrapped = type(self).emptied = type(self).broken = False
         self.assertExit(self.umbra('open', self.srv.url('/app'), '--tab', 'shop', '--until', 'document.title == "done"'), 0)
 
     def tearDown(self):
@@ -76,6 +77,7 @@ class RecordsTests(base.UmbraCase):
         self.assertEqual(learned['profiles']['fields'], {'id': 'number', 'name': 'string', 'tags': 'array'})
         self.assertIsNone(learned['notes']['key'], 'no id: keyed by content')
         self.assertEqual(learned['grades']['key'], 'grade_id', 'past the JSON guard')
+        self.assertIsNone(learned['scores']['key'], "user_id is unique in the sample, but scores' rows are not users")
         self.assertNotIn('key', learned['empty'], 'no rows seen yet, no shape')
         saved = self.saved()
         self.assertEqual(saved['feed']['records']['path'], ['data', 'items'])
@@ -138,6 +140,25 @@ class RecordsTests(base.UmbraCase):
         self.assertEqual(self.json('call', 'shop', 'courses', '--records')['count'], 2)
         self.assertEqual(self.saved()['courses']['records']['path'], [])
 
+    def test_an_error_object_is_never_the_rows_even_for_a_shape_saved_before_kinds(self):
+        self.learn()
+        path = base.LOCKS / f'routes-{self.profile}.json'
+        self.assertEqual((self.saved()['courses']['records']['list'], self.saved()['profiles']['records']['list']), (True, False))
+        old = json.loads(path.read_text())
+        for route in old['shop'].values():
+            route.get('records', {}).pop('list', None)
+        path.write_text(json.dumps(old))
+        profile = self.json('call', 'shop', 'profiles', '--params', '{"profile_id": 7}', '--records')
+        self.assertEqual([r['_key'] for r in profile['rows']], ['7'], 'one object with every field it had is still the record')
+        self.assertIs(self.saved()['profiles']['records']['list'], False)
+        before = self.saved()['courses']['records']
+        type(self).broken = True
+        broken = self.json('call', 'shop', 'courses', '--records')
+        self.assertEqual(broken['count'], 0, 'an error object is not one course')
+        self.assertEqual(self.saved()['courses']['records'], before)
+        type(self).broken = False
+        self.assertEqual(self.json('call', 'shop', 'courses', '--records')['count'], 2)
+
     def test_no_rows_still_succeeds(self):
         self.learn()
         empty = self.json('call', 'shop', 'empty', '--records')
@@ -190,6 +211,21 @@ class RecordsTests(base.UmbraCase):
         finally:
             mcp.stdin.close()
             mcp.wait(10)
+
+    def test_mcp_rows_past_the_text_stay_reachable_for_both_clients(self):
+        self.learn()
+        for client in ('claude-code', 'codex-mcp-client'):
+            mcp, request = self.mcp(client)
+            try:
+                result = request(2, 'tools/call', {'name': 'shop_many', 'arguments': {'records': True}})
+                self.assertNotIn('isError', result)
+                structured = result['structuredContent']
+                self.assertTrue(structured['partial'], client)
+                self.assertEqual(len(structured['rows']), 250, client)
+                self.assertEqual(structured['rows'][249]['_key'], '249', client)
+            finally:
+                mcp.stdin.close()
+                mcp.wait(10)
 
     def test_codex_reads_records_as_text_rows(self):
         self.learn()

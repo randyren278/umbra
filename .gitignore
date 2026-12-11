@@ -3,3 +3,8 @@ __pycache__/
 build/
 dist/
 build-*/
+
+# bench/site_apis writes these beside itself
+bench/site_apis/campus.json
+bench/site_apis/result-*.json
+bench/site_apis/summary.json

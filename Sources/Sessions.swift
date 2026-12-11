@@ -187,7 +187,7 @@ enum SiteLock {
             guard !released else { return }
             released = true
             held.remove(name)
-            if let next = waiting[name]?.removeFirst() { DispatchQueue.main.async { run(name, next) } }
+            if waiting[name]?.isEmpty == false, let next = waiting[name]?.removeFirst() { DispatchQueue.main.async { run(name, next) } }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 150, execute: release)  // a stuck holder frees the others
         work(release)
@@ -274,8 +274,10 @@ extension Site {
 /// whether the site renewed its session when visited.
 func expiryMark(_ site: Site, done: @escaping (Double) -> Void) {
     let ours = Converted.load()
-    store.httpCookieStore.getAllCookies { cookies in
-        done(cookies.filter { $0.within(site.domain) && !$0.isSessionOnly && ours[Converted.key($0)] == nil }
-            .compactMap { $0.expiresDate?.timeIntervalSince1970 }.max() ?? 0)
+    withCookiesLoaded {  // a fresh process's store reads empty until a page has loaded; the mark would then always move
+        store.httpCookieStore.getAllCookies { cookies in
+            done(cookies.filter { $0.within(site.domain) && !$0.isSessionOnly && ours[Converted.key($0)] == nil }
+                .compactMap { $0.expiresDate?.timeIntervalSince1970 }.max() ?? 0)
+        }
     }
 }

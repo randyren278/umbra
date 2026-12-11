@@ -1,4 +1,6 @@
-"""Campus fixture: a signed-in course site whose data spans pages. Prints its URL, serves until killed."""
+"""Campus fixture: a signed-in course site whose data spans pages. Writes campus.json beside this file
+(its URL and the expected answer), prints the URL and serves until killed.
+    python3 campus.py &"""
 import datetime, json, sys, time
 sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[2] / 'tests'))
 from server import Server
@@ -33,6 +35,6 @@ document.getElementById('a').insertAdjacentHTML('beforeend', `<tr><td>${{a.name}
 srv.route('/api/v1/courses')(lambda h: signed(h, json.dumps(COURSES)))
 srv.route('/logout')(lambda h: h.reply(200, '<title>Logged out</title>', headers=[('Set-Cookie', 'sid=; Max-Age=0; Path=/')]))
 expected = sorted((c['name'], a['name']) for c in COURSES for a in ASSIGN[c['id']] if 0 <= (datetime.date.fromisoformat(a['due_at'][:10]) - today).days <= 7)
-json.dump({'url': srv.base, 'expected': expected}, open(sys.argv[1], 'w'))
+json.dump({'url': srv.base, 'expected': expected}, open(__import__('pathlib').Path(__file__).with_name('campus.json'), 'w'))
 print(srv.base, flush=True)
 while True: time.sleep(3600)
