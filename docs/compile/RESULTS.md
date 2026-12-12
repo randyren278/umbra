@@ -17,8 +17,10 @@ umbra run shop price-match --params '…' --commit                              
 
 - **Compile**: records a tab's own requests (fetch, XHR, forms, WebCrypto signatures) and compiles them
   by value provenance: each field of each write becomes a param, a constant, a cookie, a value taken from
-  an earlier answer, a fresh timestamp or UUID, or a signature recomputed from a key found in the site's
-  own script. No cookie value, token, nonce, signature or key is ever stored.
+  an earlier answer (its body, a form field, a meta tag, the text around it, or a response header such as
+  an ETag; `Bearer` prefixes kept), a fresh timestamp or UUID, or a signature recomputed from a key found
+  in the site's script or fetched from its API. A provenance is kept only if it reproduces the recorded
+  value from the recorded answer. No cookie value, token, nonce, signature or key is ever stored.
 - **Run**: replays the writes from a same-origin scratch tab at the network floor, with guards: a step
   answered differently than at capture stops the run before any later write.
 - **Heal**: when a site redeploys and the program breaks before it sent a write, Umbra replays the
@@ -38,11 +40,20 @@ umbra run shop price-match --params '…' --commit                              
 | Heal after a redeploy (P1 token renamed, P5 endpoint moved) | 2/2 healed in ~0.39 s, written once; next run compiled again in 0.16–0.18 s |
 | A real model as the agent (Qwen 4, local), E1: browse vs compiled | 10.0 s, 15 turns, 35.7K tokens vs **3.3 s, 4 turns, 5.0K tokens**; 3/3 each |
 | Same, pages padded as a real shop's (~450 links, 21K-char snapshot) | 27.7 s, 21 turns, **554K tokens** vs **2.6 s, 4 turns, 5.1K tokens** (~10× faster, ~109× fewer tokens); 3/3 each |
-| A shop written blind by Qwen (Rails CSRF, Django double-submit, idempotency key, bearer token, server-computed total) | **3/5 before T13** (1 refused at compile, 1 stopped mid-way; 0 silent wrong), **5/5 after**, 0.12–0.24 s each |
+| Sites written **blind** by Qwen (sandbox hid the compiler, its tests and the other fixtures): Rails CSRF, Django double-submit, idempotency key, bearer token, server-computed total; Angular XSRF, ETag/If-Match, GraphQL, per-event fragment token, HMAC with a fetched key | **First contact 5/10**, 0 silent wrong (2 refused at compile, 3 failed when the server refused the write). Each miss traced to a general gap, fixed in T13, T15, T16 with the shops hidden from Qwen: **10/10**, 0.12–0.24 s each |
 | Programs compiled from that agent's own sessions | **0/3 worked before the fix, 3/3 after**; 3/3 again on padded pages (16–24-turn sessions → one 0.6 s call) |
 | Whole test suite | 49/51 suites pass; the 2 failing are visible-window tests that fail identically on the base commit tonight (no window can show) |
 
 ## The finding that matters most
+
+**Held-out sites are where the compiler learns.** Every fixture I wrote passed; the first blind site
+failed 2 of 5 and the second 3 of 5. None of those failures was silent, but two (H5's stale total, G3's
+ambiguous `around`) were silent wrongs waiting for a lenient server: the server, not Umbra, said no. Each
+became a general rule, the strongest being that a provenance must reproduce its recorded value from its
+recorded answer, or it isn't one. A held-out site is only held out once, so the measure that counts is
+first contact on the next one (below, T17).
+
+Before that, the agent arm:
 
 A program compiled from a clean, scripted recording is not a program compiled from an agent. When Qwen
 did the errand itself, recorded without knowing, all three of its sessions compiled and all three
