@@ -371,5 +371,35 @@ class McpProgramTests(CompileCase):
         self.assertEqual(self.shop.get('/__ledger'), [{'kind': 'p5', 'choice': 'c'}])
 
 
+class LearnTests(CompileCase):
+    """An agent's own session, as the agent arm recorded one (docs/compile/LEDGER.md, "The learn arm"):
+    a detour and a refused first try, then the errand, with the price typed as 459.00. The program must
+    take the price as a param and leave the refused try out."""
+
+    def test_an_agents_messy_session_compiles_into_a_working_program(self):
+        self.shop.get('/__reset', 'POST')
+        w = lambda *a: self.ok(*a, '--tab', 'w')
+        self.ok('open', self.shop.base + '/login', '--tab', 'w')
+        self.data('compile', 'start', 'shop', '--tab', 'w')
+        w('open', self.shop.base + '/claim')
+        w('click', '#start')  # no order yet: the site refuses it
+        w('wait', '--js', 'document.body.innerText.length > 0')
+        ERRANDS['e1'](w, self.shop.base, {'number': 'DY-1042', 'email': 'randy@example.com',
+                                         'url': 'https://other.example/aw', 'price': '459.00'})
+        deadline = time.monotonic() + 10
+        while not self.shop.get('/__ledger') and time.monotonic() < deadline:
+            time.sleep(0.05)
+        got = self.data('compile', 'stop', 'learned', '--tab', 'w')
+        self.assertEqual(sorted(p['name'] for p in got['params']), ['email', 'number', 'price', 'url'])
+        self.assertEqual([s['path'] for s in got['steps']], ['/api/orders', '/claim', '/api/claim/start', '/api/claim/details', '/api/claim/submit'])
+        self.umbra('stop')
+        self.shop.get('/__reset', 'POST')
+        values = {'number': 'DY-1042', 'email': 'randy@example.com', 'url': 'https://elsewhere.example/aw', 'price': 449}
+        self.data('run', 'shop', 'learned', '--params', json.dumps(values), '--commit')
+        self.assertEqual(self.shop.get('/__ledger'), [{'kind': 'e1', 'order_id': 7311,
+                                                       'competitor_url': 'https://elsewhere.example/aw', 'competitor_price': 449.0}])
+        self.assertEqual(len([e for e in self.shop.get('/__log') if e['method'] == 'POST']), 3, 'the refused try was not replayed')
+
+
 if __name__ == '__main__':
     unittest.main()

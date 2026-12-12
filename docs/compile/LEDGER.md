@@ -178,3 +178,20 @@ ledger. The compiled arm's program was recorded beforehand from the scripted err
 `test_update.py` (2 accounts-window tests) fail because no window can show tonight; the same tests fail
 identically at the base commit 65fa983 in a scratch worktree ("the sign-in window never showed"), so
 they are environmental, not regressions. Visible-window tests need a run with the screen unlocked.
+
+### The learn arm: an agent's own session, compiled
+
+`agent_arm.py --arms learn --repeats 3`: Qwen does E1 by browsing, in a tab recording without its
+knowledge; then Umbra compiles the session and runs it in a fresh daemon with another URL and price.
+
+- The agent succeeded 3/3 (median 14.3 s, 13 turns). All three sessions compiled, kept a replay, and
+  their programs **ran with exit 0 and did the wrong thing**: 0/3 scored. Each sent the recorded price,
+  459, instead of the new 449.
+- Cause 1: the agent typed `459.00`; the page sends `Number(value)`, 459; the compiler matched typed to
+  sent values as text, so the price fell through to a constant. The scripted errands typed `499.99`,
+  which survives `Number()` unchanged, so no fixture test could see it.
+- Cause 2: two of the three sessions began with a refused try (`POST /api/claim/start` before an order
+  was looked up, and in one run twice). The compiler kept those writes; the program replayed them.
+- A clean recording is not an agent's recording. This is the most important finding of the night: a
+  learned program that silently does the wrong thing is worse than no program, and only a real model's
+  messy session showed it. Tests for both (`test_compiler.mjs`, `LearnTests`) fail before T10.

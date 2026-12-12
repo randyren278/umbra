@@ -282,6 +282,35 @@ test('a header shaped like a path is still searched; a media type with parameter
   assert.deepEqual(header(s, 'X-Body-Type'), { const: 'text/plain; charset=utf-8' });
 });
 
+test('a typed number is a param in whatever form the page sends it', () => {
+  // A person types 459.00; the page sends Number(value), 459. Matching only the text would bake in 459.
+  const save = req('w1', 'POST', '/api/offer', { body: json({ amount: 459, label: '7.50', qty: 3 }), response: '{"ok": true}' });
+  const program = compiled({ site: 's', origin: O, events: [input('amount', '459.00'), input('label', '7.5'), input('qty', ' 3 '), save] });
+  const body = step(program, 'POST', 'api/offer').body;
+  assert.deepEqual(leaf(body, 'amount'), { param: 'amount' });
+  assert.deepEqual(leaf(body, 'qty'), { param: 'qty' });
+  assert.deepEqual(leaf(body, 'label'), { const: '7.50' }, 'a string sent is matched as text: 7.5 typed is not 7.50 sent');
+  assert.equal(program.params.find(p => p.name === 'amount').type, 'number');
+});
+
+test('a write the site refused, that nothing takes a value from, is not part of the errand', () => {
+  // An agent's first try fails (no order yet), then it does it right: only the right try is the program.
+  const early = req('w0', 'POST', '/api/start', { body: json({ order: null }), status: 422, response: '{"error": "no order"}' });
+  const look = req('r1', 'GET', '/api/orders?number=A-1', { response: '{"id": 7311}' });
+  const start = req('w1', 'POST', '/api/start', { body: json({ order: 7311 }), response: '{"token": "tk_9f8e7d6c5b4a"}' });
+  const finish = req('w2', 'POST', '/api/finish', { body: json({ token: 'tk_9f8e7d6c5b4a' }), response: '{"ok": true}' });
+  const program = compiled({ site: 's', origin: O, events: [early, input('number', 'A-1'), look, start, finish] });
+  assert.deepEqual(program.steps.map(x => x.id), ['r1', 'w1', 'w2']);
+  assert.deepEqual(step(program, 'POST', 'api/finish').expect.status, [200, 299]);
+});
+
+test('a refused write a later step depends on stays, with its own status expected', () => {
+  const probe = req('w0', 'POST', '/api/check', { body: json({ x: 1 }), status: 409, response: '{"retry": "rt_4b3c2d1e0f9a"}' });
+  const go = req('w1', 'POST', '/api/go', { body: json({ retry: 'rt_4b3c2d1e0f9a' }), response: '{"ok": true}' });
+  const program = compiled({ site: 's', origin: O, events: [probe, go] });
+  assert.deepEqual(program.steps.map(x => x.id), ['w0', 'w1']);
+});
+
 test('the compiler knows nothing of the fixture', () => {
   for (const word of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'authenticity_token', 'X-Sig', 'X-CSRF', 'wizard', 'SIGNING_KEY', 'graphql', 'claim'])
     assert.ok(!js.toLowerCase().includes(word.toLowerCase()), `compileJS mentions ${word}`);
