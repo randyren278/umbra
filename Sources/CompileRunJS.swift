@@ -136,7 +136,12 @@ async function runProgram(program, params, commit) {
     if (step.body) {
       const value = step.body.value;
       const tree = Array.isArray(value) || (value !== null && typeof value === 'object');
-      if (step.body.type === 'form') {
+      if (step.body.type === 'form' && step.body.multipart) {
+        // No Content-Type: the browser sets it with the FormData boundary.
+        const pairs = new FormData();
+        for (const [name, b] of step.body.pairs) pairs.append(name, str(await resolve(b)));
+        body = pairs;
+      } else if (step.body.type === 'form') {
         const pairs = new URLSearchParams();
         for (const [name, b] of step.body.pairs) pairs.append(name, str(await resolve(b)));
         body = pairs.toString();

@@ -73,6 +73,27 @@ const tests = {
     assert.equal(sent.length, 0);
     assert.deepEqual(out.steps[0].fields, { 'body.from': 'param who = alice', 'body.deep.0': 'const', 'body.deep.1': 'uuid' });
   },
+  'a multipart body is sent as FormData with no Content-Type header': async () => {
+    const program = { origin: 'http://127.0.0.1:1', params: [{ name: 'who', type: 'string' }], steps: [
+      { id: 'w', kind: 'write', method: 'POST', url: { path: ['api', 'upload'], query: [] }, headers: [],
+        body: { type: 'form', multipart: true, pairs: [['who', { param: 'who' }], ['n', { const: 1 }]] } }] };
+    const out = await runProgram(program, { who: 'alice' }, true);
+    assert.equal(out.ok, true, out.error);
+    assert.ok(sent.at(-1).body instanceof FormData, 'body is not a FormData');
+    assert.equal(sent.at(-1).body.get('who'), 'alice');
+    assert.equal(sent.at(-1).body.get('n'), '1');
+    assert.ok(Object.keys(sent.at(-1).headers).every(h => h.toLowerCase() !== 'content-type'), 'Content-Type was set by hand');
+  },
+  'a plain form body is still urlencoded': async () => {
+    sent.length = 0;
+    const program = { origin: 'http://127.0.0.1:1', params: [{ name: 'who', type: 'string' }], steps: [
+      { id: 'w', kind: 'write', method: 'POST', url: { path: ['api', 'move'], query: [] }, headers: [],
+        body: { type: 'form', pairs: [['who', { param: 'who' }]] } }] };
+    const out = await runProgram(program, { who: 'alice' }, true);
+    assert.equal(out.ok, true, out.error);
+    assert.equal(sent.at(-1).body, 'who=alice');
+    assert.equal(sent.at(-1).headers['Content-Type'], 'application/x-www-form-urlencoded');
+  },
   'a signature signs with a key resolved from an earlier step\'s answer': async () => {
     const { createHmac } = await import('node:crypto');
     sent.length = 0;

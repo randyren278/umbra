@@ -405,6 +405,32 @@ test('short or unrelated typed values do not trip the audit', () => {
   assert.deepEqual(leaf(step(program, 'POST', 'api/order').body, 'mode'), { const: 'Express' });
 });
 
+test('a cookie marker inside a JSON body binds as the cookie at that place', () => {
+  const write = req('w1', 'POST', '/api/p7/login', { headers: { 'Content-Type': 'application/json' },
+    body: json({ account: 'x', nonce: { $cookie: 'k5_nonce' } }), response: '{"ok": true}' });
+  const body = step(compiled({ site: 's', origin: O, events: [write] }), 'POST', 'p7/login').body;
+  assert.deepEqual(body.value.nonce, { cookie: 'k5_nonce' });
+  assert.deepEqual(body.value.account, { const: 'x' });
+});
+
+test('a multipart body keeps multipart and binds its pairs as usual', () => {
+  const save = req('w1', 'POST', '/api/p8/upload', { body: { type: 'form', multipart: true,
+    pairs: [['name', 'report'], ['ref', 'rt_4b3c2d1e0f9a']] }, response: '{"ok": true}' });
+  const look = req('r1', 'GET', '/api/p8/thing', { response: '{"id": "rt_4b3c2d1e0f9a"}' });
+  const body = step(compiled({ site: 's', origin: O, events: [look, save] }), 'POST', 'p8/upload').body;
+  assert.equal(body.multipart, true);
+  assert.deepEqual(leaf(body, 'name'), { const: 'report' });
+  assert.deepEqual(leaf(body, 'ref'), { from: 'r1', json: ['id'] });
+});
+
+test('a file part fails the compile for that field and is never dropped', () => {
+  const save = req('w1', 'POST', '/api/p8/upload', { body: { type: 'form', multipart: true,
+    pairs: [['name', 'report'], ['avatar', { file: true }]] }, response: '{"ok": true}' });
+  const r = compileProgram({ site: 's', origin: O, events: [save] });
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some(e => e.field === 'avatar' && e.reason === 'a file part is not compiled'), JSON.stringify(r.errors));
+});
+
 // What the runner's fromValue would get from an answer, for asserting a binding reproduces its value.
 const applies = (answer, b) => {
   if ('const' in b) return b.const;

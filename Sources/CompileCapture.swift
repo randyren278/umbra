@@ -75,10 +75,16 @@ let captureJS = #"""
     return out;
   };
   const bodyOf = body => {
-    if (body instanceof URLSearchParams || body instanceof FormData) {
+    if (body instanceof URLSearchParams) {
       const pairs = [];
-      for (const [name, value] of body) if (typeof value === 'string') pairs.push([name, value]);
+      for (const [name, value] of body) pairs.push([name, value]);
       return {type: 'form', pairs};
+    }
+    if (body instanceof FormData) {
+      // A part whose content is not text (a file) is named and marked, never recorded.
+      const pairs = [];
+      for (const [name, value] of body) pairs.push([name, typeof value === 'string' ? value : {file: true}]);
+      return {type: 'form', multipart: true, pairs};
     }
     return typeof body === 'string' ? {type: 'text', value: body} : null;
   };

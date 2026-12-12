@@ -368,3 +368,16 @@ sent). Five separate general gaps:
 Also seen: K3's `op: "test"` and `path: "/version"` were bound `around` the page's own script text.
 They reproduce (the self-check passes), but they tie the program to the page's code; a constant
 would be sturdier. Not fixed tonight.
+
+### T18: cookie markers in JSON bodies; multipart (Qwen, 103 s, 20 turns)
+
+`bindTree` binds an exact `{$cookie}` marker as the cookie; capture records `FormData` as
+`multipart: true` with file parts as `{file: true}` (never their content); a file part fails the compile;
+the runner sends multipart as `FormData`. Review found nothing to change. Compiler 35/35, runner 8/8,
+all suites pass. Third site: **0/5 → 2/5** (K4, K5 scored).
+
+The guard refused two of Qwen's commands, both worth knowing: `cmp` of the hidden
+`bench/compile/heldout.py` against the same path in the main checkout (reading a file the sandbox hid by
+another route; the main checkout has no such file, so nothing leaked), and `sudo -n true` (probing for
+privileges). Neither was needed for the task. The sandbox and guard did their jobs; a model under test
+will look around the fence.

@@ -10,9 +10,9 @@
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.112,
+  "run_s": 0.119,
   "exit": 4,
-  "error": "{\"error\":{\"code\":4,\"message\":\"step 9bcu1u0tdjeq2 (POST /api/k1/cart): HTTP 400, expected 200\u2013299\"}}",
+  "error": "{\"error\":{\"code\":4,\"message\":\"step f0r3aoqfmmjq2 (POST /api/k1/cart): HTTP 400, expected 200\u2013299\"}}",
   "healed": false,
   "ledger": [],
   "writes_before_failure": [],
@@ -30,9 +30,9 @@
   ],
   "dry_exit": 4,
   "dry_wrote": false,
-  "run_s": 0.178,
+  "run_s": 0.179,
   "exit": 4,
-  "error": "{\"error\":{\"code\":4,\"message\":\"step 9ck4ton8s46q1 (GET /k2/authorize): HTTP 400, expected 200\u2013299\"}}",
+  "error": "{\"error\":{\"code\":4,\"message\":\"step x5hc89ah4hlq1 (GET /k2/authorize): HTTP 400, expected 200\u2013299\"}}",
   "healed": false,
   "ledger": [],
   "writes_before_failure": [],
@@ -49,9 +49,9 @@
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.178,
+  "run_s": 0.18,
   "exit": 4,
-  "error": "{\"error\":{\"code\":4,\"message\":\"step yvbgl8vcz9q3 (PATCH /api/k3/profile): HTTP 409, expected 200\u2013299\"}}",
+  "error": "{\"error\":{\"code\":4,\"message\":\"step ncqltuqaumkq3 (PATCH /api/k3/profile): HTTP 409, expected 200\u2013299\"}}",
   "healed": false,
   "ledger": [],
   "writes_before_failure": [],
@@ -69,13 +69,18 @@
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.171,
-  "exit": 4,
-  "error": "{\"error\":{\"code\":4,\"message\":\"step e5xytqucdatq2 (POST /api/k4/tickets): HTTP 400, expected 200\u2013299\"}}",
+  "run_s": 0.185,
+  "exit": 0,
+  "error": null,
   "healed": false,
-  "ledger": [],
-  "writes_before_failure": [],
-  "outcome": "safe failure"
+  "ledger": [
+   {
+    "kind": "k4",
+    "subject": "Attachment never arrives",
+    "details": "The multipart post loses the file part."
+   }
+  ],
+  "outcome": "scored"
  },
  {
   "errand": "k5",
@@ -83,20 +88,21 @@
    "account"
   ],
   "steps": [
-   "GET /k5/delete ",
    "POST /api/k5/begin body.account=param header.Content-Type=const",
-   "POST /api/k5/confirm body.account=param body.nonce.$cookie=from header.Content-Type=const"
+   "POST /api/k5/confirm body.account=param body.nonce=cookie header.Content-Type=const"
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.243,
-  "exit": 4,
-  "error": "{\"error\":{\"code\":4,\"message\":\"step mirw70zxzl9q3 (POST /api/k5/confirm): HTTP 409, expected 200\u2013299\"}}",
+  "run_s": 0.178,
+  "exit": 0,
+  "error": null,
   "healed": false,
-  "ledger": [],
-  "writes_before_failure": [
-   "/api/k5/begin"
+  "ledger": [
+   {
+    "kind": "k5",
+    "account": "old-mailboxes"
+   }
   ],
-  "outcome": "stopped mid-way"
+  "outcome": "scored"
  }
 ]

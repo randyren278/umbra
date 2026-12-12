@@ -322,6 +322,9 @@ function compileProgram(capture) {
   function bindTree(v, name, ev, idx) {
     if (Array.isArray(v)) return v.map(x => bindTree(x, name, ev, idx));
     if (v !== null && typeof v === 'object') {
+      const keys = Object.keys(v);
+      // A cookie marker is exactly one key: a body object holding a key named $cookie is data.
+      if (keys.length === 1 && keys[0] === '$cookie' && typeof v[keys[0]] === 'string') return bindStep(v, name, ev, idx);
       const out = {};
       for (const k of Object.keys(v)) out[k] = bindTree(v[k], k, ev, idx);
       return out;
@@ -330,8 +333,17 @@ function compileProgram(capture) {
   }
 
   function bindBody(body, ev, idx) {
-    if (body.type === 'form')
-      return { type: 'form', pairs: body.pairs.map(p => [p[0], bindStep(p[1], p[0], ev, idx)]) };
+    if (body.type === 'form') {
+      const pairs = [];
+      for (const [name, value] of body.pairs) {
+        if (value !== null && typeof value === 'object' && value.file === true) {
+          errors.push({ step: ev.id, field: name, reason: 'a file part is not compiled' });
+          continue;
+        }
+        pairs.push([name, bindStep(value, name, ev, idx)]);
+      }
+      return body.multipart ? { type: 'form', multipart: true, pairs } : { type: 'form', pairs };
+    }
     if (body.type === 'text') {
       let parsed = null;
       try { parsed = JSON.parse(body.value); } catch (err) {}
