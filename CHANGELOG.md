@@ -2,6 +2,20 @@
 
 All notable changes to Umbra are recorded here. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Changed
+
+- A Settings page, behind the gear at the foot of the Accounts window's sidebar, holds **Check for Updates** and **Install updates automatically**, which used to sit in the sidebar. It shows the version and when Umbra last checked, and a check's answer appears on the page.
+- The Accounts window is the welcome's world: its black stage, with the braille field behind every page, the sidebar as tinted glass over it and the cards as dark panes. The eclipse sits large beside Home's words and glides into the corner of Habits and Activity when you switch to them. Sign-in pages keep your own appearance.
+- The welcome plays in the Accounts window's size and place. On a key press its words fade, the eclipse glides into Home's eclipse, and once the two fields are the same picture the window takes over and its page rises in over the field. With Reduce Motion it crossfades.
+- The Accounts window resizes and goes full screen (the green button, or View > Enter Full Screen, ⌃⌘F). Its page keeps a reading width, centered, and the eclipse keeps its place beside the words at any size; a refresh no longer puts the window back to its first size.
+- A light theme, and a choice in Settings: Match System, Light or Dark. The welcome follows it too.
+- **Sign In** is a quiet outline, in the field's violet only for an account Umbra was keeping signed in that has signed out. A site's sign-in page sits in a pane over the field, in Umbra's frame.
+- New account rows and new live tabs arrive dot by dot, in the field's dither; Home's counts count to their new value; the sidebar's status stays current while the window is open.
+- The Accounts window costs little to keep open: the field redraws 12 times a second while no agent works (24 while one does) from dot data worked out once per size, holds still while you're in another app, and stops when the window is closed or covered.
+- Pages rise in when you switch to them; an account's status, and Home's headline, crossfade when they change.
+
 ## 0.6.0 - 2026-12-11
 
 ### Added

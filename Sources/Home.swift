@@ -5,8 +5,10 @@ import AppKit
 import WebKit
 
 enum Section: String, CaseIterable {
-    case home = "Home", habits = "Habits", activity = "Activity"
-    var symbol: String { ["house", "clock.arrow.circlepath", "list.bullet.rectangle"][Self.allCases.firstIndex(of: self)!] }
+    case home = "Home", habits = "Habits", activity = "Activity", settings = "Settings"
+    var symbol: String { ["house", "clock.arrow.circlepath", "list.bullet.rectangle", "gearshape"][Self.allCases.firstIndex(of: self)!] }
+    /// The sidebar's list; Settings is the gear at its foot.
+    static let listed: [Section] = [.home, .habits, .activity]
 }
 
 func working(_ engine: Engine?) -> [Runtime.Job] { engine?.runtime.jobs.filter { !chores.contains($0.command.name) } ?? [] }
@@ -23,6 +25,15 @@ private func code(_ text: String, _ size: CGFloat = 11, _ color: NSColor = .seco
     field.font = .monospacedSystemFont(ofSize: size, weight: .regular)
     field.textColor = color
     field.lineBreakMode = .byTruncatingTail
+    return field
+}
+
+/// A label that wraps to the width it is given instead of asking for its one-line width, which would
+/// widen a resizable window to fit the sentence.
+private func wrapping(_ field: NSTextField) -> NSTextField {
+    field.lineBreakMode = .byWordWrapping
+    field.maximumNumberOfLines = 0
+    field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     return field
 }
 
@@ -44,6 +55,68 @@ private func gap() -> NSView {
 func ago(_ seconds: Double) -> String {
     let s = Int(max(0, seconds))
     return s < 60 ? "\(s) s" : s < 3600 ? "\(s / 60) min" : s < 86400 ? "\(s / 3600) h" : "\(s / 86400) d"
+}
+
+/// Whatever `view` shows next fades in over what it shows now, instead of jumping.
+func crossfade(_ view: NSView) {
+    guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+    view.wantsLayer = true
+    let fade = CATransition()
+    fade.type = .fade
+    fade.duration = 0.35
+    view.layer?.add(fade, forKey: "crossfade")
+}
+
+/// Covers a view and dissolves it away dot by dot, in the field's dither order, so new content
+/// arrives the way the welcome's field does. Reduce Motion shows it at once.
+final class Veil: NSView {
+    private var t: CGFloat = 0
+    private var timer: Timer?
+    private static let bayer: [CGFloat] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map { ($0 + 0.5) / 16 }
+
+    static func reveal(_ view: NSView, over duration: Double = 0.6) {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let veil = Veil()
+        veil.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(veil)
+        NSLayoutConstraint.activate([veil.leadingAnchor.constraint(equalTo: view.leadingAnchor), veil.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                                     veil.topAnchor.constraint(equalTo: view.topAnchor), veil.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
+        let start = CACurrentMediaTime()
+        let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak veil] timer in
+            guard let veil else { return timer.invalidate() }
+            veil.t = min(1, (CACurrentMediaTime() - start) / duration)
+            veil.needsDisplay = true
+            if veil.t >= 1 { timer.invalidate(); veil.removeFromSuperview() }
+        }
+        veil.timer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func draw(_ dirtyRect: NSRect) {
+        tone(0xffffff, 0x0d0c12).setFill()  // the card's own surface, opaque
+        var cells: [CGRect] = []
+        let step: CGFloat = 3, cols = Int(bounds.width / step) + 1, rows = Int(bounds.height / step) + 1
+        for r in 0..<rows { for c in 0..<cols {
+            let n = sin(CGFloat(c) * 127.1 + CGFloat(r) * 311.7) * 43758.5453, jitter = (n - n.rounded(.down)) * 0.35
+            if Self.bayer[(r & 3) * 4 + (c & 3)] * 0.65 + jitter >= t { cells.append(CGRect(x: CGFloat(c) * step, y: CGFloat(r) * step, width: step, height: step)) }
+        } }
+        NSGraphicsContext.current?.cgContext.fill(cells)
+    }
+}
+
+/// Calls `step` with the eased progress, 0 to 1, a frame at a time, so a number that changes reads as
+/// counting to its new value. Reduce Motion goes straight to 1.
+func ease(over duration: Double = 0.45, _ step: @escaping (Double) -> Void) {
+    guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return step(1) }
+    let start = CACurrentMediaTime()
+    let timer = Timer(timeInterval: 1 / 30, repeats: true) { timer in
+        let x = min(1, (CACurrentMediaTime() - start) / duration)
+        step(1 - pow(1 - x, 3))
+        if x >= 1 { timer.invalidate() }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    step(0)
 }
 
 /// A titled card: a small caps heading, an optional trailing view, then the content.
@@ -80,9 +153,7 @@ private func rule() -> NSView {
 /// A column of rows with hairlines between them, or a quiet line when there are none.
 private func rows(_ items: [NSView], empty: String) -> NSView {
     guard !items.isEmpty else {
-        let none = label(empty, 12, .regular, .secondaryLabelColor)
-        none.lineBreakMode = .byWordWrapping
-        return none
+        return wrapping(label(empty, 12, .regular, .secondaryLabelColor))
     }
     var views: [NSView] = []
     for (i, item) in items.enumerated() {
@@ -96,22 +167,28 @@ private func rows(_ items: [NSView], empty: String) -> NSView {
 
 // MARK: The sidebar
 
-final class Sidebar: NSVisualEffectView {
+final class Sidebar: NSView {
     var pick: (Section) -> Void = { _ in }
     private var buttons: [Section: NSButton] = [:]
     private let foot = NSStackView()
+    private var lit: [NSView] = []
+    private let live = NSTextField(labelWithString: "")  // the selected item, filled in updateLayer so the fill follows the theme
 
-    init(selected: Section, counts: [Section: Int], status: NSAttributedString, extra: NSView?) {
+    init(selected: Section, counts: [Section: Int], status: NSAttributedString) {
         super.init(frame: .zero)
-        material = .sidebar
-        blendingMode = .behindWindow
+        wantsLayer = true
+        let edge = Fill(.separatorColor, radius: 0)
+        edge.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(edge)
+        NSLayoutConstraint.activate([edge.trailingAnchor.constraint(equalTo: trailingAnchor), edge.topAnchor.constraint(equalTo: topAnchor),
+                                     edge.bottomAnchor.constraint(equalTo: bottomAnchor), edge.widthAnchor.constraint(equalToConstant: 1 / (NSScreen.main?.backingScaleFactor ?? 2))])
         let icon = NSImageView(image: NSApp.applicationIconImage ?? NSImage())
         icon.widthAnchor.constraint(equalToConstant: 22).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 22).isActive = true
         let name = label("Umbra", 14, .semibold)
         let brand = stack([icon, name], vertical: false, spacing: 8)
         var views: [NSView] = [brand]
-        for section in Section.allCases {
+        for section in Section.listed {
             let b = NSButton(title: "", target: self, action: #selector(tap(_:)))
             b.isBordered = false
             b.wantsLayer = true
@@ -131,17 +208,28 @@ final class Sidebar: NSVisualEffectView {
             NSLayoutConstraint.activate([line.leadingAnchor.constraint(equalTo: b.leadingAnchor), line.trailingAnchor.constraint(equalTo: b.trailingAnchor),
                                          line.centerYAnchor.constraint(equalTo: b.centerYAnchor), b.heightAnchor.constraint(equalToConstant: 28),
                                          symbol.widthAnchor.constraint(equalToConstant: 16)])
-            b.layer?.backgroundColor = section == selected ? NSColor.labelColor.withAlphaComponent(0.08).cgColor : nil
+            if section == selected { lit.append(b) }
             buttons[section] = b
             views.append(b)
         }
-        let live = NSTextField(labelWithAttributedString: status)
+        live.attributedStringValue = status
         live.lineBreakMode = .byWordWrapping
         let top = stack(views, spacing: 2)
         top.setCustomSpacing(18, after: brand)
         for v in top.arrangedSubviews where v !== brand { v.widthAnchor.constraint(equalTo: top.widthAnchor).isActive = true }
         brand.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 0)
-        let bottom = stack([live] + (extra.map { [$0] } ?? []), spacing: 8)
+        let gear = NSButton(image: NSImage(systemSymbolName: Section.settings.symbol, accessibilityDescription: nil) ?? NSImage(), target: self, action: #selector(openSettings))
+        gear.isBordered = false
+        gear.symbolConfiguration = .init(pointSize: 13, weight: .medium)
+        gear.contentTintColor = selected == .settings ? .labelColor : .secondaryLabelColor
+        gear.toolTip = "Settings"
+        gear.setAccessibilityLabel("Settings")
+        gear.wantsLayer = true
+        gear.layer?.cornerRadius = 6
+        gear.layer?.cornerCurve = .continuous
+        if selected == .settings { lit.append(gear) }
+        NSLayoutConstraint.activate([gear.widthAnchor.constraint(equalToConstant: 26), gear.heightAnchor.constraint(equalToConstant: 26)])
+        let bottom = stack([live, gap(), gear], vertical: false, spacing: 8)
         bottom.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
         for v in [top, bottom] {
             v.translatesAutoresizingMaskIntoConstraints = false
@@ -157,7 +245,20 @@ final class Sidebar: NSVisualEffectView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() {
+        layer?.backgroundColor = night.withAlphaComponent(0.62).cgColor  // tinted glass: the field stays, quieter
+        lit.forEach { $0.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.08).cgColor }
+    }
     @objc private func tap(_ sender: NSButton) { pick(Section.allCases[sender.tag]) }
+    @objc private func openSettings() { pick(.settings) }
+
+    /// The foot's line, kept current while the window is up.
+    func show(_ status: NSAttributedString) {
+        guard live.attributedStringValue != status else { return }
+        crossfade(live)
+        live.attributedStringValue = status
+    }
 }
 
 /// What the sidebar's foot says: agents at work (amber, moving) or quiet.
@@ -178,17 +279,27 @@ func liveStatus(_ engine: Engine?) -> NSAttributedString {
 /// an eclipse, with a shimmering lit rim and the amber bead. While agents work, an amber path runs along
 /// one streamline; idle, there is none. Animates at 24 fps only while the window is visible.
 final class Flow: NSView {
-    var live = false
+    var live = false { didSet { if live != oldValue { animate(force: true) } } }
+    /// Frames a second while no agent is working. The welcome is a show and keeps 24; the app's own
+    /// field drifts slowly enough at 12, and redrawing the whole window costs per frame.
+    var idleRate: Double = 24
     var phase: CGFloat = 3.2  // seconds; the timer advances it
     var revealFrom: CGFloat?  // the phase a dithered fade-in started at: dots appear from the rim outward
     var center = CGPoint(x: 0.66, y: 0.5), size: CGFloat = 0.24
     var calm = CGPoint(x: 0.62, y: 0.5), hush: CGFloat = 0.6  // the quiet corner under words, and how quiet
     private var timer: Timer?
+    private var travel: Timer?
     private let flow = tone(0x6258b8, 0x9a92d6)
-    private let disc = tone(0x121116, 0x050507)
-    private let rim = tone(0x141318, 0xebe9f3)
+    private let disc = tone(0x16151c, 0x050507)
+    private let rim = tone(0x8a80ea, 0xebe9f3)  // on paper the rim is the field's violet, so it shows against the ink disc
     private static let bayer: [CGFloat] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map { ($0 + 0.5) / 16 }
 
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true  // its own layer: only its clock redraws it, not every change in the views laid over it
+    }
+
+    required init?(coder: NSCoder) { nil }
     override var isFlipped: Bool { true }
     override var clipsToBounds: Bool { get { true } set {} }
 
@@ -197,9 +308,12 @@ final class Flow: NSView {
     override func viewDidMoveToWindow() {
         watchers.forEach { $0.0.removeObserver($0.1) }
         watchers = []
-        if let window {  // runs only while it can be seen: hidden, covered or Reduce Motion stops the timer
+        if let window {  // runs only while it is seen: hidden, covered, Reduce Motion or another app in front stops the timer
             for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
                 watchers.append((NotificationCenter.default, NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in self?.animate() }))
+            }
+            for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+                watchers.append((NotificationCenter.default, NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.animate() }))
             }
             let workspace = NSWorkspace.shared.notificationCenter
             watchers.append((workspace, workspace.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.animate() }))
@@ -209,55 +323,107 @@ final class Flow: NSView {
 
     deinit { watchers.forEach { $0.0.removeObserver($0.1) } }
 
-    private func animate() {
+    private func animate(force: Bool = false) {
+        // While the person is in another app and no agent works, the field holds still: motion in a
+        // window nobody is using only spends their battery.
         let run = window.map { $0.isVisible && $0.occlusionState.contains(.visible) && !$0.isMiniaturized } == true
-            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        guard run != (timer != nil) else { return }
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && (NSApp.isActive || live)
+        guard force || run != (timer != nil) else { return }
         timer?.invalidate()
         timer = nil
         guard run else { return needsDisplay = true }
-        timer = Timer.scheduledTimer(withTimeInterval: 1 / 24, repeats: true) { [weak self] _ in
+        let rate = live ? 24 : idleRate
+        timer = Timer.scheduledTimer(withTimeInterval: 1 / rate, repeats: true) { [weak self] _ in
             guard let self else { return }
-            self.phase += 1 / 24
+            self.phase += 1 / rate
             self.needsDisplay = true
         }
     }
 
+    /// Moves the eclipse and the quiet under the words on a spring with no bounce, at the display's rate
+    /// (the 24 fps timer is for drifting dots, not for travel). A new glide starts from wherever this one is.
+    func glide(to center: CGPoint, size: CGFloat, calm: CGPoint, hush: CGFloat, after delay: Double = 0, over duration: Double,
+               done: @escaping () -> Void = {}) {
+        travel?.invalidate()
+        let duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.001 : duration  // Reduce Motion: there at once
+        let from = (self.center, self.size, self.calm, self.hush), start = CACurrentMediaTime() + delay
+        let mix = { (a: CGFloat, b: CGFloat, p: CGFloat) in a + (b - a) * p }
+        let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] timer in
+            guard let self else { return timer.invalidate() }
+            let x = max(0, (CACurrentMediaTime() - start) / duration), p = x >= 1 ? 1 : 1 - (1 + 9 * x) * exp(-9 * x)
+            self.center = CGPoint(x: mix(from.0.x, center.x, p), y: mix(from.0.y, center.y, p))
+            self.size = mix(from.1, size, p)
+            self.calm = CGPoint(x: mix(from.2.x, calm.x, p), y: mix(from.2.y, calm.y, p))
+            self.hush = mix(from.3, hush, p)
+            needsDisplay = true
+            if x >= 1 { timer.invalidate(); done() }
+        }
+        travel = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    /// What each dot keeps from frame to frame at one size: where it is, its dither threshold, how much
+    /// the vignette dims it and its shimmer. Computed once per size, not 60,000 times a frame.
+    private struct Grid {
+        let size: CGSize
+        var x: [CGFloat] = [], y: [CGFloat] = [], threshold: [CGFloat] = [], vig: [CGFloat] = [], jitter: [CGFloat] = []
+        init(_ size: CGSize, bayer: [CGFloat]) {
+            self.size = size
+            let w = size.width, h = size.height, cols = Int((w / 7).rounded(.up)), rows = Int((h / 13).rounded(.up))
+            for r in 0..<rows { for c in 0..<cols { for j in 0..<4 { for i in 0..<2 {
+                let x = CGFloat(c) * 7 + CGFloat(i) * 2.6 + 1, y = CGFloat(r) * 13 + CGFloat(j) * 2.9 + 1
+                let n = sin(CGFloat(c * 2 + i) * 127.1 + CGFloat(r * 4 + j) * 311.7) * 43758.5453
+                self.x.append(x)
+                self.y.append(y)
+                threshold.append(bayer[((r * 4 + j) & 3) * 4 + ((c * 2 + i) & 3)])
+                vig.append(min(1, max(0.25, 1.15 - hypot((x - w / 2) / w, (y - h / 2) / h) * 1.3)))
+                jitter.append(n - n.rounded(.down))
+            } } } }
+        }
+    }
+    private var grid: Grid?
+
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        let w = bounds.width, h = bounds.height, t = phase, bayer = Self.bayer
+        let w = bounds.width, h = bounds.height, t = phase
+        if grid?.size != bounds.size { grid = Grid(bounds.size, bayer: Self.bayer) }
+        guard let grid else { return }
+        let (center, size, calm, hush, live, revealing) = (center, size, calm, hush, live, revealFrom != nil)  // read once, not per dot
         let cx = w * (center.x + 0.02 * sin(t * 0.23)), cy = h * center.y, R = min(h * size, w * 0.17 * size / 0.24), R2 = R * R
         let far = hypot(w, h), reveal = revealFrom.map { t - $0 }
         let th = -0.5 + 0.04 * sin(t * 0.17), co = cos(th), si = sin(th), sp: CGFloat = 11
         let head = (t * 240).truncatingRemainder(dividingBy: w * 2.4) - w * 0.9, trail = -sp * 3
+        let calmX = w * calm.x, calmY = h * calm.y, pathOK = live && !revealing
         var lv: [[CGRect]] = [[], [], [], []], amberDots: [CGRect] = [], edge: [CGRect] = []
         func dot(_ x: CGFloat, _ y: CGFloat, _ s: CGFloat = 1.5) -> CGRect { CGRect(x: x, y: y, width: s, height: s) }
-        let cols = Int((w / 7).rounded(.up)), rows = Int((h / 13).rounded(.up))
-        for r in 0..<rows { for c in 0..<cols { for j in 0..<4 { for i in 0..<2 {
-            let x = CGFloat(c) * 7 + CGFloat(i) * 2.6 + 1, y = CGFloat(r) * 13 + CGFloat(j) * 2.9 + 1
+        for n in grid.x.indices {
+            let x = grid.x[n], y = grid.y[n]
             let X = x - cx, Y = y - cy, u = X * co + Y * si, v = -X * si + Y * co, r2 = u * u + v * v
             guard r2 >= R2 else { continue }
-            let threshold = bayer[((r * 4 + j) & 3) * 4 + ((c * 2 + i) & 3)]
-            let rr = r2.squareRoot(), out = rr - R, k = R2 / r2, psi = v * (1 - k), phi = u * (1 + k)
+            let threshold = grid.threshold[n]
+            let rr = r2.squareRoot(), out = rr - R
             if let reveal {  // rim first, then outward, with a little jitter so it shimmers in
-                let n = sin(CGFloat(c * 2 + i) * 127.1 + CGFloat(r * 4 + j) * 311.7) * 43758.5453, jitter = n - n.rounded(.down)
-                guard min(1, max(0, (reveal - 0.35 - 2.2 * out / far - 0.5 * jitter) / 0.9)) >= threshold else { continue }
+                guard min(1, max(0, (reveal - 0.35 - 2.2 * out / far - 0.5 * grid.jitter[n]) / 0.9)) >= threshold else { continue }
             }
             if out < 14 {  // the lit rim, shimmering, with the amber bead at its upper right
                 let ang = atan2(Y, X), bead = exp(-(ang + 0.85) * (ang + 0.85) * 20)
                 let g = exp(-out / 3.2) * (0.8 + 0.2 * sin(ang * 11 + t * 1.6)) + bead * exp(-out / 7)
                 if g > threshold { bead > 0.4 && out < 8 ? amberDots.append(dot(x, y, 1.7)) : edge.append(dot(x, y)); continue }
             }
+            let tx = min(1, max(0, (calmX - x) / (w * 0.1))), ty = min(1, max(0, (y - calmY) / (h * 0.14))), quiet = tx * ty
+            let vig = grid.vig[n]
+            // The brightest this dot could be (b below at its peak) still under its threshold: skip the
+            // streamline math. Most dots under the words and cards end here; the amber path is exempt.
+            if !(live && (pathOK || quiet < 0.2)), 1.22 * vig * (1 - hush * quiet) < threshold * 0.45 { continue }
+            let k = R2 / r2, psi = v * (1 - k), phi = u * (1 + k)
             let off = abs((psi / sp + 0.5) - (psi / sp + 0.5).rounded(.down) - 0.5) * sp, ink = min(1, max(0, 1.4 - off / 1.1))
             guard ink > 0 else { continue }
-            let tx = min(1, max(0, (w * calm.x - x) / (w * 0.1))), ty = min(1, max(0, (y - h * calm.y) / (h * 0.14))), quiet = tx * ty
-            if live, revealFrom == nil || quiet < 0.2, abs(psi - trail) < sp * 0.5, phi < head, phi > head - w * 0.7 { if ink > 0.4 { amberDots.append(dot(x, y, 1.7)) }; continue }
+            if live, pathOK || quiet < 0.2, abs(psi - trail) < sp * 0.5, phi < head, phi > head - w * 0.7 { if ink > 0.4 { amberDots.append(dot(x, y, 1.7)) }; continue }
             let wave = 0.5 + 0.5 * sin(phi / 150 - t * 1.6 + psi / 70), pulse = wave * wave * wave
-            let vig = min(1, max(0.25, 1.15 - hypot((x - w / 2) / w, (y - h / 2) / h) * 1.3))
             let b = min(1, (0.5 + 0.32 * pulse + 0.4 * exp(-out / (R * 1.4))) * vig * (1 - hush * quiet))  // quieter under the words
             guard ink * b >= threshold * 0.45 else { continue }
             lv[b > 0.72 ? 3 : b > 0.5 ? 2 : b > 0.34 ? 1 : 0].append(dot(x, y))
-        } } } }
+        }
         for (n, alpha) in [0.3, 0.52, 0.78, 0.96].enumerated() {
             ctx.setFillColor(flow.withAlphaComponent(alpha).cgColor)
             ctx.fill(lv[n])
@@ -275,18 +441,23 @@ final class Flow: NSView {
 
 /// The latest picture of each tab, kept so a refresh doesn't flash an empty frame.
 private var pictures: [UUID: NSImage] = [:]
+/// The tabs Now has shown, so one that opens since arrives dot by dot; nil until Now first draws.
+private var seenTabs: Set<UUID>?
 
 func nowStrip(_ engine: Engine?) -> NSView {
     let tabs = engine?.tabs ?? [], jobs = working(engine)
     guard !tabs.isEmpty else {
-        let none = label("No tabs open. Agents open invisible tabs as they work, and you'll see each one here as it looks.", 12, .regular, .secondaryLabelColor)
-        none.lineBreakMode = .byWordWrapping
-        return none
+        seenTabs = []
+        return wrapping(label("No tabs open. Agents open invisible tabs as they work, and you'll see each one here as it looks.", 12, .regular, .secondaryLabelColor))
     }
     var cards: [NSView] = []
     for tab in tabs.prefix(4) {
         let image = NSImageView()
         image.imageScaling = .scaleProportionallyUpOrDown
+        for axis in [NSLayoutConstraint.Orientation.horizontal, .vertical] {  // a snapshot's own size never widens the window
+            image.setContentCompressionResistancePriority(.init(1), for: axis)
+            image.setContentHuggingPriority(.init(1), for: axis)
+        }
         image.image = pictures[tab.id]
         image.wantsLayer = true
         let frame = Fill(.quaternaryLabelColor.withAlphaComponent(0.08), radius: 6)
@@ -321,8 +492,10 @@ func nowStrip(_ engine: Engine?) -> NSView {
         let line = stack([name, gap(), state], vertical: false, spacing: 6)
         let column = stack([frame, line, code(host, 10.5)], spacing: 5)
         for v in [frame, line] { v.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true }
+        if let seen = seenTabs, !seen.contains(tab.id) { Veil.reveal(column) }
         cards.append(column)
     }
+    seenTabs = Set(tabs.map(\.id))
     let strip = NSStackView(views: cards)
     strip.distribution = .fillEqually
     strip.alignment = .top
@@ -334,6 +507,22 @@ func nowStrip(_ engine: Engine?) -> NSView {
 // MARK: Habits
 
 private func bare(_ origin: String) -> String { origin.replacing(#/^https?:\/\//#, with: "") }
+
+/// One setting: what it is, a quiet line on what it does or where it stands, and its control at the right.
+func setting(_ title: NSTextField, _ note: NSTextField, _ controls: [NSView]) -> NSView {
+    title.font = .systemFont(ofSize: 13, weight: .medium)
+    note.font = .systemFont(ofSize: 11.5)
+    note.textColor = muted
+    let words = stack([title, wrapping(note)], spacing: 3)
+    let row = stack([words, gap()] + controls, vertical: false, spacing: 10)
+    row.edgeInsets = NSEdgeInsets(top: 10, left: 0, bottom: 10, right: 0)
+    return row
+}
+
+/// A card of settings, with hairlines between them.
+func settings(_ title: String, _ items: [NSView]) -> NSView {
+    card(title, rows(items, empty: ""))
+}
 
 private func padded(_ s: NSStackView) -> NSStackView {
     s.edgeInsets = NSEdgeInsets(top: 6, left: 0, bottom: 6, right: 0)
