@@ -279,6 +279,15 @@ class HealTests(CompileCase):
         pages = [e['path'] for e in self.shop.get('/__log') if e['nav'] and e['path'] != '/robots.txt']
         self.assertEqual(pages, [], 'the healed program runs without loading app pages')
 
+    def test_heals_with_the_new_choice(self):
+        """P5's nonce endpoint moved. The recorded click names the old choice inside a selector
+        (input[value="b"]): the replay must check the caller's choice, not the recorded one."""
+        values, expected = self.recorded_then_redeployed('p5')
+        self.assertNotEqual(values['choice'], 'b')
+        healed = self.data('run', 'shop', 'p5', '--params', json.dumps(values), '--commit')
+        self.assertTrue(healed['healed'])
+        self.assertEqual(self.shop.get('/__ledger'), [expected])
+
     def test_the_replay_keeps_params_not_typed_values(self):
         self.record('p1')
         stored = self.programs_file().read_text()

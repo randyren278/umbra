@@ -109,3 +109,42 @@ error, so no partial program with a captured signature is ever returned.
 - The orchestrator's brief was wrong, and the model did what it said: "any header whose value is a media
   type" also matches `orders/7311`, which would freeze an id into a constant. Narrowed to real top-level
   types (with `; charset=utf-8` parameters), with a test that fails on the brief's version.
+
+### The agent arm: Qwen 4 as the agent, browse vs compiled
+
+`bench/compile/agent_arm.py --repeats 3`: the local Qwen 4 through pi with only a shell and this build's
+`umbra`, E1 (file a price-match claim) on the fixture shop, 50 ms per request, graded by the site's
+ledger. The compiled arm's program was recorded beforehand from the scripted errand and named
+`price-match`, as a person would name it. All six runs succeeded.
+
+| Arm | Wall (median) | Model time | Turns | Umbra calls | Tokens processed | Output tokens |
+|---|---|---|---|---|---|---|
+| browse | 10.0 s | 8.3 s | 15 | 30 | 35.7K | 1,271 |
+| compiled | 3.3 s | 2.6 s | 4 | 3 | 5.0K | 464 |
+
+- The browse agent really browsed (open, snapshot, fill/click by ref, one `eval` of the page's HTML
+  when a ref went stale); it never read the fixture or the errand script in its working folder.
+- The compiled agent ran `umbra programs`, a dry run, then `--commit`, and reported the claim id and
+  refund from the program's result.
+- Honest reading: on these tiny fixture pages a fast local model decides in ~0.55 s a turn, so browsing
+  costs 10 s, not the 54 s the harness models from Opus's 3.5 s a decision. The compiled arm is 3× faster
+  and processes 7× fewer tokens. On real pages, whose snapshots run to thousands of tokens each (the
+  Dyson errand: 63 commands, 23.6 minutes), the browse arm's cost grows with every page; the compiled
+  arm's does not. That is the claim still to prove on a real site.
+
+### T8: programs heal themselves (deopt)
+
+- Passed `test_compile.py` 25/25 on the first attempt: 67 turns, 279 s of model time, but 50 minutes of
+  wall: 46 of them were tools, mostly the entire `tests/run.sh`, which it chose to run unasked and which
+  did not finish inside the sandbox. It found a real bug of its own on the way: a heal tab's first
+  document is `about:blank`, so the healed program's origin came out `about://`.
+- **Orchestrator review found a wrong-write bug** in a case Qwen itself flagged as unsure: the recorded
+  `check input[value="b"]` embeds the typed choice in a selector, so a heal replayed the *old* vote. A
+  heal that does the wrong thing is worse than none. Fixed (26 lines): outside typing commands, a string
+  holding a param's typed value as a quoted or `=` value becomes a template of text and params
+  (`nth-child(2)` is left alone). To prove it, the fixture's `/__evolve` now also moves P5's nonce
+  endpoint (and the page's script with it), and `HealTests.test_heals_with_the_new_choice` failed with
+  `choice: 'b'` before the fix.
+- The sandbox's cost: `mcp_conformance.py` and `test_units.py` can't run inside it (a daemon spawn and
+  a SQLite open are refused), so the model could not verify them; the orchestrator runs them outside.
+  `mcp_conformance` keeps its own list of destructive tools; `run` added there (the T4 review fix).

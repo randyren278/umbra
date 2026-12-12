@@ -5,6 +5,8 @@ let runJS = #"""
 async function runProgram(program, params, commit) {
   const answers = new Map();
   const steps = [];
+  let wrote = false;   // a write was sent: never replay the recording after this
+  let unsent = false;  // resolving a write of a dry run: a `from` on a write that was not sent stays a binding
   const KEYS = ['param', 'const', 'cookie', 'from', 'now', 'uuid', 'sign'];
   // Keys of a binding may arrive in any order (the program crosses Swift's JSON), so test the key set.
   // The shapes are exact: a site's own body object may well have a key named from or param.
@@ -29,7 +31,10 @@ async function runProgram(program, params, commit) {
 
   function fromValue(binding) {
     const answer = answers.get(binding.from);
-    if (answer === undefined) throw new Error('step ' + binding.from + "'s answer is missing");
+    if (answer === undefined) {
+      if (unsent) return binding;
+      throw new Error('step ' + binding.from + "'s answer is missing");
+    }
     if ('json' in binding) {
       let node = answer.json;
       for (const seg of binding.json) {
@@ -129,6 +134,7 @@ async function runProgram(program, params, commit) {
 
   async function send(step) {
     const request = await build(step);
+    if (step.kind === 'write') wrote = true;
     const init = {method: request.method, headers: request.headers, credentials: 'include', redirect: 'manual'};
     if (request.body !== null) init.body = request.body;
     const response = await fetch(request.url, init);
@@ -174,15 +180,23 @@ async function runProgram(program, params, commit) {
 
   try {
     for (const step of program.steps) {
-      if (step.kind === 'write' && !commit) { steps.push(preview(step)); continue; }
+      // A dry run still resolves a write's bindings, so a token gone from the page fails it; only a value
+      // that needs an unsent write's answer is left as its binding.
+      if (step.kind === 'write' && !commit) {
+        unsent = true;
+        await build(step);
+        unsent = false;
+        steps.push(preview(step));
+        continue;
+      }
       await send(step);
     }
   } catch (error) {
-    return {ok: false, error: String(error && error.message || error), sent: commit, steps};
+    return {ok: false, error: String(error && error.message || error), sent: commit, wrote, steps};
   }
-  if (!commit) return {ok: true, sent: false, steps};
+  if (!commit) return {ok: true, sent: false, wrote, steps};
   const writes = program.steps.filter(s => s.kind === 'write');
   const last = answers.get(writes[writes.length - 1].id);
-  return {ok: true, sent: true, steps, result: last.json !== null ? last.json : last.text.slice(0, 2000)};
+  return {ok: true, sent: true, wrote, steps, result: last.json !== null ? last.json : last.text.slice(0, 2000)};
 }
 """#

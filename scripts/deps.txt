@@ -9,7 +9,7 @@ BrowserView: Credentials, Server
 Capture: CaptureObserve, CaptureText, Engine, Registry, Runtime, Store
 CaptureObserve: Capture, Engine, Events, Registry, Runtime
 CaptureText: Capture, Engine, Registry
-Compile: Capture, CompileCapture, CompileJS, CompileRunJS, CoreCommands, Engine, Registry, Store
+Compile: Capture, CompileCapture, CompileJS, CompileRunJS, CoreCommands, Engine, Registry, Runtime, Store
 CompileCapture:
 CompileJS:
 CompileRunJS:
@@ -42,7 +42,7 @@ Records:
 Registry:
 Resources: Capture, CaptureObserve, Engine, Registry, Runtime
 Routes: Capture, CaptureObserve, Engine, Records, Registry, Runtime, Store
-Runtime: Activity, CoreCommands, Engine, Gate, Habits, Interact, Registry, Store
+Runtime: Activity, Compile, CoreCommands, Engine, Gate, Habits, Interact, Registry, Store
 Semantic: Capture, Engine, Registry
 Server: BrowserView, DaemonReply, Engine, Gate, Registry, Runtime, SignIn, Store, Update
 Sessions: Gate, Server, SignIn, Store

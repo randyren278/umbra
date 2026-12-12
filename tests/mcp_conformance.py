@@ -46,7 +46,7 @@ CORE = {'open', 'back', 'forward', 'reload', 'tabs', 'tab', 'eval', 'wait', 'sta
 READ_ONLY = {'dom', 'snapshot', 'text', 'markdown', 'screenshot', 'tabs', 'status', 'cookies', 'links', 'html', 'info',
              'console', 'network', 'downloads', 'get', 'observe', 'extract', 'watch', 'capabilities', 'frames', 'events', 'tasks', 'processes',
              'call', 'query', 'changes', 'tables'}
-DESTRUCTIVE = {'act'}  # submits a site's form
+DESTRUCTIVE = {'act', 'run'}  # submits a site's form; sends a compiled program's writes
 TYPES = {'string', 'number', 'integer', 'boolean', 'array', 'object', 'null'}
 PAGE = '<!doctype html><title>Umbra MCP</title><h1>Hello from MCP</h1>'
 

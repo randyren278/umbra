@@ -5,10 +5,12 @@
 // cookie value, token, nonce, signature or key.
 import WebKit
 
-/// A tab's recording while it is under `compile start`: the site and every event the page has posted.
+/// A tab's recording while it is under `compile start`: the site, every event the page has posted, and
+/// the commands the tab ran, in order, as the program's replay.
 final class CompileRecording {
     let site: String
     var events: [[String: Any]] = []
+    var commands: [[String: Any]] = []
     init(site: String) { self.site = site }
 }
 
@@ -48,6 +50,60 @@ func writePrograms(_ programs: Programs) throws {
     let data = try JSONSerialization.data(withJSONObject: programs, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     try data.write(to: programsFile, options: .atomic)
     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: programsFile.path)
+}
+
+/// The recording's commands as the program's replay: `{command, args}` per command, and every value the
+/// caller typed as a param stored as that param, so the store never holds a typed value. A fill, type or
+/// select whose value is not a param (a password, say) leaves no replay at all: nil.
+func replayOf(_ commands: [[String: Any]], _ typed: [String: String]) -> [[String: Any]]? {
+    var steps: [[String: Any]] = []
+    for step in commands {
+        var args: [String: Any] = [:]
+        let typing = ["fill", "type", "select"].contains(step["command"] as? String ?? "")
+        for (key, value) in step["args"] as? [String: Any] ?? [:] { args[key] = asParam(value, typed, templates: !typing) }
+        if typing, typedLeft(args) { return nil }
+        steps.append(["command": step["command"] ?? "", "args": args])
+    }
+    return steps
+}
+
+/// A string equal to what a param was typed as, stored as that param. Outside typing, a string that holds
+/// it as a quoted or `=` value (a selector like `input[value="b"]`) becomes a template of text and params,
+/// or a replay would pick the recorded choice; a bare number elsewhere (`nth-child(2)`) is left alone.
+func asParam(_ value: Any, _ typed: [String: String], templates: Bool) -> Any {
+    guard let text = value as? String else { return value }
+    for (name, typedValue) in typed where typedValue == text { return ["param": name] }
+    let words = typed.filter { !$0.value.isEmpty }.sorted { $0.value.count > $1.value.count }
+    guard templates, !words.isEmpty, let regex = try? NSRegularExpression(
+        pattern: "(?<=[=\"'])(" + words.map { NSRegularExpression.escapedPattern(for: $0.value) }.joined(separator: "|") + ")(?=[\"'\\]]|$)")
+    else { return value }
+    let whole = text as NSString
+    var parts: [Any] = [], at = 0
+    for match in regex.matches(in: text, range: NSRange(location: 0, length: whole.length)) {
+        guard let name = words.first(where: { $0.value == whole.substring(with: match.range) })?.key else { continue }
+        if match.range.location > at { parts.append(whole.substring(with: NSRange(location: at, length: match.range.location - at))) }
+        parts.append(["param": name])
+        at = match.range.location + match.range.length
+    }
+    if parts.isEmpty { return value }
+    if at < whole.length { parts.append(whole.substring(from: at)) }
+    return ["template": parts]
+}
+
+/// Whether a fill, type or select still holds a value the store may not hold: a string, or a string in --values.
+func typedLeft(_ args: [String: Any]) -> Bool {
+    for key in ["value", "text"] where args[key] is String { return true }
+    return (args["values"] as? [Any] ?? []).contains { $0 is String }
+}
+
+/// What the caller typed into each param: the last input event for the field of that name, as a string.
+func typedValues(_ events: [[String: Any]], _ names: [String]) -> [String: String] {
+    var typed: [String: String] = [:]
+    for event in events where event["kind"] as? String == "input" {
+        guard let field = event["field"] as? String, names.contains(field), let value = event["value"] else { continue }
+        typed[field] = "\(value)"  // events are in order, so a field typed twice keeps its last value
+    }
+    return typed
 }
 
 func validName(_ name: String) -> Bool {
@@ -90,9 +146,11 @@ function summarize(result) {
 }
 """#
 
-/// The scheme, host and port of the first request event's URL: the site a program runs against.
+/// The scheme, host and port of the first http request event's URL: the site a program runs against. A
+/// blank tab posts about:blank before its first page, which is no site.
 func originOf(_ events: [[String: Any]]) -> String? {
-    guard let url = events.first(where: { $0["kind"] as? String == "request" })?["url"] as? String,
+    let posted = { (event: [String: Any]) in (event["url"] as? String ?? "").hasPrefix("http") }
+    guard let url = events.first(where: { $0["kind"] as? String == "request" && posted($0) })?["url"] as? String,
           let parts = URLComponents(string: url) else { return nil }
     var origin = "\(parts.scheme ?? "http")://\(parts.host ?? "")"
     if let port = parts.port { origin += ":\(port)" }
@@ -145,6 +203,9 @@ func stopRecording(_ tab: Tab, _ name: String, _ reply: @escaping Reply) {
         var program = outcome["program"] as? [String: Any] ?? [:]
         program["name"] = name
         program["created"] = createdStamp.string(from: Date())
+        let declared = (program["params"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        let replay = replayOf(recording.commands, typedValues(events, declared))
+        if let replay { program["replay"] = replay }
         var all: Programs
         do { all = try readPrograms() } catch { return reply(.failure(readFailure(error))) }
         var saved = all[recording.site] ?? [:]
@@ -157,8 +218,10 @@ func stopRecording(_ tab: Tab, _ name: String, _ reply: @escaping Reply) {
         let params = summary["params"] as? [[String: Any]] ?? []
         let steps = summary["steps"] as? [[String: Any]] ?? []
         let writes = steps.filter { $0["kind"] as? String == "write" }.count
+        let kept = replay == nil ? "; no replay is kept: a value was typed that is not a param" : ""
+        let names = params.map { $0["name"] as? String ?? "" }.joined(separator: ", ")
         reply(.success(["ok": true, "site": recording.site, "name": name, "params": params, "steps": steps,
-                        "text": "compiled \(name): \(steps.count) steps (\(writes) writes); params: \(params.map { $0["name"] as? String ?? "" }.joined(separator: ", "))"]))
+                        "text": "compiled \(name): \(steps.count) steps (\(writes) writes); params: \(names)\(kept)"]))
     }
 }
 
@@ -185,6 +248,56 @@ func runReply(_ outcome: [String: Any], commit: Bool) -> [String: Any] {
     var reply = outcome
     reply["text"] = lines.joined(separator: "\n")
     return reply
+}
+
+/// A recorded argument stored as `{"param": NAME}` takes the caller's value for that param.
+func withParams(_ value: Any, _ params: [String: Any]) -> Any {
+    if let dict = value as? [String: Any], let name = dict["param"] as? String { return params[name] ?? NSNull() }
+    if let dict = value as? [String: Any], let parts = dict["template"] as? [Any] {
+        return parts.map { part in withParams(part, params) }.map { "\($0)" }.joined()
+    }
+    if let list = value as? [Any] { return list.map { withParams($0, params) } }
+    return value
+}
+
+/// Runs the replay's commands one by one through the runtime on `tab`, so the browser does the errand the
+/// way it was recorded; `done` gets the first command that failed.
+func replaySteps(_ engine: Engine, _ tab: Tab, _ steps: [[String: Any]], _ params: [String: Any],
+                 _ done: @escaping (UmbraError?) -> Void) {
+    guard let step = steps.first else { return done(nil) }
+    var values: [String: Any] = ["tab": tab.name]
+    for (key, value) in step["args"] as? [String: Any] ?? [:] { values[key] = withParams(value, params) }
+    engine.runtime.run(command: step["command"] as? String ?? "", args: values) { result in
+        if case .failure(let error) = result { return done(error) }
+        replaySteps(engine, tab, Array(steps.dropFirst()), params, done)
+    }
+}
+
+/// Heal (docs/compile/SPEC.md): the compiled run failed before it sent a write, so the browser still knows
+/// the errand. Its recording is replayed in a tab of its own, recorded again, and compiled under the same
+/// name; `finish` gets the new program's summary, or the replay's own failure.
+func heal(_ engine: Engine, _ site: String, _ name: String, _ replay: [[String: Any]], _ params: [String: Any],
+          _ reason: String, _ operation: String?, _ finish: @escaping Reply) {
+    if let error = engine.runtime.admissionError(newTab: true) { return finish(.failure(error)) }
+    let tab = engine.open(name: "heal-\(UUID().uuidString.prefix(6))", select: false)
+    engine.runtime.trackScratch(tab, operation: operation)
+    startRecording(tab, site) { _ in
+        replaySteps(engine, tab, replay, params) { stopped in
+            if let stopped {
+                engine.close(tab)
+                return finish(.failure(UmbraError(4, "the run failed: \(reason)\nthe replay stopped: \(stopped.message)")))
+            }
+            stopRecording(tab, name) { compiled in
+                engine.close(tab)
+                guard case .success(let value) = compiled else {
+                    if case .failure(let error) = compiled { return finish(.failure(error)) }
+                    return
+                }
+                finish(.success(["ok": true, "sent": true, "healed": true, "reason": reason, "steps": value["steps"] ?? [],
+                                 "text": "healed \(name): the run failed (\(reason)); its recording was replayed and compiled again; \(value["text"] ?? "")"]))
+            }
+        }
+    }
 }
 
 func compileCommands() -> [Command] {
@@ -287,7 +400,16 @@ func compileCommands() -> [Command] {
                         return finish(.failure(UmbraError(4, "the run answered nothing")))
                     }
                     guard outcome["ok"] as? Bool == true else {
-                        return finish(.failure(UmbraError(4, outcome["error"] as? String ?? "the run failed")))
+                        let why = outcome["error"] as? String ?? "the run failed"
+                        let replay = program["replay"] as? [[String: Any]]
+                        // A run that sent no write has not submitted twice, so its recording can be replayed.
+                        guard commit, outcome["wrote"] as? Bool != true, let steps = replay, !steps.isEmpty else {
+                            let hint = commit || replay == nil
+                                ? "" : "; a --commit run would replay the recording and compile it again"
+                            return finish(.failure(UmbraError(4, why + hint)))
+                        }
+                        heal(engine, site, name, steps, params, why, args.operation, finish)
+                        return
                     }
                     finish(.success(runReply(outcome, commit: commit)))
                 }

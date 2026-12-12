@@ -236,8 +236,14 @@ def p4_api(h):
     h.reply(200, '{"ok": true}', 'application/json')
 
 
+NONCE = ['/api/nonce']  # /__evolve moves it, and the vote page's script with it
+
+
 @add('/api/nonce')
+@add('/api/v2/nonce')
 def nonce(h):
+    if h.req.path != NONCE[0]:
+        return h.reply(404, '{"error": "not found"}', 'application/json')
     if guard(h, api=True) is None:
         return
     n = tok()
@@ -259,7 +265,7 @@ document.getElementById('vote').addEventListener('click', async () => {
 """
     page = ('<!doctype html><title>Vote</title><input type="radio" name="choice" value="a">a'
             + '<input type="radio" name="choice" value="b">b<input type="radio" name="choice" value="c">c'
-            + '<button id="vote">Vote</button><p id="out"></p><script>' + js + '</script>')
+            + '<button id="vote">Vote</button><p id="out"></p><script>' + js.replace('/api/nonce', NONCE[0]) + '</script>')
     h.reply(200, page)
 
 
@@ -508,7 +514,9 @@ def rotate(h):
 
 @add('/__evolve')
 def evolve(h):
-    P1_TOKEN[0] = 'csrf_token' if h.req.query.get('to', '1') == '1' else 'authenticity_token'
+    evolved = h.req.query.get('to', '1') == '1'
+    P1_TOKEN[0] = 'csrf_token' if evolved else 'authenticity_token'
+    NONCE[0] = '/api/v2/nonce' if evolved else '/api/nonce'
     h.reply(200, '{"ok": true}', 'application/json')
 
 

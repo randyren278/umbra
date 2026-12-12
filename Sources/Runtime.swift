@@ -27,6 +27,15 @@ private final class MemoryHeadroom {
     }
 }
 
+/// A command's own arguments, as a compile recording keeps them: the runtime's plumbing (a request id, the
+/// tab it acts on, ownership, a deadline) is not part of what the agent chose to do.
+func replayArgs(_ values: [String: Any]) -> [String: Any] {
+    let plumbing = ["request", "tab", "agent", "task", "deadline"]
+    var args: [String: Any] = [:]
+    for (key, value) in values where !key.hasPrefix("_") && !plumbing.contains(key) { args[key] = value }
+    return args
+}
+
 final class Runtime {
     struct Lease {
         let agent: String
@@ -281,6 +290,10 @@ final class Runtime {
             value["recovered"] = why
             if let text = value["text"] as? String { value["text"] = text + "\n(recovered: \(why))" }
             answer = .success(value)
+        }
+        if case .success = answer, let tab = job.tab, job.command.name != "compile",
+           let recording = tab.extras["compile"] as? CompileRecording {
+            recording.commands.append(["command": job.command.name, "args": replayArgs(job.args.values)])
         }
         job.timer?.setEventHandler {}; job.timer?.cancel(); job.timer = nil
         finishing += 1
