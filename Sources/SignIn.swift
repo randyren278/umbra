@@ -2415,8 +2415,11 @@ func signInCommands() -> [Command] {
             }
             // An account being added may be named by its address or a well-known name: find its login page first.
             guard args.string("save") != nil, names.count == 1 else { return go(names, nil) }
-            // A listed site's name means that site, which --save refuses: never a bare name to look up on the web.
-            if ((try? readSites(file)) ?? []).contains(where: { $0.name.caseInsensitiveCompare(names[0]) == .orderedSame }) { return go(names, nil) }
+            // A listed site, by its name, its address or a bare name for it ("github"), is one --save refuses:
+            // never a page to look up on the web.
+            let listed = (try? readSites(file)) ?? []
+            if listed.contains(where: { $0.name.caseInsensitiveCompare(names[0]) == .orderedSame }) { return go(names, nil) }
+            if let url = LoginPage.address(names[0], used: listed.map(\.domain)), listed.contains(where: { $0.owns(url) }) { return go([url.absoluteString], nil) }
             LoginPage.find(names[0], used: Habits.sites().sorted { $0.uses > $1.uses }.map(\.address), still: active) { go([$0.link], $0.site) }
         },
         Command(name: "sign-out", help: "Remove a site's cookies from this profile, so its next sign-in starts fresh. The person's sign-in is gone afterwards: ask them first.",
