@@ -96,7 +96,7 @@ the orchestrator's own (a sandboxed test run whose cleanup crashed), one of Qwen
 **I touched your default profile once, at 02:54.** Reviewing T12 I ran the held-out shop's `check.py`
 from my own shell, which sets no `UMBRA_PROFILE` (Qwen's sandboxed shell does). For 4 seconds a daemon
 on the default profile opened only `http://127.0.0.1:59348` pages, then stopped. It most likely left
-that test shop's localhost cookies (`sid`, `csrftoken`, `XSRF`-style test tokens: no real site) in the
+that test shop's localhost cookies (`sid` and `csrftoken`, random test values for 127.0.0.1) in the
 default store, and lines in `activity.jsonl` and `usage.jsonl`. No public site was visited, no cookie
 was read, and no default daemon was running before, so no live job lost it. I did not touch the profile
 again to clean up: whether to clear 127.0.0.1 cookies from it is your call. The script now refuses to
