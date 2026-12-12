@@ -17,7 +17,9 @@ async function runProgram(program, params, commit) {
     return (keys === 'param' && typeof b.param === 'string') || (keys === 'const' && prim(b.const))
       || (keys === 'cookie' && typeof b.cookie === 'string') || (keys === 'now' && (b.now === 's' || b.now === 'ms'))
       || (keys === 'uuid' && b.uuid === true) || (keys === 'sign' && prim(b.sign) === false)
-      || (['around,from', 'from,json', 'from,html'].includes(keys) && typeof b.from === 'string');
+      || (['around,from', 'from,json', 'from,html'].includes(keys) && typeof b.from === 'string')
+      || (['around,from,prefix', 'from,json,prefix', 'from,html,prefix'].includes(keys) && typeof b.from === 'string'
+          && typeof b.prefix === 'string');
   };
   const str = v => typeof v === 'string' ? v : JSON.stringify(v);
 
@@ -67,7 +69,11 @@ async function runProgram(program, params, commit) {
     if ('uuid' in b) return crypto.randomUUID();
     if ('now' in b) return b.now === 's' ? Math.floor(Date.now() / 1000) : Date.now();
     if ('cookie' in b) return cookieValue(b.cookie);
-    if ('from' in b) return fromValue(b);
+    if ('from' in b) {
+      const value = fromValue(b);
+      // A dry run of a write may leave a binding in place; only a resolved value takes the prefix.
+      return isBinding(value) || !b.prefix ? value : b.prefix + value;
+    }
     throw new Error('unknown binding');
   }
 

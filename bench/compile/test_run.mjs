@@ -17,6 +17,20 @@ const step = body => ({ program: { origin: 'http://127.0.0.1:1', params: [{ name
   { id: 'w', kind: 'write', method: 'POST', url: { path: ['api', 'move'], query: [] }, headers: [], body: { type: 'json', value: body } }] } });
 
 const tests = {
+  'a prefix is put back in front of a resolved from value': async () => {
+    const program = { origin: 'http://127.0.0.1:1', params: [], steps: [
+      { id: 'r', kind: 'source', method: 'POST', url: { path: ['api', 'token'], query: [] }, headers: [],
+        body: { type: 'json', value: {} } },
+      { id: 'w', kind: 'write', method: 'POST', url: { path: ['api', 'order'], query: [] },
+        headers: [['Authorization', { from: 'r', json: ['access_token'], prefix: 'Bearer ' }]], body: { type: 'json', value: {} } }] };
+    globalThis.fetch = async (url, init) => {
+      sent.push({ url, ...init });
+      return { type: 'basic', status: 200, text: async () => '{"access_token":"tk_1"}' };
+    };
+    const out = await runProgram(program, {}, true);
+    assert.equal(out.ok, true, out.error);
+    assert.equal(sent.at(-1).headers.Authorization, 'Bearer tk_1');
+  },
   'a body key named from or const is data, not a binding': async () => {
     const { program } = step({ from: { param: 'who' }, to: { const: 'bob' }, const: { const: 3 }, note: { cookie: { const: 'x' } } });
     const out = await runProgram(program, { who: 'alice' }, true);
@@ -25,6 +39,7 @@ const tests = {
   },
   'a dry run sends nothing and shows each bound field of a JSON body': async () => {
     sent.length = 0;
+    globalThis.fetch = async (url, init) => { sent.push({ url, ...init }); return { type: 'basic', status: 200, text: async () => '{"ok": true}' }; };
     const { program } = step({ from: { param: 'who' }, deep: [{ const: 1 }, { uuid: true }] });
     const out = await runProgram(program, { who: 'alice' }, false);
     assert.equal(sent.length, 0);

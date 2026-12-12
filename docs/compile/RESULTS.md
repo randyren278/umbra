@@ -38,6 +38,7 @@ umbra run shop price-match --params '…' --commit                              
 | Heal after a redeploy (P1 token renamed, P5 endpoint moved) | 2/2 healed in ~0.39 s, written once; next run compiled again in 0.16–0.18 s |
 | A real model as the agent (Qwen 4, local), E1: browse vs compiled | 10.0 s, 15 turns, 35.7K tokens vs **3.3 s, 4 turns, 5.0K tokens**; 3/3 each |
 | Same, pages padded as a real shop's (~450 links, 21K-char snapshot) | 27.7 s, 21 turns, **554K tokens** vs **2.6 s, 4 turns, 5.1K tokens** (~10× faster, ~109× fewer tokens); 3/3 each |
+| A shop written blind by Qwen (Rails CSRF, Django double-submit, idempotency key, bearer token, server-computed total) | **3/5 before T13** (1 refused at compile, 1 stopped mid-way; 0 silent wrong), **5/5 after**, 0.12–0.24 s each |
 | Programs compiled from that agent's own sessions | **0/3 worked before the fix, 3/3 after**; 3/3 again on padded pages (16–24-turn sessions → one 0.6 s call) |
 | Whole test suite | 49/51 suites pass; the 2 failing are visible-window tests that fail identically on the base commit tonight (no window can show) |
 

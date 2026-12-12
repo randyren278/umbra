@@ -273,3 +273,21 @@ compiled, run in a fresh daemon with other values:
 total of 35 is a stale constant; a shop that trusted the client's total would have taken the wrong one).
 H5 is why "stopped mid-way" is its own outcome now: a failure after earlier writes is not "safe".
 T13 fixes both, with the held-out shop hidden from Qwen again.
+
+### T13: the two held-out gaps (Qwen, 140 s, 17 turns; held-out shop hidden)
+
+`bind()` now (a) traces a value under 4 characters only to a JSON leaf under the same key with the
+same type (`total` → `total`, 35 not "35"), and (b) splits a credential header at its scheme
+(`Bearer <token>`) and binds the token `from` its source with `prefix: "Bearer "`; the runner puts the
+prefix back. Review: Qwen applied the scheme split to every two-word string (a constant note "Ship
+today" picked up an `around` provenance from a page that said "We ship today"); restricted to
+credential-named fields, with a test that fails without the restriction. The compiler's audit check
+rejected the three-key `{from, json, prefix}` shape and the runner accepted a pathless `{from, prefix}`;
+both made exact. 5 orchestrator lines. Compiler tests 26/26, runner 3/3, test_compile, goldens, MCP
+conformance, make check: all pass. Original harness: P 6/6, idiot index 1.24, both heals scored.
+
+**Held-out shop after T13: 5/5 scored**, 0.12–0.24 s each, no page loaded: H4's Authorization `from`
+the token endpoint with its prefix, H5's total `from` the shipping answer. Honest limit: the shop is
+no longer held out. I saw its errands while diagnosing, and the fixes were written for the two
+patterns it exposed (as general rules, tested on synthetic recordings, with the shop hidden from Qwen).
+The next held-out site is the real test.

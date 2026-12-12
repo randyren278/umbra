@@ -1,0 +1,100 @@
+[
+ {
+  "errand": "h1",
+  "params": [
+   "bio"
+  ],
+  "steps": [
+   "GET /h1/profile ",
+   "PATCH /api/h1/profile body.bio=param header.Content-Type=const header.X-CSRF-Token=from"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.174,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "h1",
+    "bio": "Left at six, back at nine."
+   }
+  ],
+  "outcome": "scored"
+ },
+ {
+  "errand": "h2",
+  "params": [
+   "message",
+   "subject"
+  ],
+  "steps": [
+   "GET /h2/contact ",
+   "POST /h2/contact body.csrfmiddlewaretoken=from body.message=param body.subject=param"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.176,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "h2",
+    "subject": "Wrong label",
+    "message": "Box 12 is labelled for box 13."
+   }
+  ],
+  "outcome": "scored"
+ },
+ {
+  "errand": "h3",
+  "params": [
+   "qty",
+   "sku"
+  ],
+  "steps": [
+   "POST /api/h3/orders body.qty=param body.sku=param header.Content-Type=const header.Idempotency-Key=uuid"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.117,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "h3",
+    "sku": "NOTE-3",
+    "qty": 5
+   }
+  ],
+  "outcome": "scored"
+ },
+ {
+  "errand": "h4",
+  "outcome": "refused",
+  "why": "{\"error\":{\"code\":4,\"errors\":[{\"field\":\"Authorization\",\"reason\":\"a constant value in Authorization looks like a credential, so its provenance was missed\",\"step\":\"plpmvl0qgmhq3\"}],\"message\":\"compile failed:\\nplpmvl0qgmhq3 Authorization: a constant value in Authorization looks like a credential, so its provenance was missed\"}}"
+ },
+ {
+  "errand": "h5",
+  "params": [
+   "address",
+   "item",
+   "qty"
+  ],
+  "steps": [
+   "POST /api/h5/cart body.item=param body.qty=param header.Content-Type=const",
+   "POST /api/h5/cart/{}/shipping body.address=param header.Content-Type=const path.3=from",
+   "POST /api/h5/cart/{}/place body.total=const header.Content-Type=const path.3=from"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.239,
+  "exit": 4,
+  "error": "{\"error\":{\"code\":4,\"message\":\"step tdy5edsm9mhq4 (POST /api/h5/cart/aca2cca0198/place): HTTP 409, expected 200\u2013299\"}}",
+  "healed": false,
+  "ledger": [],
+  "outcome": "safe failure"
+ }
+]

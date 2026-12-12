@@ -1,6 +1,6 @@
 # Compile the web: decision run
 
-2026-12-12T02:29:18, 27.2.1 on Mac17,13, Umbra 6ba11e9, 7 timing repeats.
+2026-12-12T03:03:20, 27.2.1 on Mac17,13, Umbra 4560fa2, 7 timing repeats.
 
 ## Method
 
@@ -21,22 +21,22 @@ One throwaway profile (Lane), the fixture shop answering every request 50 ms lat
 
 | Errand | compiled | scored | exit | wall (s) | error |
 |---|---|---|---|---|---|
-| p1 | True | True | 0 | 0.428 |  |
-| p2 | True | True | 0 | 0.123 |  |
-| p3 | True | True | 0 | 0.12 |  |
-| p4 | True | True | 0 | 0.193 |  |
-| p5 | True | True | 0 | 0.149 |  |
-| p6 | True | True | 0 | 0.206 |  |
-| e1 | True | True | 0 | 0.32 |  |
+| p1 | True | True | 0 | 0.431 |  |
+| p2 | True | True | 0 | 0.124 |  |
+| p3 | True | True | 0 | 0.114 |  |
+| p4 | True | True | 0 | 0.188 |  |
+| p5 | True | True | 0 | 0.14 |  |
+| p6 | True | True | 0 | 0.237 |  |
+| e1 | True | True | 0 | 0.325 |  |
 
 ## Timing (E1)
 
 | Arm | median wall (s) | / floor |
 |---|---|---|
-| browser | 1.09 | 4.26 |
-| compiled | 0.33 | 1.28 |
-| floor | 0.25 | 1 |
-| agent_model_s (modeled) | 53.59 | 210.27 |
+| browser | 1.06 | 4.09 |
+| compiled | 0.32 | 1.24 |
+| floor | 0.26 | 1 |
+| agent_model_s (modeled) | 53.56 | 207.27 |
 
 Browser arm issued 15 Umbra commands; 52 s of them are modeled model time.
 
@@ -46,8 +46,8 @@ Same profile and programs, after the runs above: the site redeploys in place (`/
 
 | Errand | healed | heal wall (s) | heal scored | second wall (s) | second scored | second pages | error |
 |---|---|---|---|---|---|---|---|
-| p1 | True | 0.384 | True | 0.181 | True | 0 |  |
-| p5 | True | 0.399 | True | 0.16 | True | 0 |  |
+| p1 | True | 0.386 | True | 0.186 | True | 0 |  |
+| p5 | True | 0.362 | True | 0.173 | True | 0 |  |
 
 ## A real model as the agent
 
@@ -61,7 +61,7 @@ Not run here: a summary of `agent_arm.json` and `agent_arm_learn.json`, written 
 
 ## Decision
 
-P-score 6/6, idiot index 1.28 (limit 10).
+P-score 6/6, idiot index 1.24 (limit 10).
 
 **Decision: Build it for real: deopt, auto-recompile, MCP tools per program.**
 

@@ -101,6 +101,43 @@ function compileProgram(capture) {
     return null;
   }
 
+  // A leaf under the key the value is sent under. Only a short value can be traced this way: its own
+  // key is what makes the match mean something, and the type has to agree too (35 is not "35").
+  function keyPath(name, value, node, path, out) {
+    if (Array.isArray(node)) {
+      for (let i = 0; i < node.length; i++) keyPath(name, value, node[i], path.concat(i), out);
+      return;
+    }
+    if (node !== null && typeof node === 'object') {
+      for (const k of Object.keys(node)) {
+        if (k === name && typeof node[k] === typeof value && String(node[k]) === String(value)) out.push(path.concat(k));
+        keyPath(name, value, node[k], path.concat(k), out);
+      }
+    }
+  }
+
+  function findFromKeyed(name, value, idx) {
+    if (name == null) return null;
+    for (let i = idx - 1; i >= 0; i--) {
+      const e = events[i];
+      if (e.kind !== 'request' || e.response == null) continue;
+      let parsed = null;
+      try { parsed = JSON.parse(e.response); } catch (err) {}
+      if (parsed === null || typeof parsed !== 'object') continue;
+      const out = [];
+      keyPath(name, value, parsed, [], out);
+      if (out.length) return { from: e.id, json: out[0] };
+    }
+    return null;
+  }
+
+  // `Bearer <token>`: the scheme is the site's fixed text, so only the token has provenance and the
+  // runner puts the scheme back in front of it.
+  function schemeSplit(value) {
+    const m = /^([A-Za-z0-9_-]+) (\S{4,})$/.exec(value);
+    return m ? { prefix: m[1] + ' ', token: m[2] } : null;
+  }
+
   function signEvent(sig, idx) {
     for (let i = idx - 1; i >= 0; i--) {
       const e = events[i];
@@ -183,6 +220,16 @@ function compileProgram(capture) {
       const s = String(value);
       if (s.length >= 4) {
         const f = findFrom(s, idx);
+        if (f) return f;
+        if (typeof value === 'string' && name != null && isCredential(name)) {
+          const split = schemeSplit(value);
+          if (split) {
+            const f = findFrom(split.token, idx);
+            if (f) { f.prefix = split.prefix; return f; }
+          }
+        }
+      } else {
+        const f = findFromKeyed(name, value, idx);
         if (f) return f;
       }
     }
@@ -318,6 +365,8 @@ function compileProgram(capture) {
   function isBinding(v) {
     if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
     const keys = Object.keys(v);
+    if (keys[0] === 'from' && typeof v.from === 'string' && ['json', 'html', 'around'].includes(keys[1]))
+      return keys.length === 2 || (keys.length === 3 && keys[2] === 'prefix' && typeof v.prefix === 'string');
     return keys.length === 1 && ((keys[0] === 'const') || (keys[0] === 'param' && typeof v.param === 'string') ||
       (keys[0] === 'cookie' && typeof v.cookie === 'string') || (keys[0] === 'from' && typeof v.from === 'string') ||
       (keys[0] === 'sign' && typeof v.sign === 'object') || (keys[0] === 'now' && (v.now === 's' || v.now === 'ms')) ||

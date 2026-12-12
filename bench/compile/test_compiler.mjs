@@ -22,7 +22,8 @@
 //   step takes a value from. Steps keep capture order; GETs nothing depends on are dropped.
 // binding = {param: NAME} | {const: VALUE} | {cookie: NAME} | {now: 's'|'ms'} | {uuid: true}
 //         | {from: STEP_ID, json: [path...]} | {from: STEP_ID, html: {tag: 'input'|'meta', name: NAME}}
-//         | {from: STEP_ID, around: {before, after}}
+//         | {from: STEP_ID, around: {before, after}}   each may carry prefix: '<scheme> ' when the
+//         value sent was '<scheme> <token>' and only the token has provenance
 //         | {sign: {algorithm, encoding: 'hex', key: {script: URL_PATH, before, after}, data: [part]}}
 //   sign data parts: {text: '...'} | {ref: 'method'} | {ref: 'path'} | {ref: 'body'} | {ref: 'header', name}
 import { readFileSync } from 'node:fs';
@@ -220,6 +221,46 @@ test('E1: the errand compiles to lookup, claim page, three writes; reading the p
   assert.deepEqual(p.params.map(x => x.name), ['number', 'email', 'competitor_url', 'competitor_price']);
   assert.deepEqual(p.params.find(x => x.name === 'competitor_price').type, 'number');
   clean(p, E_TOKEN, E_W1, E_W2, 'randy@example.com', 'DY-1042', '499.99');
+});
+
+test('a short number echoed under the same key comes from the earlier answer', () => {
+  const quote = req('r1', 'POST', '/api/shipping', { body: json({ qty: 2 }), response: '{"total":35}' });
+  const pay = req('w1', 'POST', '/api/pay', { body: json({ total: 35 }), response: '{"ok": true}' });
+  const body = step(compiled({ site: 's', origin: O, events: [quote, pay] }), 'POST', 'api/pay').body;
+  assert.deepEqual(leaf(body, 'total'), { from: 'r1', json: ['total'] });
+});
+
+test('a short number that is not under the same key, or is typed, stays what it is now', () => {
+  const quote = req('r1', 'POST', '/api/shipping', { body: json({ qty: 2 }), response: '{"fee":35}' });
+  const pay = req('w1', 'POST', '/api/pay', { body: json({ total: 35 }), response: '{"ok": true}' });
+  assert.deepEqual(leaf(step(compiled({ site: 's', origin: O, events: [quote, pay] }), 'POST', 'api/pay').body, 'total'), { const: 35 });
+  const typed = step(compiled({ site: 's', origin: O, events: [quote, input('total', '35'), pay] }), 'POST', 'api/pay').body;
+  assert.deepEqual(leaf(typed, 'total'), { param: 'total' });
+});
+
+const BEARER = 'bt_4c8d1e7a9f2b6c';
+test('an Authorization scheme carries its token as a from binding with a prefix', () => {
+  const token = req('r1', 'POST', '/api/token', { body: json({ grant: 'password' }), response: `{"access_token":"${BEARER}","expires_in":60}` });
+  const write = req('w1', 'POST', '/api/order', { headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${BEARER}` },
+    body: json({ sku: 'AW-01' }), response: '{"ok": true}' });
+  const w = step(compiled({ site: 's', origin: O, events: [token, write] }), 'POST', 'api/order');
+  assert.deepEqual(header(w, 'Authorization'), { from: 'r1', json: ['access_token'], prefix: 'Bearer ' });
+  clean(compiled({ site: 's', origin: O, events: [token, write] }), BEARER);
+});
+
+test('only a credential header is split at its scheme: two words of body text are not', () => {
+  const page = req('r1', 'GET', '/page', { response: '<p>We ship today</p>' });
+  const write = req('w1', 'POST', '/api/note', { headers: { 'Content-Type': 'application/json' },
+    body: json({ note: 'Ship today' }), response: '{"ok": true}' });
+  const w = step(compiled({ site: 's', origin: O, events: [page, write] }), 'POST', 'api/note');
+  assert.deepEqual(w.body.value.note, { const: 'Ship today' });
+});
+
+test('a scheme whose token is seen nowhere still fails the compile', () => {
+  const write = req('w1', 'POST', '/api/order', { headers: { Authorization: `Bearer ${BEARER}` }, body: json({ sku: 'AW-01' }), response: '{"ok": true}' });
+  const r = compileProgram({ site: 's', origin: O, events: [write] });
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some(e => e.field === 'Authorization' && /credential/i.test(e.reason)), JSON.stringify(r.errors));
 });
 
 test('a credential-named constant fails the compile for that field', () => {
