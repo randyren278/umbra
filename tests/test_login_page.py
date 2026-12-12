@@ -98,6 +98,32 @@ class LoginPageTests(unittest.TestCase):
         self.assertEqual(json.loads(sites.read_text()), [])
         self.assertEqual(self.srv.requests('/late-login'), [])
 
+    def test_c_a_sign_in_link_drawn_by_scripts_is_found(self):
+        # No sign-in link in the HTML: the page's script draws the header a moment after it loads.
+        self.srv.route('/')(lambda h: h.reply(200, '<title>Members</title><header id=bar></header><script>'
+                                                   'setTimeout(() => bar.innerHTML = \'<a href="/members/sign_in">Log in</a>\', 400)</script>'))
+        self.srv.page('/members/sign_in', '<title>Sign in</title><input type=password>')
+        _, saved = self.save(self.srv.url('/'))
+        self.assertEqual(saved, [{'name': 'Shop', 'domain': '127.0.0.1', 'login': self.srv.url('/members/sign_in')}])
+
+    def test_e_a_sign_in_link_to_a_missing_page_starts_at_the_home_page(self):
+        self.srv.route('/')(lambda h: h.reply(200, '<title>Shop</title><a href="/gone/login">Sign in</a>'))
+        self.srv.route('/gone/login')(lambda h: h.reply(404, '<title>Not found</title>'))
+        _, saved = self.save(self.srv.url('/'))
+        self.assertEqual(saved, [{'name': 'Shop', 'domain': '127.0.0.1', 'login': self.srv.url('/')}])
+        self.assertEqual(len(self.srv.requests('/gone/login')), 1)
+
+    def test_d_looking_at_a_home_page_keeps_none_of_its_cookies(self):
+        self.srv.route('/')(lambda h: h.reply(200, '<title>Shop</title><a href="/login">Sign in</a>',
+                                              headers=[('Set-Cookie', 'tracker=1; Path=/; Max-Age=3600')]))
+        self.srv.page('/login', '<title>Sign in</title><input type=password>')  # what the sign-in window opens, cookie-free
+        _, saved = self.save(self.srv.url('/'))
+        self.assertEqual(saved[0]['login'], self.srv.url('/login'))
+        self.assertGreaterEqual(len(self.srv.requests('/')), 1)
+        cookies = subprocess.run([BINARY, 'cookies', '--json'], env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(cookies.returncode, 0, cookies.stderr)
+        self.assertNotIn('tracker', [c['name'] for c in json.loads(cookies.stdout)['cookies']])
+
     def test_shared_providers_are_refused_however_typed(self):
         for address in ('https://okta.com/', 'https://auth0.com/', 'https://login.microsoft.com/', 'https://accounts.google.com./', 'https://acme.okta.com/'):
             done, saved = self.save(address)

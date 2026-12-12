@@ -1241,6 +1241,23 @@ class SignInWindowTests(SessionCase):
         self.assertEqual(r.text, 'Learnt: signed in\n')
         self.assertEqual(self.logins(), ['/login-learn'])
 
+    def test_done_shows_the_sites_at_once_while_the_check_runs(self):
+        # With no cookie learned, the check watches the login page for seconds; the window must not
+        # sit empty meanwhile.
+        self.sites = base.write_sites([])
+        self.srv.page('/login-slow', '<title>Sign in</title><input type=password>')
+        proc = base.spawn('sign-in', self.srv.url('/login-slow'), '--save', 'Slow', profile=self.profile, sites=self.sites)
+        self.addCleanup(lambda: proc.poll() is None and proc.kill())
+        self.srv.wait_for('/login-slow')
+        time.sleep(0.5)
+        [pid] = daemon_pids(self.profile)
+        pressed = press(pid, 'Done')
+        if pressed is None:
+            self.skipTest('pressing Done needs the Accessibility permission for this terminal')
+        self.assertTrue(pressed, 'no Done button')
+        self.assertTrue(wait_for(lambda: ('AXStaticText', 'Checking…') in (texts(pid) or []), 1.5), texts(pid))
+        proc.communicate(timeout=30)
+
     def test_an_account_added_by_its_address_starts_at_its_sign_in(self):
         # The person types the site's address: Umbra opens the sign-in its home page links to, or the
         # home page when that is where signing in starts. The domain is always the site's.

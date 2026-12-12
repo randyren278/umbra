@@ -9,13 +9,17 @@ private let agentsDir = environment["UMBRA_AGENTS"].map { URL(fileURLWithPath: $
 let agentSuffix = profile.map { "." + $0.replacingOccurrences(of: "/", with: "_") } ?? ""
 
 enum Habits {
-    /// After a command succeeded: the page it opened (origin and path), with the time.
+    /// After a command succeeded: the page it opened (origin and path), with the time; or a sign-in page
+    /// any other command landed on (back, reload…), marked with the command, as no page was opened.
     static func note(_ command: String, _ args: Args, _ result: [String: Any]) {
-        guard command == "open", args.string("_parent") == nil,
+        let wall = result["signInWall"] as? Bool == true
+        guard command == "open" || wall, args.string("_parent") == nil,
               let url = URL(string: result["url"] as? String ?? ""), let host = url.host, let scheme = url.scheme else { return }
-        let entry: [String: Any] = ["t": Int(Date().timeIntervalSince1970),  // no query, fragment or content
+        var entry: [String: Any] = ["t": Int(Date().timeIntervalSince1970),  // no query, fragment or content
                                     "site": "\(scheme)://\(host)" + (url.port.map { ":\($0)" } ?? ""),
                                     "path": url.path.isEmpty ? "/" : "/" + url.path.split(separator: "/").map { token($0) ? "*" : String($0) }.joined(separator: "/")]
+        if wall { entry["wall"] = true }  // a sign-in stood in the agent's way
+        if command != "open" { entry["by"] = command }
         guard var data = try? JSONSerialization.data(withJSONObject: entry, options: [.withoutEscapingSlashes]) else { return }
         data.append(10)
         if let size = (try? FileManager.default.attributesOfItem(atPath: usageFile.path)[.size] as? NSNumber)?.intValue, size > 1_048_576,
@@ -31,10 +35,34 @@ enum Habits {
         }
     }
 
-    static func entries() -> [[String: Any]] {
+    /// When the log last changed, so a page that shows it reads it again only then.
+    static var changed: Date? { (try? FileManager.default.attributesOfItem(atPath: usageFile.path))?[.modificationDate] as? Date }
+
+    /// The pages opened, for warming and the Habits page.
+    static func entries() -> [[String: Any]] { log().filter { $0["by"] == nil } }
+
+    private static func log() -> [[String: Any]] {
         ((try? String(contentsOf: usageFile, encoding: .utf8)) ?? "").split(separator: "\n").compactMap {
             (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any]
         }
+    }
+
+    /// Every site agents opened, by host (no "www."): its address as last opened (an https site's is
+    /// its host), how often, how often a sign-in page stood in the way and when last, and when last
+    /// opened. Add Account suggests the ones that aren't accounts yet.
+    static func sites() -> [(host: String, address: String, uses: Int, walls: Int, walled: Double, last: Double)] {
+        var by: [String: (address: String, uses: Int, walls: Int, walled: Double, last: Double)] = [:]
+        for e in log() {
+            guard let site = e["site"] as? String, var host = URL(string: site)?.host?.lowercased(), let t = e["t"] as? Double else { continue }
+            if host.hasPrefix("www.") { host.removeFirst(4) }
+            var seen = by[host] ?? ("", 0, 0, 0, 0)
+            seen.uses += 1
+            if e["wall"] as? Bool == true { seen.walls += 1; seen.walled = max(seen.walled, t) }
+            if t >= seen.last { seen.address = site.hasPrefix("https://") && !site.dropFirst(8).contains(":") ? host : site }
+            seen.last = max(seen.last, t)
+            by[host] = seen
+        }
+        return by.map { ($0.key, $0.value.address, $0.value.uses, $0.value.walls, $0.value.walled, $0.value.last) }
     }
 
     /// Sites used at least `least` times within an hour either side of `hour`, most used first.

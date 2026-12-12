@@ -1,28 +1,9 @@
 // Where a new account's sign-in starts, from what a person types in Add Account or `sign-in --save`:
-// a well-known site's login page by its name or address; a link with a path, as it is; and for a
-// site's bare address, the sign-in its home page links to, found as Logo finds icons (no cookies).
-import Foundation
+// a link with a path, as it is; and for a site's address (or a bare name, taken as name.com), the
+// sign-in its home page links to once its scripts have run, looked at with no cookies kept.
+import WebKit
 
 enum LoginPage {
-    /// Sites whose login pages are well known (several build theirs with scripts, out of reach of a
-    /// plain fetch), offered as the person types.
-    static let known: [(name: String, login: String)] = [
-        ("GitHub", "https://github.com/login"), ("GitLab", "https://gitlab.com/users/sign_in"),
-        ("LinkedIn", "https://www.linkedin.com/login"), ("X", "https://x.com/i/flow/login"),
-        ("Instagram", "https://www.instagram.com/accounts/login/"), ("Facebook", "https://www.facebook.com/login/"),
-        ("Reddit", "https://www.reddit.com/login/"), ("Pinterest", "https://www.pinterest.com/login/"),
-        ("Tumblr", "https://www.tumblr.com/login"), ("Twitch", "https://www.twitch.tv/login"),
-        ("Discord", "https://discord.com/login"), ("Slack", "https://slack.com/signin"),
-        ("Notion", "https://www.notion.so/login"), ("Figma", "https://www.figma.com/login"),
-        ("Linear", "https://linear.app/login"), ("Vercel", "https://vercel.com/login"),
-        ("Dropbox", "https://www.dropbox.com/login"), ("Canva", "https://www.canva.com/login"),
-        ("Medium", "https://medium.com/m/signin"), ("Substack", "https://substack.com/sign-in"),
-        ("Stack Overflow", "https://stackoverflow.com/users/login"), ("Hacker News", "https://news.ycombinator.com/login"),
-        ("Kaggle", "https://www.kaggle.com/account/login"), ("Hugging Face", "https://huggingface.co/login"),
-        ("ChatGPT", "https://chatgpt.com/auth/login"), ("Claude", "https://claude.ai/login"),
-        ("Netflix", "https://www.netflix.com/login"), ("Airbnb", "https://www.airbnb.com/login"),
-    ]
-
     /// Sign-in pages many sites send people to: the account is the site's, not theirs.
     static let shared = ["accounts.google.com", "login.microsoftonline.com", "login.microsoft.com", "login.live.com", "appleid.apple.com",
                          "idmsa.apple.com", ".okta.com", ".auth0.com", ".onelogin.com", ".duosecurity.com"]
@@ -43,35 +24,61 @@ enum LoginPage {
     }
 
     /// What to add: the link the sign-in opens, the site it is for (when that isn't the link's own
-    /// host), a well-known name, and whether a home page was searched in vain.
+    /// host), what the site calls itself, and whether a home page was searched in vain.
     struct Found { var link: String, site: String? = nil, name: String? = nil, missed = false }
 
-    /// The well-known site the text names, by name ("github") or address ("github.com").
-    static func lookup(_ text: String) -> (name: String, login: String)? {
+    /// The address typed text means: a bare name is a site agents used by that name ("bbc" →
+    /// bbc.co.uk), else its .com.
+    static func address(_ text: String, used: [String] = []) -> URL? {
         let text = text.trimmingCharacters(in: .whitespaces)
-        if let hit = known.first(where: { $0.name.caseInsensitiveCompare(text) == .orderedSame }) { return hit }
-        guard let url = webLink(text), url.path.trimmingCharacters(in: ["/"]).isEmpty, let host = url.host?.lowercased() else { return nil }
-        return known.first { URL(string: $0.login)?.host.map(bare) == bare(host) }
+        guard bareName(text) else { return webLink(text) }
+        let name = text.lowercased()
+        if let site = used.lazy.compactMap(webLink).first(where: { $0.host?.split(separator: ".").first.map(String.init) == name }) { return site }
+        return URL(string: "https://\(name).com/")
     }
 
-    /// Calls `done` on the main thread with where the sign-in should start.
-    static func find(_ text: String, done: @escaping (Found) -> Void) {
-        if let hit = lookup(text) { return done(Found(link: hit.login, name: hit.name)) }
-        guard let url = webLink(text), let host = url.host?.lowercased() else { return done(Found(link: text)) }
+    static func bareName(_ text: String) -> Bool { text.firstMatch(of: #/^[A-Za-z0-9][A-Za-z0-9-]*$/#) != nil }
+
+    /// Calls `done` on the main thread with where the sign-in should start. `still` says whether the
+    /// answer is still wanted: once it isn't, nothing more is loaded. `used` are addresses agents use,
+    /// most used first, for a bare name.
+    static func find(_ text: String, used: [String] = [], still: @escaping () -> Bool = { true }, done: @escaping (Found) -> Void) {
+        guard let url = address(text, used: used), let host = url.host?.lowercased() else { return done(Found(link: text)) }
         guard !isShared(host), url.path.trimmingCharacters(in: ["/"]).isEmpty, url.query == nil else { return done(Found(link: url.absoluteString)) }
         let site = Site(name: "", domain: bare(host), login: url.absoluteString)
-        Logo.get(url) { data, final in
-            let html = data.map { String(decoding: $0, as: UTF8.self) } ?? ""
+        Look.at(url) { seen in
+            guard let seen else { return done(Found(link: url.absoluteString, site: host, missed: true)) }
+            let name = name(bare(host), [seen.siteName, seen.title])
             // The home page sends people to another host (single sign-on, often a page its scripts
             // build): start at the home page, so sign-on begins afresh each time.
-            if let final, !site.owns(final) { return done(Found(link: url.absoluteString, site: host)) }
+            if !site.owns(seen.url) { return done(Found(link: url.absoluteString, site: host, name: name)) }
             // The home page is the sign-in: start where it does, on the site's own host.
-            if let final, html.firstMatch(of: #/<input\b[^>]*\btype\s*=\s*["']?password/#.ignoresCase()) != nil {
-                return done(Found(link: site.owns(final) ? final.absoluteString : url.absoluteString, site: host))
+            if seen.password { return done(Found(link: seen.url.absoluteString, site: host, name: name)) }
+            guard let link = signIn(in: seen.links, base: seen.url, site) else { return done(Found(link: url.absoluteString, site: host, name: name, missed: true)) }
+            guard still() else { return done(Found(link: link.absoluteString, site: host, name: name)) }
+            // A link to a page that is gone would open an error: start at the home page instead.
+            Look.opens(link) { opens in
+                done(Found(link: (opens ? link : url).absoluteString, site: host, name: name, missed: !opens))
             }
-            let link = signIn(in: html, base: final ?? url, site)
-            done(Found(link: (link ?? url).absoluteString, site: host, missed: link == nil))
         }
+    }
+
+    /// What a site calls itself, in its own spelling ("GitHub", "LinkedIn"): the part of its site name
+    /// or title that spells its domain's main label, else a short site name; nil leaves the host's.
+    static func name(_ domain: String, _ texts: [String]) -> String? {
+        let labels = domain.lowercased().split(separator: ".").map(String.init)
+        guard let first = labels.first else { return nil }
+        let main = labels.count > 2 ? labels.dropLast().last { $0.count > 3 } ?? first : first
+        let letters = { (s: String) in s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        for text in texts {
+            let parts = text.split(whereSeparator: { "|·•–—:-".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }
+            if let part = parts.first(where: { letters($0) == main }) { return part }
+            if let word = text.split(whereSeparator: \.isWhitespace).first(where: { letters(String($0)) == main }) {
+                return String(word).trimmingCharacters(in: .punctuationCharacters)
+            }
+        }
+        let site = texts.first?.trimmingCharacters(in: .whitespaces) ?? ""
+        return site.isEmpty || site.count > 24 ? nil : site
     }
 
     /// The page's likeliest sign-in link: named "Sign in" or "Log in", or pointing at such a path,
@@ -126,4 +133,74 @@ enum LoginPage {
     }
 
     private static func bare(_ host: String) -> String { host.hasPrefix("www.") ? String(host.dropFirst(4)) : host }
+}
+
+/// A home page as a browser sees it once its scripts have drawn it: where it landed, its links,
+/// whether it asks for a password, and what it calls itself. Its own store keeps no cookies, so a
+/// look never leaves a site's trackers in the profile.
+private final class Look: NSObject, WKNavigationDelegate {
+    struct Seen { var url: URL, links: String, password: Bool, title: String, siteName: String }
+    private static var open: Set<Look> = []
+    private let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 900), configuration: configuration(dataStore: .nonPersistent()))
+    private var done: ((Seen?) -> Void)?
+    private var loaded = Date()
+    private var reading = true
+    private var status = 0
+
+    /// Whether a page opens: it answers without an error status and loads.
+    static func opens(_ url: URL, done: @escaping (Bool) -> Void) {
+        at(url, reading: false) { done($0 != nil) }
+    }
+
+    static func at(_ url: URL, reading: Bool = true, done: @escaping (Seen?) -> Void) {
+        let look = Look()
+        open.insert(look)
+        look.reading = reading
+        look.done = done
+        look.web.navigationDelegate = look
+        look.web.load(URLRequest(url: url, timeoutInterval: 10))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { look.finish(nil) }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if navigationResponse.isForMainFrame { status = (navigationResponse.response as? HTTPURLResponse)?.statusCode ?? 0 }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        loaded = Date()
+        guard status < 400, let url = web.url else { return finish(nil) }
+        reading ? read() : finish(Seen(url: url, links: "", password: false, title: "", siteName: ""))
+    }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish(nil) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finish(nil) }
+
+    // Scripts often draw the header, and its sign-in link, a moment after the page loads: look again
+    // for up to 3 s until a sign-in link or a password field shows.
+    private func read() {
+        let script = """
+            const meta = n => document.querySelector(`meta[property="${n}"], meta[name="${n}"]`)?.content || ''
+            const links = [...document.querySelectorAll('a[href]')].map(a => a.outerHTML.slice(0, 2000))
+            return {links: links.join('\\n'), password: !!document.querySelector('input[type=password]'),
+                    title: document.title || '', siteName: meta('og:site_name') || meta('application-name'),
+                    signIn: links.some(l => /log ?in|sign ?in|log ?on|sign ?on/i.test(l))}
+            """
+        web.callAsyncJavaScript(script, in: nil, in: .defaultClient) { [weak self] result in
+            guard let self, done != nil else { return }
+            guard case .success(let value) = result, let page = value as? [String: Any], let url = web.url else { return finish(nil) }
+            let seen = Seen(url: url, links: page["links"] as? String ?? "", password: page["password"] as? Bool ?? false,
+                            title: page["title"] as? String ?? "", siteName: page["siteName"] as? String ?? "")
+            if seen.password || page["signIn"] as? Bool == true || Date().timeIntervalSince(loaded) > 3 { return finish(seen) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.read() }
+        }
+    }
+
+    private func finish(_ seen: Seen?) {
+        guard let done else { return }
+        self.done = nil
+        web.stopLoading()
+        web.navigationDelegate = nil
+        Look.open.remove(self)
+        done(seen)
+    }
 }
