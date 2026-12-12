@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Runs one attempt of a build task on the local model (Qwen 4 through pi) and records what it cost.
 
-    run.py task T1 briefs/T1.md [--resume SESSION] [--minutes 60]   one attempt; prints its id
+    run.py task T1 briefs/T1.md [--resume SESSION] [--minutes 60] [--hide a,b]   one attempt; prints its id
+                                    (--hide: worktree paths the sandbox won't let it read)
     run.py verdict ATTEMPT pass|fail "what the acceptance check said" [--fixed-by-orchestrator N]
     run.py report                                                    ledger -> metrics table (markdown)
 
@@ -96,7 +97,15 @@ def summarize(events, rows):
             'cache_hit': round(sum(r['cached'] for r in rows) / max(1, sum(r['input'] for r in rows)), 3)}
 
 
-def task(name, brief, resume=None, minutes=60):
+def blind(attempt, hide):
+    """lane.sb plus read denials for the worktree paths in `hide`: a held-out task can't see the key."""
+    rules = ' '.join(f'(regex #"{h[3:]}")' if h.startswith('re:') else '(literal "{0}") (subpath "{0}")'.format(ROOT / h) for h in hide)
+    path = RUNS / f'{attempt}.sb'
+    path.write_text((HERE / 'lane.sb').read_text() + f'\n;; held out from this task\n(deny file-read* {rules})\n')
+    return ['sandbox-exec', '-f', str(path)]
+
+
+def task(name, brief, resume=None, minutes=60, hide=()):
     RUNS.mkdir(exist_ok=True)
     n = 1 + sum(1 for line in LEDGER.open() if json.loads(line).get('task') == name and 'attempt' in json.loads(line)) if LEDGER.exists() else 1
     attempt = f'{name}-a{n}'
@@ -107,8 +116,8 @@ def task(name, brief, resume=None, minutes=60):
         'UMBRA_NOTIFY': 'log', 'UMBRA_UPDATES': 'off', 'UMBRA_WELCOME': '0',
         'PATH': f'{HERE / "bin"}:$PATH'}.items())  # the ps shim: the sandbox can't exec setuid /bin/ps
     message = Path(brief).read_text()
-    session_dir = RUNS / 'sessions'
-    args = SANDBOX + [str(PI), '-p', '--model', 'local/qwen4', '--mode', 'json', '--no-extensions', '-e', str(HERE / 'guard.ts'),
+    session_dir = RUNS / ('sessions-' + attempt if hide else 'sessions')  # a blind task can't read the others' sessions
+    args = (blind(attempt, hide) if hide else SANDBOX) + [str(PI), '-p', '--model', 'local/qwen4', '--mode', 'json', '--no-extensions', '-e', str(HERE / 'guard.ts'),
             '--no-skills', '--no-mcp', '--no-prompt-templates', '--agent-dir', str(HERE / 'agent'), '--session-dir', str(session_dir), '--name', attempt]
     if resume:
         args += ['--session', resume]
@@ -176,7 +185,8 @@ if __name__ == '__main__':
     if a[0] == 'task':
         resume = a[a.index('--resume') + 1] if '--resume' in a else None
         minutes = int(a[a.index('--minutes') + 1]) if '--minutes' in a else 60
-        task(a[1], a[2], resume, minutes)
+        hide = a[a.index('--hide') + 1].split(',') if '--hide' in a else ()
+        task(a[1], a[2], resume, minutes, hide)
     elif a[0] == 'verdict':
         fixed = int(a[a.index('--fixed-by-orchestrator') + 1]) if '--fixed-by-orchestrator' in a else 0
         verdict(a[1], a[2], a[3], fixed)
