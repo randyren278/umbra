@@ -87,7 +87,7 @@ NAV_LINKS = ' '.join(f'<a href="{p}">{p}</a>' for p in PAGES)
 def login(h):
     sid = tok()
     SESSIONS[sid] = {'wz': {}}
-    h.redirect('/', 302, [('Set-Cookie', f'sid={sid}; Path=/')])
+    h.redirect('/', 302, [('Set-Cookie', f'sid={sid}; Path=/; Max-Age=86400')])
 
 
 @add('/')
@@ -133,7 +133,7 @@ document.getElementById('save').addEventListener('click', async () => {
 """
     page = ('<!doctype html><title>Settings</title><select id="theme"><option>teal</option><option>rose</option>'
             + '<option>slate</option></select><button id="save">Save</button><p id="out"></p><script>' + js + '</script>')
-    h.reply(200, page, headers=[('Set-Cookie', f'csrf={tok()}; Path=/')])
+    h.reply(200, page, headers=[('Set-Cookie', f'csrf={tok()}; Path=/; Max-Age=86400')])
 
 
 @add('/api/p2/settings')
