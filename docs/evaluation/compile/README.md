@@ -1,6 +1,6 @@
 # Compile the web: decision run
 
-2026-12-12T00:50:04, 27.2.1 on Mac17,13, Umbra 95f28c9, 7 timing repeats.
+2026-12-12T02:29:18, 27.2.1 on Mac17,13, Umbra 6ba11e9, 7 timing repeats.
 
 ## Method
 
@@ -21,24 +21,43 @@ One throwaway profile (Lane), the fixture shop answering every request 50 ms lat
 
 | Errand | compiled | scored | exit | wall (s) | error |
 |---|---|---|---|---|---|
-| p1 | True | True | 0 | 0.42 |  |
-| p2 | True | True | 0 | 0.183 |  |
-| p3 | True | True | 0 | 0.131 |  |
-| p4 | True | True | 0 | 0.182 |  |
-| p5 | True | True | 0 | 0.224 |  |
-| p6 | True | True | 0 | 0.265 |  |
+| p1 | True | True | 0 | 0.428 |  |
+| p2 | True | True | 0 | 0.123 |  |
+| p3 | True | True | 0 | 0.12 |  |
+| p4 | True | True | 0 | 0.193 |  |
+| p5 | True | True | 0 | 0.149 |  |
+| p6 | True | True | 0 | 0.206 |  |
 | e1 | True | True | 0 | 0.32 |  |
 
 ## Timing (E1)
 
 | Arm | median wall (s) | / floor |
 |---|---|---|
-| browser | 1.08 | 4.18 |
+| browser | 1.09 | 4.26 |
 | compiled | 0.33 | 1.28 |
-| floor | 0.26 | 1 |
-| agent_model_s (modeled) | 53.58 | 207.49 |
+| floor | 0.25 | 1 |
+| agent_model_s (modeled) | 53.59 | 210.27 |
 
 Browser arm issued 15 Umbra commands; 52 s of them are modeled model time.
+
+## Healing
+
+Same profile and programs, after the runs above: the site redeploys in place (`/__evolve?to=1`, renaming P1's hidden token and moving P5's nonce endpoint), and each program is run once with its RERUN values (it must heal: replay, recompile, `healed: true`), then run again compiled; the site is reverted with `/__evolve?to=0` either way.
+
+| Errand | healed | heal wall (s) | heal scored | second wall (s) | second scored | second pages | error |
+|---|---|---|---|---|---|---|---|
+| p1 | True | 0.384 | True | 0.181 | True | 0 |  |
+| p5 | True | 0.399 | True | 0.16 | True | 0 |  |
+
+## A real model as the agent
+
+Not run here: a summary of `agent_arm.json` and `agent_arm_learn.json`, written by `bench/compile/agent_arm.py`, in which a real model session drives the fixture shop through Umbra (browse = commands, compiled = one program call, learn = browse and a program compiled from it). Medians per run.
+
+| Arm | runs | ok | median wall (s) | model (s) | turns | Umbra calls | tokens in+cache | tokens out | learned → scored | compiled steps |
+|---|---|---|---|---|---|---|---|---|---|---|
+| browse | 3 | 3/3 | 10.0 | 8.3 | 15.0 | 30.0 | 35709.0 | 1271.0 | - → - | - |
+| compiled | 3 | 3/3 | 3.3 | 2.6 | 4.0 | 3.0 | 5012.0 | 464.0 | - → - | - |
+| learn | 3 | 3/3 | 10.1 | 8.3 | 17.0 | 32.0 | 42653.0 | 1374.0 | 3 → 3 | GET /api/orders → GET /claim → POST /api/claim/start → POST /api/claim/details → POST /api/claim/submit |
 
 ## Decision
 
@@ -50,7 +69,9 @@ P-score 6/6, idiot index 1.28 (limit 10).
 
 - I write both the locks (fixtures) and the key (compiler). To keep that from turning into a rigged
   game, the fixtures are frozen before the compiler is written, and the compiler may not mention a
-  fixture path, field name or header name.
+  fixture path, field name or header name. One exception, stated: `/__evolve` (a redeploy: P1's token
+  renamed, P5's nonce endpoint moved) was added after the compiler, for healing, and before the heal
+  code was written; it changes nothing until called.
 - Real sites sign with custom JavaScript, not WebCrypto (X's transaction ID is one). That is outside
   this week; P4 is the WebCrypto case only.
 - The fixture's sign-in and CSRF cookies persist (`Max-Age`). A site whose CSRF cookie is session-only

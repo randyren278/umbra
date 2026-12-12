@@ -11,7 +11,6 @@
    "p2": {
     "compiled": true,
     "steps": [
-     "/p2/settings",
      "/api/p2/settings"
     ]
    },
@@ -30,7 +29,6 @@
    "p5": {
     "compiled": true,
     "steps": [
-     "/p5/vote",
      "/api/nonce",
      "/api/p5/vote"
     ]
@@ -38,7 +36,6 @@
    "p6": {
     "compiled": true,
     "steps": [
-     "/p6/wizard",
      "/api/p6/start",
      "/api/p6/details",
      "/api/p6/confirm"
@@ -60,42 +57,42 @@
     "compiled": true,
     "scored": true,
     "exit": 0,
-    "wall_s": 0.42,
+    "wall_s": 0.428,
     "error": null
    },
    "p2": {
     "compiled": true,
     "scored": true,
     "exit": 0,
-    "wall_s": 0.183,
+    "wall_s": 0.123,
     "error": null
    },
    "p3": {
     "compiled": true,
     "scored": true,
     "exit": 0,
-    "wall_s": 0.131,
+    "wall_s": 0.12,
     "error": null
    },
    "p4": {
     "compiled": true,
     "scored": true,
     "exit": 0,
-    "wall_s": 0.182,
+    "wall_s": 0.193,
     "error": null
    },
    "p5": {
     "compiled": true,
     "scored": true,
     "exit": 0,
-    "wall_s": 0.224,
+    "wall_s": 0.149,
     "error": null
    },
    "p6": {
     "compiled": true,
     "scored": true,
     "exit": 0,
-    "wall_s": 0.265,
+    "wall_s": 0.206,
     "error": null
    },
    "e1": {
@@ -109,22 +106,22 @@
   "timing": {
    "repeats": 7,
    "browser_walls": [
-    1.0762234160210937,
-    1.0532897500088438,
-    1.0987821669550613,
-    1.0831992499297485,
-    1.0634015830000862,
-    1.0803089580731466,
-    1.0850560830440372
+    1.039315083064139,
+    1.101454499992542,
+    1.0437399160582572,
+    1.1010784999234602,
+    1.0717047500656918,
+    1.0900220000185072,
+    1.0866273749852553
    ],
    "compiled_walls": [
-    0.3277677500154823,
-    0.31716904195491225,
-    0.320377083029598,
-    0.334094375022687,
-    0.3309854579856619,
-    0.334781208075583,
-    0.3293215410085395
+    0.3251253749476746,
+    0.33084533305373043,
+    0.32249487505760044,
+    0.3356087499996647,
+    0.3262256659800187,
+    0.3240912079345435,
+    0.3358723749406636
    ],
    "browser_ledger_ok": [
     true,
@@ -146,34 +143,117 @@
    ],
    "commands": 15,
    "nonce_samples": [
-    0.05231087503489107,
-    0.06088037497829646,
-    0.05517079192213714,
-    0.05822712508961558,
-    0.05854766699485481
+    0.05401083396282047,
+    0.05444650002755225,
+    0.06067458295729011,
+    0.05807791696861386,
+    0.05484445905312896
    ],
-   "nonce_median_s": 0.05822712508961558
+   "nonce_median_s": 0.05484445905312896
+  },
+  "heal": {
+   "p1": {
+    "healed": true,
+    "heal_wall_s": 0.384,
+    "heal_scored": true,
+    "second_wall_s": 0.181,
+    "second_scored": true,
+    "second_pages": 0,
+    "error": null
+   },
+   "p5": {
+    "healed": true,
+    "heal_wall_s": 0.399,
+    "heal_scored": true,
+    "second_wall_s": 0.16,
+    "second_scored": true,
+    "second_pages": 0,
+    "error": null
+   }
   }
  },
  "summary": {
-  "floor_s": 0.2582271250896156,
-  "browser_median_s": 1.0803089580731466,
-  "compiled_median_s": 0.3293215410085395,
-  "idiot_index": 1.2753173815270227,
-  "browser_over_floor": 4.183561110004359,
+  "floor_s": 0.25484445905312897,
+  "browser_median_s": 1.0866273749852553,
+  "compiled_median_s": 0.3262256659800187,
+  "idiot_index": 1.2800971509920427,
+  "browser_over_floor": 4.263884641724619,
   "agent_model": {
    "per_command_s": 3.5,
    "commands": 15,
    "model_s": 52.5,
-   "browser_plus_model_s": 53.58030895807315,
+   "browser_plus_model_s": 53.586627374985255,
    "note": "model, not a measurement (opus-skill arm of docs/evaluation/regression/RESULTS.md)"
   },
   "p_score": 6,
   "decision": "Build it for real: deopt, auto-recompile, MCP tools per program"
  },
+ "agent_arms": {
+  "browse": {
+   "runs": 3,
+   "successes": 3,
+   "median_wall_s": 10.0,
+   "median_model_s": 8.3,
+   "median_turns": 15,
+   "median_umbra_calls": 30,
+   "median_tokens_in_cache": 35709,
+   "median_tokens_out": 1271,
+   "sessions_compiled": null,
+   "scored_on_replay": null,
+   "steps": []
+  },
+  "compiled": {
+   "runs": 3,
+   "successes": 3,
+   "median_wall_s": 3.3,
+   "median_model_s": 2.6,
+   "median_turns": 4,
+   "median_umbra_calls": 3,
+   "median_tokens_in_cache": 5012,
+   "median_tokens_out": 464,
+   "sessions_compiled": null,
+   "scored_on_replay": null,
+   "steps": []
+  },
+  "learn": {
+   "runs": 3,
+   "successes": 3,
+   "median_wall_s": 10.1,
+   "median_model_s": 8.3,
+   "median_turns": 17,
+   "median_umbra_calls": 32,
+   "median_tokens_in_cache": 42653,
+   "median_tokens_out": 1374,
+   "sessions_compiled": 3,
+   "scored_on_replay": 3,
+   "steps": [
+    [
+     "GET /api/orders",
+     "GET /claim",
+     "POST /api/claim/start",
+     "POST /api/claim/details",
+     "POST /api/claim/submit"
+    ],
+    [
+     "GET /api/orders",
+     "GET /claim",
+     "POST /api/claim/start",
+     "POST /api/claim/details",
+     "POST /api/claim/submit"
+    ],
+    [
+     "GET /api/orders",
+     "GET /claim",
+     "POST /api/claim/start",
+     "POST /api/claim/details",
+     "POST /api/claim/submit"
+    ]
+   ]
+  }
+ },
  "machine": {
-  "commit": "95f28c9",
-  "date": "2026-12-12T00:50:04",
+  "commit": "6ba11e9",
+  "date": "2026-12-12T02:29:18",
   "macos": "27.2.1",
   "model": "Mac17,13"
  }

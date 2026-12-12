@@ -206,3 +206,9 @@ knowledge; then Umbra compiles the session and runs it in a fresh daemon with an
   with another URL and price in about 0.62 s, loading no page. The agent took a median 10.1 s and 17
   turns to do the errand once; afterwards the errand is a 0.6 s call. (Before-T10 output kept in
   `docs/evaluation/compile/agent_arm_learn_before_T10.txt`.)
+
+### T9: the harness measures healing
+
+- Passed in 1.4 minutes on the first attempt: 17 turns, no tool errors. Final harness (7 repeats):
+  P 6/6, idiot index 1.28; after a redeploy P1 and P5 heal in ~0.39 s (replay in a browser tab and
+  recompile, the write done once), then run compiled again in 0.16–0.18 s, loading no page.

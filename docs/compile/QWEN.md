@@ -18,22 +18,24 @@ tool time is time in the tools it ran (builds, tests).
 | T7-a1 | pass | 0.8 min | 0.3 min | 0.5 min | 6 | 7 (0) | 1,681 (773) | 17,927 | 78.1% | 158.7 | 2726 |
 | T8-a1 | pass | 50.4 min | 4.7 min | 45.8 min | 67 | 74 (1) | 37,343 (24,961) | 102,744 | 98.8% | 187.8 | 2134 |
 | T6-a1 | pass | 6.1 min | 3.0 min | 3.1 min | 65 | 72 (1) | 24,583 (15,225) | 71,786 | 98.6% | 152.8 | 2208 |
+| T10-a1 | pass | 3.0 min | 1.9 min | 1.0 min | 16 | 18 (1) | 15,627 (13,033) | 50,402 | 94.1% | 177.1 | 2614 |
+| T9-a1 | pass | 1.4 min | 1.2 min | 0.2 min | 17 | 20 (0) | 11,189 (6,271) | 33,623 | 95.5% | 175.7 | 2442 |
 
 ## Totals
 
-- Tasks: 8; passed: 8; passed on the first attempt: 7.
-- Wall time 89.7 min, of which model 30.2 min and tools 59.5 min.
-- Output tokens 260,272 (thinking 176,455); fresh input 358,515; read from cache 25,739,328.
-- Orchestrator lines written into product code: 56.
+- Tasks: 10; passed: 10; passed on the first attempt: 9.
+- Wall time 94.1 min, of which model 33.3 min and tools 60.8 min.
+- Output tokens 287,088 (thinking 195,759); fresh input 409,825; read from cache 26,589,664.
+- Orchestrator lines written into product code: 60.
 
-## Speed against context (352 model requests)
+## Speed against context (382 model requests)
 
 Decode counts requests with at least 64 output tokens; prefill counts requests with at least 512 fresh (uncached) input tokens.
 
 | Context (input tokens) | Requests | Decode tok/s, median | Prefill tok/s, median | TTFT median |
 |---|---|---|---|---|
-| 0K–16K | 15 | 169.5 | 2748 | 1.20 s |
-| 16K–32K | 22 | 173.5 | 2595 | 1.20 s |
-| 32K–64K | 119 | 164.2 | 2238 | 0.20 s |
+| 0K–16K | 21 | 183.6 | 2749 | 1.20 s |
+| 16K–32K | 35 | 173.5 | 2596 | 0.50 s |
+| 32K–64K | 130 | 164.2 | 2246 | 0.20 s |
 | 64K–128K | 172 | 176.1 | 2041 | 0.10 s |
 | 128K–256K | 24 | 151.3 | 2170 | 0.10 s |

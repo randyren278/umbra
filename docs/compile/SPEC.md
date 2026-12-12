@@ -167,7 +167,9 @@ Also reported: E1 browser arm wall time, and a modeled agent time (decisions × 
 
 - I write both the locks (fixtures) and the key (compiler). To keep that from turning into a rigged
   game, the fixtures are frozen before the compiler is written, and the compiler may not mention a
-  fixture path, field name or header name.
+  fixture path, field name or header name. One exception, stated: `/__evolve` (a redeploy: P1's token
+  renamed, P5's nonce endpoint moved) was added after the compiler, for healing, and before the heal
+  code was written; it changes nothing until called.
 - Real sites sign with custom JavaScript, not WebCrypto (X's transaction ID is one). That is outside
   this week; P4 is the WebCrypto case only.
 - The fixture's sign-in and CSRF cookies persist (`Max-Age`). A site whose CSRF cookie is session-only
