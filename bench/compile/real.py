@@ -472,10 +472,18 @@ def notes():
         s.wait_text('Umbra recorded note')
 
     def check(s, c, p, r):
-        s.open(o + '/app')
-        got = s.eval("const r = await fetch('/notes/api/notes', {headers: {'x-auth-token': localStorage.getItem('token')}}); "
-                     "return (await r.json()).data.map(n => n.title + '|' + n.category)")
-        return f"{p['title']}|{p['category']}" in got
+        # The API itself, with the page's token: a fetch from the page fails ("Load failed") when the
+        # app is still moving between its own pages. A note may show a moment late: look twice.
+        if 'token' not in c:
+            s.open(o + '/app')
+            c['token'] = s.eval("return localStorage.getItem('token')")
+        want = f"{p['title']}|{p['category']}"
+        for wait in (0, 3):
+            time.sleep(wait)
+            got = [n['title'] + '|' + n['category'] for n in http_json(o + '/api/notes', headers={'x-auth-token': c['token']})['data']]
+            if want in got:
+                return True
+        return False
     return dict(
         site='notes', what='React app: x-auth-token from localStorage, socket.io traffic alongside',
         setup=setup, record=record, before=lambda s, c: None,
