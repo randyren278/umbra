@@ -1,0 +1,9 @@
+{
+ "defaultProvider": "local",
+ "defaultModel": "qwen4",
+ "defaultThinkingLevel": "medium",
+ "enabledModels": [
+  "local/qwen4"
+ ],
+ "quietStartup": true
+}

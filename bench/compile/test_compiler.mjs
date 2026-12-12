@@ -1,0 +1,275 @@
+// Acceptance test for the compiler (compileProgram in Sources/CompileJS.swift), written before it.
+// node bench/compile/test_compiler.mjs
+//
+// A capture is what a recorded tab saw, in time order (docs/compile/SPEC.md, "Capture"):
+//   {site, origin, events: [...]}, each event one of
+//   {kind: 'request', id, via: 'fetch'|'xhr'|'form'|'document', method, url, headers: {name: value},
+//    body: null | {type: 'json', value} | {type: 'form', pairs: [[name, value], ...]} | {type: 'text', value},
+//    status, response: string|null, t}
+//   {kind: 'input', field, value, t}            a value an Umbra command typed, selected or checked
+//   {kind: 'crypto', op: 'importKey', key, bytes, t}  bytes: the key as text (UTF-8)
+//   {kind: 'crypto', op: 'sign', key, algorithm, data, signature, t}  data as text, signature lowercase hex
+//   {kind: 'script', url, text}
+// A value the page read from a cookie arrives already replaced by {$cookie: NAME}: cookie values never
+// leave the page.
+//
+// compileProgram(capture) returns {ok: true, program} or {ok: false, errors: [{step, field, reason}]}.
+// program = {site, origin, params: [{name, type}], steps: [step]}
+// step = {id, kind: 'source'|'write', via, method, url: {path: [part], query: [[name, binding]]},
+//         headers: [[name, binding]], body: null | {type, value|pairs with bindings at the leaves},
+//         expect: {status: [lo, hi], keys: [...]}}
+//   path parts are strings or bindings; a write is any non-GET request; a source is a GET a later
+//   step takes a value from. Steps keep capture order; GETs nothing depends on are dropped.
+// binding = {param: NAME} | {const: VALUE} | {cookie: NAME} | {now: 's'|'ms'} | {uuid: true}
+//         | {from: STEP_ID, json: [path...]} | {from: STEP_ID, html: {tag: 'input'|'meta', name: NAME}}
+//         | {from: STEP_ID, around: {before, after}}
+//         | {sign: {algorithm, encoding: 'hex', key: {script: URL_PATH, before, after}, data: [part]}}
+//   sign data parts: {text: '...'} | {ref: 'method'} | {ref: 'path'} | {ref: 'body'} | {ref: 'header', name}
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+
+const swift = readFileSync(fileURLToPath(new URL('../../Sources/CompileJS.swift', import.meta.url)), 'utf8');
+const js = swift.match(/let compileJS = #"""\n([\s\S]*?)\n"""#/)[1];
+const compileProgram = new Function(js + '\nreturn compileProgram;')();
+
+const O = 'http://127.0.0.1:5555';
+let clock = 1797060000000;
+const t = () => (clock += 400);
+const req = (id, method, path, extra = {}) => ({ kind: 'request', id, via: extra.via ?? (method === 'GET' ? 'fetch' : 'fetch'), method,
+  url: O + path, headers: {}, body: null, status: 200, response: null, t: t(), ...extra });
+const doc = (id, path, html) => req(id, 'GET', path, { via: 'document', response: html, headers: {} });
+const input = (field, value) => ({ kind: 'input', field, value, t: t() });
+const json = v => ({ type: 'json', value: v });
+const step = (program, method, pathEnd) => program.steps.find(s => s.method === method && s.url.path.join('/').endsWith(pathEnd));
+const leaf = (body, key) => body.type === 'form' ? body.pairs.find(p => p[0] === key)[1] : body.value[key];
+const header = (s, name) => s.headers.find(h => h[0].toLowerCase() === name.toLowerCase())?.[1];
+const pathOf = s => s.url.path.map(p => typeof p === 'string' ? p : '{}').join('/');
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+const compiled = capture => {
+  const r = compileProgram(structuredClone(capture));
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  return r.program;
+};
+// Secret values must never appear in a program: tokens, nonces, signatures, keys, typed values.
+const clean = (program, ...secrets) => {
+  const text = JSON.stringify(program);
+  for (const s of secrets) assert.ok(!text.includes(String(s)), `program holds ${s}`);
+};
+
+const P1_TOKEN = 'tok_8f2a77c1d09e4b6a', P1_PAGE = `<html><head><title>Profile</title></head><body><form method="post" action="/p1/profile">
+<input type="hidden" name="authenticity_token" value="${P1_TOKEN}"><label>Display name <input name="display_name"></label>
+<button type="submit">Save</button></form></body></html>`;
+const p1 = { site: 'shop', origin: O, events: [
+  doc('r1', '/p1/profile', P1_PAGE),
+  input('display_name', 'Jordan Lee'),
+  req('r2', 'POST', '/p1/profile', { via: 'form', status: 303, body: { type: 'form', pairs: [['authenticity_token', P1_TOKEN], ['display_name', 'Jordan Lee']] } }),
+] };
+test('P1: a hidden-input token comes from the page, the typed name is a param', () => {
+  const p = compiled(p1);
+  const w = step(p, 'POST', 'p1/profile'), src = p.steps.find(s => s.kind === 'source');
+  assert.equal(w.kind, 'write');
+  assert.equal(w.via, 'form');
+  assert.deepEqual(leaf(w.body, 'display_name'), { param: 'display_name' });
+  assert.deepEqual(leaf(w.body, 'authenticity_token'), { from: src.id, html: { tag: 'input', name: 'authenticity_token' } });
+  assert.equal(src.method, 'GET');
+  assert.ok(pathOf(src).endsWith('p1/profile'));
+  assert.deepEqual(p.params, [{ name: 'display_name', type: 'string' }]);
+  assert.deepEqual(w.expect.status, [300, 399]);
+  assert.ok(p.steps.indexOf(src) < p.steps.indexOf(w));
+  clean(p, P1_TOKEN, 'Jordan Lee');
+});
+
+const p2 = { site: 'shop', origin: O, events: [
+  doc('r1', '/p2/settings', '<html><select id="theme"><option>teal</option></select><button>Save</button></html>'),
+  input('theme', 'teal'),
+  req('r2', 'POST', '/api/p2/settings', { headers: { 'Content-Type': 'application/json', 'X-CSRF': { $cookie: 'csrf' } },
+    body: json({ theme: 'teal' }), response: '{"ok":true}' }),
+] };
+test('P2: a header read from a cookie stays a cookie binding; unused GETs are dropped', () => {
+  const p = compiled(p2);
+  assert.equal(p.steps.length, 1);
+  const w = p.steps[0];
+  assert.deepEqual(header(w, 'X-CSRF'), { cookie: 'csrf' });
+  assert.deepEqual(header(w, 'Content-Type'), { const: 'application/json' });
+  assert.deepEqual(leaf(w.body, 'theme'), { param: 'theme' });
+  assert.deepEqual(w.expect, { status: [200, 299], keys: ['ok'] });
+});
+
+const HASH = 'a3f1c2e4b5d6978812ab34cd56ef7890a1b2c3d4e5f60718293a4b5c6d7e8f90';
+const p3 = { site: 'shop', origin: O, events: [
+  doc('r1', '/p3/cart', '<html><script src="/static/p3.js"></script><input id="sku"><input id="qty"><button>Add</button></html>'),
+  input('sku', 'AW-01'), input('qty', '2'),
+  req('r2', 'POST', '/graphql', { headers: { 'Content-Type': 'application/json' }, response: '{"data":{"addToCart":{"id":4}}}',
+    body: json({ operationName: 'AddToCart', variables: { sku: 'AW-01', qty: 2 }, extensions: { persistedQuery: { version: 1, sha256Hash: HASH } } }) }),
+] };
+test('P3: a persisted-query hash is a constant; typed number becomes a number param', () => {
+  const p = compiled(p3);
+  const w = p.steps[0];
+  assert.deepEqual(w.body.value.extensions.persistedQuery.sha256Hash, { const: HASH });
+  assert.deepEqual(w.body.value.operationName, { const: 'AddToCart' });
+  assert.deepEqual(w.body.value.variables.sku, { param: 'sku' });
+  assert.deepEqual(w.body.value.variables.qty, { param: 'qty' });
+  assert.deepEqual(p.params, [{ name: 'sku', type: 'string' }, { name: 'qty', type: 'number' }]);
+  assert.deepEqual(w.expect.keys, ['data']);
+});
+
+const KEY = 'k_5e0b7e1c9a2d4f6081b3c5d7e9f1a2b3';
+const TS = String(Math.floor((clock + 4000) / 1000));
+const P4_BODY = '{"to":"savings","amount":25}';
+const SIG = 'c0ffee00' + '1234abcd'.repeat(7);
+const p4 = { site: 'shop', origin: O, events: [
+  doc('r1', '/p4/transfer', '<html><script src="/static/app.js"></script><input id="to"><input id="amount"><button>Send</button></html>'),
+  { kind: 'script', url: O + '/static/app.js', text: `const SIGNING_KEY = '${KEY}';\nasync function send(){/* ... */}` },
+  input('to', 'savings'), input('amount', '25'),
+  { kind: 'crypto', op: 'importKey', key: 'k1', bytes: KEY, t: t() },
+  { kind: 'crypto', op: 'sign', key: 'k1', algorithm: 'HMAC-SHA-256', data: `${TS}\nPOST\n/api/p4/transfer\n${P4_BODY}`, signature: SIG, t: t() },
+  req('r2', 'POST', '/api/p4/transfer', { headers: { 'Content-Type': 'application/json', 'X-Ts': TS, 'X-Sig': SIG },
+    body: { type: 'text', value: P4_BODY }, response: '{"ok":true}' }),
+] };
+test('P4: a signature is recomputed from a key located in the site script, never stored', () => {
+  const p = compiled(p4);
+  const w = p.steps[0];
+  assert.deepEqual(header(w, 'X-Ts'), { now: 's' });
+  const sig = header(w, 'X-Sig').sign;
+  assert.ok(sig, JSON.stringify(header(w, 'X-Sig')));
+  assert.equal(sig.algorithm, 'HMAC-SHA-256');
+  assert.equal(sig.encoding, 'hex');
+  assert.equal(sig.key.script, '/static/app.js');
+  assert.ok(sig.key.before.endsWith("SIGNING_KEY = '"), sig.key.before);
+  assert.ok(sig.key.after.startsWith("'"), sig.key.after);
+  assert.deepEqual(sig.data, [{ ref: 'header', name: 'X-Ts' }, { text: '\n' }, { ref: 'method' }, { text: '\n' }, { ref: 'path' }, { text: '\n' }, { ref: 'body' }]);
+  assert.equal(w.body.type, 'text');
+  assert.deepEqual(p.params.map(x => x.name).sort(), ['amount', 'to']);
+  clean(p, KEY, SIG, KEY.slice(2));
+});
+test('P4: a key found in no script fails the compile for that field', () => {
+  const bad = structuredClone(p4);
+  bad.events = bad.events.filter(e => e.kind !== 'script');
+  const r = compileProgram(bad);
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some(e => /X-Sig/i.test(e.field) && /key/i.test(e.reason)), JSON.stringify(r.errors));
+});
+
+const NONCE = 'n_9b1c2d3e4f5a6b7c';
+const p5 = { site: 'shop', origin: O, events: [
+  doc('r1', '/p5/vote', '<html><input type="radio" name="choice" value="a"><button>Vote</button></html>'),
+  input('choice', 'b'),
+  req('r2', 'GET', '/api/nonce', { response: `{"nonce":"${NONCE}"}` }),
+  req('r3', 'POST', '/api/p5/vote', { headers: { 'Content-Type': 'application/json' }, body: json({ choice: 'b', nonce: NONCE }), response: '{"ok":true}' }),
+] };
+test('P5: a nonce comes from the GET just before, fetched again on every run', () => {
+  const p = compiled(p5);
+  assert.equal(p.steps.length, 2);
+  const [src, w] = p.steps;
+  assert.equal(src.kind, 'source');
+  assert.ok(pathOf(src).endsWith('api/nonce'));
+  assert.deepEqual(leaf(w.body, 'nonce'), { from: src.id, json: ['nonce'] });
+  assert.deepEqual(leaf(w.body, 'choice'), { param: 'choice' });
+  clean(p, NONCE);
+});
+
+const W1 = 'wz_1111aaaa2222bbbb', W2 = 'wz_3333cccc4444dddd';
+const p6 = { site: 'shop', origin: O, events: [
+  doc('r1', '/p6/wizard', '<html>wizard</html>'),
+  input('plan', 'pro'),
+  req('r2', 'POST', '/api/p6/start', { body: json({ plan: 'pro' }), response: `{"wizard":"${W1}","step":2}` }),
+  input('email', 'a@b.c'),
+  req('r3', 'POST', '/api/p6/details', { body: json({ wizard: W1, email: 'a@b.c' }), response: `{"wizard":"${W2}","step":3}` }),
+  input('agree', true),
+  req('r4', 'POST', '/api/p6/confirm', { body: json({ wizard: W2, agree: true }), response: '{"ok":true,"id":12}' }),
+] };
+test('P6: each wizard token comes from the previous write in the same run', () => {
+  const p = compiled(p6);
+  assert.deepEqual(p.steps.map(s => s.kind), ['write', 'write', 'write']);
+  const [a, b, c] = p.steps;
+  assert.deepEqual(leaf(b.body, 'wizard'), { from: a.id, json: ['wizard'] });
+  assert.deepEqual(leaf(c.body, 'wizard'), { from: b.id, json: ['wizard'] });
+  assert.deepEqual(leaf(c.body, 'agree'), { const: true });
+  assert.deepEqual(p.params.map(x => x.name), ['plan', 'email']);
+  assert.deepEqual(a.expect.keys, ['wizard', 'step']);
+  clean(p, W1, W2, 'a@b.c');
+});
+
+const E_TOKEN = 'tok_e1e1e1e1e1e1e1e1', E_W1 = 'cw_5555eeee', E_W2 = 'cw_6666ffff';
+const ORDER = '{"id":7311,"number":"DY-1042","sku":"AW-01","product":"Airwrap","price":649.99,"date":"2026-11-20"}';
+const e1 = { site: 'shop', origin: O, events: [
+  doc('r1', '/policy', '<html>Our price match policy ...</html>'),
+  doc('r2', '/orders/lookup', '<html><input id="number"><input id="email"><button>Look up</button></html>'),
+  input('number', 'DY-1042'), input('email', 'randy@example.com'),
+  req('r3', 'GET', '/api/orders?number=DY-1042&email=randy%40example.com', { response: ORDER }),
+  doc('r4', '/claim?order=7311', `<html><input type="hidden" name="authenticity_token" value="${E_TOKEN}"><button>Start claim</button></html>`),
+  req('r5', 'POST', '/api/claim/start', { body: json({ order_id: 7311, authenticity_token: E_TOKEN }), response: `{"wizard":"${E_W1}"}` }),
+  input('competitor_url', 'https://shop.example/aw'), input('competitor_price', '499.99'),
+  req('r6', 'POST', '/api/claim/details', { body: json({ wizard: E_W1, competitor_url: 'https://shop.example/aw', competitor_price: 499.99 }), response: `{"wizard":"${E_W2}"}` }),
+  input('agree', true),
+  req('r7', 'POST', '/api/claim/submit', { body: json({ wizard: E_W2, agree: true }), response: '{"claim_id":"C-88","refund":150}' }),
+] };
+test('E1: the errand compiles to lookup, claim page, three writes; reading the policy is dropped', () => {
+  const p = compiled(e1);
+  assert.deepEqual(p.steps.map(pathOf).map(x => x.replace(/^\//, '')), ['api/orders', 'claim', 'api/claim/start', 'api/claim/details', 'api/claim/submit']);
+  const [lookup, claim, start, details, submit] = p.steps;
+  assert.deepEqual(Object.fromEntries(lookup.url.query), { number: { param: 'number' }, email: { param: 'email' } });
+  assert.deepEqual(Object.fromEntries(claim.url.query), { order: { from: lookup.id, json: ['id'] } });
+  assert.deepEqual(leaf(start.body, 'order_id'), { from: lookup.id, json: ['id'] });
+  assert.deepEqual(leaf(start.body, 'authenticity_token'), { from: claim.id, html: { tag: 'input', name: 'authenticity_token' } });
+  assert.deepEqual(leaf(details.body, 'wizard'), { from: start.id, json: ['wizard'] });
+  assert.deepEqual(leaf(details.body, 'competitor_price'), { param: 'competitor_price' });
+  assert.deepEqual(leaf(submit.body, 'wizard'), { from: details.id, json: ['wizard'] });
+  assert.deepEqual(p.params.map(x => x.name), ['number', 'email', 'competitor_url', 'competitor_price']);
+  assert.deepEqual(p.params.find(x => x.name === 'competitor_price').type, 'number');
+  clean(p, E_TOKEN, E_W1, E_W2, 'randy@example.com', 'DY-1042', '499.99');
+});
+
+test('a credential-named constant fails the compile for that field', () => {
+  const bad = structuredClone(p2);
+  bad.events[2].headers['X-Auth-Token'] = 'zz_unexplained_value_77';
+  const r = compileProgram(bad);
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some(e => e.field === 'X-Auth-Token' && /credential|secret|token/i.test(e.reason)), JSON.stringify(r.errors));
+});
+
+test('a value found nowhere else, shaped like a UUID, is generated fresh', () => {
+  const c = structuredClone(p2);
+  c.events[2].headers['Idempotency-Key'] = '3b241101-e2bb-4255-8caf-4136c566a962';
+  const p = compiled(c);
+  assert.deepEqual(header(p.steps[0], 'Idempotency-Key'), { uuid: true });
+});
+
+test('a timestamp in milliseconds is now', () => {
+  const c = structuredClone(p5);
+  c.events[3].body.value.at = c.events[3].t - 30;
+  const p = compiled(c);
+  assert.deepEqual(leaf(p.steps[1].body, 'at'), { now: 'ms' });
+});
+
+test('an id in a path segment comes from an earlier response', () => {
+  const c = { site: 'shop', origin: O, events: [
+    req('r1', 'GET', '/api/orders?number=DY-1042', { response: ORDER }),
+    req('r2', 'POST', '/api/orders/7311/cancel', { body: json({ reason: 'changed mind' }), response: '{"ok":true}' }),
+  ] };
+  c.events.splice(1, 0, input('number', 'DY-1042'), input('reason', 'changed mind'));
+  const p = compiled(c);
+  const w = p.steps[1];
+  assert.deepEqual(w.url.path.filter(x => typeof x !== 'string'), [{ from: p.steps[0].id, json: ['id'] }]);
+});
+
+test('compile is a pure function: same capture, same program; input not mutated', () => {
+  const before = JSON.stringify(e1);
+  assert.equal(JSON.stringify(compiled(e1)), JSON.stringify(compiled(e1)));
+  compileProgram(e1);
+  assert.equal(JSON.stringify(e1), before);
+});
+
+test('the compiler knows nothing of the fixture', () => {
+  for (const word of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'authenticity_token', 'X-Sig', 'X-CSRF', 'wizard', 'SIGNING_KEY', 'graphql', 'claim'])
+    assert.ok(!js.toLowerCase().includes(word.toLowerCase()), `compileJS mentions ${word}`);
+});
+
+let failed = 0;
+for (const [name, fn] of tests) {
+  try { fn(); console.log('ok  ', name); } catch (e) { failed++; console.log('FAIL', name, '\n     ', e.message.split('\n').slice(0, 6).join('\n      ')); }
+}
+console.log(failed ? `${failed} of ${tests.length} failed` : `all ${tests.length} passed`);
+process.exit(failed ? 1 : 0);
