@@ -148,3 +148,11 @@ ledger. The compiled arm's program was recorded beforehand from the scripted err
 - The sandbox's cost: `mcp_conformance.py` and `test_units.py` can't run inside it (a daemon spawn and
   a SQLite open are refused), so the model could not verify them; the orchestrator runs them outside.
   `mcp_conformance` keeps its own list of destructive tools; `run` added there (the T4 review fix).
+
+### Orchestrator's own leak
+
+- The orchestrator's first test of the sandbox (00:45) ran `tests/test_compile.py` inside it before the
+  `ps` shim existed: the tests ran, then their cleanup crashed on `ps`, leaving 19 throwaway profiles
+  (`test-fe06e253-*`: WebKit stores and support files). Found at 01:55 by listing what was left, matched
+  by recomputing each store's UUID from its profile name, and deleted exactly those (135 paths). The
+  owner's default store and one store older than this session were not touched.
