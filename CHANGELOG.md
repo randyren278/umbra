@@ -2,6 +2,25 @@
 
 All notable changes to Umbra are recorded here. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.7.1 - 2026-12-12
+
+### Added
+
+- **Compiled errands (experimental).** `compile start SITE` records a tab while an errand runs with ordinary commands, and `compile stop NAME` compiles the site's own requests into a program: each field of each write becomes a parameter, a constant, a cookie, a value from an earlier answer, a fresh timestamp or UUID, or a signature recomputed from the site's own key. `run SITE NAME --params JSON` replays it from a scratch tab on the site's origin, without rendering the errand's pages. Without `--commit` it sends no write and lists each one with every field bound to its source. `programs` lists them, and each is an MCP tool, dry run by default. A step answered differently than when it was recorded stops the run before any later write; a program broken by a site change before it sent a write is replayed in the browser and compiled again. A run exits 3 when the site has signed you out, and 64 for a parameter the program does not take. No cookie value, token, password or key is stored in a program or shown in its output. See [compile](docs/compile/RESULTS.md).
+
+### Changed
+
+- **Add Account** is a panel in the Accounts window, in Umbra's theme, instead of a sheet. It finds a site's sign-in page from its home page rather than a built-in list, suggests the sites your agents use (the ones whose sign-in stopped an agent first), and shows a problem in place.
+- Home shows a banner when an agent was stopped at the sign-in page of a site you haven't added, with **Sign In** and **Not Now**.
+
+### Removed
+
+- The Passwords & Passkeys button and its View menu item.
+
+### Fixed
+
+- After **Done** on a site's sign-in page, the accounts list comes back at once instead of after the sign-in check.
+
 ## 0.7.0 - 2026-12-11
 
 ### Added
