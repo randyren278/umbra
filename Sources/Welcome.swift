@@ -1,5 +1,5 @@
 // The welcome: once per version, the first time a person opens Umbra's window after installing or
-// updating. A black window, the braille field fading in from the eclipse's rim, and the icon and one
+// updating. A window of night, the braille field fading in from the eclipse's rim, and the icon and one
 // line in the corner; any key or click dissolves it into Home. It rides only on the person's own
 // window, on the default profile.
 import AppKit
@@ -125,12 +125,13 @@ enum Welcome {
         }
     }
 
-    /// The black stage: the field, the corner mark and the hint; any key or click ends it.
+    /// The stage: the field, the corner mark and the hint; any key or click ends it.
     private final class Stage: NSView {
         let end: () -> Void
         let flow = Flow()
         let corner: NSStackView
         let hint = NSTextField(labelWithString: "press any key")
+        private var quieted = false  // once ending, the opening's late beats must not undo the cut
 
         init(_ kind: Kind, end: @escaping () -> Void) {
             self.end = end
@@ -178,16 +179,17 @@ enum Welcome {
             [corner, hint].forEach { $0.alphaValue = still ? 1 : 0 }
             guard !still else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.9) { [weak self] in
-                guard let self else { return }
+                guard let self, !self.quieted else { return }
                 NSAnimationContext.runAnimationGroup { $0.duration = 1.2; self.corner.animator().alphaValue = 1; self.hint.animator().alphaValue = 1 }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { [weak self] in self?.flow.live = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { [weak self] in if self?.quieted == false { self?.flow.live = true } }
         }
 
         required init?(coder: NSCoder) { nil }
 
         /// The words go first, so the field alone carries into the app.
         func quiet() {
+            quieted = true
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.45
                 context.timingFunction = CAMediaTimingFunction(name: .easeIn)
@@ -196,7 +198,7 @@ enum Welcome {
             }
         }
 
-        override func draw(_ dirtyRect: NSRect) {  // the disc's own black, so only its rim shows it
+        override func draw(_ dirtyRect: NSRect) {  // night: in dark, the disc's own black, so only its rim shows it
             night.setFill()
             dirtyRect.fill()
         }

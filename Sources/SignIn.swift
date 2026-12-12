@@ -1498,6 +1498,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         let engine = SignInWindow.engine
 
         let counts: [Section: Int] = [.activity: Activity.count]
+        field.live = !working(engine).isEmpty
         let side = Sidebar(selected: section, counts: counts, status: liveStatus(engine))
         side.pick = { [weak self] picked in
             guard let self, picked != section else { return }
@@ -1512,7 +1513,6 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         let heading: NSView
         switch section {
         case .home:
-            field.live = !working(engine).isEmpty
             let title = NSTextField(labelWithString: "")
             title.font = .systemFont(ofSize: 30, weight: .semibold)
             let line = NSTextField(labelWithString: "")
@@ -1604,7 +1604,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
 
         let root = NSView()
         if field.superview == nil { (field.center, field.size, field.calm, field.hush) = place(section) }
-        let listed = field.superview != nil && field.superview === window.contentView  // a rebuild keeps the person's size
+        let listed = sidebar.map { $0.superview != nil && $0.superview === window.contentView } ?? false  // a rebuild keeps the person's size
         field.removeFromSuperview()
         for view in [field, side, scroll] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -1708,6 +1708,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     /// Every two seconds while the window lists: the hero's words, Now, the sidebar's status and the record.
     private func follow() {
         guard page == nil, window.isVisible else { return }
+        field.live = !working(SignInWindow.engine).isEmpty
         sidebar?.show(liveStatus(SignInWindow.engine))
         switch section {
         case .home:
@@ -1904,6 +1905,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
 
     private func showPage(_ site: Site, _ web: WKWebView) {
         tick?.invalidate()
+        field.live = false  // nothing follows the agents here, so the path would never stop
         window.styleMask.insert(.resizable)
         window.contentMinSize = .zero  // the list's minimum is for its layout; a site's page may be any size
         window.titlebarAppearsTransparent = true
@@ -1932,7 +1934,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         browser.layer?.cornerCurve = .continuous
         browser.layer?.masksToBounds = true
         browser.layer?.borderWidth = 1 / (window.backingScaleFactor)
-        browser.layer?.borderColor = NSColor.separatorColor.cgColor
+        window.effectiveAppearance.performAsCurrentDrawingAppearance { browser.layer?.borderColor = NSColor.separatorColor.cgColor }  // the theme's, not the system's
         let top = (window.contentLayoutGuide as? NSLayoutGuide)?.topAnchor ?? stage.topAnchor
         NSLayoutConstraint.activate([browser.topAnchor.constraint(equalTo: top, constant: 2),
                                      browser.leadingAnchor.constraint(equalTo: stage.leadingAnchor, constant: 10),

@@ -171,8 +171,8 @@ final class Sidebar: NSView {
     var pick: (Section) -> Void = { _ in }
     private var buttons: [Section: NSButton] = [:]
     private let foot = NSStackView()
-    private var lit: [NSView] = []
-    private let live = NSTextField(labelWithString: "")  // the selected item, filled in updateLayer so the fill follows the theme
+    private var lit: [NSView] = []  // the selected item, filled in updateLayer so the fill follows the theme
+    private let live = NSTextField(labelWithString: "")
 
     init(selected: Section, counts: [Section: Int], status: NSAttributedString) {
         super.init(frame: .zero)
@@ -277,7 +277,7 @@ func liveStatus(_ engine: Engine?) -> NSAttributedString {
 
 /// The brand's penumbra, as on the site: a dense braille flow (2×4 dots in 7×13 pt cells) bending round
 /// an eclipse, with a shimmering lit rim and the amber bead. While agents work, an amber path runs along
-/// one streamline; idle, there is none. Animates at 24 fps only while the window is visible.
+/// one streamline; idle, there is none. Animates only while seen: the window on screen, and Umbra in front or an agent working.
 final class Flow: NSView {
     var live = false { didSet { if live != oldValue { animate(force: true) } } }
     /// Frames a second while no agent is working. The welcome is a show and keeps 24; the app's own
@@ -341,7 +341,7 @@ final class Flow: NSView {
     }
 
     /// Moves the eclipse and the quiet under the words on a spring with no bounce, at the display's rate
-    /// (the 24 fps timer is for drifting dots, not for travel). A new glide starts from wherever this one is.
+    /// (the drift timer is for the dots, not for travel). A new glide starts from wherever this one is.
     func glide(to center: CGPoint, size: CGFloat, calm: CGPoint, hush: CGFloat, after delay: Double = 0, over duration: Double,
                done: @escaping () -> Void = {}) {
         travel?.invalidate()
