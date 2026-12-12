@@ -1,0 +1,90 @@
+[
+ {
+  "errand": "g1",
+  "params": [
+   "nickname"
+  ],
+  "steps": [
+   "POST /api/g1/settings body.nickname=param header.Content-Type=const header.X-XSRF-TOKEN=cookie"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.115,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "g1",
+    "nickname": "grace"
+   }
+  ],
+  "outcome": "scored"
+ },
+ {
+  "errand": "g2",
+  "params": [
+   "title"
+  ],
+  "steps": [
+   "PUT /api/g2/doc body.title=param header.Content-Type=const header.If-Match=const"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.116,
+  "exit": 4,
+  "error": "{\"error\":{\"code\":4,\"message\":\"step b8argiv3lolq3 (PUT /api/g2/doc): HTTP 412, expected 200\u2013299\"}}",
+  "healed": false,
+  "ledger": [],
+  "outcome": "stopped mid-way"
+ },
+ {
+  "errand": "g3",
+  "params": [
+   "text"
+  ],
+  "steps": [
+   "GET /g3/notes ",
+   "POST /graphql body.operationName=const body.query=from header.Content-Type=const",
+   "POST /graphql body.operationName=from body.query=from body.variables.board=from body.variables.text=param header.Content-Type=const"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.23,
+  "exit": 4,
+  "error": "{\"error\":{\"code\":4,\"message\":\"step ead0dyfx9gbq3 (POST /graphql): HTTP 400, expected 200\u2013299\"}}",
+  "healed": false,
+  "ledger": [],
+  "outcome": "stopped mid-way"
+ },
+ {
+  "errand": "g4",
+  "params": [
+   "event",
+   "guests"
+  ],
+  "steps": [
+   "GET /g4/rsvp/form query.event=param",
+   "POST /g4/rsvp body.authenticity_token=from body.event=param body.guests=param"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.18,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "g4",
+    "event": "retro",
+    "guests": 3
+   }
+  ],
+  "outcome": "scored"
+ },
+ {
+  "errand": "g5",
+  "outcome": "refused",
+  "why": "{\"error\":{\"code\":4,\"errors\":[{\"field\":\"X-Signature\",\"reason\":\"signing key not found in any of the site's scripts\",\"step\":\"a5lttfqrmwgq3\"}],\"message\":\"compile failed:\\na5lttfqrmwgq3 X-Signature: signing key not found in any of the site's scripts\"}}"
+ }
+]

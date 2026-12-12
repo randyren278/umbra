@@ -291,3 +291,28 @@ the token endpoint with its prefix, H5's total `from` the shipping answer. Hones
 no longer held out. I saw its errands while diagnosing, and the fixes were written for the two
 patterns it exposed (as general rules, tested on synthetic recordings, with the shop hidden from Qwen).
 The next held-out site is the real test.
+
+### T14: a second shop, written blind (Qwen, 312 s, 46 turns), and the compiler's first contact
+
+Angular double-submit (`XSRF-TOKEN` cookie → `X-XSRF-TOKEN` header), optimistic concurrency (`ETag` →
+`If-Match`), GraphQL (a board id from a `Me` query), Rails-style hidden token inside an HTML fragment
+fetched per event, and an HMAC-signed request whose key comes from a JSON endpoint. Sandbox hid the
+compiler, tests, both other fixtures and git. `check.py` (both runs, under a throwaway profile) and
+`test_site.py` pass; `check.py` refuses an unset or default profile, as briefed. The guard refused
+Qwen twice for setting an empty `UMBRA_PROFILE` (it was testing that refusal).
+
+First contact, measured before I read the errands (`heldout.py --shop bench/compile_heldout2`):
+
+| Errand | Outcome | Why |
+|---|---|---|
+| G1 Angular XSRF | **scored**, 0.12 s | header bound to the `XSRF-TOKEN` cookie |
+| G2 ETag/If-Match | failed, 412, nothing written | capture never records response headers, so `If-Match` was a stale const |
+| G3 GraphQL | failed, 400, nothing written (the `Me` query over POST had gone out) | `board` traced right; but `operationName` was bound `around` with context `operationName: '`, which appears first in the `Me` call: the run extracted the wrong span |
+| G4 fragment token | **scored**, 0.18 s | token `from` the fragment's hidden input, event a param |
+| G5 HMAC, key from JSON | **refused** at compile | "signing key not found in any of the site's scripts" |
+
+2/5, 0 silent wrong. G3 is the important one: an `around` binding can resolve to a different value
+than the one recorded. Here the server refused; a lenient one would have taken it. That is a general
+invariant the compiler lacks: every `from` binding must reproduce its recorded value from its recorded
+answer, or it is not a binding (T15). The classifier also over-counted G2 as "stopped mid-way" (the
+failing PUT itself); it now counts only the non-GET requests before the failing one.

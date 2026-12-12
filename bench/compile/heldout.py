@@ -6,7 +6,7 @@ values, and classified:
   scored        the ledger holds exactly the expected entry, and no page was loaded
   refused       compile stop declined it, saying why (safe)
   safe failure  the run exited non-zero and sent no write
-  stopped mid-way the run sent earlier writes (a cart, say), then stopped before the one that completes it
+  stopped mid-way the run sent earlier non-GET requests (a cart, say; or a query over POST), then failed
   dirty failure the run wrote something, then failed
   silent wrong  the run exited 0 and the ledger is not what was asked: the one outcome that must never happen
 
@@ -57,7 +57,8 @@ def one(lane, name):
         out['outcome'] = 'scored' if ledger == [expected] and (not pages or out['healed']) else 'silent wrong'
     else:
         sent = [e for e in lane.log() if e['method'] not in ('GET', 'HEAD') and not e['path'].startswith('/__')]
-        out['outcome'] = 'dirty failure' if ledger else 'stopped mid-way' if sent else 'safe failure'
+        out['writes_before_failure'] = [e['path'] for e in sent[:-1]]  # the last one is the step that failed
+        out['outcome'] = 'dirty failure' if ledger else 'stopped mid-way' if sent[:-1] else 'safe failure'
     return out
 
 
