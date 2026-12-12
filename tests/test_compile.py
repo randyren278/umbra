@@ -158,6 +158,9 @@ class CaptureTests(CompileCase):
         self.assertEqual(self.data('programs')['programs'], [])
 
 
+SOURCE_ONLY = {'e1': {'number', 'email'}}  # params only the order lookup (a GET) takes
+
+
 class RunTests(CompileCase):
     def run_program(self, name, rotate=False):
         self.shop.get('/__reset', 'POST')
@@ -168,7 +171,12 @@ class RunTests(CompileCase):
         self.assertFalse(dry['sent'])
         self.assertEqual(self.shop.get('/__ledger'), [], 'a dry run wrote')
         self.assertEqual([e for e in self.shop.get('/__log') if e['method'] != 'GET'], [], 'a dry run sent a write')
-        self.assertTrue(any(s['kind'] == 'write' for s in dry['steps']))
+        writes = [s for s in dry['steps'] if s['kind'] == 'write']
+        self.assertTrue(writes)
+        for key in set(values) - SOURCE_ONLY.get(name, set()):  # every param a write takes shows, with its value
+            if any(f'param {key} ' in str(v) for s in writes for v in s['fields'].values()):
+                continue
+            self.fail(f'the dry run does not show param {key}: {json.dumps(writes)}')
         self.umbra('stop')  # a new daemon, a new tab: nothing from the recording is left but the program
         if rotate:
             self.shop.get('/__rotate', 'POST')

@@ -97,6 +97,7 @@ Session (a daemon keeps tabs alive between commands):
   tables     The views `query` can read in Umbra's local database, one per synced route (SITE_ROUTE): columns, row count and last sync time
   compile    Record what a tab does and compile it into a program of the site's own requests
   programs   The programs `compile stop` saved, for one site or all, as `site name (params: a, b) N steps`
+  run        Run a program `compile stop` saved: `run SITE NAME --params JSON [--commit]`
 
 Also:
   mcp        Serve every command as an MCP tool over stdio
@@ -1281,6 +1282,21 @@ The programs `compile stop` saved, for one site or all, as `site name (params: a
 
   site          Only this site
   --forget      Delete the site's programs
+  --timeout     Seconds before the command gives up
+  --agent       Agent owning the task and any tab lease
+  --task        Task owning the request and any tab lease
+  --request     Caller-chosen request ID for status and cancellation
+  --deadline    Absolute UNIX time after which the request must not start
+
+$ umbra help run
+usage: umbra run <site> <name> [--params <string>] [--commit]
+
+Run a program `compile stop` saved: `run SITE NAME --params JSON [--commit]`. Resolves every binding in a scratch tab on the site's origin (the site's own fetch and cookies, never a page of the app), and without --commit sends no write: the sources are fetched and each write is listed with every field bound to its source, its cookie, from, now, uuid or sign value shown only as the binding. With --commit the steps are sent in order; a step whose response breaks its guard stops the run there (exit 4) and no later step is sent. Cookie, from and sign values never leave the page.
+
+  site          The site's name
+  name          Program name
+  --params      JSON object of parameter values
+  --commit      Send the writes
   --timeout     Seconds before the command gives up
   --agent       Agent owning the task and any tab lease
   --task        Task owning the request and any tab lease

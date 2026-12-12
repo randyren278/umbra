@@ -40,7 +40,7 @@ let coreTools: Set = ["open", "snapshot", "click", "fill", "type", "press", "sel
 let coreOnly = ProcessInfo.processInfo.environment["UMBRA_MCP_TOOLS"] == "core"
 
 /// Commands that change something on a site (act submits forms), marked for clients that confirm those.
-let destructiveTools: Set = ["act"]
+let destructiveTools: Set = ["act", "run"]
 
 func mcpTools() -> [[String: Any]] {
     registry.filter { $0.mcp && (!coreOnly || coreTools.contains($0.name)) }.map { command in

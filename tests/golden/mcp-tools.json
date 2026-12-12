@@ -3957,5 +3957,60 @@
    "type": "object"
   },
   "name": "programs"
+ },
+ {
+  "annotations": {
+   "destructiveHint": true,
+   "openWorldHint": true,
+   "readOnlyHint": false
+  },
+  "description": "Run a program `compile stop` saved: `run SITE NAME --params JSON [--commit]`. Resolves every binding in a scratch tab on the site's origin (the site's own fetch and cookies, never a page of the app), and without --commit sends no write: the sources are fetched and each write is listed with every field bound to its source, its cookie, from, now, uuid or sign value shown only as the binding. With --commit the steps are sent in order; a step whose response breaks its guard stops the run there (exit 4) and no later step is sent. Cookie, from and sign values never leave the page.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "agent": {
+     "description": "Agent owning the task and any tab lease",
+     "type": "string"
+    },
+    "commit": {
+     "description": "Send the writes",
+     "type": "boolean"
+    },
+    "deadline": {
+     "description": "Absolute UNIX time after which the request must not start",
+     "type": "number"
+    },
+    "name": {
+     "description": "Program name",
+     "type": "string"
+    },
+    "params": {
+     "description": "JSON object of parameter values",
+     "type": "string"
+    },
+    "request": {
+     "description": "Caller-chosen request ID for status and cancellation",
+     "type": "string"
+    },
+    "site": {
+     "description": "The site's name",
+     "type": "string"
+    },
+    "task": {
+     "description": "Task owning the request and any tab lease",
+     "type": "string"
+    },
+    "timeout": {
+     "description": "Seconds before the command gives up",
+     "type": "number"
+    }
+   },
+   "required": [
+    "site",
+    "name"
+   ],
+   "type": "object"
+  },
+  "name": "run"
  }
 ]

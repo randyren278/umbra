@@ -22,6 +22,7 @@ SUPPORT = Path.home() / 'Library/Application Support/Umbra'
 STORES = Path.home() / 'Library/WebKit/com.randyren.umbra/WebsiteDataStore'
 DOWNLOADS = Path.home() / 'Downloads/Umbra'
 PI = Path.home() / '.local/bin/pi'
+SANDBOX = ['sandbox-exec', '-f', str(Path(__file__).resolve().parent / 'lane.sb')]
 
 
 def ledger(record):
@@ -106,7 +107,7 @@ def task(name, brief, resume=None, minutes=60):
         'UMBRA_NOTIFY': 'log', 'UMBRA_UPDATES': 'off', 'UMBRA_WELCOME': '0'}.items())
     message = Path(brief).read_text()
     session_dir = RUNS / 'sessions'
-    args = [str(PI), '-p', '--model', 'local/qwen4', '--mode', 'json', '--no-extensions', '-e', str(HERE / 'guard.ts'),
+    args = SANDBOX + [str(PI), '-p', '--model', 'local/qwen4', '--mode', 'json', '--no-extensions', '-e', str(HERE / 'guard.ts'),
             '--no-skills', '--no-mcp', '--no-prompt-templates', '--agent-dir', str(HERE / 'agent'), '--session-dir', str(session_dir), '--name', attempt]
     if resume:
         args += ['--session', resume]

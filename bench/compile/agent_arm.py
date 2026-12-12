@@ -51,7 +51,7 @@ def one(arm, lane, n):
     name = f'agent-{arm}-{n}'
     out = qwen.RUNS / f'{name}.jsonl'
     offset = qwen.SERVER_LOG.stat().st_size
-    args = [str(qwen.PI), '-p', '--model', 'local/qwen4', '--mode', 'json', '--no-extensions', '-e', str(HERE / 'qwen/guard.ts'),
+    args = qwen.SANDBOX + [str(qwen.PI), '-p', '--model', 'local/qwen4', '--mode', 'json', '--no-extensions', '-e', str(HERE / 'qwen/guard.ts'),
             '--no-skills', '--no-mcp', '--no-prompt-templates', '--no-context-files', '--tools', 'bash',
             '--agent-dir', str(HERE / 'qwen/agent'), '--session-dir', str(qwen.RUNS / 'agent-sessions'), '--name', name]
     t = time.monotonic()

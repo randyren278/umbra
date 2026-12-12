@@ -1,0 +1,188 @@
+// The runtime of docs/compile/SPEC.md: `run SITE NAME` executes a compiled program (CompileJS.swift's
+// output) in the isolated world of a scratch tab on the site's origin, so every fetch, cookie read,
+// DOM parse and crypto call is the page's own and stays same-origin. Plain JavaScript, like compileJS.
+let runJS = #"""
+async function runProgram(program, params, commit) {
+  const answers = new Map();
+  const steps = [];
+  const KEYS = ['param', 'const', 'cookie', 'from', 'now', 'uuid', 'sign'];
+  // Keys of a binding may arrive in any order (the program crosses Swift's JSON), so test the key set.
+  // The shapes are exact: a site's own body object may well have a key named from or param.
+  const prim = v => v === null || typeof v !== 'object';
+  const isBinding = b => {
+    if (b === null || typeof b !== 'object' || Array.isArray(b)) return false;
+    const keys = Object.keys(b).sort().join(',');
+    return (keys === 'param' && typeof b.param === 'string') || (keys === 'const' && prim(b.const))
+      || (keys === 'cookie' && typeof b.cookie === 'string') || (keys === 'now' && (b.now === 's' || b.now === 'ms'))
+      || (keys === 'uuid' && b.uuid === true) || (keys === 'sign' && prim(b.sign) === false)
+      || (['around,from', 'from,json', 'from,html'].includes(keys) && typeof b.from === 'string');
+  };
+  const str = v => typeof v === 'string' ? v : JSON.stringify(v);
+
+  function cookieValue(name) {
+    for (const part of document.cookie.split(';')) {
+      const i = part.indexOf('=');
+      if (part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+    }
+    throw new Error('cookie ' + name + ' is missing: load one of the site\'s own pages again');
+  }
+
+  function fromValue(binding) {
+    const answer = answers.get(binding.from);
+    if (answer === undefined) throw new Error('step ' + binding.from + "'s answer is missing");
+    if ('json' in binding) {
+      let node = answer.json;
+      for (const seg of binding.json) {
+        if (node === null || typeof node !== 'object' || !(seg in node))
+          throw new Error('step ' + binding.from + "'s answer has no " + binding.json.join('.'));
+        node = node[seg];
+      }
+      return node;
+    }
+    if ('html' in binding) {
+      const doc = new DOMParser().parseFromString(answer.text, 'text/html');
+      const el = doc.querySelector(binding.html.tag + '[name="' + binding.html.name + '"]');
+      const value = el ? (binding.html.tag === 'meta' ? el.getAttribute('content') : el.value) : null;
+      if (value === null) throw new Error('step ' + binding.from + "'s answer has no " + binding.html.name);
+      return value;
+    }
+    const start = answer.text.indexOf(binding.around.before);
+    const end = start < 0 ? -1 : answer.text.indexOf(binding.around.after, start + binding.around.before.length);
+    if (start < 0 || end < 0) throw new Error('step ' + binding.from + "'s answer has no value around that text");
+    return answer.text.slice(start + binding.around.before.length, end);
+  }
+
+  async function resolve(b) {
+    if (!isBinding(b)) return b;
+    if ('param' in b) {
+      if (!(b.param in params)) throw new Error('param ' + b.param + ' is missing');
+      return params[b.param];
+    }
+    if ('const' in b) return b.const;
+    if ('uuid' in b) return crypto.randomUUID();
+    if ('now' in b) return b.now === 's' ? Math.floor(Date.now() / 1000) : Date.now();
+    if ('cookie' in b) return cookieValue(b.cookie);
+    if ('from' in b) return fromValue(b);
+    throw new Error('unknown binding');
+  }
+
+  async function resolveTree(value) {
+    if (isBinding(value)) return resolve(value);
+    if (Array.isArray(value)) return Promise.all(value.map(resolveTree));
+    if (value !== null && typeof value === 'object') {
+      const out = {};
+      for (const k of Object.keys(value)) out[k] = await resolveTree(value[k]);
+      return out;
+    }
+    return resolve(value);
+  }
+
+  async function signValue(recipe, ctx) {
+    if (recipe.algorithm !== 'HMAC-SHA-256') throw new Error('step ' + ctx.id + ': only HMAC-SHA-256 signatures are supported');
+    const script = await fetch(program.origin + recipe.key.script, {credentials: 'include'});
+    const text = await script.text();
+    const start = text.indexOf(recipe.key.before);
+    const end = start < 0 ? -1 : text.indexOf(recipe.key.after, start + recipe.key.before.length);
+    if (start < 0 || end < 0) throw new Error('step ' + ctx.id + ': the signing key is no longer in that script');
+    let data = '';
+    for (const part of recipe.data) {
+      if ('text' in part) data += part.text;
+      else if (part.ref === 'method') data += ctx.method;
+      else if (part.ref === 'path') data += ctx.path;
+      else if (part.ref === 'body') data += ctx.body ?? '';
+      else if (part.ref === 'header') data += ctx.headers[part.name] ?? '';
+    }
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(text.slice(start + recipe.key.before.length, end)),
+      {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+    const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data));
+    return [...new Uint8Array(signature)].map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function build(step) {
+    const parts = [];
+    for (const part of step.url.path) parts.push(typeof part === 'string' ? part : String(await resolve(part)));
+    const path = '/' + parts.join('/');
+    const query = new URLSearchParams();
+    for (const [name, b] of step.url.query) query.append(name, str(await resolve(b)));
+    const headers = {};
+    let sign = null;
+    for (const [name, b] of step.headers) {
+      if (isBinding(b) && 'sign' in b) { sign = {name, recipe: b.sign}; continue; }
+      headers[name] = str(await resolve(b));
+    }
+    let body = null;
+    if (step.body) {
+      const value = step.body.value;
+      const tree = Array.isArray(value) || (value !== null && typeof value === 'object');
+      if (step.body.type === 'form') {
+        const pairs = new URLSearchParams();
+        for (const [name, b] of step.body.pairs) pairs.append(name, str(await resolve(b)));
+        body = pairs.toString();
+        if (!Object.keys(headers).some(h => h.toLowerCase() === 'content-type'))
+          headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      } else if (step.body.type !== 'text' || tree) body = JSON.stringify(await resolveTree(value));
+      else body = str(await resolve(value));
+    }
+    if (sign) headers[sign.name] = await signValue(sign.recipe, {id: step.id, method: step.method, path, body, headers});
+    return {url: program.origin + path + (query.toString() ? '?' + query.toString() : ''), path, method: step.method, headers, body};
+  }
+
+  async function send(step) {
+    const request = await build(step);
+    const init = {method: request.method, headers: request.headers, credentials: 'include', redirect: 'manual'};
+    if (request.body !== null) init.body = request.body;
+    const response = await fetch(request.url, init);
+    const status = response.type === 'opaqueredirect' ? 302 : response.status;
+    const text = response.type === 'opaqueredirect' ? '' : await response.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch {}
+    answers.set(step.id, {status, text, json});
+    const [lo, hi] = step.expect && step.expect.status ? step.expect.status : [200, 299];
+    const passed = step.via === 'form' ? status >= 200 && status <= 399 : status >= lo && status <= hi;
+    if (!passed) throw new Error('step ' + step.id + ' (' + step.method + ' ' + request.path + '): HTTP ' + status + ', expected ' + lo + '–' + hi);
+    if (json !== null && typeof json === 'object' && !Array.isArray(json))
+      for (const key of (step.expect && step.expect.keys) || []) if (!(key in json))
+        throw new Error('step ' + step.id + ' (' + step.method + ' ' + request.path + '): answer lacks ' + key);
+    steps.push({id: step.id, kind: step.kind, method: step.method, path: request.path, status});
+  }
+
+  function describe(b) {
+    if ('param' in b) return 'param ' + b.param + ' = ' + str(params[b.param]);
+    if ('const' in b) return 'const';
+    return KEYS.find(k => k in b);
+  }
+  function walk(node, prefix, fields) {
+    if (isBinding(node)) { fields[prefix] = describe(node); return; }
+    if (Array.isArray(node)) { node.forEach((x, i) => walk(x, prefix + '.' + i, fields)); return; }
+    if (node !== null && typeof node === 'object') {
+      for (const k of Object.keys(node)) walk(node[k], prefix + '.' + k, fields);
+    }
+  }
+  function preview(step) {
+    const fields = {};
+    for (const [name, b] of step.url.query) if (isBinding(b)) fields['query.' + name] = describe(b);
+    for (const [name, b] of step.headers) if (isBinding(b)) fields['header.' + name] = describe(b);
+    step.url.path.forEach((p, i) => { if (isBinding(p)) fields['path.' + i] = describe(p); });
+    if (step.body) {
+      if (step.body.type === 'form') {
+        for (const [name, b] of step.body.pairs) if (isBinding(b)) fields['body.' + name] = describe(b);
+      } else walk(step.body.value, 'body', fields);
+    }
+    return {id: step.id, kind: step.kind, method: step.method,
+            path: '/' + step.url.path.map(p => typeof p === 'string' ? p : '{}').join('/'), fields};
+  }
+
+  try {
+    for (const step of program.steps) {
+      if (step.kind === 'write' && !commit) { steps.push(preview(step)); continue; }
+      await send(step);
+    }
+  } catch (error) {
+    return {ok: false, error: String(error && error.message || error), sent: commit, steps};
+  }
+  if (!commit) return {ok: true, sent: false, steps};
+  const writes = program.steps.filter(s => s.kind === 'write');
+  const last = answers.get(writes[writes.length - 1].id);
+  return {ok: true, sent: true, steps, result: last.json !== null ? last.json : last.text.slice(0, 2000)};
+}
+"""#

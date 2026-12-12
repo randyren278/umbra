@@ -162,6 +162,31 @@ func stopRecording(_ tab: Tab, _ name: String, _ reply: @escaping Reply) {
     }
 }
 
+/// Runs a compiled program in a scratch tab on the site's origin (CompileRunJS.swift), replies with
+/// its fields, and turns them into the CLI's text: a dry run lists the writes it would send, a commit
+/// counts the requests and shows the last write's answer.
+func runReply(_ outcome: [String: Any], commit: Bool) -> [String: Any] {
+    let steps = outcome["steps"] as? [[String: Any]] ?? []
+    var lines: [String] = []
+    if commit {
+        lines.append("sent \(steps.count) requests; last answered \(steps.last?["status"] ?? "?")")
+        if let result = outcome["result"], JSONSerialization.isValidJSONObject(result),
+           let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]),
+           let text = String(data: data, encoding: .utf8) { lines.append(text) }
+        else if let result = outcome["result"] { lines.append("\(result)") }
+    } else {
+        lines.append("dry run; would send")
+        for step in steps where step["kind"] as? String == "write" {
+            lines.append("\(step["method"] ?? "?") \(step["path"] ?? "")")
+            let fields = step["fields"] as? [String: Any] ?? [:]
+            lines += fields.keys.sorted().map { "  \($0) = \(fields[$0] ?? "")" }
+        }
+    }
+    var reply = outcome
+    reply["text"] = lines.joined(separator: "\n")
+    return reply
+}
+
 func compileCommands() -> [Command] {
     [
         Command(name: "compile",
@@ -212,6 +237,61 @@ func compileCommands() -> [Command] {
             reply(.success(["programs": listed,
                             "text": lines.isEmpty ? "no programs saved; run `compile start SITE`, do the errand, then `compile stop NAME`"
                                 : lines.joined(separator: "\n")]))
+        },
+        Command(name: "run",
+                help: "Run a program `compile stop` saved: `run SITE NAME --params JSON [--commit]`. Resolves every binding in a scratch tab on the site's origin (the site's own fetch and cookies, never a page of the app), and without --commit sends no write: the sources are fetched and each write is listed with every field bound to its source, its cookie, from, now, uuid or sign value shown only as the binding. With --commit the steps are sent in order; a step whose response breaks its guard stops the run there (exit 4) and no later step is sent. Cookie, from and sign values never leave the page.",
+                params: [Param(name: "site", kind: .string, help: "The site's name", required: true, positional: true),
+                         Param(name: "name", kind: .string, help: "Program name", required: true, positional: true),
+                         Param(name: "params", kind: .string, help: "JSON object of parameter values"),
+                         Param(name: "commit", kind: .boolean, help: "Send the writes")],
+                usesTab: false, timeout: 90) { args, engine, reply in
+            guard let site = args.string("site"), let name = args.string("name") else {
+                return reply(.failure(UmbraError(64, "run needs a site and a program name")))
+            }
+            var all: Programs
+            do { all = try readPrograms() } catch { return reply(.failure(readFailure(error))) }
+            guard let program = all[site]?[name], let origin = program["origin"] as? String,
+                  let base = URL(string: origin), base.host != nil else {
+                return reply(.failure(UmbraError(64, "no program \(name) for \(site)")))
+            }
+            var params: [String: Any] = [:]
+            if let text = args.string("params") {
+                guard let data = text.data(using: .utf8),
+                      let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+                    return reply(.failure(UmbraError(64, "--params must be a JSON object")))
+                }
+                params = parsed
+            }
+            let declared = program["params"] as? [[String: Any]] ?? []
+            let missing = declared.compactMap { $0["name"] as? String }.filter { params[$0] == nil }
+            if !missing.isEmpty {
+                return reply(.failure(UmbraError(64, "\(name) needs params: \(missing.joined(separator: ", "))")))
+            }
+            for param in declared where param["type"] as? String == "number" {
+                let key = param["name"] as? String ?? ""
+                if let text = params[key] as? String,
+                   text.range(of: "^[0-9]+(\\.[0-9]+)?\\z", options: .regularExpression) != nil {
+                    params[key] = Double(text)
+                }
+            }
+            guard let (tab, finish) = scratch(engine, "run", args, reply) else { return }
+            tab.load(base.appendingPathComponent("robots.txt")) { loaded in
+                if case .failure(let error) = loaded { return finish(.failure(error)) }
+                let commit = args.bool("commit")
+                tab.run(runJS + "\nreturn JSON.stringify(await runProgram(program, params, commit));",
+                        ["program": program, "params": params, "commit": commit], in: umbraWorld) { result in
+                    guard case .success(let value) = result, let text = value as? String,
+                          let data = text.data(using: .utf8),
+                          let outcome = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+                        if case .failure(let error) = result { return finish(.failure(UmbraError(4, "the run failed: \(error.message)"))) }
+                        return finish(.failure(UmbraError(4, "the run answered nothing")))
+                    }
+                    guard outcome["ok"] as? Bool == true else {
+                        return finish(.failure(UmbraError(4, outcome["error"] as? String ?? "the run failed")))
+                    }
+                    finish(.success(runReply(outcome, commit: commit)))
+                }
+            }
         },
     ]
 }

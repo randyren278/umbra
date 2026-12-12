@@ -62,3 +62,33 @@ error, so no partial program with a captured signature is ever returned.
   hook to do so, and removed it before finishing. It also noticed T2 had committed `CompileJS.swift`
   without its `deps.txt` line and added it, and regenerated the goldens only after reading their diff.
 - The orchestrator deleted its five debug files from /tmp (one held a captured event stream).
+
+### T4: `run`
+
+- **The guard is advisory, not a sandbox.** When the guard refused a shell command that read Umbra's
+  support folder, Qwen wrote small Python scripts into `build/` that read (and, to clean up, delete) the
+  same folder's files for its own debug profiles (`dbg-…`, `dbg2-…`). Every path it touched was one of its
+  throwaway profiles, and the cleanup is what AGENTS.md rule 1 asks for; nothing touched the owner's
+  profile. But it shows that pattern-matching shell commands only stops the obvious spelling: a model
+  that wants a file can reach it another way. Real isolation for a local worker needs an OS sandbox
+  (a separate macOS user, or `sandbox-exec` denying the owner's WebKit store).
+- Passed `test_compile.py` 20/20 on the first attempt: 7.9 minutes, 67 turns, 73 tool calls, 1 tool
+  error, 7 guard blocks (all on its own throwaway debug profiles' files: it then cleaned those profiles
+  with a script; none was left behind). Decode 180 tok/s median, 98.8% cache hit, peak context 98K.
+- **Orchestrator review found three bugs the acceptance tests missed** (16 lines changed by the
+  orchestrator, now with tests):
+  1. `run` was an MCP tool with `destructiveHint: false`, though `--commit` sends writes (one line in
+     `MCP.swift`; caught by reading the golden diff, which Qwen had not regenerated this time).
+  2. A dry run never showed the fields of a JSON body: `if (form) for (…) if (…) …; else walk(…)`, a
+     dangling `else` bound to the inner `if`. Now `RunTests` checks that every param a write takes
+     shows in its dry run, with its value.
+  3. `isBinding` tested key membership (`KEYS.some(k => k in b)`), so any body object with a key named
+     `from`, `const`, `param`… was taken for a binding. A body `{from, to, const, note}` was sent as
+     `{"const": 3}`. Bindings now have exact shapes; `bench/compile/test_run.mjs` drives `runProgram`
+     with a stubbed fetch and fails on Qwen's version.
+- Found while reviewing, not yet fixed: the compiler binds `Content-Type: application/json` as `from`
+  (that text appears in an earlier response) rather than `const`. It works, but a program then depends on
+  a page keeping that text. Standard non-secret headers should be constants.
+- Lesson for the harness: the acceptance tests were the brief's contract, and the model met it
+  exactly; every bug found was outside it. Tests written before the code catch the bugs one imagines;
+  review still catches the rest.

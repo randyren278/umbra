@@ -1,0 +1,39 @@
+// runJS without a browser: a stubbed fetch records what runProgram sends.
+//   node bench/compile/test_run.mjs
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+
+const source = readFileSync(new URL('../../Sources/CompileRunJS.swift', import.meta.url), 'utf8');
+const runJS = source.match(/let runJS = #"""\n([\s\S]*?)\n"""#/)[1];
+const runProgram = new Function(runJS + '\nreturn runProgram;')();
+
+const sent = [];
+globalThis.fetch = async (url, init) => {
+  sent.push({ url, ...init });
+  return { type: 'basic', status: 200, text: async () => '{"ok": true}' };
+};
+
+const step = body => ({ program: { origin: 'http://127.0.0.1:1', params: [{ name: 'who', type: 'string' }], steps: [
+  { id: 'w', kind: 'write', method: 'POST', url: { path: ['api', 'move'], query: [] }, headers: [], body: { type: 'json', value: body } }] } });
+
+const tests = {
+  'a body key named from or const is data, not a binding': async () => {
+    const { program } = step({ from: { param: 'who' }, to: { const: 'bob' }, const: { const: 3 }, note: { cookie: { const: 'x' } } });
+    const out = await runProgram(program, { who: 'alice' }, true);
+    assert.equal(out.ok, true, out.error);
+    assert.deepEqual(JSON.parse(sent.at(-1).body), { from: 'alice', to: 'bob', const: 3, note: { cookie: 'x' } });
+  },
+  'a dry run sends nothing and shows each bound field of a JSON body': async () => {
+    sent.length = 0;
+    const { program } = step({ from: { param: 'who' }, deep: [{ const: 1 }, { uuid: true }] });
+    const out = await runProgram(program, { who: 'alice' }, false);
+    assert.equal(sent.length, 0);
+    assert.deepEqual(out.steps[0].fields, { 'body.from': 'param who = alice', 'body.deep.0': 'const', 'body.deep.1': 'uuid' });
+  },
+};
+let failed = 0;
+for (const [name, test] of Object.entries(tests)) {
+  try { await test(); console.log('ok  ', name); } catch (e) { failed++; console.log('FAIL', name, '\n', e.message); }
+}
+if (failed) process.exit(1);
+console.log(`all ${Object.keys(tests).length} passed`);
