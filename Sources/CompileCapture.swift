@@ -100,7 +100,7 @@ let captureJS = #"""
     const clean = {};
     for (const k of Object.keys(headers)) if (k.toLowerCase() !== 'cookie') clean[k] = scrub(headers[k], cookies);
     if (body && body.type === 'form') body.pairs = body.pairs.map(([name, value]) => [name, scrub(value, cookies)]);
-    return {method, url, headers: clean, body};
+    return {method, url, headers: clean, body, page: location.pathname};
   };
 
   if (fetch0) window.fetch = function (input, init) {
@@ -172,13 +172,14 @@ let captureJS = #"""
       const pairs = [];
       for (const [name, value] of new FormData(form, e.submitter)) if (typeof value === 'string') pairs.push([name, scrub(value, cookies)]);
       post({kind: 'request', id: nextId(), via: 'form', method: (form.method || 'GET').toUpperCase(), url: url.href,
-            headers: {}, body: {type: 'form', pairs}, status: 302, response: null, t});
+            headers: {}, body: {type: 'form', pairs}, status: 302, response: null, t, page: location.pathname});
     } catch {}
   });
 
   const recordPage = () => {
     post({kind: 'request', id: nextId(), via: 'document', method: 'GET', url: location.href, headers: {},
-          body: null, status: 200, response: document.documentElement.outerHTML, t: Math.round(performance.timeOrigin)});
+          body: null, status: 200, response: document.documentElement.outerHTML, t: Math.round(performance.timeOrigin),
+          page: location.pathname});
     if (!fetch0) return;
     for (const s of document.querySelectorAll('script[src]')) {
       try {

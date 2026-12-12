@@ -6,12 +6,20 @@
 import WebKit
 
 /// A tab's recording while it is under `compile start`: the site, every event the page has posted, and
-/// the commands the tab ran, in order, as the program's replay.
+/// the commands the tab ran, in order, as the program's replay. `cookies` tells a document that set a
+/// cookie from the rest: name → the process-seeded hash of its values, meaningless outside this daemon.
 final class CompileRecording {
     let site: String
     var events: [[String: Any]] = []
     var commands: [[String: Any]] = []
+    var cookies: [String: Int] = [:]
     init(site: String) { self.site = site }
+}
+
+/// The cookies sent to a host as name → a hash of their values; two cookies can share a name (paths,
+/// domains), so their hashes combine.
+func cookieFingerprint(_ cookies: [HTTPCookie], _ host: String) -> [String: Int] {
+    Dictionary(cookies.filter { $0.sent(to: host) }.map { ($0.name, $0.value.hashValue) }, uniquingKeysWith: { $0 &+ $1 })  // lint:allow cookie-value hashed with the process seed to compare, never kept or shown
 }
 
 /// Files what the page posts under the recording of the tab whose web view sent it; the map holds the
@@ -24,7 +32,21 @@ final class CompileHandler: NSObject, WKScriptMessageHandler {
         guard let web = message.webView, let tab = tabs.object(forKey: web),
               let recording = tab.extras["compile"] as? CompileRecording,
               let body = message.body as? [String: Any] else { return }
-        recording.events.append(body)
+        guard body["kind"] as? String == "request", body["via"] as? String == "document",
+              let host = URL(string: body["url"] as? String ?? "")?.host, !host.isEmpty else {
+            return recording.events.append(body)
+        }
+        // A page's script can't see an HttpOnly cookie, so the store's cookies say whether the document
+        // set one. The read is a turn away; `compile stop` sorts events by t, so filing after it is fine.
+        withCookiesLoaded {
+            store.httpCookieStore.getAllCookies { cookies in
+                let current = cookieFingerprint(cookies, host)
+                var event = body
+                event["setCookies"] = current.filter { recording.cookies[$0.key] != $0.value }.keys.sorted()
+                recording.cookies = current
+                recording.events.append(event)
+            }
+        }
     }
 }
 
@@ -206,7 +228,12 @@ func startRecording(_ tab: Tab, _ site: String, _ reply: Reply) {
     CompileHandler.shared.tabs.setObject(tab, forKey: tab.web)
     controller.removeScriptMessageHandler(forName: "umbraCompile", contentWorld: .page)  // lint:allow page-world capture instruments the page's own requests
     controller.add(CompileHandler.shared, contentWorld: .page, name: "umbraCompile")  // lint:allow page-world capture instruments the page's own requests
-    tab.extras["compile"] = CompileRecording(site: site)  // starting again replaces the recording
+    let recording = CompileRecording(site: site)
+    tab.extras["compile"] = recording  // starting again replaces the recording
+    let host = tab.web.url?.host ?? ""
+    withCookiesLoaded {
+        store.httpCookieStore.getAllCookies { cookies in recording.cookies = cookieFingerprint(cookies, host) }
+    }
     tab.web.evaluateJavaScript(captureJS) { _, _ in }  // the open page is recorded too; the script keeps its guards
     reply(.success(["recording": true, "site": site,
                     "text": "recording \(site) in tab \(tab.name); run compile stop NAME when the errand is done"]))

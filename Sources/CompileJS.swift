@@ -451,6 +451,7 @@ function compileProgram(capture) {
       expect: expectOf(ev)
     };
     if (landedForms.has(idx)) st.follow = true;
+    if (typeof ev.page === 'string' && ev.page !== '') st.page = ev.page;
     steps.set(idx, st);
     const segs = urlPath(ev.url).split('/');
     for (let i = 0; i < segs.length; i++) {
@@ -550,6 +551,20 @@ function compileProgram(capture) {
   refs = refsOfSteps();
   for (const [idx, st] of [...steps])
     if (st.kind === 'source' && !refs.has(st.id)) dropStep(idx);
+  // The daemon watched the store's cookies across a document (never their values): a document that set
+  // one before a write rotated the session there, and the write only works with the new one. The page
+  // stays as a source even when nothing takes a value from it: its fetch sets the cookie again at run time.
+  const rotated = new Set();
+  for (let i = 0; i < events.length; i++) {
+    const e = events[i];
+    if (e.kind !== 'request' || e.via !== 'document' || landings.has(i)) continue;
+    if (!Array.isArray(e.setCookies) || e.setCookies.length === 0) continue;
+    for (let j = i + 1; j < events.length; j++) {
+      const w = events[j];
+      if (w.kind === 'request' && w.method !== 'GET') { rotated.add(i); break; }
+    }
+  }
+  for (const i of rotated) buildStep(i);
   const ordered = [...steps.keys()].sort((a, b) => a - b).map(i => steps.get(i));
   const used = new Set(JSON.stringify(ordered).match(/"param":"[^"]*"/g) || []);
   const kept = params.filter(p => used.has(JSON.stringify({ param: p.name }).slice(1, -1)));  // a dropped try's params go with it

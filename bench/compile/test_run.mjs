@@ -176,6 +176,22 @@ const tests = {
     assert.equal(sent[1].redirect, 'manual');
     assert.equal(sent[1].body, 'state=st_9f8e7d6c5b4a');
   },
+  'a step with a page is fetched with the origin plus that page as its referrer': async () => {
+    sent.length = 0;
+    const program = { origin: 'http://127.0.0.1:1', params: [], steps: [
+      { id: 'w', kind: 'write', method: 'POST', page: '/z2/compose', url: { path: ['api', 'send'], query: [] }, headers: [],
+        body: { type: 'json', value: { note: { const: 'x' } } } }] };
+    const out = await runProgram(program, {}, true);
+    assert.equal(out.ok, true, out.error);
+    assert.equal(sent[0].referrer, 'http://127.0.0.1:1/z2/compose');
+  },
+  'a step without a page is sent as now, without a referrer': async () => {
+    sent.length = 0;
+    const { program } = step({ note: { const: 'x' } });
+    const out = await runProgram(program, {}, true);
+    assert.equal(out.ok, true, out.error);
+    assert.ok(!('referrer' in sent[0]), 'a referrer was set for a step without a page');
+  },
   'a signature signs with a key resolved from an earlier step\'s answer': async () => {
     const { createHmac } = await import('node:crypto');
     sent.length = 0;

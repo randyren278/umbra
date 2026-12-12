@@ -443,3 +443,18 @@ First contact: **3/5 scored, 0 silent wrong** (Z1 JSON:API, Z3 the path secret `
 `_method` all scored). Z2: 403, the runner's fetch carries the scratch tab as Referer, not the form's
 page. Z4: 403, the page that rotated the HttpOnly session was dropped (no value flows from it), so the
 write went out with a retired session. Both general (T22).
+
+### T22: the page a write was sent from; pages that set cookies (Qwen, 582 s, 43 turns, 24K reasoning)
+
+Capture records each request's `page` (path only); the runner sends it as fetch's `referrer`. The
+daemon fingerprints the site's cookies at `compile start` and after each document (inside
+`withCookiesLoaded`, names → hashes, in memory), and marks the document's `setCookies` (names); a page
+that set a cookie before a write is kept as a source step. Review of the Swift: `Dictionary(
+uniqueKeysWithValues:)` traps when two cookies sent to the host share a name (paths, domains): a daemon
+crash during a recording; and it kept a SHA-256 of each cookie value under a `lint:allow`. Replaced with
+Swift's process-seeded `hashValue`, combined per name (`uniquingKeysWith`), no CryptoKit (6 lines).
+Not unit-tested (Swift in the daemon); noted.
+
+All pass: compiler 48/48, runner 16/16, test_compile (secret scan), goldens, MCP conformance, make
+check; harness P 6/6, idiot index 1.31, both heals. **Fourth site 3/5 → 5/5. All four blind sites:
+20/20**, 0 silent wrong at any point. First contact across them: 8/20.

@@ -199,6 +199,9 @@ async function runProgram(program, params, commit) {
     if (step.kind === 'write') wrote = true;
     const init = {method: request.method, headers: request.headers, credentials: 'include',
                 redirect: step.follow ? 'follow' : 'manual'};
+    // A site checks the Referer a form post came from; the scratch tab sits on the origin, not that page,
+    // so the fetch names the page the request was sent from (same origin, so the browser accepts it).
+    if (typeof step.page === 'string' && step.page !== '') init.referrer = program.origin + step.page;
     if (request.body !== null) init.body = request.body;
     const response = await fetch(request.url, init);
     const status = response.type === 'opaqueredirect' ? 302 : response.status;

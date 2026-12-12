@@ -1,6 +1,6 @@
 # Compile the web: decision run
 
-2026-12-12T03:55:45, 27.2.1 on Mac17,13, Umbra c4b4f93, 1 timing repeats.
+2026-12-12T04:29:51, 27.2.1 on Mac17,13, Umbra 7a73c85, 1 timing repeats.
 
 ## Method
 
@@ -21,22 +21,22 @@ One throwaway profile (Lane), the fixture shop answering every request 50 ms lat
 
 | Errand | compiled | scored | exit | wall (s) | error |
 |---|---|---|---|---|---|
-| p1 | True | True | 0 | 0.493 |  |
-| p2 | True | True | 0 | 0.116 |  |
-| p3 | True | True | 0 | 0.114 |  |
-| p4 | True | True | 0 | 0.176 |  |
-| p5 | True | True | 0 | 0.149 |  |
-| p6 | True | True | 0 | 0.233 |  |
-| e1 | True | True | 0 | 0.335 |  |
+| p1 | True | True | 0 | 0.491 |  |
+| p2 | True | True | 0 | 0.177 |  |
+| p3 | True | True | 0 | 0.143 |  |
+| p4 | True | True | 0 | 0.143 |  |
+| p5 | True | True | 0 | 0.175 |  |
+| p6 | True | True | 0 | 0.212 |  |
+| e1 | True | True | 0 | 0.323 |  |
 
 ## Timing (E1)
 
 | Arm | median wall (s) | / floor |
 |---|---|---|
-| browser | 1.07 | 4.18 |
-| compiled | 0.34 | 1.32 |
+| browser | 1.08 | 4.20 |
+| compiled | 0.34 | 1.31 |
 | floor | 0.26 | 1 |
-| agent_model_s (modeled) | 53.57 | 208.25 |
+| agent_model_s (modeled) | 53.58 | 208.05 |
 
 Browser arm issued 15 Umbra commands; 52 s of them are modeled model time.
 
@@ -46,8 +46,8 @@ Same profile and programs, after the runs above: the site redeploys in place (`/
 
 | Errand | healed | heal wall (s) | heal scored | second wall (s) | second scored | second pages | error |
 |---|---|---|---|---|---|---|---|
-| p1 | True | 0.386 | True | 0.243 | True | 0 |  |
-| p5 | True | 0.41 | True | 0.156 | True | 0 |  |
+| p1 | True | 0.379 | True | 0.251 | True | 0 |  |
+| p5 | True | 0.421 | True | 0.215 | True | 0 |  |
 
 ## A real model as the agent
 
@@ -61,7 +61,7 @@ Not run here: a summary of `agent_arm.json` and `agent_arm_learn.json`, written 
 
 ## Decision
 
-P-score 6/6, idiot index 1.32 (limit 10).
+P-score 6/6, idiot index 1.31 (limit 10).
 
 **Decision: Build it for real: deopt, auto-recompile, MCP tools per program.**
 

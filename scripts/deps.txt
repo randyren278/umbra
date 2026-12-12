@@ -9,7 +9,7 @@ BrowserView: Credentials, Server
 Capture: CaptureObserve, CaptureText, Engine, Registry, Runtime, Store
 CaptureObserve: Capture, Engine, Events, Registry, Runtime
 CaptureText: Capture, Engine, Registry
-Compile: Capture, CompileCapture, CompileJS, CompileRunJS, CoreCommands, Engine, Registry, Runtime, Store
+Compile: Capture, CompileCapture, CompileJS, CompileRunJS, CoreCommands, Engine, Registry, Runtime, SignIn, Store
 CompileCapture:
 CompileJS:
 CompileRunJS:

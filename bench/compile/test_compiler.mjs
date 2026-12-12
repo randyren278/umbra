@@ -609,6 +609,32 @@ test('a set-cookie value in a recording never becomes a header binding', () => {
   assert.deepEqual(header(step(p, 'POST', 'api/doc'), 'X-Trace'), { const: SECRET }, 'the wrongly captured set-cookie was used');
 });
 
+test('a step keeps the page its request was sent from, and none when it had no page', () => {
+  const events = [input('note', 'x'),
+    req('w1', 'POST', '/z2/send', { page: '/z2/compose', body: json({ note: 'x' }), response: '{"ok": true}' }),
+    req('w2', 'POST', '/z2/other', { body: json({ a: 1 }), response: '{"ok": true}' })];
+  const p = compiled({ site: 's', origin: O, events });
+  assert.equal(step(p, 'POST', 'z2/send').page, '/z2/compose');
+  assert.ok(!('page' in step(p, 'POST', 'z2/other')), 'a step without a page keeps none');
+});
+
+test('a document that set a cookie before a write stays, even when nothing takes a value from it', () => {
+  // The site rotated the session on /z4/handle: the daemon saw the cookie change, not a value.
+  const handle = req('r1', 'GET', '/z4/handle', { via: 'document', page: '/z4/handle', response: '<html>hello</html>', setCookies: ['sid'] });
+  const write = req('w1', 'POST', '/z4/send', { page: '/z4/handle', body: json({ note: 'x' }), response: '{"ok": true}' });
+  const p = compiled({ site: 's', origin: O, events: [handle, write] });
+  assert.deepEqual(p.steps.map(s => s.id), ['r1', 'w1']);
+  assert.equal(p.steps[0].kind, 'source');
+  assert.equal(p.steps[0].page, '/z4/handle');
+});
+
+test('a document that set no cookie is dropped as today', () => {
+  const handle = req('r1', 'GET', '/z4/handle', { via: 'document', page: '/z4/handle', response: '<html>hello</html>', setCookies: [] });
+  const write = req('w1', 'POST', '/z4/send', { page: '/z4/handle', body: json({ note: 'x' }), response: '{"ok": true}' });
+  const p = compiled({ site: 's', origin: O, events: [handle, write] });
+  assert.deepEqual(p.steps.map(s => s.id), ['w1']);
+});
+
 test('the compiler knows nothing of the fixture', () => {
   for (const word of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'authenticity_token', 'X-Sig', 'X-CSRF', 'wizard', 'SIGNING_KEY', 'graphql', 'claim'])
     assert.ok(!js.toLowerCase().includes(word.toLowerCase()), `compileJS mentions ${word}`);
