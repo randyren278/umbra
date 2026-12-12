@@ -40,3 +40,23 @@ Decode counts requests with at least 64 output tokens; prefill counts requests w
 | 32K–64K | 130 | 164.2 | 2246 | 0.20 s |
 | 64K–128K | 172 | 176.1 | 2041 | 0.10 s |
 | 128K–256K | 24 | 151.3 | 2170 | 0.10 s |
+
+## How it worked
+
+Tool calls by purpose: explore (read, grep, sed, ls, git…), edit (write, edit), verify (builds, tests, the harness), other (probes and
+debug scripts). Thinking share is reasoning tokens over all output tokens. "Began its first edit" is when the reply holding the first write or edit started streaming.
+
+| Attempt | Began its first edit at | Explore | Edit | Verify | Other | Thinking share | Output tok per turn |
+|---|---|---|---|---|---|---|---|
+| T1-a1 | - | 4 | 0 | 0 | 0 | 99% | 4152 |
+| T1-a2 | 0.0 min | 5 | 4 | 1 | 4 | 59% | 2089 |
+| T2-a1 | 3.0 min | 6 | 4 | 4 | 0 | 79% | 2482 |
+| T3-a1 | 4.0 min | 54 | 15 | 40 | 6 | 70% | 653 |
+| T4-a1 | 2.3 min | 27 | 12 | 14 | 20 | 64% | 602 |
+| T5-a1 | 0.6 min | 11 | 9 | 7 | 3 | 51% | 583 |
+| T7-a1 | 0.0 min | 4 | 1 | 2 | 0 | 46% | 280 |
+| T8-a1 | 2.4 min | 10 | 13 | 27 | 24 | 67% | 557 |
+| T6-a1 | 1.0 min | 34 | 10 | 21 | 7 | 62% | 378 |
+| T10-a1 | 1.7 min | 8 | 1 | 5 | 4 | 83% | 977 |
+| T9-a1 | 0.6 min | 13 | 3 | 2 | 2 | 56% | 658 |
+| T11-a1 | 0.1 min | 6 | 3 | 3 | 2 | 60% | 502 |

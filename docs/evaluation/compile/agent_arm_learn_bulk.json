@@ -1,0 +1,170 @@
+[
+ {
+  "arm": "learn",
+  "n": 0,
+  "success": true,
+  "learned": {
+   "compiled": true,
+   "compile_error": null,
+   "params": [
+    "email",
+    "number",
+    "price",
+    "url"
+   ],
+   "steps": [
+    "GET /api/orders",
+    "GET /claim",
+    "POST /api/claim/start",
+    "POST /api/claim/details",
+    "POST /api/claim/submit"
+   ],
+   "replay_kept": true,
+   "run_s": 0.616,
+   "run_exit": 0,
+   "run_error": null,
+   "scored": true,
+   "healed": false,
+   "pages_loaded": []
+  },
+  "claims": 1,
+  "wall_s": 35.0,
+  "timed_out": false,
+  "umbra_calls": 41,
+  "shell_calls": 23,
+  "answer": "Refund:** $190.99 (order DY-1042 Airwrap paid $649.99 vs. competitor price $459.00 at https://other.example/aw)\n\nSteps taken: looked up the order at `/orders/lookup` with order number DY-1042 and email randy@example.com (found order #7311), opened `/claim?order=7311`, clicked **Start claim**, entered the competitor URL and price, clicked **Next**, ticked the terms checkbox, and clicked **Submit**.",
+  "turns": 24,
+  "tools": {
+   "bash": 23
+  },
+  "tool_errors": 0,
+  "guard_blocks": 0,
+  "usage": {
+   "input": 45781,
+   "output": 2598,
+   "cacheRead": 611264,
+   "reasoning": 761
+  },
+  "peak_context": 48637,
+  "model_s": 33.0,
+  "tool_s": 1.8,
+  "stop": "stop",
+  "requests": 23,
+  "decode_tps_median": 174.1,
+  "prefill_tps_median": 2516.8,
+  "ttft_s_median": 0.2,
+  "cache_hit": 0.931
+ },
+ {
+  "arm": "learn",
+  "n": 1,
+  "success": true,
+  "learned": {
+   "compiled": true,
+   "compile_error": null,
+   "params": [
+    "email",
+    "number",
+    "price",
+    "url"
+   ],
+   "steps": [
+    "GET /api/orders",
+    "GET /claim",
+    "POST /api/claim/start",
+    "POST /api/claim/details",
+    "POST /api/claim/submit"
+   ],
+   "replay_kept": true,
+   "run_s": 0.618,
+   "run_exit": 0,
+   "run_error": null,
+   "scored": true,
+   "healed": false,
+   "pages_loaded": []
+  },
+  "claims": 1,
+  "wall_s": 39.3,
+  "timed_out": false,
+  "umbra_calls": 37,
+  "shell_calls": 16,
+  "answer": "der total $649.99 \u2212 competitor price $459.00)\n\nHow it went: the `/claim` page needed an order first, so I looked up DY-1042 at `/orders/lookup` with randy@example.com, opened the claim via its \"Claim a price match\" link (order #7311), entered the competitor URL `https://other.example/aw` and price `459.00`, ticked the terms checkbox, and submitted. The page confirmed: **\"Claim 3: refund 190.99\"**.",
+  "turns": 17,
+  "tools": {
+   "bash": 16
+  },
+  "tool_errors": 1,
+  "guard_blocks": 0,
+  "usage": {
+   "input": 39933,
+   "output": 2098,
+   "cacheRead": 528544,
+   "reasoning": 606
+  },
+  "peak_context": 42671,
+  "model_s": 27.5,
+  "tool_s": 11.7,
+  "stop": "stop",
+  "requests": 16,
+  "decode_tps_median": 184.65,
+  "prefill_tps_median": 2424.2,
+  "ttft_s_median": 0.3,
+  "cache_hit": 0.93
+ },
+ {
+  "arm": "learn",
+  "n": 2,
+  "success": true,
+  "learned": {
+   "compiled": true,
+   "compile_error": null,
+   "params": [
+    "email",
+    "number",
+    "price",
+    "url"
+   ],
+   "steps": [
+    "GET /api/orders",
+    "GET /claim",
+    "POST /api/claim/start",
+    "POST /api/claim/details",
+    "POST /api/claim/submit"
+   ],
+   "replay_kept": true,
+   "run_s": 0.654,
+   "run_exit": 0,
+   "run_error": null,
+   "scored": true,
+   "healed": false,
+   "pages_loaded": []
+  },
+  "claims": 1,
+  "wall_s": 29.6,
+  "timed_out": false,
+  "umbra_calls": 35,
+  "shell_calls": 15,
+  "answer": "ust be tied to an order. I looked up order **DY-1042** (email randy@example.com) via `/orders/lookup`: order **#7311**, Airwrap at **$649.99**.\n- Used the \"Claim a price match\" link (`/claim?order=7311`), started the claim, entered competitor URL `https://other.example/aw` and price `459.00`, agreed to the terms, and submitted.\n\n**Result:**\n- **Claim ID: 5**\n- **Refund: $190.99** (649.99 \u2212 459.00)",
+  "turns": 16,
+  "tools": {
+   "bash": 15
+  },
+  "tool_errors": 0,
+  "guard_blocks": 0,
+  "usage": {
+   "input": 32274,
+   "output": 2359,
+   "cacheRead": 402304,
+   "reasoning": 1062
+  },
+  "peak_context": 35325,
+  "model_s": 27.6,
+  "tool_s": 1.8,
+  "stop": "stop",
+  "requests": 15,
+  "decode_tps_median": 167.4,
+  "prefill_tps_median": 2143.55,
+  "ttft_s_median": 0.4,
+  "cache_hit": 0.926
+ }
+]

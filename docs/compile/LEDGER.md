@@ -236,3 +236,6 @@ characters instead of 112). Off by default; the fixture tests pass with and with
 All 12 runs succeeded. The compiled arm does not see the pages, so its cost does not move; browsing
 grows with every snapshot. On padded pages the compiled agent is ~10× faster in wall time and reads
 ~109× fewer tokens. Real pages are often larger than this padding; the gap is a floor, not a ceiling.
+- Learn arm on padded pages (`--arms learn --bulk`): 3/3 agent sessions (16–24 turns, 30–39 s, ~450
+  links a page) compiled to the same five clean steps with all four params; 3/3 programs scored in a
+  fresh daemon with new values, 0.62–0.65 s each, no page loaded.

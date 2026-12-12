@@ -38,7 +38,7 @@ umbra run shop price-match --params '…' --commit                              
 | Heal after a redeploy (P1 token renamed, P5 endpoint moved) | 2/2 healed in ~0.39 s, written once; next run compiled again in 0.16–0.18 s |
 | A real model as the agent (Qwen 4, local), E1: browse vs compiled | 10.0 s, 15 turns, 35.7K tokens vs **3.3 s, 4 turns, 5.0K tokens**; 3/3 each |
 | Same, pages padded as a real shop's (~450 links, 21K-char snapshot) | 27.7 s, 21 turns, **554K tokens** vs **2.6 s, 4 turns, 5.1K tokens** (~10× faster, ~109× fewer tokens); 3/3 each |
-| Programs compiled from that agent's own sessions | **0/3 worked before the fix, 3/3 after** (see below) |
+| Programs compiled from that agent's own sessions | **0/3 worked before the fix, 3/3 after**; 3/3 again on padded pages (16–24-turn sessions → one 0.6 s call) |
 | Whole test suite | 49/51 suites pass; the 2 failing are visible-window tests that fail identically on the base commit tonight (no window can show) |
 
 ## The finding that matters most
@@ -75,10 +75,10 @@ Claude wrote the spec, the acceptance tests, each brief, and reviewed and verifi
 
 | | |
 |---|---|
-| Build tasks | 10, all passed, 9 on the first attempt |
-| Product code | ~1,240 lines of Swift and JavaScript in `Sources/`; 60 lines written by the orchestrator from review |
-| Model time / wall time | 33 min of model time in 94 min of wall (the rest: builds and tests) |
-| Tokens | 287K generated (196K thinking), 26.6M read from cache (97–99% hit) |
+| Build tasks | 11, all passed, 10 on the first attempt |
+| Product code | ~1,280 lines of Swift and JavaScript in `Sources/`; 60 of them written by the orchestrator from review |
+| Model time / wall time | 34 min of model time in 96 min of wall (the rest: builds and tests) |
+| Tokens | 294K generated (200K thinking), 26.8M read from cache (97–99% hit) |
 | Speed | decode ~165–176 tok/s flat up to 128K context, ~151 above; prefill 2.0–2.7K tok/s |
 
 Review caught what the acceptance tests didn't, every time it mattered: a body key named `from` sent as
