@@ -1088,8 +1088,10 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     /// The welcome's last beat: the page comes in over the field it just became, a part at a time.
     func reveal() {
         let lights = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
-        let page = column?.arrangedSubviews ?? []
-        rise(page.prefix(1).map { [$0] } + [[sidebar].compactMap { $0 } + lights] + page.dropFirst().map { [$0] }, step: 0.09, over: 0.6)
+        let page: [NSView] = column?.arrangedSubviews ?? []
+        let chrome: [NSView] = (sidebar.map { [$0] } ?? []) + lights
+        let groups: [[NSView]] = page.prefix(1).map { [$0] } + [chrome] + page.dropFirst().map { [$0] }
+        rise(groups, step: 0.09, over: 0.6)
     }
 
     /// Each group fades in rising a few points, the next one `step` later; the field behind never moves,
