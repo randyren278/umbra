@@ -1209,9 +1209,10 @@ class SignInWindowTests(SessionCase):
         self.srv.page('/account/login', '<title>Log in</title><input type=password>')
         home = '<title>Shop</title><a href="/pricing">Pricing</a><a href="/join">Sign up</a><a href="/help/login">Help logging in</a>'
         cases = [
-            # (case, home page, login saved, the page the window opens, requests for it: the search's and the window's)
-            ('a sign-in link', lambda h: h.reply(200, home + '<a class=nav href="/account/login"><span>Log in</span></a>'), '/account/login', '/account/login', 1),
-            ('a sign-in on another host', lambda h: h.reply(200, home + f'<a href="{idp}" aria-label="Sign in"></a>'), idp, '/idp/authorize', 1),
+            # (case, home page, login saved, the page the window opens, requests for it: the search's and the
+            # window's; the search loads a sign-in link once, to start at the home page if it is gone)
+            ('a sign-in link', lambda h: h.reply(200, home + '<a class=nav href="/account/login"><span>Log in</span></a>'), '/account/login', '/account/login', 2),
+            ('a sign-in on another host', lambda h: h.reply(200, home + f'<a href="{idp}" aria-label="Sign in"></a>'), idp, '/idp/authorize', 2),
             ('a home page that redirects to single sign-on', lambda h: h.redirect(idp), '/', '/idp/authorize', 2),
             ('a home page that is the sign-in', lambda h: h.reply(200, '<form><input name=u><input type="password"></form>'), '/', '/', 2),
             ('no sign-in link', lambda h: h.reply(200, home), '/', '/', 2),
