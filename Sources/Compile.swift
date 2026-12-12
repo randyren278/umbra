@@ -110,6 +110,43 @@ func validName(_ name: String) -> Bool {
     name.range(of: "^[a-z0-9][a-z0-9-]{0,31}\\z", options: .regularExpression) != nil
 }
 
+/// MCP tool: one per program, named SITE_NAME under the route tools' character rules and 64-character
+/// limit; a name that breaks either is not offered (collisions are filtered by the caller).
+func programTools() -> [String: (site: String, name: String, program: [String: Any])] {
+    var tools: [String: (String, String, [String: Any])] = [:]
+    for (site, programs) in (try? readPrograms()) ?? [:] {
+        for (name, program) in programs {
+            let tool = "\(site)_\(name)"
+            if tool.range(of: "^[a-zA-Z0-9_-]{1,64}$", options: .regularExpression) != nil {
+                tools[tool] = (site, name, program)
+            }
+        }
+    }
+    return tools
+}
+
+/// A write step's path for the tool description: segments sent as they were, a binding as {}.
+func programPath(_ step: [String: Any]) -> String {
+    let path = (step["url"] as? [String: Any])?["path"] as? [Any] ?? []
+    return "/" + path.map { $0 is String ? "\($0)" : "{}" }.joined(separator: "/")
+}
+
+/// The program's params, typed, all required, plus commit.
+func programToolSchema(_ program: [String: Any]) -> [String: Any] {
+    var properties: [String: Any] = [:]
+    var required: [String] = []
+    for param in program["params"] as? [[String: Any]] ?? [] {
+        guard let name = param["name"] as? String else { continue }
+        properties[name] = ["type": param["type"] as? String == "number" ? "number" : "string"]
+        required.append(name)
+    }
+    properties["commit"] = ["type": "boolean", "description": "Send the writes; without it the run is a dry run that sends nothing"]
+    var schema: [String: Any] = ["type": "object", "properties": properties, "additionalProperties": false]
+    if required.isEmpty { return schema }  // draft-04 forbids []
+    schema["required"] = required
+    return schema
+}
+
 let createdStamp: ISO8601DateFormatter = {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime]

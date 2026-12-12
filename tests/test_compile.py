@@ -324,5 +324,52 @@ class HealTests(CompileCase):
         self.assertEqual(self.writes(), [])
 
 
+class McpProgramTests(CompileCase):
+    """Every compiled program is an MCP tool (docs/compile/SPEC.md, "MCP tools per program"): named
+    SITE_NAME, typed params plus commit, and a tools/call of it is `run` with those arguments."""
+
+    def session(self):
+        """Starts `umbra mcp` on this profile, initializes it, and returns a request sender."""
+        mcp = base.spawn('mcp', profile=self.profile, stdin=subprocess.PIPE)
+
+        def request(id, method, params):
+            mcp.stdin.write((json.dumps({'jsonrpc': '2.0', 'id': id, 'method': method, 'params': params}) + '\n').encode())
+            mcp.stdin.flush()
+            reply = json.loads(mcp.stdout.readline())
+            self.assertNoSecrets(json.dumps(reply))
+            return reply['result']
+
+        request(0, 'initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 't', 'version': '1'}})
+        self.addCleanup(lambda: (mcp.stdin.close(), mcp.wait(10)))
+        return request
+
+    def test_tools_list_offers_a_tool_per_program(self):
+        self.record('p5')
+        tools = {t['name']: t for t in self.session()(1, 'tools/list', {})['tools']}
+        tool = tools['shop_p5']
+        schema = tool['inputSchema']
+        self.assertEqual(schema['properties']['choice']['type'], 'string')
+        self.assertEqual(schema['properties']['commit']['type'], 'boolean')
+        self.assertEqual(schema['required'], ['choice'])
+        self.assertFalse(schema['additionalProperties'])
+        self.assertEqual(tool['annotations'], {'readOnlyHint': False, 'destructiveHint': True, 'openWorldHint': True})
+
+    def test_call_without_commit_is_a_dry_run(self):
+        self.record('p5')
+        self.shop.get('/__reset', 'POST')
+        result = self.session()(1, 'tools/call', {'name': 'shop_p5', 'arguments': {'choice': 'c'}})
+        self.assertNotIn('isError', result)
+        self.assertIn('dry run', result['content'][0]['text'], 'nothing was sent')
+        self.assertEqual(self.shop.get('/__ledger'), [])
+        self.assertEqual([e for e in self.shop.get('/__log') if e['method'] != 'GET'], [], 'a dry run sent a write')
+
+    def test_call_with_commit_writes(self):
+        self.record('p5')
+        self.shop.get('/__reset', 'POST')
+        result = self.session()(1, 'tools/call', {'name': 'shop_p5', 'arguments': {'choice': 'c', 'commit': True}})
+        self.assertNotIn('isError', result)
+        self.assertEqual(self.shop.get('/__ledger'), [{'kind': 'p5', 'choice': 'c'}])
+
+
 if __name__ == '__main__':
     unittest.main()

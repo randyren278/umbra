@@ -32,7 +32,7 @@ InteractJS:
 KeepSignedIn: Gate, Notify, Registry, Sessions, SignIn, Store
 LoginPage: Logo, SignIn, Store
 Logo: Store
-MCP: OneShot, Registry, Routes, Server, Store, Update
+MCP: Compile, OneShot, Registry, Routes, Server, Store, Update
 Notify: Sessions, Store
 Observe: Engine, Interact, Registry, Runtime
 OneShot: Store

@@ -43,7 +43,7 @@ let coreOnly = ProcessInfo.processInfo.environment["UMBRA_MCP_TOOLS"] == "core"
 let destructiveTools: Set = ["act", "run"]
 
 func mcpTools() -> [[String: Any]] {
-    registry.filter { $0.mcp && (!coreOnly || coreTools.contains($0.name)) }.map { command in
+    let commands = registry.filter { $0.mcp && (!coreOnly || coreTools.contains($0.name)) }.map { command in
         var schema = inputSchema(command)
         schema["additionalProperties"] = false
         if (schema["required"] as? [String])?.isEmpty == true { schema["required"] = nil }  // draft-04 forbids []
@@ -51,7 +51,8 @@ func mcpTools() -> [[String: Any]] {
         return ["name": command.name, "description": command.help, "inputSchema": schema,
                 "annotations": ["readOnlyHint": readOnlyTools.contains(command.name) && !writes, "destructiveHint": writes || destructiveTools.contains(command.name),
                                 "openWorldHint": true]]
-    } + routeTools().sorted { $0.key < $1.key }.map { name, tool in
+    }
+    let routes = routeTools().sorted { $0.key < $1.key }.map { name, tool in
         let options = recordOptions(tool.value)
         var description = "GET \(tool.value.url) with the browser's signed-in session and return its JSON (a route learned for \(tool.site); same as `call \(tool.site) \(tool.route)`)."
         if let shape = tool.value.records { description += " Its records are \(shapeSummary(shape))." }
@@ -60,6 +61,17 @@ func mcpTools() -> [[String: Any]] {
         return ["name": name, "description": description,
                 "inputSchema": routeSchema(tool.value), "annotations": ["readOnlyHint": true, "destructiveHint": false, "openWorldHint": true]]
     }
+    let taken = Set(routeTools().keys).union(registry.map { $0.name })
+    let programs = programTools().sorted { $0.key < $1.key }
+        .filter { !taken.contains($0.key) }
+        .map { name, tool in
+            let writes = (tool.program["steps"] as? [[String: Any]] ?? []).filter { $0["kind"] as? String == "write" }
+                .map { "\($0["method"] ?? "?") \(programPath($0))" }.joined(separator: ", ")
+            let description = "Run the compiled program \(tool.name) of \(tool.site): \(writes) (its writes) with the browser's signed-in session, without loading pages. Without commit it is a dry run that sends nothing and shows what would be sent; commit: true sends it."
+            return ["name": name, "description": description, "inputSchema": programToolSchema(tool.program),
+                    "annotations": ["readOnlyHint": false, "destructiveHint": true, "openWorldHint": true]]
+        }
+    return commands + routes + programs
 }
 
 /// Arguments the daemon would misread: unknown names (a model guessing) or a missing required one.
@@ -225,6 +237,17 @@ func runMCP() -> Never {
                 routed["params"] = params
                 arguments = routed
                 name = "call"
+            }
+            // A compiled program's tool is `run` with its site, name, the arguments as params and commit.
+            if !registry.contains(where: { $0.mcp && $0.name == name }), let tool = programTools()[name] {
+                var params = arguments.filter { !($0.value is NSNull) }
+                let commit = params.removeValue(forKey: "commit")
+                var routed: [String: Any] = ["site": tool.site, "name": tool.name, "commit": commit as? Bool ?? false]
+                if !params.isEmpty, let data = try? JSONSerialization.data(withJSONObject: params) {
+                    routed["params"] = String(decoding: data, as: UTF8.self)
+                }
+                arguments = routed
+                name = "run"
             }
             guard let command = registry.first(where: { $0.mcp && $0.name == name }) else {
                 send(rpcError(id, -32602, name.isEmpty ? "tools/call needs a tool name" : "Unknown tool: \(name)"))

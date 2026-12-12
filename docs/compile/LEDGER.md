@@ -156,3 +156,15 @@ ledger. The compiled arm's program was recorded beforehand from the scripted err
   (`test-fe06e253-*`: WebKit stores and support files). Found at 01:55 by listing what was left, matched
   by recomputing each store's UUID from its profile name, and deleted exactly those (135 paths). The
   owner's default store and one store older than this session were not touched.
+
+### T6: every compiled program is an MCP tool
+
+- Passed on the first attempt: 6.1 minutes, 65 turns, 1 tool error. `tools/list` now carries
+  `shop_p5`-style tools with typed, required params, an optional `commit`, and `destructiveHint: true`;
+  `tools/call` routes to `run`, so a dry run is the default and healing applies there too.
+- It correctly diagnosed that `mcp_conformance.py` failed because the sandbox refused the suite's
+  `mcp-` profile names, an orchestrator bug, and said so instead of working around it. Fixed in
+  `lane.sb` (the `mcp-`, `login-`, `sdk-`, `welcome-` prefixes the suites use); the conformance suite,
+  goldens and route tests pass outside the sandbox.
+- Its debugging habit was a cost: 56 bash calls, many short probes of the sandbox (a profile named
+  `lane-…` was refused; `test-…` was not) before it settled.
