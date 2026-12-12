@@ -212,3 +212,10 @@ knowledge; then Umbra compiles the session and runs it in a fresh daemon with an
 - Passed in 1.4 minutes on the first attempt: 17 turns, no tool errors. Final harness (7 repeats):
   P 6/6, idiot index 1.28; after a redeploy P1 and P5 heal in ~0.39 s (replay in a browser tab and
   recompile, the write done once), then run compiled again in 0.16–0.18 s, loading no page.
+
+### T11: never bake in what was typed
+
+- Passed in 1.8 minutes on the first attempt (13 turns). A write's constant that equals a typed value
+  of 3+ characters once both are trimmed, lowercased and whitespace-collapsed fails the compile, naming
+  the field, never the value. Review: an error on a refused try the compiler drops goes with it; path
+  segments are not audited (a typed value the page puts transformed into a URL path still bakes in).

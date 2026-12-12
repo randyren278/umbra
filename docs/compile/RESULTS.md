@@ -94,5 +94,6 @@ was never touched; nothing was pushed.
 1. Run one real errand yourself: `compile start` on a site you use, do it once, `compile stop`, then a
    dry run. That is the only test that settles the bet.
 2. Keep an agent arm in CI: record a model doing each errand, compile, replay with new values.
-3. A typed-value audit: refuse to compile when a value the agent typed reaches a write in a form the
-   compiler can't trace (a transformed date, an uppercased code), instead of baking it in.
+3. Widen the typed-value audit (T11, done at 03:15 for case and spacing: a transformed typed value now
+   fails the compile instead of baking in): dates, URL path segments, then make such values params by
+   learning the page's transform.

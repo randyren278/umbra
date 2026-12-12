@@ -298,6 +298,49 @@ function compileProgram(capture) {
     if (e.kind === 'request' && e.method !== 'GET') buildStep(i);
   }
 
+  // The page may transform a typed value before sending it (uppercasing, collapsing spaces): nothing
+  // matched, so it became a const and every later run would silently send the old value. Refuse instead.
+  function normalize(v) { return String(v).trim().toLowerCase().replace(/\s+/g, ' '); }
+  const typedValues = [];
+  for (const e of events)
+    if (e.kind === 'input' && typeof e.value !== 'boolean') {
+      const n = normalize(e.value);
+      if (n.length >= 3) typedValues.push({ field: e.field, norm: n });
+    }
+  function auditLeaf(b, name, ev) {
+    if (b === null || typeof b !== 'object' || !('const' in b) || name == null || typeof b.const !== 'string') return;
+    const n = normalize(b.const);
+    if (n.length < 3) return;
+    if (typedValues.some(t => t.norm === n))
+      errors.push({ step: ev.id, field: name,
+        reason: 'a constant in ' + name + ' equals a value the person typed that the page transformed, so it can never be a param' });
+  }
+  function isBinding(v) {
+    if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
+    const keys = Object.keys(v);
+    return keys.length === 1 && ((keys[0] === 'const') || (keys[0] === 'param' && typeof v.param === 'string') ||
+      (keys[0] === 'cookie' && typeof v.cookie === 'string') || (keys[0] === 'from' && typeof v.from === 'string') ||
+      (keys[0] === 'sign' && typeof v.sign === 'object') || (keys[0] === 'now' && (v.now === 's' || v.now === 'ms')) ||
+      (keys[0] === 'uuid' && v.uuid === true));
+  }
+  function auditNode(v, name, ev) {
+    if (v !== null && typeof v === 'object' && !Array.isArray(v) && !isBinding(v)) {
+      for (const k of Object.keys(v)) auditNode(v[k], k, ev);
+      return;
+    }
+    auditLeaf(v, name, ev);
+  }
+  for (const st of steps.values()) {
+    if (st.kind !== 'write') continue;
+    for (const [name, b] of st.url.query) auditNode(b, name, st);
+    for (const [name, b] of st.headers) auditNode(b, name, st);
+    for (const seg of st.url.path) auditLeaf(seg, null, st);
+    if (st.body) {
+      if (st.body.type === 'form') { for (const [name, b] of st.body.pairs) auditNode(b, name, st); }
+      else auditNode(st.body.value, null, st);
+    }
+  }
+
   // Agents try things that fail first: a write the site refused at capture that no step takes a value
   // from was a try given up on, not part of the errand; the sources only that try needed go with it.
   function fromRefs(node, out) {
