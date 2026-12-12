@@ -262,6 +262,17 @@ test('compile is a pure function: same capture, same program; input not mutated'
   assert.equal(JSON.stringify(e1), before);
 });
 
+test('protocol headers are constants even when their text appears in an earlier answer', () => {
+  const page = doc('d1', '/settings', '<script>fetch("/api/save", {headers: {"Content-Type": "application/json", "Accept": "application/json"}})</script>');
+  const save = req('w1', 'POST', '/api/save', { headers: { 'Content-Type': 'application/json', 'Accept': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest' }, body: json({ colour: 'teal' }), response: '{"ok": true}' });
+  const program = compiled({ site: 's', origin: O, events: [page, input('colour', 'teal'), save] });
+  const s = step(program, 'POST', 'api/save');
+  for (const name of ['Content-Type', 'Accept', 'X-Requested-With'])
+    assert.ok('const' in header(s, name) && Object.keys(header(s, name)).length === 1, `${name}: ${JSON.stringify(header(s, name))}`);
+  assert.deepEqual(program.steps.map(x => x.id), ['w1'], 'a page nothing takes a value from is dropped');
+});
+
 test('the compiler knows nothing of the fixture', () => {
   for (const word of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'authenticity_token', 'X-Sig', 'X-CSRF', 'wizard', 'SIGNING_KEY', 'graphql', 'claim'])
     assert.ok(!js.toLowerCase().includes(word.toLowerCase()), `compileJS mentions ${word}`);
