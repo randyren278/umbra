@@ -1,0 +1,279 @@
+// The compiler of docs/compile/SPEC.md: capture in, program out. Pure JavaScript with no DOM, so the
+// daemon runs it in the isolated world and bench/compile/test_compiler.mjs runs the same text in node.
+let compileJS = #"""
+function compileProgram(capture) {
+  const events = capture.events;
+  const params = [];
+  const paramSeen = new Set();
+  const errors = [];
+  const steps = new Map();
+  const idToIdx = new Map();
+  events.forEach((e, i) => { if (e.kind === 'request') idToIdx.set(e.id, i); });
+
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const STEMS = ['token', 'secret', 'passw', 'csrf', 'xsrf', 'sessid', 'sessionid', 'apikey',
+    'credential', 'signature', 'nonce', 'jwt', 'verifier', 'passcode', 'auth'];
+
+  function isCredential(name) {
+    const n = String(name).toLowerCase();
+    return STEMS.some(s => n.includes(s));
+  }
+
+  function addParam(name, type) {
+    if (!paramSeen.has(name)) { paramSeen.add(name); params.push({ name, type }); }
+  }
+
+  function urlPath(url) {
+    try { return new URL(url).pathname; } catch (e) {
+      const i = url.indexOf('?');
+      return i < 0 ? url : url.slice(0, i);
+    }
+  }
+
+  function urlQuery(url) {
+    try { return [...new URL(url).searchParams.entries()]; } catch (e) { return []; }
+  }
+
+  function numeric(v) {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    if (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v)) return Number(v);
+    return null;
+  }
+
+  function attr(tag, name) {
+    const m = tag.match(new RegExp('(?:^|\\s)' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s>]+))', 'i'));
+    if (!m) return null;
+    return m[1] !== undefined ? m[1] : (m[2] !== undefined ? m[2] : m[3]);
+  }
+
+  function jsonPath(value, node, path, out) {
+    if (Array.isArray(node)) {
+      for (let i = 0; i < node.length; i++) jsonPath(value, node[i], path.concat(i), out);
+      return;
+    }
+    if (node !== null && typeof node === 'object') {
+      for (const k of Object.keys(node)) jsonPath(value, node[k], path.concat(k), out);
+      return;
+    }
+    if (path.length > 0 && String(node) === value) out.push(path);
+  }
+
+  // Latest response first; values under 4 characters are too easy to match by chance.
+  function findFrom(value, idx) {
+    for (let i = idx - 1; i >= 0; i--) {
+      const e = events[i];
+      if (e.kind !== 'request' || e.response == null) continue;
+      let parsed = null;
+      try { parsed = JSON.parse(e.response); } catch (err) {}
+      if (parsed !== null && typeof parsed === 'object') {
+        const out = [];
+        jsonPath(value, parsed, [], out);
+        if (out.length) return { from: e.id, json: out[0] };
+        continue;
+      }
+      const html = e.response;
+      for (const tag of html.match(/<input\b[^>]*>/gi) || []) {
+        const name = attr(tag, 'name'), v = attr(tag, 'value');
+        if (name != null && v != null && v === value) return { from: e.id, html: { tag: 'input', name } };
+      }
+      for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+        const name = attr(tag, 'name'), content = attr(tag, 'content');
+        if (name != null && content != null && content === value) return { from: e.id, html: { tag: 'meta', name } };
+      }
+      const at = html.indexOf(value);
+      if (at >= 0) return { from: e.id, around: {
+        before: html.slice(Math.max(0, at - 16), at),
+        after: html.slice(at + value.length, at + value.length + 16)
+      } };
+    }
+    return null;
+  }
+
+  function signEvent(sig, idx) {
+    for (let i = idx - 1; i >= 0; i--) {
+      const e = events[i];
+      if (e.kind === 'crypto' && e.op === 'sign' && e.signature === sig) return e;
+    }
+    return null;
+  }
+
+  // Rebuild the signed data string from this request's own parts: longest candidate first, else text.
+  function signData(data, ev, skipName) {
+    const candidates = [];
+    for (const hname of Object.keys(ev.headers || {})) {
+      if (hname.toLowerCase() === String(skipName).toLowerCase()) continue;
+      const hval = ev.headers[hname];
+      if (typeof hval === 'string' && hval.length > 0) candidates.push({ s: hval, part: { ref: 'header', name: hname } });
+    }
+    const path = urlPath(ev.url);
+    candidates.push({ s: ev.method, part: { ref: 'method' } });
+    if (path) candidates.push({ s: path, part: { ref: 'path' } });
+    if (ev.body && ev.body.type === 'text' && typeof ev.body.value === 'string' && ev.body.value.length > 0)
+      candidates.push({ s: ev.body.value, part: { ref: 'body' } });
+    const parts = [];
+    let i = 0;
+    while (i < data.length) {
+      let best = null;
+      for (const c of candidates)
+        if (data.startsWith(c.s, i) && (best === null || c.s.length > best.s.length)) best = c;
+      if (best) { parts.push(best.part); i += best.s.length; }
+      else {
+        const last = parts.length ? parts[parts.length - 1] : null;
+        if (last && 'text' in last) last.text += data[i]; else parts.push({ text: data[i] });
+        i++;
+      }
+    }
+    return parts;
+  }
+
+  function signBinding(sig, name, ev, idx, value) {
+    let imp = null;
+    for (let i = 0; i < idx; i++) {
+      const e = events[i];
+      if (e.kind === 'crypto' && e.op === 'importKey' && e.key === sig.key) { imp = e; break; }
+    }
+    const fail = { step: ev.id, field: name, reason: "signing key not found in any of the site's scripts" };
+    if (!imp || typeof imp.bytes !== 'string' || imp.bytes.length === 0) { errors.push(fail); return { const: value }; }
+    let script = null;
+    for (const e of events)
+      if (e.kind === 'script' && typeof e.text === 'string' && e.text.includes(imp.bytes)) { script = e; break; }
+    if (!script) { errors.push(fail); return { const: value }; }
+    const at = script.text.indexOf(imp.bytes);
+    return { sign: {
+      algorithm: sig.algorithm,
+      encoding: 'hex',
+      key: {
+        script: urlPath(script.url),
+        before: script.text.slice(Math.max(0, at - 24), at),
+        after: script.text.slice(at + imp.bytes.length, at + imp.bytes.length + 8)
+      },
+      data: signData(sig.data, ev, name)
+    } };
+  }
+
+  function bind(value, name, ev, idx) {
+    if (value !== null && typeof value === 'object' && !Array.isArray(value) && '$cookie' in value)
+      return { cookie: value['$cookie'] };
+    if (typeof value !== 'boolean') {
+      for (let i = idx - 1; i >= 0; i--) {
+        const e = events[i];
+        if (e.kind === 'input' && typeof e.value !== 'boolean' && String(e.value) === String(value)) {
+          addParam(e.field, typeof value === 'number' ? 'number' : 'string');
+          return { param: e.field };
+        }
+      }
+    }
+    if (typeof value === 'string' && value.length > 0) {
+      const sig = signEvent(value, idx);
+      if (sig) return signBinding(sig, name, ev, idx, value);
+    }
+    if (typeof value === 'string' || typeof value === 'number') {
+      const s = String(value);
+      if (s.length >= 4) {
+        const f = findFrom(s, idx);
+        if (f) return f;
+      }
+    }
+    if (typeof ev.t === 'number') {
+      const n = numeric(value);
+      if (n !== null) {
+        if (Math.abs(n - ev.t / 1000) <= 300) return { now: 's' };
+        if (Math.abs(n - ev.t) <= 300000) return { now: 'ms' };
+      }
+    }
+    if (typeof value === 'string' && UUID_RE.test(value)) return { uuid: true };
+    if (name != null && isCredential(name)) {
+      errors.push({ step: ev.id, field: name,
+        reason: 'a constant value in ' + name + ' looks like a credential, so its provenance was missed' });
+      return { const: value };
+    }
+    return { const: value };
+  }
+
+  function bindStep(value, name, ev, idx) {
+    const b = bind(value, name, ev, idx);
+    if (b && b.from != null) {
+      const j = idToIdx.get(b.from);
+      if (j !== undefined) buildStep(j);
+    }
+    return b;
+  }
+
+  function bindTree(v, name, ev, idx) {
+    if (Array.isArray(v)) return v.map(x => bindTree(x, name, ev, idx));
+    if (v !== null && typeof v === 'object') {
+      const out = {};
+      for (const k of Object.keys(v)) out[k] = bindTree(v[k], k, ev, idx);
+      return out;
+    }
+    return bindStep(v, name, ev, idx);
+  }
+
+  function bindBody(body, ev, idx) {
+    if (body.type === 'form')
+      return { type: 'form', pairs: body.pairs.map(p => [p[0], bindStep(p[1], p[0], ev, idx)]) };
+    if (body.type === 'text') {
+      let parsed = null;
+      try { parsed = JSON.parse(body.value); } catch (err) {}
+      if (parsed !== null && typeof parsed === 'object')
+        return { type: 'text', value: bindTree(parsed, null, ev, idx) };
+      return { type: 'text', value: bindStep(body.value, null, ev, idx) };
+    }
+    return { type: 'json', value: bindTree(body.value, null, ev, idx) };
+  }
+
+  function expectOf(ev) {
+    const s = typeof ev.status === 'number' ? ev.status : 200;
+    const status = s >= 200 && s <= 299 ? [200, 299] : s >= 300 && s <= 399 ? [300, 399] : [s, s];
+    let keys = [];
+    if (typeof ev.response === 'string') {
+      try {
+        const j = JSON.parse(ev.response);
+        if (j !== null && typeof j === 'object' && !Array.isArray(j)) keys = Object.keys(j);
+      } catch (err) {}
+    }
+    return { status, keys };
+  }
+
+  // A path segment is only searched when it is shaped like an id, so ordinary words stay strings.
+  function idShaped(s) {
+    return /^\d+$/.test(s) || UUID_RE.test(s) || (/^[A-Za-z0-9_-]{8,}$/.test(s) && /\d/.test(s));
+  }
+
+  function buildStep(idx) {
+    if (steps.has(idx)) return;
+    const ev = events[idx];
+    const st = {
+      id: ev.id,
+      kind: ev.method === 'GET' ? 'source' : 'write',
+      via: ev.via,
+      method: ev.method,
+      url: { path: [], query: [] },
+      headers: [],
+      body: null,
+      expect: expectOf(ev)
+    };
+    steps.set(idx, st);
+    const segs = urlPath(ev.url).split('/');
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i];
+      if (seg === '' && i === 0) continue;
+      if (idShaped(seg)) {
+        const b = bindStep(seg, null, ev, idx);
+        st.url.path.push(b && 'const' in b ? seg : b);
+      } else st.url.path.push(seg);
+    }
+    for (const [qname, qval] of urlQuery(ev.url)) st.url.query.push([qname, bindStep(qval, qname, ev, idx)]);
+    for (const hname of Object.keys(ev.headers || {}))
+      st.headers.push([hname, bindStep(ev.headers[hname], hname, ev, idx)]);
+    if (ev.body) st.body = bindBody(ev.body, ev, idx);
+  }
+
+  for (let i = 0; i < events.length; i++) {
+    const e = events[i];
+    if (e.kind === 'request' && e.method !== 'GET') buildStep(i);
+  }
+  const ordered = [...steps.keys()].sort((a, b) => a - b).map(i => steps.get(i));
+  return errors.length ? { ok: false, errors } : { ok: true, program: { site: capture.site, origin: capture.origin, params, steps: ordered } };
+}
+"""#
