@@ -92,7 +92,7 @@ def main():
             lane.umbra('compile', 'start', 'shop', '--tab', 'w')
             ERRANDS['e1'](lambda *x: lane.umbra(*x, '--tab', 'w'), lane.base)
             lane.wait_ledger(1)
-            lane.umbra('compile', 'stop', 'e1', '--tab', 'w')
+            lane.umbra('compile', 'stop', 'price-match', '--tab', 'w')  # the name a person would give it
             lane.umbra('tab', 'close', 'w')
         for n in range(repeats):
             for arm in arms:

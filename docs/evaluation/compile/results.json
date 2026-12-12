@@ -1,0 +1,180 @@
+{
+ "measurements": {
+  "compiled": {
+   "p1": {
+    "compiled": true,
+    "steps": [
+     "/p1/profile",
+     "/p1/profile"
+    ]
+   },
+   "p2": {
+    "compiled": true,
+    "steps": [
+     "/p2/settings",
+     "/api/p2/settings"
+    ]
+   },
+   "p3": {
+    "compiled": true,
+    "steps": [
+     "/graphql"
+    ]
+   },
+   "p4": {
+    "compiled": true,
+    "steps": [
+     "/api/p4/transfer"
+    ]
+   },
+   "p5": {
+    "compiled": true,
+    "steps": [
+     "/p5/vote",
+     "/api/nonce",
+     "/api/p5/vote"
+    ]
+   },
+   "p6": {
+    "compiled": true,
+    "steps": [
+     "/p6/wizard",
+     "/api/p6/start",
+     "/api/p6/details",
+     "/api/p6/confirm"
+    ]
+   },
+   "e1": {
+    "compiled": true,
+    "steps": [
+     "/api/orders",
+     "/claim",
+     "/api/claim/start",
+     "/api/claim/details",
+     "/api/claim/submit"
+    ]
+   }
+  },
+  "scores": {
+   "p1": {
+    "compiled": true,
+    "scored": true,
+    "exit": 0,
+    "wall_s": 0.42,
+    "error": null
+   },
+   "p2": {
+    "compiled": true,
+    "scored": true,
+    "exit": 0,
+    "wall_s": 0.183,
+    "error": null
+   },
+   "p3": {
+    "compiled": true,
+    "scored": true,
+    "exit": 0,
+    "wall_s": 0.131,
+    "error": null
+   },
+   "p4": {
+    "compiled": true,
+    "scored": true,
+    "exit": 0,
+    "wall_s": 0.182,
+    "error": null
+   },
+   "p5": {
+    "compiled": true,
+    "scored": true,
+    "exit": 0,
+    "wall_s": 0.224,
+    "error": null
+   },
+   "p6": {
+    "compiled": true,
+    "scored": true,
+    "exit": 0,
+    "wall_s": 0.265,
+    "error": null
+   },
+   "e1": {
+    "compiled": true,
+    "scored": true,
+    "exit": 0,
+    "wall_s": 0.32,
+    "error": null
+   }
+  },
+  "timing": {
+   "repeats": 7,
+   "browser_walls": [
+    1.0762234160210937,
+    1.0532897500088438,
+    1.0987821669550613,
+    1.0831992499297485,
+    1.0634015830000862,
+    1.0803089580731466,
+    1.0850560830440372
+   ],
+   "compiled_walls": [
+    0.3277677500154823,
+    0.31716904195491225,
+    0.320377083029598,
+    0.334094375022687,
+    0.3309854579856619,
+    0.334781208075583,
+    0.3293215410085395
+   ],
+   "browser_ledger_ok": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "compiled_ledger_ok": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "commands": 15,
+   "nonce_samples": [
+    0.05231087503489107,
+    0.06088037497829646,
+    0.05517079192213714,
+    0.05822712508961558,
+    0.05854766699485481
+   ],
+   "nonce_median_s": 0.05822712508961558
+  }
+ },
+ "summary": {
+  "floor_s": 0.2582271250896156,
+  "browser_median_s": 1.0803089580731466,
+  "compiled_median_s": 0.3293215410085395,
+  "idiot_index": 1.2753173815270227,
+  "browser_over_floor": 4.183561110004359,
+  "agent_model": {
+   "per_command_s": 3.5,
+   "commands": 15,
+   "model_s": 52.5,
+   "browser_plus_model_s": 53.58030895807315,
+   "note": "model, not a measurement (opus-skill arm of docs/evaluation/regression/RESULTS.md)"
+  },
+  "p_score": 6,
+  "decision": "Build it for real: deopt, auto-recompile, MCP tools per program"
+ },
+ "machine": {
+  "commit": "95f28c9",
+  "date": "2026-12-12T00:50:04",
+  "macos": "27.2.1",
+  "model": "Mac17,13"
+ }
+}

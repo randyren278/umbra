@@ -92,3 +92,12 @@ error, so no partial program with a captured signature is ever returned.
 - Lesson for the harness: the acceptance tests were the brief's contract, and the model met it
   exactly; every bug found was outside it. Tests written before the code catch the bugs one imagines;
   review still catches the rest.
+
+### T5: the decision harness
+
+- Passed on the first attempt: 2.9 minutes, 27 turns, no tool errors, 185 tok/s decode, under the OS
+  sandbox (`lane.sb`, with the `ps` shim). It raised the right doubts itself: it signed in before
+  timing `/api/nonce` (it 401s otherwise), and asked whether the floor should count the `/claim` GET.
+- The orchestrator reran it with 7 repeats: **P-score 6/6, idiot index 1.28, decision "build it"**.
+  E1: browser 1.08 s (4.2× floor), compiled 0.33 s, floor 0.26 s. The browser wall stops when the last
+  command returns, not when the ledger entry lands: at most one round trip of difference.
