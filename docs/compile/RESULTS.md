@@ -40,7 +40,7 @@ umbra run shop price-match --params '…' --commit                              
 | Heal after a redeploy (P1 token renamed, P5 endpoint moved) | 2/2 healed in ~0.39 s, written once; next run compiled again in 0.16–0.18 s |
 | A real model as the agent (Qwen 4, local), E1: browse vs compiled | 10.0 s, 15 turns, 35.7K tokens vs **3.3 s, 4 turns, 5.0K tokens**; 3/3 each |
 | Same, pages padded as a real shop's (~450 links, 21K-char snapshot) | 27.7 s, 21 turns, **554K tokens** vs **2.6 s, 4 turns, 5.1K tokens** (~10× faster, ~109× fewer tokens); 3/3 each |
-| Sites written **blind** by Qwen (sandbox hid the compiler, its tests and the other fixtures): Rails CSRF, Django double-submit, idempotency key, bearer token, server-computed total; Angular XSRF, ETag/If-Match, GraphQL, per-event fragment token, HMAC with a fetched key | **First contact 5/10**, 0 silent wrong (2 refused at compile, 3 failed when the server refused the write). Each miss traced to a general gap, fixed in T13, T15, T16 with the shops hidden from Qwen: **10/10**, 0.12–0.24 s each |
+| Sites written **blind** by Qwen (a sandbox hid the compiler, its tests and the other fixtures), 3 sites × 5 writes: Rails/Django CSRF, idempotency key, bearer token, server total; Angular XSRF, ETag, GraphQL, fragment token, HMAC with a fetched key; select-by-name, OAuth `state`, JSON Patch version, multipart, nonce cookie | **First contact: 3/5, 2/5, 0/5** (5/15), **0 silent wrong**. Every miss was a general gap (12 of them), fixed in T13–T20 with the sites hidden from Qwen: **15/15**, 0.11–0.24 s each |
 | Programs compiled from that agent's own sessions | **0/3 worked before the fix, 3/3 after**; 3/3 again on padded pages (16–24-turn sessions → one 0.6 s call) |
 | Whole test suite | 49/51 suites pass; the 2 failing are visible-window tests that fail identically on the base commit tonight (no window can show) |
 
@@ -51,7 +51,8 @@ failed 2 of 5 and the second 3 of 5. None of those failures was silent, but two 
 ambiguous `around`) were silent wrongs waiting for a lenient server: the server, not Umbra, said no. Each
 became a general rule, the strongest being that a provenance must reproduce its recorded value from its
 recorded answer, or it isn't one. A held-out site is only held out once, so the measure that counts is
-first contact on the next one (below, T17).
+first contact on the next one. The third site, harder than the first two, scored 0/5 on first contact
+(again with no silent wrong): first contact is the number to watch, and it is not good yet.
 
 Before that, the agent arm:
 
@@ -67,9 +68,11 @@ the loop, not just fixtures.
 ## Honest limits
 
 - **Fixtures, not the web.** I wrote the first fixture's locks and the key (the compiler may not name a
-  fixture path, field or header, and a test enforces it). To get closer, Qwen wrote shops blind, in a
-  sandbox that hid the compiler, its tests and the other fixtures: the first scored 3/5 with 0 silent
-  wrong and exposed two general gaps, fixed in T13 (5/5 after, but no longer held out). No real site has been compiled: AGENTS.md forbids
+  fixture path, field or header, and a test enforces it). To get closer, Qwen wrote sites blind, in a
+  sandbox that hid the compiler, its tests and the other fixtures. Once fixed against, a site is no
+  longer held out: the 15/15 is a regression suite now, and first contact (5/15) is the honest measure
+  of generality. A recorded page is its post-script DOM while the runner fetches raw HTML; the
+  provenance self-check verifies against the recorded one (G4 showed the gap). No real site has been compiled: AGENTS.md forbids
   touching the owner's profile, and tests visit only 127.0.0.1. The next proof is one real errand, run by
   you, on a site you're signed in to.
 - **Page size decides the gap.** On the bare fixture a fast local model browses E1 in 10 s and the
