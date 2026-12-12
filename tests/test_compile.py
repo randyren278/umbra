@@ -1,0 +1,229 @@
+"""Compiled writes (docs/compile/SPEC.md): `compile start` records a tab, `compile stop NAME` turns what
+it saw into a program of the site's own requests, and `run SITE NAME` repeats them without the page.
+Against the fixture shop of bench/compile/site.py, whose server refuses any write whose protection
+(CSRF token, double-submit cookie, persisted query, signature, nonce, wizard chain) is not satisfied.
+
+    python3 tests/test_compile.py [-v] [CaptureTests.test_name ...]
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+import unittest
+import urllib.request
+from pathlib import Path
+
+import test_umbra as base
+from server import CANARY
+
+BENCH = Path(__file__).resolve().parents[1] / 'bench/compile'
+sys.path.insert(0, str(BENCH))
+from errands import ERRANDS, RERUN  # noqa: E402
+
+# For each errand: field -> binding kind the compiler must find, by the field paths `compile stop`
+# reports (body.KEY.KEY, header.NAME, query.NAME). Every errand's writes must compile.
+KINDS = {
+    'p1': {'body.authenticity_token': 'from', 'body.display_name': 'param'},
+    'p2': {'header.X-CSRF': 'cookie', 'body.theme': 'param'},
+    'p3': {'body.extensions.persistedQuery.sha256Hash': 'const', 'body.variables.sku': 'param', 'body.variables.qty': 'param'},
+    'p4': {'header.X-Sig': 'sign', 'header.X-Ts': 'now', 'body.to': 'param', 'body.amount': 'param'},
+    'p5': {'body.nonce': 'from', 'body.choice': 'param'},
+    'p6': {'body.wizard': 'from', 'body.email': 'param', 'body.plan': 'param'},
+    'e1': {'body.order_id': 'from', 'body.authenticity_token': 'from', 'body.wizard': 'from', 'body.competitor_url': 'param',
+           'body.competitor_price': 'param', 'query.number': 'param', 'query.email': 'param'},
+}
+PARAMS = {name: sorted(values) for name, (values, _) in RERUN.items()}
+
+
+class Shop:
+    def __init__(self):
+        self.proc = subprocess.Popen([sys.executable, str(BENCH / 'site.py')], stdout=subprocess.PIPE, text=True,
+                                     env={**os.environ, 'COMPILE_DELAY_MS': '5'})
+        self.base = self.proc.stdout.readline().strip()
+
+    def get(self, path, method='GET'):
+        return json.loads(urllib.request.urlopen(urllib.request.Request(self.base + path, method=method)).read())
+
+    def close(self):
+        self.proc.kill()
+        self.proc.wait()
+
+
+class CompileCase(base.UmbraCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.shop = Shop()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.shop.close()
+
+    def tearDown(self):
+        self.umbra('stop')
+
+    def ok(self, *args):
+        r = self.umbra(*args)
+        self.assertExit(r, 0)
+        return r
+
+    def data(self, *args, code=0):
+        r = self.umbra(*args, '--json')
+        self.assertExit(r, code)
+        self.assertNoSecrets(r.out + r.err)
+        return json.loads(r.out) if code == 0 else r
+
+    def assertNoSecrets(self, text):
+        self.assertNotIn(CANARY, text, 'a cookie value')
+        for secret in self.shop.get('/__secrets'):
+            self.assertNotIn(secret, text, 'a token, nonce or key the site issued')
+
+    def record(self, name):
+        """Signs in, then records the errand once in tab w and compiles it as NAME."""
+        self.ok('open', self.shop.base + '/login', '--tab', 'w')
+        self.data('compile', 'start', 'shop', '--tab', 'w')
+        ERRANDS[name](lambda *a: self.ok(*a, '--tab', 'w'), self.shop.base)
+        deadline = time.monotonic() + 10
+        while not self.shop.get('/__ledger') and time.monotonic() < deadline:
+            time.sleep(0.05)
+        return self.data('compile', 'stop', name, '--tab', 'w')
+
+    def programs_file(self):
+        return Path(base.LOCKS) / f'programs-{self.profile}.json'
+
+
+class CaptureTests(CompileCase):
+    def setUp(self):
+        super().setUp()
+        self.shop.get('/__reset', 'POST')
+
+    def check(self, name):
+        got = self.record(name)
+        self.assertTrue(got['ok'], got)
+        self.assertEqual((got['site'], got['name']), ('shop', name))
+        self.assertEqual(sorted(p['name'] for p in got['params']), PARAMS[name])
+        fields = {}
+        lower = lambda f: f.lower() if f.startswith('header.') else f  # fetch's Headers lowercases names
+        for step in got['steps']:
+            self.assertIn(step['kind'], ('source', 'write'))
+            fields.update({lower(f): kind for f, kind in step['fields'].items()})
+        for field, kind in KINDS[name].items():
+            self.assertEqual(fields.get(lower(field)), kind, f'{field} in {json.dumps(got["steps"], indent=1)}')
+        self.assertTrue(any(s['kind'] == 'write' for s in got['steps']))
+        stored = self.programs_file().read_text()
+        self.assertNoSecrets(stored)
+        self.assertEqual(oct(self.programs_file().stat().st_mode & 0o777), '0o600')
+        listed = self.data('programs', 'shop')
+        self.assertIn(name, [p['name'] for p in listed['programs']])
+
+    def test_p1_csrf_hidden_input(self):
+        self.check('p1')
+
+    def test_p2_double_submit_cookie(self):
+        self.check('p2')
+
+    def test_p3_persisted_query(self):
+        self.check('p3')
+
+    def test_p4_signature(self):
+        self.check('p4')
+
+    def test_p5_nonce(self):
+        self.check('p5')
+
+    def test_p6_wizard(self):
+        self.check('p6')
+
+    def test_e1_errand(self):
+        got = self.record('e1')
+        self.assertTrue(got['ok'], got)
+        self.assertEqual([s['path'] for s in got['steps']],
+                         ['/api/orders', '/claim', '/api/claim/start', '/api/claim/details', '/api/claim/submit'])
+
+    def test_stop_without_start(self):
+        self.ok('open', self.shop.base + '/login', '--tab', 'w')
+        r = self.data('compile', 'stop', 'nothing', '--tab', 'w', code=64)
+        self.assertSays(r, 'compile start')
+
+    def test_nothing_written(self):
+        self.ok('open', self.shop.base + '/login', '--tab', 'w')
+        self.data('compile', 'start', 'shop', '--tab', 'w')
+        self.ok('open', self.shop.base + '/policy', '--tab', 'w')
+        r = self.data('compile', 'stop', 'idle', '--tab', 'w', code=4)
+        self.assertSays(r, 'no write')
+
+    def test_forget(self):
+        self.record('p5')
+        self.data('programs', 'shop', '--forget')
+        self.assertEqual(self.data('programs')['programs'], [])
+
+
+class RunTests(CompileCase):
+    def run_program(self, name, rotate=False):
+        self.shop.get('/__reset', 'POST')
+        self.record(name)
+        values, expected = RERUN[name]
+        self.shop.get('/__reset', 'POST')
+        dry = self.data('run', 'shop', name, '--params', json.dumps(values))
+        self.assertFalse(dry['sent'])
+        self.assertEqual(self.shop.get('/__ledger'), [], 'a dry run wrote')
+        self.assertEqual([e for e in self.shop.get('/__log') if e['method'] != 'GET'], [], 'a dry run sent a write')
+        self.assertTrue(any(s['kind'] == 'write' for s in dry['steps']))
+        self.umbra('stop')  # a new daemon, a new tab: nothing from the recording is left but the program
+        if rotate:
+            self.shop.get('/__rotate', 'POST')
+        self.shop.get('/__reset', 'POST')
+        t = time.monotonic()
+        done = self.data('run', 'shop', name, '--params', json.dumps(values), '--commit')
+        elapsed = time.monotonic() - t
+        self.assertTrue(done['sent'])
+        self.assertEqual(self.shop.get('/__ledger'), [expected])
+        pages = [e['path'] for e in self.shop.get('/__log') if e['nav'] and e['path'] != '/robots.txt']
+        self.assertEqual(pages, [], 'the run loaded an app page')
+        return done, elapsed
+
+    def test_p1(self):
+        self.run_program('p1')
+
+    def test_p2(self):
+        self.run_program('p2')
+
+    def test_p3(self):
+        self.run_program('p3')
+
+    def test_p4_after_key_rotation(self):
+        self.run_program('p4', rotate=True)
+
+    def test_p5(self):
+        self.run_program('p5')
+
+    def test_p6(self):
+        self.run_program('p6')
+
+    def test_e1(self):
+        done, _ = self.run_program('e1')
+        self.assertIn('claim_id', json.dumps(done['result']))
+
+    def test_missing_param(self):
+        self.record('p5')
+        r = self.data('run', 'shop', 'p5', '--params', '{}', code=64)
+        self.assertSays(r, 'choice')
+
+    def test_guard_stops_the_run(self):
+        """A step answered differently than at capture (the order lookup now 404s) stops the run there:
+        no write after it is sent."""
+        self.shop.get('/__reset', 'POST')
+        self.record('e1')
+        self.shop.get('/__reset', 'POST')
+        values, _ = RERUN['e1']
+        r = self.data('run', 'shop', 'e1', '--params', json.dumps({**values, 'email': 'someone@else.com'}), '--commit', code=4)
+        self.assertSays(r, '404')
+        self.assertEqual(self.shop.get('/__ledger'), [])
+        self.assertEqual([e for e in self.shop.get('/__log') if e['method'] == 'POST'], [])
+
+    def test_unknown(self):
+        self.assertSays(self.data('run', 'shop', 'nope', code=64), 'nope')
+
+
+if __name__ == '__main__':
+    unittest.main()
