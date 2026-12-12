@@ -5,7 +5,8 @@ values, and classified:
 
   scored        the ledger holds exactly the expected entry, and no page was loaded
   refused       compile stop declined it, saying why (safe)
-  safe failure  the run exited non-zero and wrote nothing
+  safe failure  the run exited non-zero and sent no write
+  stopped mid-way the run sent earlier writes (a cart, say), then stopped before the one that completes it
   dirty failure the run wrote something, then failed
   silent wrong  the run exited 0 and the ledger is not what was asked: the one outcome that must never happen
 
@@ -55,7 +56,8 @@ def one(lane, name):
     if r.returncode == 0:
         out['outcome'] = 'scored' if ledger == [expected] and (not pages or out['healed']) else 'silent wrong'
     else:
-        out['outcome'] = 'safe failure' if not ledger else 'dirty failure'
+        sent = [e for e in lane.log() if e['method'] not in ('GET', 'HEAD') and not e['path'].startswith('/__')]
+        out['outcome'] = 'dirty failure' if ledger else 'stopped mid-way' if sent else 'safe failure'
     return out
 
 
@@ -75,7 +77,7 @@ def main():
             if r['outcome'] != 'refused':
                 lane.umbra('open', lane.base + '/login', '--tab', 'w', ok=False)
     (out / 'heldout.json').write_text(json.dumps(results, indent=1))
-    counts = {k: sum(r['outcome'] == k for r in results) for k in ('scored', 'refused', 'safe failure', 'dirty failure', 'silent wrong', 'harness error')}
+    counts = {k: sum(r['outcome'] == k for r in results) for k in ('scored', 'refused', 'safe failure', 'stopped mid-way', 'dirty failure', 'silent wrong', 'harness error')}
     print(json.dumps(counts))
 
 
