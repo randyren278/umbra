@@ -242,6 +242,59 @@ const tests = {
     assert.equal(sent[1].url, 'https://www.example.com/note');
     assert.equal(sent[1].credentials, 'include');
   },
+  'a storage binding reads the item from the site\'s localStorage, and a missing one fails before the write': async () => {
+    sent.length = 0;
+    const items = { token: 'abc123token456' };
+    globalThis.localStorage = { getItem: k => (k in items ? items[k] : null) };
+    globalThis.fetch = async (url, init) => {
+      sent.push({ url, ...init });
+      return { type: 'basic', status: 200, headers: new Headers(), text: async () => '{"ok": true}' };
+    };
+    const program = { origin: 'http://127.0.0.1:1', params: [], steps: [
+      { id: 'w', kind: 'write', method: 'POST', url: { path: ['notes'], query: [] },
+        headers: [['x-auth-token', { storage: 'token' }], ['Authorization', { storage: 'token', prefix: 'Bearer ' }]], body: null }] };
+    const out = await runProgram(program, {}, true);
+    assert.equal(out.ok, true, out.error);
+    assert.equal(sent.at(-1).headers['x-auth-token'], 'abc123token456');
+    assert.equal(sent.at(-1).headers.Authorization, 'Bearer abc123token456');
+    delete items.token;
+    sent.length = 0;
+    const gone = await runProgram(program, {}, true);
+    delete globalThis.localStorage;
+    assert.equal(gone.ok, false);
+    assert.match(gone.error, /item token is missing/);
+    assert.equal(sent.length, 0);
+  },
+  'a form post sends line breaks as CRLF, as a browser does': async () => {
+    sent.length = 0;
+    globalThis.fetch = async (url, init) => {
+      sent.push({ url, ...init });
+      return { type: 'basic', status: 200, headers: new Headers(), text: async () => 'ok' };
+    };
+    const program = { origin: 'http://127.0.0.1:1', params: [{ name: 'note', type: 'string' }], steps: [
+      { id: 'w', kind: 'write', via: 'form', method: 'POST', url: { path: ['post'], query: [] }, headers: [],
+        body: { type: 'form', pairs: [['comments', { param: 'note' }]] } }] };
+    const out = await runProgram(program, { note: 'one\ntwo\r\nthree' }, true);
+    assert.equal(out.ok, true, out.error);
+    assert.equal(sent.at(-1).body, 'comments=one%0D%0Atwo%0D%0Athree');
+  },
+  'a form that lands elsewhere than recorded fails, and one landing on another id passes': async () => {
+    const land = async (path, landing) => {
+      sent.length = 0;
+      globalThis.fetch = async (url, init) => {
+        sent.push({ url, ...init });
+        return { type: 'basic', status: 200, url: 'https://x.example' + path, headers: new Headers(), text: async () => '<p>hi</p>' };
+      };
+      return runProgram({ origin: 'https://x.example', params: [], steps: [
+        { id: 'w', kind: 'write', via: 'form', follow: true, landing, method: 'POST', url: { path: ['authenticate'], query: [] },
+          headers: [], body: { type: 'form', pairs: [['u', { const: 'tom' }]] } }] }, {}, true);
+    };
+    const away = await land('/login', '/secure');
+    assert.equal(away.ok, false);
+    assert.match(away.error, /landed on \/login, not \/secure/);
+    assert.equal((await land('/secure', '/secure')).ok, true);
+    assert.equal((await land('/orders/1043', '/orders/1042')).ok, true);
+  },
 };
 let failed = 0;
 for (const [name, test] of Object.entries(tests)) {

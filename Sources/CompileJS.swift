@@ -20,6 +20,20 @@ function compileProgram(capture) {
       }
     }
   }
+  // What a page sends by itself is not the errand: Cloudflare's /cdn-cgi/ beacons and a socket.io
+  // (Engine.IO) long poll. Compiled, they are steps that fail for reasons of their own.
+  function isNoise(e) {
+    let u;
+    try { u = new URL(e.url); } catch (err) { return false; }
+    return u.pathname.startsWith('/cdn-cgi/') || (u.searchParams.has('EIO') && u.searchParams.get('transport') === 'polling');
+  }
+  // The program runs from the page the errand's first write was sent from: a recording may begin on
+  // another site's page before the errand opens its own.
+  const firstWrite = events.findIndex(e => e.kind === 'request' && e.method !== 'GET' && !isNoise(e));
+  for (let i = firstWrite - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e.kind === 'request' && e.via === 'document' && /^https?:/.test(e.url)) { capture.origin = new URL(e.url).origin; break; }
+  }
   const params = [];
   const paramSeen = new Set();
   const errors = [];
@@ -313,8 +327,11 @@ function compileProgram(capture) {
   }
 
   function bind(value, name, ev, idx, url) {
-    if (value !== null && typeof value === 'object' && !Array.isArray(value) && '$cookie' in value)
-      return typeof value.prefix === 'string' ? { cookie: value['$cookie'], prefix: value.prefix } : { cookie: value['$cookie'] };
+    if (value !== null && typeof value === 'object' && !Array.isArray(value) && ('$cookie' in value || '$storage' in value)) {
+      const b = '$cookie' in value ? { cookie: value['$cookie'] } : { storage: value['$storage'] };
+      if (typeof value.prefix === 'string') b.prefix = value.prefix;
+      return b;
+    }
     if (typeof value !== 'boolean') {
       for (let i = idx - 1; i >= 0; i--) {
         const e = events[i];
@@ -383,7 +400,7 @@ function compileProgram(capture) {
     if (v !== null && typeof v === 'object') {
       const keys = Object.keys(v);
       // A cookie marker is exactly one key: a body object holding a key named $cookie is data.
-      if (keys.length === 1 && keys[0] === '$cookie' && typeof v[keys[0]] === 'string') return bindStep(v, name, ev, idx);
+      if (keys.length === 1 && (keys[0] === '$cookie' || keys[0] === '$storage') && typeof v[keys[0]] === 'string') return bindStep(v, name, ev, idx);
       // A JSON Patch (RFC 6902) value is keyed by its path's last segment, unescaped: /version finds
       // the leaf named version, and only from the resource the patch is sent to.
       const leaf = v.value === null || typeof v.value !== 'object';
@@ -461,7 +478,10 @@ function compileProgram(capture) {
       body: null,
       expect: expectOf(ev)
     };
-    if (landedForms.has(idx)) st.follow = true;
+    if (landedForms.has(idx)) {
+      st.follow = true;
+      st.landing = urlPath(events[landedForms.get(idx)].url);
+    }
     if (typeof ev.page === 'string' && ev.page !== '') st.page = ev.page;
     // A sibling host's API (api.example.com) is called from the page as the page called it, CORS and all.
     const at = originOfUrl(ev.url);
@@ -488,13 +508,6 @@ function compileProgram(capture) {
     if (ev.body) st.body = bindBody(ev.body, ev, idx);
   }
 
-  // What a page sends by itself is not the errand: Cloudflare's /cdn-cgi/ beacons and a socket.io
-  // (Engine.IO) long poll. Compiled, they are steps that fail for reasons of their own.
-  function isNoise(e) {
-    let u;
-    try { u = new URL(e.url); } catch (err) { return false; }
-    return u.pathname.startsWith('/cdn-cgi/') || (u.searchParams.has('EIO') && u.searchParams.get('transport') === 'polling');
-  }
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
     if (e.kind === 'request' && e.method !== 'GET' && !isNoise(e)) buildStep(i);
@@ -520,13 +533,15 @@ function compileProgram(capture) {
   function isBinding(v) {
     if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
     const keys = Object.keys(v);
-    if (keys.length === 2 && keys[0] === 'cookie' && keys[1] === 'prefix') return typeof v.cookie === 'string' && typeof v.prefix === 'string';
+    if (keys.length === 2 && (keys[0] === 'cookie' || keys[0] === 'storage') && keys[1] === 'prefix')
+      return typeof v[keys[0]] === 'string' && typeof v.prefix === 'string';
     if (keys[0] === 'from' && typeof v.from === 'string' && ['json', 'html', 'around', 'header'].includes(keys[1]))
       return keys.length === 2 || (keys.length === 3 && keys[2] === 'prefix' && typeof v.prefix === 'string');
     return (keys.length === 2 && keys[0] === 'param' && typeof v.param === 'string'
       && typeof v.option === 'object' && v.option !== null && 'from' in v.option && 'select' in v.option)
       || (keys.length === 1 && ((keys[0] === 'const') || (keys[0] === 'param' && typeof v.param === 'string') ||
-      (keys[0] === 'cookie' && typeof v.cookie === 'string') || (keys[0] === 'from' && typeof v.from === 'string') ||
+      (keys[0] === 'cookie' && typeof v.cookie === 'string') || (keys[0] === 'storage' && typeof v.storage === 'string') ||
+      (keys[0] === 'from' && typeof v.from === 'string') ||
       (keys[0] === 'sign' && typeof v.sign === 'object') || (keys[0] === 'now' && (v.now === 's' || v.now === 'ms')) ||
       (keys[0] === 'uuid' && v.uuid === true)));
   }
@@ -572,6 +587,16 @@ function compileProgram(capture) {
   for (const [idx, st] of [...steps]) {
     const s = events[idx].status;
     if (st.kind === 'write' && typeof s === 'number' && s >= 400 && !refs.has(st.id)) dropStep(idx);
+  }
+  // A form turned away lands back on its own page (a sign-in sent back to /login), and the person sends
+  // the same form again: the first one was a try, though every answer was a redirect.
+  const fieldsOf = st => st.body && st.body.type === 'form' ? st.body.pairs.map(p => p[0]).sort().join('\n') : null;
+  refs = refsOfSteps();
+  for (const [idx, st] of [...steps]) {
+    if (st.kind !== 'write' || st.via !== 'form' || !st.landing || st.landing !== st.page || refs.has(st.id)) continue;
+    const again = [...steps].some(([j, o]) => j > idx && o.kind === 'write' && o.via === 'form' &&
+      urlPath(events[j].url) === urlPath(events[idx].url) && fieldsOf(o) === fieldsOf(st));
+    if (again) dropStep(idx);
   }
   refs = refsOfSteps();
   for (const [idx, st] of [...steps])

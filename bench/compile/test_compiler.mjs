@@ -721,6 +721,56 @@ test('a UUID the page made without version bits is fresh on every run', () => {
   assert.deepEqual(leaf(p.steps[0].body, 'id'), { uuid: true });
 });
 
+test('a token the app keeps in localStorage binds as that item, with its scheme when it has one', () => {
+  const write = req('w1', 'POST', '/notes', { headers: { 'x-auth-token': { $storage: 'token' }, Authorization: { $storage: 'jwt', prefix: 'Bearer ' } },
+    body: json({ title: 'hello world', owner: { $storage: 'uid' } }), response: '{}' });
+  const p = compiled({ site: 's', origin: O, events: [input('title', 'hello world'), write] });
+  assert.deepEqual(header(p.steps[0], 'x-auth-token'), { storage: 'token' });
+  assert.deepEqual(header(p.steps[0], 'Authorization'), { storage: 'jwt', prefix: 'Bearer ' });
+  assert.deepEqual(leaf(p.steps[0].body, 'owner'), { storage: 'uid' });
+});
+
+test('a form that landed on a page keeps that page\'s path, to check a run lands there too', () => {
+  const page = doc('d1', '/login', '<form method=post action=/authenticate><input name=user></form>');
+  const form = req('w1', 'POST', '/authenticate', { via: 'form', page: '/login', body: { type: 'form', pairs: [['user', 'tom']] }, status: 302 });
+  const landing = doc('d2', '/secure', '<h1>Secure Area</h1>');
+  const p = compiled({ site: 's', origin: O, events: [page, input('user', 'tom'), form, landing] });
+  assert.equal(step(p, 'POST', 'authenticate').landing, '/secure');
+});
+
+test('a sign-in sent back to its own form, then sent again, keeps only the second', () => {
+  const page = doc('d1', '/login', '<form method=post action=/authenticate><input name=username><input name=password></form>');
+  const one = req('w1', 'POST', '/authenticate', { via: 'form', page: '/login', status: 302,
+    body: { type: 'form', pairs: [['username', 'tom'], ['password', 'wrong-one']] } });
+  const back = doc('d2', '/login', '<form method=post action=/authenticate><input name=username><input name=password></form><p>invalid</p>');
+  const two = req('w2', 'POST', '/authenticate', { via: 'form', page: '/login', status: 302,
+    body: { type: 'form', pairs: [['username', 'tom'], ['password', 'right-one']] } });
+  const secure = doc('d3', '/secure', '<h1>Secure Area</h1>');
+  const p = compiled({ site: 's', origin: O, events: [page, input('username', 'tom'), input('password', 'wrong-one'), one, back,
+    input('password', 'right-one'), two, secure] });
+  assert.deepEqual(p.steps.filter(s => s.kind === 'write').map(s => s.id), ['w2']);
+  assert.equal(p.steps.find(s => s.id === 'w2').landing, '/secure');
+});
+
+test('a wizard that posts other fields to the same page keeps every step', () => {
+  const page = doc('d1', '/wizard', '<form method=post><input name=name></form>');
+  const one = req('w1', 'POST', '/wizard', { via: 'form', page: '/wizard', status: 302, body: { type: 'form', pairs: [['name', 'Ada Umbra']] } });
+  const step2 = doc('d2', '/wizard', '<form method=post><input name=city></form>');
+  const two = req('w2', 'POST', '/wizard', { via: 'form', page: '/wizard', status: 302, body: { type: 'form', pairs: [['city', 'Vancouver']] } });
+  const done = doc('d3', '/wizard/done', '<p>done</p>');
+  const p = compiled({ site: 's', origin: O, events: [page, input('name', 'Ada Umbra'), one, step2, input('city', 'Vancouver'), two, done] });
+  assert.deepEqual(p.steps.filter(s => s.kind === 'write').map(s => s.id), ['w1', 'w2']);
+});
+
+test('a recording begun on another site\'s page runs from the page the errand wrote from', () => {
+  const other = { ...doc('d0', '/overview', '<p>another site</p>'), url: 'https://bank.example/overview' };
+  const page = { ...doc('d1', '/', '<form id=contact></form>'), url: 'https://shop.example/' };
+  const write = { ...req('w1', 'POST', '/api/message', { body: json({ name: 'Ada Umbra' }), response: '{"ok": true}' }), url: 'https://shop.example/api/message' };
+  const p = compiled({ site: 's', origin: 'https://bank.example', events: [other, page, input('name', 'Ada Umbra'), write] });
+  assert.equal(p.origin, 'https://shop.example');
+  assert.equal(p.steps[0].origin, undefined);
+});
+
 test('the compiler knows nothing of the fixture', () => {
   for (const word of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'authenticity_token', 'X-Sig', 'X-CSRF', 'wizard', 'SIGNING_KEY', 'graphql', 'claim'])
     assert.ok(!js.toLowerCase().includes(word.toLowerCase()), `compileJS mentions ${word}`);

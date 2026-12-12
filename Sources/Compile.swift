@@ -178,14 +178,14 @@ let createdStamp: ISO8601DateFormatter = {
 /// Runs in umbraWorld next to compileJS, with `result`: the compiler's answer. A step's summary keeps
 /// the binding kinds and field paths only, never a value: `compile stop` replies with this, not the capture.
 let summaryJS = #"""
-const BIND = new Set(['param', 'const', 'cookie', 'from', 'now', 'uuid', 'sign']);
+const BIND = new Set(['param', 'const', 'cookie', 'storage', 'from', 'now', 'uuid', 'sign']);
 function summarize(result) {
   if (!result.ok) return null;
   const isBinding = b => b !== null && typeof b === 'object' && !Array.isArray(b)
     && (Object.keys(b).length === 1 ? BIND.has(Object.keys(b)[0])
         : Object.keys(b).length === 2 && Object.keys(b)[0] === 'param' && 'option' in b
           && typeof b.option === 'object' && b.option !== null && 'from' in b.option && 'select' in b.option
-        || Object.keys(b).join(',') === 'cookie,prefix'
+        || ['cookie,prefix', 'storage,prefix'].includes(Object.keys(b).join(','))
         || Object.keys(b)[0] === 'from' && ['json', 'html', 'around', 'header'].includes(Object.keys(b)[1])
         && (Object.keys(b).length === 2 || (Object.keys(b).length === 3 && Object.keys(b)[2] === 'prefix')));
   const kindOf = b => Object.keys(b)[0];
@@ -210,15 +210,17 @@ function summarize(result) {
 }
 """#
 
-/// The scheme, host and port of the first page's URL (else the first http request's): the site a program
-/// runs against, whose own API may sit on a sibling host. A blank tab posts about:blank before its first
-/// page, which is no site.
+/// The scheme, host and port of the page the first write was sent from (else the first page's, else the
+/// first http request's): the site a program runs against, whose own API may sit on a sibling host. A
+/// recording may start on another site's page before the errand opens its own; a blank tab posts
+/// about:blank before its first page, which is no site.
 func originOf(_ events: [[String: Any]]) -> String? {
     let posted = { (event: [String: Any]) in
         event["kind"] as? String == "request" && (event["url"] as? String ?? "").hasPrefix("http")
     }
-    guard let url = (events.first(where: { posted($0) && $0["via"] as? String == "document" })
-                     ?? events.first(where: posted))?["url"] as? String,
+    let page = { (event: [String: Any]) in posted(event) && event["via"] as? String == "document" }
+    let write = events.firstIndex { posted($0) && ($0["method"] as? String ?? "GET") != "GET" } ?? events.count
+    guard let url = (events[..<write].last(where: page) ?? events.first(where: page) ?? events.first(where: posted))?["url"] as? String,
           let parts = URLComponents(string: url) else { return nil }
     var origin = "\(parts.scheme ?? "http")://\(parts.host ?? "")"
     if let port = parts.port { origin += ":\(port)" }

@@ -1,10 +1,11 @@
 // The recording half of docs/compile/SPEC.md's capture: page-world instrumentation for a tab under
-// `compile start`. It records the page's own requests (fetch, XHR, form submits, the documents and
-// same-origin scripts the page loads), the values Umbra typed or selected, and the page's WebCrypto
-// calls, in the capture format bench/compile/test_compiler.mjs documents. Cookie values never leave
-// the page: any header value, form value or JSON leaf equal to one (8 characters or more) is replaced
-// with {$cookie: NAME}, and a Cookie header is dropped. The script stays installed; without the
-// message handler it does nothing.
+// `compile start`. It records the site's own requests (fetch, XHR, form submits, to the page's origin
+// or a sibling host; the documents and same-origin scripts the page loads), the values Umbra typed or
+// selected, and the page's WebCrypto calls, in the capture format bench/compile/test_compiler.mjs
+// documents. Cookie and localStorage values never leave the page: any header value, form value or JSON
+// leaf equal to one (8 characters or more) is replaced with {$cookie: NAME} or {$storage: KEY} (with
+// prefix: 'Bearer ' when a header sent it after a scheme), and a Cookie header is dropped. The script
+// stays installed; without the message handler it does nothing.
 let captureJS = #"""
 (() => {
   if (!window.webkit?.messageHandlers?.umbraCompile) return;
@@ -29,17 +30,25 @@ let captureJS = #"""
   let count = 0;
   const nextId = () => Math.random().toString(36).slice(2) + 'q' + (++count);
 
+  // Values the page keeps (cookies, then localStorage items: a token an app stored after signing in),
+  // each mapped to the marker the recording holds instead of the value.
   const cookieMap = () => {
     const cookies = new Map();
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i), value = localStorage.getItem(key);
+        if (key !== null && typeof value === 'string' && value.length >= 8) cookies.set(value, {$storage: key});
+      }
+    } catch {}
     for (const part of document.cookie.split(';')) {
       const i = part.indexOf('=');
       const name = part.slice(0, i).trim(), value = i < 0 ? '' : part.slice(i + 1).trim();
-      if (value.length >= 8) cookies.set(value, name);
+      if (value.length >= 8) cookies.set(value, {$cookie: name});
     }
     return cookies;
   };
   const scrub = (value, cookies) => {
-    if (typeof value === 'string') { const name = cookies.get(value); return name === undefined ? value : {$cookie: name}; }
+    if (typeof value === 'string') { const marker = cookies.get(value); return marker === undefined ? value : {...marker}; }
     if (Array.isArray(value)) return value.map(x => scrub(x, cookies));
     if (value !== null && typeof value === 'object') {
       const out = {};
@@ -51,7 +60,7 @@ let captureJS = #"""
   // An Authorization header carries a cookie's token after its scheme ("Bearer <token>").
   const scrubHeader = (value, cookies) => {
     const m = typeof value === 'string' && !cookies.has(value) ? /^([A-Za-z][\w-]*\s+)(\S+)$/.exec(value) : null;
-    return m && cookies.has(m[2]) ? {$cookie: cookies.get(m[2]), prefix: m[1]} : scrub(value, cookies);
+    return m && cookies.has(m[2]) ? {...cookies.get(m[2]), prefix: m[1]} : scrub(value, cookies);
   };
   const hasCookie = (value, cookies) => {
     if (typeof value === 'string') return cookies.has(value);

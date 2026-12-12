@@ -38,17 +38,26 @@ protect it, and a failed guard deoptimizes back to the browser.
 ordinary commands; `umbra compile stop` ends it. While recording, the page-world instrumentation
 (`observeJS`) also keeps, in daemon memory only, never on disk:
 
-- every same-site request: method, URL, request headers set by the page (not `Cookie`), request body
-  (fetch, XHR, and form submissions through the `submit` event with `FormData(form, submitter)`), status,
-  and response body text up to 256 KB;
+- every same-site request (the page's origin, or a sibling host of the same registrable domain such as
+  `api.example.com`, with the credentials mode the page used): method, URL, request headers set by the
+  page (not `Cookie`), request body (fetch, XHR, and form submissions through the `submit` event with
+  `FormData(form, submitter)` or through `form.submit()`), status, and response body text up to 256 KB;
+- each page as the server sent it, read from the browser's cache (`only-if-cached`, never the network),
+  so provenance is checked against what a run will fetch; the live DOM stands in when the cache has no
+  copy or a form post landed on the page;
 - every `crypto.subtle.importKey` and `crypto.subtle.sign` call: algorithm, the key bytes, the data signed
   and the signature produced, linked by key object;
 - the text of the tab's same-site scripts (fetched once, by URL);
 - each value an Umbra command typed or selected in the tab (`fill`, `type`, `select`, `check`), with the
   field it went into.
 
-Capture never reads cookie values in Swift. Comparing request values against cookies happens inside the
-page (`document.cookie`), and only the cookie's **name** comes back.
+Capture never reads cookie values in Swift. Comparing request values against cookies and localStorage
+happens inside the page, and only the cookie's **name** (or the item's key) comes back, with the scheme
+when a header sent the value after one (`Bearer <token>`).
+
+`compile stop` waits up to 15 s for writes still waiting for an answer. Beacons and transports the page
+sends by itself (`/cdn-cgi/`, a socket.io long poll) are left out. Typed values that no recorded request
+carries, with writes that take no param, fail the compile: the errand's own request was not seen.
 
 ### 2. Compile: value provenance
 
@@ -61,12 +70,13 @@ in this order for each leaf. It lives in `Sources/CompileJS.swift` as a JavaScri
 | Binding | Found when the value… | At run time |
 |---|---|---|
 | `param NAME` | was typed or selected by an Umbra command | the caller's `--params` value |
-| `cookie NAME` | equals a cookie the page can read | read from `document.cookie` in the run page |
+| `cookie NAME` | equals a cookie the page can read (after a scheme: `prefix`) | read from `document.cookie` in the run page |
+| `storage KEY` | equals a localStorage item the page keeps (after a scheme: `prefix`) | read from `localStorage` in the run page |
 | `from SOURCE EXTRACT` | appears in an earlier response (JSON path, HTML `input[name]`/`meta[name]`, or a regex around it), or in the capture page's DOM | GET SOURCE again (as text, parsed with `DOMParser` or `JSON.parse`, never rendered), extract |
 | `step N EXTRACT` | appears in the response of earlier write N | taken from that response in the same run |
 | `sign RECIPE` | is the output of a captured `crypto.subtle.sign` (hex or base64) | the data recipe (which request parts, in what order, with what separators) is inferred by matching the signed data against the request's own parts; the key is located by searching its bytes in the site's scripts and stored as `script URL + locator`; recomputed with `crypto.subtle` |
 | `now UNIT` | is a timestamp within 5 minutes of capture (s or ms) | the current time |
-| `uuid` | is a v4 UUID found nowhere else | a new one |
+| `uuid` | is a UUID (any version: pages make their own) found nowhere else | a new one |
 | `const` | none of the above | sent as captured |
 
 A `const` whose name looks like a credential (the existing `secretStems`) fails the compile for that
@@ -82,7 +92,8 @@ every binding, fetching fresh sources, and answers the requests it would send, w
 them in order.
 
 **Guards.** Each write keeps the status class and the top-level JSON keys (or the page title) its
-response had at capture. A run whose response breaks a guard stops there, exit 4, saying which step,
+response had at capture, and a form post the page it landed on (ids may differ: a sign-in sent back to
+`/login` is turned away, though every answer was a 200). A run whose response breaks a guard stops there, exit 4, saying which step,
 and the program is marked stale. A write is never retried automatically.
 
 ### 4. Heal (deopt)

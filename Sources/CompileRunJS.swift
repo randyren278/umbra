@@ -7,7 +7,7 @@ async function runProgram(program, params, commit) {
   const steps = [];
   let wrote = false;   // a write was sent: never replay the recording after this
   let unsent = false;  // resolving a write of a dry run: a `from` on a write that was not sent stays a binding
-  const KEYS = ['param', 'const', 'cookie', 'from', 'now', 'uuid', 'sign'];
+  const KEYS = ['param', 'const', 'cookie', 'storage', 'from', 'now', 'uuid', 'sign'];
   // Keys of a binding may arrive in any order (the program crosses Swift's JSON), so test the key set.
   // The shapes are exact: a site's own body object may well have a key named from or param.
   const prim = v => v === null || typeof v !== 'object';
@@ -15,7 +15,8 @@ async function runProgram(program, params, commit) {
     if (b === null || typeof b !== 'object' || Array.isArray(b)) return false;
     const keys = Object.keys(b).sort().join(',');
     return (keys === 'param' && typeof b.param === 'string') || isOption(b) || (keys === 'const' && prim(b.const))
-      || ((keys === 'cookie' || (keys === 'cookie,prefix' && typeof b.prefix === 'string')) && typeof b.cookie === 'string') || (keys === 'now' && (b.now === 's' || b.now === 'ms'))
+      || ((keys === 'cookie' || (keys === 'cookie,prefix' && typeof b.prefix === 'string')) && typeof b.cookie === 'string')
+      || ((keys === 'storage' || (keys === 'prefix,storage' && typeof b.prefix === 'string')) && typeof b.storage === 'string') || (keys === 'now' && (b.now === 's' || b.now === 'ms'))
       || (keys === 'uuid' && b.uuid === true) || (keys === 'sign' && prim(b.sign) === false)
       || (['around,from', 'from,json', 'from,html', 'from,header'].includes(keys) && typeof b.from === 'string')
       || (['around,from,prefix', 'from,json,prefix', 'from,html,prefix', 'from,header,prefix'].includes(keys)
@@ -106,6 +107,11 @@ async function runProgram(program, params, commit) {
     if ('uuid' in b) return crypto.randomUUID();
     if ('now' in b) return b.now === 's' ? Math.floor(Date.now() / 1000) : Date.now();
     if ('cookie' in b) return (b.prefix || '') + cookieValue(b.cookie);
+    if ('storage' in b) {
+      const value = localStorage.getItem(b.storage);
+      if (value === null) throw new Error('item ' + b.storage + ' is missing from the site\'s storage: sign in again');
+      return (b.prefix || '') + value;
+    }
     if ('from' in b) {
       const value = fromValue(b);
       // A dry run of a write may leave a binding in place; only a resolved value takes the prefix.
@@ -183,7 +189,9 @@ async function runProgram(program, params, commit) {
         body = pairs;
       } else if (step.body.type === 'form') {
         const pairs = new URLSearchParams();
-        for (const [name, b] of step.body.pairs) pairs.append(name, str(await resolve(b)));
+        // A browser posts a form's line breaks as CRLF, whatever the field held.
+        const value = v => step.via === 'form' ? v.replace(/\r?\n/g, '\r\n') : v;
+        for (const [name, b] of step.body.pairs) pairs.append(name, value(str(await resolve(b))));
         body = pairs.toString();
         if (!Object.keys(headers).some(h => h.toLowerCase() === 'content-type'))
           headers['Content-Type'] = 'application/x-www-form-urlencoded';
@@ -214,6 +222,15 @@ async function runProgram(program, params, commit) {
       if (name !== 'set-cookie') headers[name] = v;
     }
     answers.set(step.id, {status, text, json, headers});
+    // A form that lands elsewhere than it did when recorded was turned away (a sign-in sent back to its
+    // form) even though every answer was a 200. Segments shaped like ids may differ.
+    if (step.landing && response.url) {
+      const got = new URL(response.url).pathname.split('/'), want = step.landing.split('/');
+      const id = s => /^\d+$/.test(s) || /^[A-Za-z0-9_-]{8,}$/.test(s) && /\d/.test(s);
+      if (got.length !== want.length || got.some((s, i) => s !== want[i] && !(id(s) && id(want[i]))))
+        throw new Error('step ' + step.id + ' (' + step.method + ' ' + request.path + ') landed on ' + got.join('/') +
+          ', not ' + step.landing + ' as when it was recorded');
+    }
     const [lo, hi] = step.expect && step.expect.status ? step.expect.status : [200, 299];
     const passed = step.via === 'form' || step.follow ? status >= 200 && status <= 399 : status >= lo && status <= hi;
     if (!passed) throw new Error('step ' + step.id + ' (' + step.method + ' ' + request.path + '): HTTP ' + status + ', expected ' + lo + '–' + hi);

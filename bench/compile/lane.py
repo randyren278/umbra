@@ -21,9 +21,10 @@ class Lane:
         self.env = {**os.environ, 'UMBRA_PROFILE': self.profile, 'UMBRA_AGENTS': self.agents, 'UMBRA_IDLE': '60',
                     'UMBRA_CHECK': '1', 'UMBRA_NOTIFY': 'log', 'UMBRA_UPDATES': 'off', 'UMBRA_WELCOME': '0',
                     'UMBRA_SITES': str(Path(self.agents) / 'no-sites.json')}
-        self.site = subprocess.Popen([sys.executable, str(site)], stdout=subprocess.PIPE, text=True,
-                                     env={**os.environ, 'COMPILE_DELAY_MS': str(delay_ms)})  # COMPILE_BULK passes through
-        self.base = self.site.stdout.readline().strip()
+        self.site = None if site is None else subprocess.Popen(  # None: real sites only (bench/compile/real.py)
+            [sys.executable, str(site)], stdout=subprocess.PIPE, text=True,
+            env={**os.environ, 'COMPILE_DELAY_MS': str(delay_ms)})  # COMPILE_BULK passes through
+        self.base = self.site.stdout.readline().strip() if self.site else None
 
     def __enter__(self):
         return self
@@ -60,8 +61,9 @@ class Lane:
 
     def close(self):
         subprocess.run([UMBRA, 'stop'], env=self.env, capture_output=True, timeout=20)
-        self.site.kill()
-        self.site.wait()
+        if self.site:
+            self.site.kill()
+            self.site.wait()
         for path in SUPPORT.glob(f'*-{self.profile}.*'):
             path.unlink(missing_ok=True)
         h = hashlib.sha256(f'umbra profile {self.profile}'.encode()).hexdigest()[:32]
