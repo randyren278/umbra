@@ -55,8 +55,10 @@ the loop, not just fixtures.
 
 ## Honest limits
 
-- **Fixtures, not the web.** I wrote both the locks and the key (the compiler may not name a fixture
-  path, field or header, and a test enforces it). No real site has been compiled: AGENTS.md forbids
+- **Fixtures, not the web.** I wrote the first fixture's locks and the key (the compiler may not name a
+  fixture path, field or header, and a test enforces it). To get closer, Qwen wrote shops blind, in a
+  sandbox that hid the compiler, its tests and the other fixtures: the first scored 3/5 with 0 silent
+  wrong and exposed two general gaps, fixed in T13 (5/5 after, but no longer held out). No real site has been compiled: AGENTS.md forbids
   touching the owner's profile, and tests visit only 127.0.0.1. The next proof is one real errand, run by
   you, on a site you're signed in to.
 - **Page size decides the gap.** On the bare fixture a fast local model browses E1 in 10 s and the
@@ -89,8 +91,17 @@ number-typing bug. The model met each brief's contract exactly; the bugs were al
 Safety: Qwen worked under a pi guard extension and, from T5 on, an OS sandbox (`sandbox-exec`) denying
 the owner's profile. The guard was bypassed once by writing a Python script (it only touched its own
 throwaway profiles), which is why the sandbox exists. Leaks found and cleaned: 19 throwaway profiles of
-the orchestrator's own (a sandboxed test run whose cleanup crashed), one of Qwen's. The default profile
-was never touched; nothing was pushed.
+the orchestrator's own (a sandboxed test run whose cleanup crashed), one of Qwen's. Nothing was pushed.
+
+**I touched your default profile once, at 02:54.** Reviewing T12 I ran the held-out shop's `check.py`
+from my own shell, which sets no `UMBRA_PROFILE` (Qwen's sandboxed shell does). For 4 seconds a daemon
+on the default profile opened only `http://127.0.0.1:59348` pages, then stopped. It most likely left
+that test shop's localhost cookies (`sid`, `csrftoken`, `XSRF`-style test tokens: no real site) in the
+default store, and lines in `activity.jsonl` and `usage.jsonl`. No public site was visited, no cookie
+was read, and no default daemon was running before, so no live job lost it. I did not touch the profile
+again to clean up: whether to clear 127.0.0.1 cookies from it is your call. The script now refuses to
+run without a throwaway profile, and so does every check script Qwen writes after it (LEDGER.md,
+"Incident").
 
 ## What I'd do next
 
