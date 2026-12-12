@@ -473,3 +473,17 @@ patterns were mine and grew harder on purpose; the last two were Qwen's choice, 
 covered. The rise on the last two says the fixes generalized to patterns nobody wrote them for. It
 does not say the next site will be 5/5: five sites is a small sample, and every site so far is a fixture
 on 127.0.0.1.
+
+### Final checks (04:55)
+
+- Harness, 7 repeats: P 6/6, idiot index 1.28 (0.33 s compiled vs 0.25 s floor; browser 1.09 s), both
+  heals scored. All five blind sites: 25/25, 0 silent wrong.
+- Full suite (21 min): 47/49 suites pass; test_daemon and test_update fail only in their visible-window
+  classes (SignInWindowTests, handoff SessionCommandTests and CredentialsTests, the accounts window in
+  UpdateTests), the same classes that fail at base 65fa983 here.
+- Leak check: no throwaway profile's support files, stores, downloads, launch agents or daemons left;
+  WebKit stores are the default and one that predates tonight. **Six fixture servers were still running**
+  (127.0.0.1 only, cwd this worktree): five started by Qwen's blind-site tests during T12, T14 and T23,
+  whose `test_site.py`/`check.py` don't always stop the site on every path, and one from 00:29. My
+  03:56 leak check looked at Umbra state only, not at fixture processes. Stopped. The holder pi session
+  is stopped too.

@@ -44,7 +44,7 @@ umbra run shop price-match --params '…' --commit                              
 | Same, pages padded as a real shop's (~450 links, 21K-char snapshot) | 27.7 s, 21 turns, **554K tokens** vs **2.6 s, 4 turns, 5.1K tokens** (~10× faster, ~109× fewer tokens); 3/3 each |
 | **Sites written blind** by Qwen (a sandbox hid the compiler, its tests and the other sites): 5 sites × 5 writes. Mine: Rails/Django CSRF, idempotency key, bearer token, server total, Angular XSRF, ETag, GraphQL, fragment token, HMAC with a fetched key, select-by-name, OAuth `state`, JSON Patch, multipart, nonce cookie. Qwen's own choice: JSON:API, Origin/Referer checks, a one-time URL secret, session rotation, `_method`, WordPress `admin-ajax`, GitHub media types, Rails nested params, merge-patch, seat hold → book | **First contact, site by site: 3, 2, 0, 3, 5 of 5** (13/25), **0 silent wrong**. The misses were 12 general gaps, fixed in T13–T22 with the sites hidden from Qwen: **25/25**, 0.11–0.24 s each |
 | Programs compiled from that agent's own sessions | **0/3 worked before the fix, 3/3 after**; 3/3 again on padded pages (16–24-turn sessions → one 0.6 s call) |
-| Whole test suite | 49/51 suites pass; the 2 failing are visible-window tests that fail identically on the base commit tonight (no window can show) |
+| Whole test suite (final run, 21 min) | 47/49 suites pass; the 2 failing (test_daemon, test_update) fail only in their visible-window tests (sign-in window, handoff, accounts window), which fail identically on the base commit here (no window can show) |
 
 ## The finding that matters most
 
