@@ -235,6 +235,15 @@ function compileProgram(capture) {
     return { status, keys };
   }
 
+  // Protocol headers describe the request itself, not the app's state, so their value is always a constant.
+  const PROTOCOL_HEADERS = ['content-type', 'accept', 'accept-language', 'x-requested-with'];
+  // Only real top-level types: a value like orders/7311 is the app's state, not a media type.
+  const MEDIA_TYPE_RE = /^(application|text|image|audio|video|multipart|font|model|message)\/[a-z0-9!#$&^_.+-]+(\s*;\s*[a-z0-9_.+-]+=("[^"]*"|[a-z0-9_.+-]+))*$/i;
+  function isProtocolHeader(name, value) {
+    return PROTOCOL_HEADERS.includes(String(name).toLowerCase()) ||
+      (typeof value === 'string' && MEDIA_TYPE_RE.test(value.trim()));
+  }
+
   // A path segment is only searched when it is shaped like an id, so ordinary words stay strings.
   function idShaped(s) {
     return /^\d+$/.test(s) || UUID_RE.test(s) || (/^[A-Za-z0-9_-]{8,}$/.test(s) && /\d/.test(s));
@@ -264,8 +273,11 @@ function compileProgram(capture) {
       } else st.url.path.push(seg);
     }
     for (const [qname, qval] of urlQuery(ev.url)) st.url.query.push([qname, bindStep(qval, qname, ev, idx)]);
-    for (const hname of Object.keys(ev.headers || {}))
-      st.headers.push([hname, bindStep(ev.headers[hname], hname, ev, idx)]);
+    for (const hname of Object.keys(ev.headers || {})) {
+      const hv = ev.headers[hname];
+      if (typeof hv === 'string' && isProtocolHeader(hname, hv)) st.headers.push([hname, { const: hv }]);
+      else st.headers.push([hname, bindStep(hv, hname, ev, idx)]);
+    }
     if (ev.body) st.body = bindBody(ev.body, ev, idx);
   }
 

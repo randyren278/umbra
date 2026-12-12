@@ -273,6 +273,15 @@ test('protocol headers are constants even when their text appears in an earlier 
   assert.deepEqual(program.steps.map(x => x.id), ['w1'], 'a page nothing takes a value from is dropped');
 });
 
+test('a header shaped like a path is still searched; a media type with parameters is a constant', () => {
+  const list = req('r1', 'GET', '/api/list', { response: '{"next": "orders/7311"}' });
+  const save = req('w1', 'POST', '/api/save', { headers: { 'X-Resource': 'orders/7311', 'X-Body-Type': 'text/plain; charset=utf-8' },
+    body: json({ ok: 1 }), response: '{}' });
+  const s = step(compiled({ site: 's', origin: O, events: [list, save] }), 'POST', 'api/save');
+  assert.deepEqual(header(s, 'X-Resource'), { from: 'r1', json: ['next'] });
+  assert.deepEqual(header(s, 'X-Body-Type'), { const: 'text/plain; charset=utf-8' });
+});
+
 test('the compiler knows nothing of the fixture', () => {
   for (const word of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'authenticity_token', 'X-Sig', 'X-CSRF', 'wizard', 'SIGNING_KEY', 'graphql', 'claim'])
     assert.ok(!js.toLowerCase().includes(word.toLowerCase()), `compileJS mentions ${word}`);

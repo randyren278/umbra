@@ -101,3 +101,11 @@ error, so no partial program with a captured signature is ever returned.
 - The orchestrator reran it with 7 repeats: **P-score 6/6, idiot index 1.28, decision "build it"**.
   E1: browser 1.08 s (4.2× floor), compiled 0.33 s, floor 0.26 s. The browser wall stops when the last
   command returns, not when the ledger entry lands: at most one round trip of difference.
+
+### T7: protocol headers are constants
+
+- Passed in 48 seconds: 6 turns, 7 tool calls, 1,681 output tokens. The smallest task of the night and
+  the fastest: a focused brief with one failing test is where a local model is at its best.
+- The orchestrator's brief was wrong, and the model did what it said: "any header whose value is a media
+  type" also matches `orders/7311`, which would freeze an id into a constant. Narrowed to real top-level
+  types (with `; charset=utf-8` parameters), with a test that fails on the brief's version.

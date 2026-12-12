@@ -97,6 +97,9 @@ def index(h):
     h.reply(200, f'<!doctype html><title>Shop</title><nav>{NAV_LINKS}</nav>')
 
 
+P1_TOKEN = ['authenticity_token']  # /__evolve renames it, as a site's redeploy would; the page looks the same
+
+
 @add('/p1/profile')
 def p1(h):
     s = guard(h)
@@ -104,7 +107,7 @@ def p1(h):
         return
     if h.req.method == 'POST':
         form = urllib.parse.parse_qs(h.req.body.decode())
-        token = form.get('authenticity_token', [''])[0]
+        token = form.get(P1_TOKEN[0], [''])[0]
         if not s.get('p1') or token != s['p1']:
             return refuse(h, 'bad authenticity token')
         LEDGER.append({'kind': 'p1', 'display_name': form.get('display_name', [''])[0]})
@@ -113,7 +116,7 @@ def p1(h):
     s['p1'] = token
     saved = '<p>Saved</p>' if h.req.query.get('saved') == '1' else ''
     page = ('<!doctype html><title>Profile</title>' + saved + '<form method="post" action="/p1/profile">'
-            + f'<input type="hidden" name="authenticity_token" value="{token}">'
+            + f'<input type="hidden" name="{P1_TOKEN[0]}" value="{token}">'
             + '<label for="display_name">Display name</label><input id="display_name" name="display_name">'
             + '<button type="submit">Save</button></form>')
     h.reply(200, page)
@@ -500,6 +503,12 @@ srv.page('/robots.txt', 'User-agent: *\n', ctype='text/plain')  # Umbra's scratc
 def rotate(h):
     global SIGNING_KEY
     SIGNING_KEY = 'k_' + secrets.token_hex(16)
+    h.reply(200, '{"ok": true}', 'application/json')
+
+
+@add('/__evolve')
+def evolve(h):
+    P1_TOKEN[0] = 'csrf_token' if h.req.query.get('to', '1') == '1' else 'authenticity_token'
     h.reply(200, '{"ok": true}', 'application/json')
 
 
