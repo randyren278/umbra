@@ -635,6 +635,92 @@ test('a document that set no cookie is dropped as today', () => {
   assert.deepEqual(p.steps.map(s => s.id), ['w1']);
 });
 
+// Found on real sites (docs/compile/REAL.md): each test fails on the compiler before that fix.
+test('a form write keeps the page it was posted from, even when nothing takes a value from it', () => {
+  const page = doc('d1', '/reg/form', '<form method=post><input name=user></form>');
+  const form = req('w1', 'POST', '/reg/form', { via: 'form', page: '/reg/form', body: { type: 'form', pairs: [['user', 'ada']] }, status: 302 });
+  const p = compiled({ site: 's', origin: O, events: [page, input('user', 'ada'), form] });
+  assert.deepEqual(p.steps.map(s => s.id), ['d1', 'w1']);
+  assert.equal(p.steps[0].kind, 'source');
+});
+
+test('a page that was an earlier form\'s landing is not fetched again for the next form', () => {
+  const page = doc('d1', '/wiz', '<form method=post><input name=a></form>');
+  const one = req('w1', 'POST', '/wiz', { via: 'form', page: '/wiz', body: { type: 'form', pairs: [['a', 'first']] }, status: 302 });
+  const landing = doc('d2', '/wiz', '<form method=post><input name=b></form>');
+  const two = req('w2', 'POST', '/wiz', { via: 'form', page: '/wiz', body: { type: 'form', pairs: [['b', 'second']] }, status: 302 });
+  const p = compiled({ site: 's', origin: O, events: [page, input('a', 'first'), one, landing, input('b', 'second'), two] });
+  assert.deepEqual(p.steps.map(s => s.id), ['d1', 'w1', 'w2']);
+});
+
+test('beacons and socket.io long polls the page sends by itself are not steps', () => {
+  const rum = req('n1', 'POST', '/cdn-cgi/rum', { body: json({ siteToken: 'abcdef123456' }) });
+  const poll = req('n2', 'POST', '/socket.io/?EIO=4&transport=polling&t=Q9h&sid=xyz', { body: { type: 'text', value: '40' } });
+  const write = req('w1', 'POST', '/api/notes', { body: json({ title: 'hello world' }), response: '{"ok": true}' });
+  const p = compiled({ site: 's', origin: O, events: [rum, input('title', 'hello world'), poll, write] });
+  assert.deepEqual(p.steps.map(s => s.id), ['w1']);
+});
+
+test('typed values no request carries, with writes that take no param, are refused: the errand was not seen', () => {
+  const beacon = req('n1', 'POST', '/events/push', { response: '' });
+  const r = compileProgram({ site: 's', origin: O, events: [input('username', 'Admin'), input('password', 'admin123'), beacon] });
+  assert.equal(r.ok, false);
+  assert.match(r.errors[0].reason, /no recorded request sent any of them/);
+});
+
+test('a search typed into a GET still lets a const-only write compile', () => {
+  const search = req('s1', 'GET', '/search?q=git%20guide', { response: '{"items": []}' });
+  const add = req('w1', 'POST', '/cart', { body: json({ id: 7 }), response: '{"ok": true}' });
+  const p = compiled({ site: 's', origin: O, events: [input('q', 'git guide'), search, add] });
+  assert.deepEqual(p.steps.map(s => s.id), ['w1']);
+});
+
+test('a cookie sent after an auth scheme binds as that cookie with its prefix', () => {
+  const write = req('w1', 'POST', '/books', { headers: { Authorization: { $cookie: 'token', prefix: 'Bearer ' } }, body: json({ isbn: 'x' }), response: '{}' });
+  const p = compiled({ site: 's', origin: O, events: [write] });
+  assert.deepEqual(header(p.steps[0], 'Authorization'), { cookie: 'token', prefix: 'Bearer ' });
+});
+
+test('a request to a sibling host keeps its origin and the credentials mode the page used', () => {
+  const api = 'https://api.example.com';
+  const write = req('w1', 'POST', '/signup', { body: json({ username: 'ada' }), response: '""', credentials: 'same-origin' });
+  write.url = api + '/signup';
+  const same = req('w2', 'POST', '/note', { body: json({ n: 'x' }), response: '{}' });
+  const p = compiled({ site: 's', origin: O, events: [input('username', 'ada'), write, same] });
+  assert.equal(p.steps[0].origin, api);
+  assert.equal(p.steps[0].credentials, 'same-origin');
+  assert.equal(p.steps[1].origin, undefined);
+});
+
+test('text around a value that holds the value itself is not its provenance', () => {
+  // An option labelled with its own id: '>37320</option>' after the value only ever finds 37320.
+  const page = doc('d1', '/open', '<select id=from><option value="37320">37320</option></select>');
+  const write = req('w1', 'POST', '/create?fromAccountId=37320', { response: '{"id": 1}' });
+  const p = compiled({ site: 's', origin: O, events: [page, write] });
+  const b = step(p, 'POST', 'create').url.query[0][1];
+  assert.ok(!('around' in b), JSON.stringify(b));
+});
+
+test('a checked box\'s value is not taken from the first input of that name', () => {
+  const page = doc('d1', '/order', '<form><input type=checkbox name=topping value=bacon><input type=checkbox name=topping value=onion></form>');
+  const form = req('w1', 'POST', '/order', { via: 'form', page: '/order', body: { type: 'form', pairs: [['topping', 'bacon']] }, status: 302 });
+  const p = compiled({ site: 's', origin: O, events: [page, input('topping', true), form] });
+  assert.deepEqual(leaf(step(p, 'POST', 'order').body, 'topping'), { const: 'bacon' });
+});
+
+test('a select with only an id maps its label to the option value', () => {
+  const page = doc('d1', '/open', '<select id="type" class="input"><option value="0">CHECKING</option><option value="1">SAVINGS</option></select>');
+  const write = req('w1', 'POST', '/create?newAccountType=1', { response: '{"id": 1}' });
+  const p = compiled({ site: 's', origin: O, events: [page, chosen('type', '1', 'SAVINGS'), write] });
+  assert.deepEqual(step(p, 'POST', 'create').url.query[0][1], { param: 'type', option: { from: 'd1', select: 'type' } });
+});
+
+test('a UUID the page made without version bits is fresh on every run', () => {
+  const write = req('w1', 'POST', '/addtocart', { body: json({ id: 'e374fe15-e257-9940-fb17-c3f4b0c133f5', prod_id: 1 }), response: '' });
+  const p = compiled({ site: 's', origin: O, events: [write] });
+  assert.deepEqual(leaf(p.steps[0].body, 'id'), { uuid: true });
+});
+
 test('the compiler knows nothing of the fixture', () => {
   for (const word of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'authenticity_token', 'X-Sig', 'X-CSRF', 'wizard', 'SIGNING_KEY', 'graphql', 'claim'])
     assert.ok(!js.toLowerCase().includes(word.toLowerCase()), `compileJS mentions ${word}`);

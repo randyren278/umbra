@@ -214,6 +214,34 @@ const tests = {
     const want = createHmac('sha256', KEY).update(last.headers['X-Timestamp'] + '.' + last.body).digest('hex');
     assert.equal(last.headers['X-Signature'], want, 'signature is not the HMAC of the rebuilt data under the answer key');
   },
+  'a cookie binding with a prefix sends the scheme before the cookie value': async () => {
+    sent.length = 0;
+    globalThis.document = { cookie: 'other=1; token=eyJhbGciOiJIUzI1NiJ9.e30.sig' };
+    globalThis.fetch = async (url, init) => {
+      sent.push({ url, ...init });
+      return { type: 'basic', status: 200, headers: new Headers(), text: async () => '{"ok": true}' };
+    };
+    const program = { origin: 'http://127.0.0.1:1', params: [], steps: [
+      { id: 'w', kind: 'write', method: 'POST', url: { path: ['books'], query: [] },
+        headers: [['Authorization', { prefix: 'Bearer ', cookie: 'token' }]], body: null }] };
+    const out = await runProgram(program, {}, true);
+    delete globalThis.document;
+    assert.equal(out.ok, true, out.error);
+    assert.equal(sent.at(-1).headers.Authorization, 'Bearer eyJhbGciOiJIUzI1NiJ9.e30.sig');
+  },
+  'a step on a sibling host goes to that host with the credentials mode recorded': async () => {
+    sent.length = 0;
+    const program = { origin: 'https://www.example.com', params: [{ name: 'who', type: 'string' }], steps: [
+      { id: 'w', kind: 'write', method: 'POST', origin: 'https://api.example.com', credentials: 'same-origin',
+        url: { path: ['signup'], query: [] }, headers: [], body: { type: 'json', value: { username: { param: 'who' } } } },
+      { id: 'v', kind: 'write', method: 'POST', url: { path: ['note'], query: [] }, headers: [], body: null }] };
+    const out = await runProgram(program, { who: 'ada' }, true);
+    assert.equal(out.ok, true, out.error);
+    assert.equal(sent[0].url, 'https://api.example.com/signup');
+    assert.equal(sent[0].credentials, 'same-origin');
+    assert.equal(sent[1].url, 'https://www.example.com/note');
+    assert.equal(sent[1].credentials, 'include');
+  },
 };
 let failed = 0;
 for (const [name, test] of Object.entries(tests)) {

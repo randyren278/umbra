@@ -185,6 +185,7 @@ function summarize(result) {
     && (Object.keys(b).length === 1 ? BIND.has(Object.keys(b)[0])
         : Object.keys(b).length === 2 && Object.keys(b)[0] === 'param' && 'option' in b
           && typeof b.option === 'object' && b.option !== null && 'from' in b.option && 'select' in b.option
+        || Object.keys(b).join(',') === 'cookie,prefix'
         || Object.keys(b)[0] === 'from' && ['json', 'html', 'around', 'header'].includes(Object.keys(b)[1])
         && (Object.keys(b).length === 2 || (Object.keys(b).length === 3 && Object.keys(b)[2] === 'prefix')));
   const kindOf = b => Object.keys(b)[0];
@@ -209,11 +210,15 @@ function summarize(result) {
 }
 """#
 
-/// The scheme, host and port of the first http request event's URL: the site a program runs against. A
-/// blank tab posts about:blank before its first page, which is no site.
+/// The scheme, host and port of the first page's URL (else the first http request's): the site a program
+/// runs against, whose own API may sit on a sibling host. A blank tab posts about:blank before its first
+/// page, which is no site.
 func originOf(_ events: [[String: Any]]) -> String? {
-    let posted = { (event: [String: Any]) in (event["url"] as? String ?? "").hasPrefix("http") }
-    guard let url = events.first(where: { $0["kind"] as? String == "request" && posted($0) })?["url"] as? String,
+    let posted = { (event: [String: Any]) in
+        event["kind"] as? String == "request" && (event["url"] as? String ?? "").hasPrefix("http")
+    }
+    guard let url = (events.first(where: { posted($0) && $0["via"] as? String == "document" })
+                     ?? events.first(where: posted))?["url"] as? String,
           let parts = URLComponents(string: url) else { return nil }
     var origin = "\(parts.scheme ?? "http")://\(parts.host ?? "")"
     if let port = parts.port { origin += ":\(port)" }
@@ -239,13 +244,24 @@ func startRecording(_ tab: Tab, _ site: String, _ reply: Reply) {
                     "text": "recording \(site) in tab \(tab.name); run compile stop NAME when the errand is done"]))
 }
 
-func stopRecording(_ tab: Tab, _ name: String, _ reply: @escaping Reply) {
+/// Writes the page sent that have no answer yet: stopping now would compile the errand without them.
+func unanswered(_ events: [[String: Any]]) -> Int {
+    let answered = Set(events.compactMap { $0["kind"] as? String == "request" ? $0["id"] as? String : nil })
+    return events.filter { $0["kind"] as? String == "sent" && !answered.contains($0["id"] as? String ?? "") }.count
+}
+
+func stopRecording(_ tab: Tab, _ name: String, _ reply: @escaping Reply, waitUntil: Date = Date().addingTimeInterval(15)) {
     guard let recording = tab.extras["compile"] as? CompileRecording else {
         return reply(.failure(UmbraError(64, "tab \(tab.name) is not recording; run `compile start SITE` first")))
     }
+    let pending = unanswered(recording.events)
+    if pending > 0 && Date() < waitUntil {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { stopRecording(tab, name, reply, waitUntil: waitUntil) }
+        return
+    }
     tab.extras["compile"] = nil
     tab.web.configuration.userContentController.removeScriptMessageHandler(forName: "umbraCompile", contentWorld: .page)  // lint:allow page-world capture instruments the page's own requests
-    let events = recording.events.sorted { ($0["t"] as? NSNumber)?.doubleValue ?? 0 < ($1["t"] as? NSNumber)?.doubleValue ?? 0 }
+    let events = recording.events.filter { $0["kind"] as? String != "sent" }.sorted { ($0["t"] as? NSNumber)?.doubleValue ?? 0 < ($1["t"] as? NSNumber)?.doubleValue ?? 0 }
     guard events.contains(where: { $0["kind"] as? String == "request" && ($0["method"] as? String ?? "GET") != "GET" }) else {
         return reply(.failure(UmbraError(4, "no write was recorded: \(events.count) events were seen and none is a request that is not a GET")))
     }
@@ -286,7 +302,8 @@ func stopRecording(_ tab: Tab, _ name: String, _ reply: @escaping Reply) {
         let params = summary["params"] as? [[String: Any]] ?? []
         let steps = summary["steps"] as? [[String: Any]] ?? []
         let writes = steps.filter { $0["kind"] as? String == "write" }.count
-        let kept = replay == nil ? "; no replay is kept: a value was typed that is not a param" : ""
+        let unsent = pending == 0 ? "" : "; \(pending) write\(pending == 1 ? " was" : "s were") never answered and \(pending == 1 ? "is" : "are") not in it"
+        let kept = (replay == nil ? "; no replay is kept: a value was typed that is not a param" : "") + unsent
         let names = params.map { $0["name"] as? String ?? "" }.joined(separator: ", ")
         reply(.success(["ok": true, "site": recording.site, "name": name, "params": params, "steps": steps,
                         "text": "compiled \(name): \(steps.count) steps (\(writes) writes); params: \(names)\(kept)"]))

@@ -15,7 +15,7 @@ async function runProgram(program, params, commit) {
     if (b === null || typeof b !== 'object' || Array.isArray(b)) return false;
     const keys = Object.keys(b).sort().join(',');
     return (keys === 'param' && typeof b.param === 'string') || isOption(b) || (keys === 'const' && prim(b.const))
-      || (keys === 'cookie' && typeof b.cookie === 'string') || (keys === 'now' && (b.now === 's' || b.now === 'ms'))
+      || ((keys === 'cookie' || (keys === 'cookie,prefix' && typeof b.prefix === 'string')) && typeof b.cookie === 'string') || (keys === 'now' && (b.now === 's' || b.now === 'ms'))
       || (keys === 'uuid' && b.uuid === true) || (keys === 'sign' && prim(b.sign) === false)
       || (['around,from', 'from,json', 'from,html', 'from,header'].includes(keys) && typeof b.from === 'string')
       || (['around,from,prefix', 'from,json,prefix', 'from,html,prefix', 'from,header,prefix'].includes(keys)
@@ -80,7 +80,7 @@ async function runProgram(program, params, commit) {
       throw new Error('step ' + binding.from + "'s answer is missing");
     }
     const doc = new DOMParser().parseFromString(answer.text, 'text/html');
-    const el = doc.querySelector('select[name="' + binding.select + '"]');
+    const el = doc.querySelector('select[name="' + binding.select + '"]') || doc.querySelector('select[id="' + binding.select + '"]');
     if (!el) throw new Error('step ' + binding.from + "'s answer has no select named " + binding.select);
     const opts = [...el.querySelectorAll('option')];
     // Capture saw the page after its scripts ran; a fetched page whose script builds the options has none.
@@ -105,7 +105,7 @@ async function runProgram(program, params, commit) {
     if ('const' in b) return b.const;
     if ('uuid' in b) return crypto.randomUUID();
     if ('now' in b) return b.now === 's' ? Math.floor(Date.now() / 1000) : Date.now();
-    if ('cookie' in b) return cookieValue(b.cookie);
+    if ('cookie' in b) return (b.prefix || '') + cookieValue(b.cookie);
     if ('from' in b) {
       const value = fromValue(b);
       // A dry run of a write may leave a binding in place; only a resolved value takes the prefix.
@@ -191,13 +191,13 @@ async function runProgram(program, params, commit) {
       else body = str(await resolve(value));
     }
     if (sign) headers[sign.name] = await signValue(sign.recipe, {id: step.id, method: step.method, path, body, headers});
-    return {url: program.origin + path + (query.toString() ? '?' + query.toString() : ''), path, method: step.method, headers, body};
+    return {url: (step.origin || program.origin) + path + (query.toString() ? '?' + query.toString() : ''), path, method: step.method, headers, body};
   }
 
   async function send(step) {
     const request = await build(step);
     if (step.kind === 'write') wrote = true;
-    const init = {method: request.method, headers: request.headers, credentials: 'include',
+    const init = {method: request.method, headers: request.headers, credentials: step.credentials || 'include',
                 redirect: step.follow ? 'follow' : 'manual'};
     // A site checks the Referer a form post came from; the scratch tab sits on the origin, not that page,
     // so the fetch names the page the request was sent from (same origin, so the browser accepts it).

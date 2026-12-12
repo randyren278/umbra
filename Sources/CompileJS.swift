@@ -27,7 +27,9 @@ function compileProgram(capture) {
   const idToIdx = new Map();
   events.forEach((e, i) => { if (e.kind === 'request') idToIdx.set(e.id, i); });
 
-  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  // Any UUID shape: pages make their own (demoblaze's guid() sets no version bits), and one no earlier
+  // answer holds was made for this request.
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const STEMS = ['token', 'secret', 'passw', 'csrf', 'xsrf', 'sessid', 'sessionid', 'apikey',
     'credential', 'signature', 'nonce', 'jwt', 'verifier', 'passcode', 'auth'];
 
@@ -45,6 +47,10 @@ function compileProgram(capture) {
       const i = url.indexOf('?');
       return i < 0 ? url : url.slice(0, i);
     }
+  }
+
+  function originOfUrl(url) {
+    try { return new URL(url).origin; } catch (e) { return null; }
   }
 
   function urlQuery(url) {
@@ -123,7 +129,7 @@ function compileProgram(capture) {
       if (e.kind !== 'request' || typeof e.response !== 'string') continue;
       const html = e.response;
       for (const m of html.matchAll(/<select\b[^>]*>/gi)) {
-        const name = attr(m[0], 'name');
+        const name = attr(m[0], 'name') ?? attr(m[0], 'id');  // capture names a field by its id when it has no name
         if (name === null || name !== ev.field) continue;
         const end = html.indexOf('</select>', m.index);
         if (end < 0) continue;
@@ -158,6 +164,8 @@ function compileProgram(capture) {
         const html = e.response;
         for (const tag of html.match(/<input\b[^>]*>/gi) || []) {
           const name = attr(tag, 'name'), v = attr(tag, 'value');
+          // A checkbox's or radio's value is a choice the person made, not data the page handed over.
+          if (/^(checkbox|radio)$/i.test(attr(tag, 'type') || '')) continue;
           if (name != null && v != null && v === value) {
             const b = takes(html, { from: e.id, html: { tag: 'input', name } });
             if (b) return b;
@@ -173,10 +181,10 @@ function compileProgram(capture) {
         const at = html.indexOf(value);
         // Context widens until the runner's extraction gets this value back from this answer.
         if (at >= 0) for (const w of [16, 32, 64]) {
-          const b = takes(html, { from: e.id, around: {
-            before: html.slice(Math.max(0, at - w), at),
-            after: html.slice(at + value.length, at + value.length + w)
-          } });
+          const before = html.slice(Math.max(0, at - w), at), after = html.slice(at + value.length, at + value.length + w);
+          // Context that holds the value itself (an option labelled with its own id) only finds that value again.
+          if (before.includes(value) || after.includes(value)) continue;
+          const b = takes(html, { from: e.id, around: { before, after } });
           if (b) return b;
         }
       }
@@ -306,7 +314,7 @@ function compileProgram(capture) {
 
   function bind(value, name, ev, idx, url) {
     if (value !== null && typeof value === 'object' && !Array.isArray(value) && '$cookie' in value)
-      return { cookie: value['$cookie'] };
+      return typeof value.prefix === 'string' ? { cookie: value['$cookie'], prefix: value.prefix } : { cookie: value['$cookie'] };
     if (typeof value !== 'boolean') {
       for (let i = idx - 1; i >= 0; i--) {
         const e = events[i];
@@ -317,6 +325,9 @@ function compileProgram(capture) {
         }
       }
     }
+    // The value of a box the person checked under this name is their choice, not something the page said.
+    if (typeof value === 'string' && name != null &&
+        events.some((e, i) => i < idx && e.kind === 'input' && e.field === name && e.value === true)) return { const: value };
     if (typeof value === 'string' && value.length > 0) {
       const sig = signEvent(value, idx);
       if (sig) return signBinding(sig, name, ev, idx, value);
@@ -452,6 +463,12 @@ function compileProgram(capture) {
     };
     if (landedForms.has(idx)) st.follow = true;
     if (typeof ev.page === 'string' && ev.page !== '') st.page = ev.page;
+    // A sibling host's API (api.example.com) is called from the page as the page called it, CORS and all.
+    const at = originOfUrl(ev.url);
+    if (at !== null && at !== capture.origin) {
+      st.origin = at;
+      st.credentials = ev.credentials === 'include' ? 'include' : 'same-origin';
+    }
     steps.set(idx, st);
     const segs = urlPath(ev.url).split('/');
     for (let i = 0; i < segs.length; i++) {
@@ -471,9 +488,16 @@ function compileProgram(capture) {
     if (ev.body) st.body = bindBody(ev.body, ev, idx);
   }
 
+  // What a page sends by itself is not the errand: Cloudflare's /cdn-cgi/ beacons and a socket.io
+  // (Engine.IO) long poll. Compiled, they are steps that fail for reasons of their own.
+  function isNoise(e) {
+    let u;
+    try { u = new URL(e.url); } catch (err) { return false; }
+    return u.pathname.startsWith('/cdn-cgi/') || (u.searchParams.has('EIO') && u.searchParams.get('transport') === 'polling');
+  }
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
-    if (e.kind === 'request' && e.method !== 'GET') buildStep(i);
+    if (e.kind === 'request' && e.method !== 'GET' && !isNoise(e)) buildStep(i);
   }
 
   // The page may transform a typed value before sending it (uppercasing, collapsing spaces): nothing
@@ -496,6 +520,7 @@ function compileProgram(capture) {
   function isBinding(v) {
     if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
     const keys = Object.keys(v);
+    if (keys.length === 2 && keys[0] === 'cookie' && keys[1] === 'prefix') return typeof v.cookie === 'string' && typeof v.prefix === 'string';
     if (keys[0] === 'from' && typeof v.from === 'string' && ['json', 'html', 'around', 'header'].includes(keys[1]))
       return keys.length === 2 || (keys.length === 3 && keys[2] === 'prefix' && typeof v.prefix === 'string');
     return (keys.length === 2 && keys[0] === 'param' && typeof v.param === 'string'
@@ -565,6 +590,28 @@ function compileProgram(capture) {
     }
   }
   for (const i of rotated) buildStep(i);
+  // A form is posted from its page, and a server may hold state the page's GET set up (a Spring form's
+  // session attributes): the page the form was on stays as a source. A page that was an earlier form's
+  // landing is fetched by that form's step already.
+  for (const [idx, st] of [...steps]) {
+    if (st.kind !== 'write' || st.via !== 'form' || !st.page) continue;
+    for (let j = idx - 1; j >= 0; j--) {
+      const e = events[j];
+      if (e.kind !== 'request' || e.via !== 'document') continue;
+      if (urlPath(e.url) === st.page && originOfUrl(e.url) === capture.origin && !landings.has(j)) buildStep(j);
+      break;
+    }
+  }
+  // Values were typed, yet no recorded request carries any of them and no write takes a param: the
+  // errand's own request was not seen, and what was is something else the page sent.
+  const typed = events.filter(e => e.kind === 'input' && typeof e.value === 'string' && e.value.length >= 3);
+  if (errors.length === 0 && typed.length && ![...steps.values()].some(st => st.kind === 'write' && /"param":/.test(JSON.stringify(st)))) {
+    const sentAnywhere = typed.some(t => events.some(e => e.kind === 'request' &&
+      [e.url, JSON.stringify(e.body)].some(h => typeof h === 'string' && (h.includes(t.value) || h.includes(encodeURIComponent(t.value))))));
+    if (!sentAnywhere)
+      errors.push({ step: '', field: typed[0].field, reason: 'values were typed (' + [...new Set(typed.map(t => t.field))].join(', ') +
+        ') but no recorded request sent any of them: the errand\'s write was not seen, so this would be a program of something else' });
+  }
   const ordered = [...steps.keys()].sort((a, b) => a - b).map(i => steps.get(i));
   const used = new Set(JSON.stringify(ordered).match(/"param":"[^"]*"/g) || []);
   const kept = params.filter(p => used.has(JSON.stringify({ param: p.name }).slice(1, -1)));  // a dropped try's params go with it

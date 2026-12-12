@@ -7,11 +7,24 @@
 // message handler it does nothing.
 let captureJS = #"""
 (() => {
-  const handler = window.webkit?.messageHandlers?.umbraCompile;
-  if (!handler || window.__umbraCompiling) return;
-  Object.defineProperty(window, '__umbraCompiling', {value: true});
-  const post = event => { try { handler.postMessage({t: Date.now(), ...event}); } catch {} };
+  if (!window.webkit?.messageHandlers?.umbraCompile) return;
+  // Installed by an earlier recording on this page: its hooks serve this one too, which still needs the page.
+  if (window.__umbraCompiling) return window.__umbraCompiling();
+  // Looked up on every post: each `compile start` adds a new handler, and this page keeps its hooks.
+  const post = event => { try { window.webkit.messageHandlers.umbraCompile.postMessage({t: Date.now(), ...event}); } catch {} };
   const origin = location.origin;
+  // The site's own API often lives on a sibling host (api.example.com for www.example.com): a request to
+  // the same registrable domain over the same scheme is the site's; any other host is a third party.
+  const siteOf = host => {
+    const labels = host.split('.');
+    const n = labels.length >= 3 && labels[labels.length - 1].length === 2
+      && ['co', 'com', 'org', 'net', 'ac', 'gov', 'edu', 'ne', 'or'].includes(labels[labels.length - 2]) ? 3 : 2;
+    return labels.slice(-n).join('.');
+  };
+  const ours = abs => abs.origin === origin
+    || (abs.protocol === location.protocol && !/^[\d.]+$|:/.test(abs.hostname) && siteOf(abs.hostname) === siteOf(location.hostname));
+  // A write (or a page read from the cache) is marked when it starts, so `compile stop` waits for it.
+  const sent = (id, method) => { if (method !== 'GET') post({kind: 'sent', id}); };
   const fetch0 = window.fetch;
   let count = 0;
   const nextId = () => Math.random().toString(36).slice(2) + 'q' + (++count);
@@ -34,6 +47,11 @@ let captureJS = #"""
       return out;
     }
     return value;
+  };
+  // An Authorization header carries a cookie's token after its scheme ("Bearer <token>").
+  const scrubHeader = (value, cookies) => {
+    const m = typeof value === 'string' && !cookies.has(value) ? /^([A-Za-z][\w-]*\s+)(\S+)$/.exec(value) : null;
+    return m && cookies.has(m[2]) ? {$cookie: cookies.get(m[2]), prefix: m[1]} : scrub(value, cookies);
   };
   const hasCookie = (value, cookies) => {
     if (typeof value === 'string') return cookies.has(value);
@@ -98,7 +116,7 @@ let captureJS = #"""
       if (parsed !== null && typeof parsed === 'object' && hasCookie(parsed, cookies)) body = {type: 'json', value: scrub(parsed, cookies)};
     }
     const clean = {};
-    for (const k of Object.keys(headers)) if (k.toLowerCase() !== 'cookie') clean[k] = scrub(headers[k], cookies);
+    for (const k of Object.keys(headers)) if (k.toLowerCase() !== 'cookie') clean[k] = scrubHeader(headers[k], cookies);
     if (body && body.type === 'form') body.pairs = body.pairs.map(([name, value]) => [name, scrub(value, cookies)]);
     return {method, url, headers: clean, body, page: location.pathname};
   };
@@ -107,14 +125,16 @@ let captureJS = #"""
     let url = null;
     try {
       const abs = new URL(input instanceof Request ? input.url : input, location.href);
-      if (abs.origin === origin) url = abs.href;
+      if (ours(abs)) url = abs.href;
     } catch {}
     if (url === null) return fetch0.apply(this, arguments);
     try {
       const t0 = Date.now(), id = nextId();
       const method = String(init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
       const prepared = describe(method, url, headersOf(init?.headers), bodyOf(init?.body), cookieMap());
+      prepared.credentials = String(init?.credentials || (input instanceof Request ? input.credentials : 'same-origin'));
       flushTyped(t0);
+      sent(id, method);
       return fetch0.apply(this, arguments).then(response => {
         response.clone().text().then(text => post({kind: 'request', id, via: 'fetch', status: response.status,
           response: text.slice(0, 262144), responseHeaders: respHeaders(response.headers), t: t0, ...prepared})).catch(() => {});
@@ -129,7 +149,7 @@ let captureJS = #"""
     let seen = null;
     try {
       const abs = new URL(url, location.href);
-      if (abs.origin === origin) seen = {method: String(method).toUpperCase(), url: abs.href, headers: {}};
+      if (ours(abs)) seen = {method: String(method).toUpperCase(), url: abs.href, headers: {}};
     } catch {}
     xhrs.set(this, seen);
     return open0.apply(this, arguments);
@@ -144,8 +164,10 @@ let captureJS = #"""
     if (!xhr) return send0.apply(this, arguments);
     try {
       const t0 = Date.now(), id = nextId();
-      const prepared = describe(xhr.method, xhr.url, xhr.headers, bodyOf(typeof body === 'string' ? body : null), cookieMap());
+      const prepared = describe(xhr.method, xhr.url, xhr.headers, bodyOf(body ?? null), cookieMap());
+      prepared.credentials = this.withCredentials ? 'include' : 'same-origin';
       flushTyped(t0);
+      sent(id, xhr.method);
       this.addEventListener('loadend', () => {
         const pairs = [];
         for (const line of String(this.getAllResponseHeaders() || '').split('\r\n')) {
@@ -160,9 +182,7 @@ let captureJS = #"""
     return send0.apply(this, arguments);
   };
 
-  window.addEventListener('submit', e => {
-    const form = e.target;
-    if (e.defaultPrevented || !form) return;
+  const recordForm = (form, submitter) => {
     try {
       const url = new URL(form.action || location.href, location.href);
       if (url.origin !== origin) return;
@@ -170,16 +190,40 @@ let captureJS = #"""
       const t = Date.now();
       flushTyped(t);
       const pairs = [];
-      for (const [name, value] of new FormData(form, e.submitter)) if (typeof value === 'string') pairs.push([name, scrub(value, cookies)]);
+      for (const [name, value] of submitter ? new FormData(form, submitter) : new FormData(form))
+        if (typeof value === 'string') pairs.push([name, scrub(value, cookies)]);
       post({kind: 'request', id: nextId(), via: 'form', method: (form.method || 'GET').toUpperCase(), url: url.href,
             headers: {}, body: {type: 'form', pairs}, status: 302, response: null, t, page: location.pathname});
+      try { sessionStorage.setItem('__umbraPosted', '1'); } catch {}
     } catch {}
+  };
+  window.addEventListener('submit', e => {
+    if (!e.defaultPrevented && e.target instanceof HTMLFormElement) recordForm(e.target, e.submitter);
   });
+  // form.submit() sends without a submit event (a page's script logging in, say).
+  const submit0 = HTMLFormElement.prototype.submit;
+  HTMLFormElement.prototype.submit = function () {
+    recordForm(this, null);
+    return submit0.apply(this, arguments);
+  };
 
+  // A run fetches the page as the server sent it, before any script ran, so that is what provenance is
+  // checked against: the browser's cache still holds it (only-if-cached never goes to the network). The
+  // live DOM stands in when the cache has no copy, or when a form post landed here (the cache would hold
+  // an earlier GET of this URL, not the post's answer).
   const recordPage = () => {
-    post({kind: 'request', id: nextId(), via: 'document', method: 'GET', url: location.href, headers: {},
-          body: null, status: 200, response: document.documentElement.outerHTML, t: Math.round(performance.timeOrigin),
-          page: location.pathname});
+    const page = {kind: 'request', id: nextId(), via: 'document', method: 'GET', url: location.href, headers: {},
+                  body: null, status: 200, response: document.documentElement.outerHTML, t: Math.round(performance.timeOrigin),
+                  page: location.pathname};
+    let posted = false;
+    try { posted = sessionStorage.getItem('__umbraPosted') !== null; sessionStorage.removeItem('__umbraPosted'); } catch {}
+    if (!fetch0 || posted) post(page);
+    else {
+      post({kind: 'sent', id: page.id});
+      fetch0.call(window, location.href, {cache: 'only-if-cached', mode: 'same-origin', credentials: 'include'})
+        .then(r => r.ok ? r.text() : null)
+        .then(raw => post(typeof raw === 'string' && raw !== '' ? {...page, response: raw.slice(0, 1048576)} : page), () => post(page));
+    }
     if (!fetch0) return;
     for (const s of document.querySelectorAll('script[src]')) {
       try {
@@ -190,6 +234,7 @@ let captureJS = #"""
       } catch {}
     }
   };
+  Object.defineProperty(window, '__umbraCompiling', {value: recordPage});
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', recordPage, {once: true});
   else recordPage();
 
