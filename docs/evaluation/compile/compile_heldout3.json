@@ -6,17 +6,23 @@
    "qty"
   ],
   "steps": [
+   "GET /k1/shop ",
    "POST /api/k1/cart body.product_id=param body.qty=param header.Content-Type=const"
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.114,
-  "exit": 4,
-  "error": "{\"error\":{\"code\":4,\"message\":\"step zn14ayioeqtq2 (POST /api/k1/cart): HTTP 400, expected 200\u2013299\"}}",
+  "run_s": 0.187,
+  "exit": 0,
+  "error": null,
   "healed": false,
-  "ledger": [],
-  "writes_before_failure": [],
-  "outcome": "safe failure"
+  "ledger": [
+   {
+    "kind": "k1",
+    "product": "USB-C cable",
+    "qty": 5
+   }
+  ],
+  "outcome": "scored"
  },
  {
   "errand": "k2",
@@ -24,12 +30,13 @@
    "service"
   ],
   "steps": [
+   "GET /k2/integrations ",
    "POST /k2/connect body.service=param",
    "POST /k2/authorize body.service=param body.state=from"
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.286,
+  "run_s": 0.354,
   "exit": 0,
   "error": null,
   "healed": false,
@@ -53,7 +60,7 @@
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.236,
+  "run_s": 0.242,
   "exit": 0,
   "error": null,
   "healed": false,
@@ -77,7 +84,7 @@
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.184,
+  "run_s": 0.183,
   "exit": 0,
   "error": null,
   "healed": false,
@@ -101,7 +108,7 @@
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.177,
+  "run_s": 0.178,
   "exit": 0,
   "error": null,
   "healed": false,

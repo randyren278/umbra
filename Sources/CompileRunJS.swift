@@ -14,7 +14,7 @@ async function runProgram(program, params, commit) {
   const isBinding = b => {
     if (b === null || typeof b !== 'object' || Array.isArray(b)) return false;
     const keys = Object.keys(b).sort().join(',');
-    return (keys === 'param' && typeof b.param === 'string') || (keys === 'const' && prim(b.const))
+    return (keys === 'param' && typeof b.param === 'string') || isOption(b) || (keys === 'const' && prim(b.const))
       || (keys === 'cookie' && typeof b.cookie === 'string') || (keys === 'now' && (b.now === 's' || b.now === 'ms'))
       || (keys === 'uuid' && b.uuid === true) || (keys === 'sign' && prim(b.sign) === false)
       || (['around,from', 'from,json', 'from,html', 'from,header'].includes(keys) && typeof b.from === 'string')
@@ -22,6 +22,12 @@ async function runProgram(program, params, commit) {
           && typeof b.from === 'string' && typeof b.prefix === 'string');
   };
   const str = v => typeof v === 'string' ? v : JSON.stringify(v);
+  // The option binding's keys may arrive in any order (the program crosses Swift's JSON), so sort them.
+  const isOption = b => {
+    const keys = Object.keys(b).sort().join(',');
+    return keys === 'option,param' && typeof b.param === 'string'
+      && b.option !== null && typeof b.option === 'object' && 'from' in b.option && 'select' in b.option;
+  };
 
   function cookieValue(name) {
     for (const part of document.cookie.split(';')) {
@@ -65,10 +71,35 @@ async function runProgram(program, params, commit) {
     return answer.text.slice(start + binding.around.before.length, end);
   }
 
+  // A select's options show names but hold ids: the caller's value is the label, so send the option's
+  // value. A caller who passes the id still works.
+  function optionValue(binding, value) {
+    const answer = answers.get(binding.from);
+    if (answer === undefined) {
+      if (unsent) return null;
+      throw new Error('step ' + binding.from + "'s answer is missing");
+    }
+    const doc = new DOMParser().parseFromString(answer.text, 'text/html');
+    const el = doc.querySelector('select[name="' + binding.select + '"]');
+    if (!el) throw new Error('step ' + binding.from + "'s answer has no select named " + binding.select);
+    const opts = [...el.querySelectorAll('option')];
+    // Capture saw the page after its scripts ran; a fetched page whose script builds the options has none.
+    if (opts.length === 0) return value;
+    const byLabel = opts.find(o => o.textContent.trim() === value);
+    if (byLabel) return byLabel.value;
+    const byValue = opts.find(o => o.value === value);
+    if (byValue) return byValue.value;
+    throw new Error('no option labelled ' + value + ' in select name=' + binding.select);
+  }
+
   async function resolve(b) {
     if (!isBinding(b)) return b;
     if ('param' in b) {
       if (!(b.param in params)) throw new Error('param ' + b.param + ' is missing');
+      if (isOption(b)) {
+        const resolved = optionValue(b.option, params[b.param]);
+        return resolved === null ? b : resolved;
+      }
       return params[b.param];
     }
     if ('const' in b) return b.const;

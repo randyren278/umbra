@@ -8,6 +8,7 @@
 //    status, response: string|null, responseHeaders: {lowercased name: value}, t}
 //   responseHeaders never holds set-cookie: a cookie value never leaves the page.
 //   {kind: 'input', field, value, t}            a value an Umbra command typed, selected or checked
+//     a <select> choice also carries label: the chosen option's trimmed text
 //   {kind: 'crypto', op: 'importKey', key, bytes, t}  bytes: the key as text (UTF-8)
 //   {kind: 'crypto', op: 'sign', key, algorithm, data, signature, t}  data as text, signature lowercase hex
 //   {kind: 'script', url, text}
@@ -21,7 +22,7 @@
 //         expect: {status: [lo, hi], keys: [...]}}
 //   path parts are strings or bindings; a write is any non-GET request; a source is a GET a later
 //   step takes a value from. Steps keep capture order; GETs nothing depends on are dropped.
-// binding = {param: NAME} | {const: VALUE} | {cookie: NAME} | {now: 's'|'ms'} | {uuid: true}
+// binding = {param: NAME} | {param: NAME, option: {from: STEP_ID, select: NAME}} | {const: VALUE} | {cookie: NAME} | {now: 's'|'ms'} | {uuid: true}
 //         | {from: STEP_ID, json: [path...]} | {from: STEP_ID, html: {tag: 'input'|'meta', name: NAME}}
 //         | {from: STEP_ID, around: {before, after}} | {from: STEP_ID, header: NAME}  each may carry prefix: '<scheme> ' when the
 //         value sent was '<scheme> <token>' and only the token has provenance
@@ -42,6 +43,7 @@ const req = (id, method, path, extra = {}) => ({ kind: 'request', id, via: extra
   url: O + path, headers: {}, body: null, status: 200, response: null, t: t(), ...extra });
 const doc = (id, path, html) => req(id, 'GET', path, { via: 'document', response: html, headers: {} });
 const input = (field, value) => ({ kind: 'input', field, value, t: t() });
+const chosen = (field, value, label) => ({ kind: 'input', field, value, label, t: t() });
 const json = v => ({ type: 'json', value: v });
 const step = (program, method, pathEnd) => program.steps.find(s => s.method === method && s.url.path.join('/').endsWith(pathEnd));
 const leaf = (body, key) => body.type === 'form' ? body.pairs.find(p => p[0] === key)[1] : body.value[key];
@@ -97,6 +99,38 @@ test('P2: a header read from a cookie stays a cookie binding; unused GETs are dr
   assert.deepEqual(header(w, 'Content-Type'), { const: 'application/json' });
   assert.deepEqual(leaf(w.body, 'theme'), { param: 'theme' });
   assert.deepEqual(w.expect, { status: [200, 299], keys: ['ok'] });
+});
+
+const ID = 'p8f3k2';
+const pSel = { site: 'shop', origin: O, events: [
+  doc('r1', '/shop/new', `<html><select name="product"><option value="${ID}">USB-C cable</option><option value="k11d9s">HDMI cable</option></select></html>`),
+  chosen('product', ID, 'USB-C cable'),
+  req('r2', 'POST', '/api/shop/order', { headers: { 'Content-Type': 'application/json' }, body: json({ product_id: ID }), response: '{"ok":true}' }),
+] };
+test('a select that is not the first on its page still finds its options', () => {
+  const p = compiled({ site: 'shop', origin: O, events: [
+    doc('r1', '/shop/new', `<html><select name="colour"><option value="c1">Red</option></select><select name="product"><option value="${ID}">USB-C cable</option></select></html>`),
+    chosen('product', ID, 'USB-C cable'),
+    req('r2', 'POST', '/api/shop/order', { headers: { 'Content-Type': 'application/json' }, body: json({ product_id: ID }), response: '{"ok":true}' }),
+  ] });
+  assert.deepEqual(leaf(step(p, 'POST', 'shop/order').body, 'product_id'), { param: 'product', option: { from: 'r1', select: 'product' } });
+});
+
+test('P: a select choice sends the option value under the label as a param with an option source', () => {
+  const p = compiled(pSel);
+  const w = step(p, 'POST', 'shop/order'), src = p.steps.find(s => s.kind === 'source');
+  assert.deepEqual(leaf(w.body, 'product_id'), { param: 'product', option: { from: 'r1', select: 'product' } });
+  assert.deepEqual(p.params, [{ name: 'product', type: 'string' }]);
+  assert.deepEqual(p.steps.map(s => s.kind), ['source', 'write']);
+  assert.equal(src.id, 'r1');
+});
+
+test('a select whose options are in no answer binds a plain param, as today', () => {
+  const cap = structuredClone(pSel);
+  cap.events[0] = doc('r1', '/shop/new', '<html><body>no selects here</body></html>');
+  const w = step(compiled(cap), 'POST', 'shop/order');
+  assert.deepEqual(leaf(w.body, 'product_id'), { param: 'product' });
+  assert.deepEqual(compiled(cap).params, [{ name: 'product', type: 'string' }]);
 });
 
 const HASH = 'a3f1c2e4b5d6978812ab34cd56ef7890a1b2c3d4e5f60718293a4b5c6d7e8f90';

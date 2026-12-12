@@ -409,3 +409,23 @@ at capture), and Qwen's runner test stubbed a followed fetch as an opaque redire
 All pass: compiler 42/42, runner 9/9, test_compile (secret scan included), goldens, MCP conformance,
 make check; harness P 6/6, both heals. Third site **2/5 → 4/5** (K2 state through the landing, K3 version
 from the profile answer). Other shops 5/5, 5/5. K1 (select by label) is T20.
+
+### T20: a choice made by its label sends its option's value (Qwen, 178 s, 58 turns, reasoning 0)
+
+Capture records a select's chosen label; `bind()` makes `{param, option: {from, select}}` when an
+earlier answer's `<select>` maps that label to the sent value; the runner looks the caller's label (or
+an id passed as is) up in that answer, and fails before any write for an unknown label. Review:
+`optionFrom` read `tag.index` on the strings `String.match(/g)` returns (always undefined), so it sliced
+from 0 to the page's first `</select>`: it worked only for a page's first select and silently fell back
+to a plain param otherwise; fixed with `matchAll`, with a test (a second select) that fails without it.
+
+**The held-out shops caught a regression it caused.** G4's options are built by the page's script.
+Capture records a page as its `outerHTML` after scripts ran, so the compiler saw the options and bound
+`event` as an option; the runner fetches the raw page, whose select is empty, and refused every value
+(safe failure, G4 5/5 → 4/5). Runner: a select with no options in the fetched answer sends the value
+as given (the pre-T20 behaviour), with a test. The general point stands and is noted as a limit: a
+document's recorded answer is post-script DOM, the runner's is raw HTML; the self-check verifies
+against the recorded one.
+
+All pass: compiler 45/45, runner 14/14, test_compile, goldens, MCP conformance, make check.
+**Third site 4/5 → 5/5; all three blind sites 15/15**, 0 silent wrong at any point.

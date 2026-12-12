@@ -52,7 +52,9 @@ let captureJS = #"""
       try {
         if (el.type === 'radio' && !el.checked) continue;
         const field = el.name || el.id || el.getAttribute('aria-label') || '';
-        post({kind: 'input', field, value: el.type === 'checkbox' ? el.checked : el.value, t});
+        const ev = {kind: 'input', field, value: el.type === 'checkbox' ? el.checked : el.value, t};
+        if (el.tagName === 'SELECT') ev.label = (el.selectedOptions[0] ? el.selectedOptions[0].textContent : '').trim();
+        post(ev);
       } catch {}
     }
     typed.clear();

@@ -5,7 +5,24 @@ import assert from 'node:assert/strict';
 
 const source = readFileSync(new URL('../../Sources/CompileRunJS.swift', import.meta.url), 'utf8');
 const runJS = source.match(/let runJS = #"""\n([\s\S]*?)\n"""#/)[1];
-const runProgram = new Function(runJS + '\nreturn runProgram;')();
+// The option lookup parses a select from the step's answer; only querySelector is needed.
+const DOMParser = class {
+  parseFromString(text) {
+    const opts = [...(text.match(/<option\b[^>]*>[\s\S]*?<\/option>/gi) || [])].map(m => {
+      const open = m.indexOf('>');
+      const name = /\bvalue\s*=\s*"([^"]*)"/i.exec(m.slice(0, open));
+      return { value: name ? name[1] : '', text: m.slice(open + 1, -9).trim() };
+    });
+    return {
+      querySelector: () => ({
+        value: '',
+        querySelectorAll: () => opts.map(o => ({ value: o.value, textContent: o.text })),
+      }),
+      querySelectorAll: () => [],
+    };
+  }
+};
+const runProgram = new Function('DOMParser', runJS + '\nreturn runProgram;')(DOMParser);
 
 const sent = [];
 globalThis.fetch = async (url, init) => {
@@ -16,7 +33,50 @@ globalThis.fetch = async (url, init) => {
 const step = body => ({ program: { origin: 'http://127.0.0.1:1', params: [{ name: 'who', type: 'string' }], steps: [
   { id: 'w', kind: 'write', method: 'POST', url: { path: ['api', 'move'], query: [] }, headers: [], body: { type: 'json', value: body } }] } });
 
+const PAGE = `<html><select name="product"><option value="p8f3k2">USB-C cable</option><option value="k11d9s">HDMI cable</option></select></html>`;
+const optionStep = (param, params) => ({ origin: 'http://127.0.0.1:1', params,
+  steps: [
+    { id: 'r', kind: 'source', method: 'GET', url: { path: ['shop', 'new'], query: [] }, headers: [], body: null },
+    { id: 'w', kind: 'write', method: 'POST', url: { path: ['api', 'order'], query: [] }, headers: [],
+      body: { type: 'json', value: { product_id: param } } }] });
+const PARAM = { name: 'product', type: 'string' };
+const optionRun = async (value, commit = true, page = PAGE) => {
+  sent.length = 0;
+  globalThis.fetch = async (url, init) => {
+    sent.push({ url, ...init });
+    return { type: 'basic', status: 200, headers: new Headers(),
+      text: async () => url.endsWith('/shop/new') ? page : '{"ok": true}' };
+  };
+  return runProgram(optionStep({ param: 'product', option: { from: 'r', select: 'product' } }, [PARAM]), { product: value }, commit);
+};
 const tests = {
+  'a param with an option sends the option value of the label': async () => {
+    const out = await optionRun('USB-C cable');
+    assert.equal(out.ok, true, out.error);
+    assert.deepEqual(JSON.parse(sent.at(-1).body), { product_id: 'p8f3k2' });
+  },
+  'a param with an option passes a value already equal to the option value': async () => {
+    const out = await optionRun('k11d9s');
+    assert.equal(out.ok, true, out.error);
+    assert.deepEqual(JSON.parse(sent.at(-1).body), { product_id: 'k11d9s' });
+  },
+  'an option param fails before the write for a label no option has': async () => {
+    sent.length = 0;
+    const out = await optionRun('Fibre cable');
+    assert.equal(out.ok, false);
+    assert.match(out.error, /no option labelled Fibre cable in select name=product/, out.error);
+    assert.deepEqual(sent.map(s => s.url), ['http://127.0.0.1:1/shop/new']);
+  },
+  'a select whose options the page script builds sends the value as given': async () => {
+    const out = await optionRun('retro', true, '<html><select name="product"></select></html>');
+    assert.equal(out.ok, true, out.error);
+    assert.deepEqual(JSON.parse(sent.at(-1).body), { product_id: 'retro' });
+  },
+  'an option param also fails a dry run for a label no option has': async () => {
+    const out = await optionRun('Fibre cable', false);
+    assert.equal(out.ok, false);
+    assert.match(out.error, /no option labelled Fibre cable in select name=product/, out.error);
+  },
   'a prefix is put back in front of a resolved from value': async () => {
     const program = { origin: 'http://127.0.0.1:1', params: [], steps: [
       { id: 'r', kind: 'source', method: 'POST', url: { path: ['api', 'token'], query: [] }, headers: [],

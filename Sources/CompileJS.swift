@@ -114,6 +114,30 @@ function compileProgram(capture) {
     return end < 0 ? null : answer.slice(start + b.around.before.length, end);
   }
 
+  // A select whose options show names but hold ids: the sent value is an option's value, and the label
+  // an option showed is what a person chose. The option's text stands in for its id at run time.
+  function optionFrom(value, ev, idx) {
+    if (typeof ev.label !== 'string' || ev.label === '') return null;
+    for (let i = idx - 1; i >= 0; i--) {
+      const e = events[i];
+      if (e.kind !== 'request' || typeof e.response !== 'string') continue;
+      const html = e.response;
+      for (const m of html.matchAll(/<select\b[^>]*>/gi)) {
+        const name = attr(m[0], 'name');
+        if (name === null || name !== ev.field) continue;
+        const end = html.indexOf('</select>', m.index);
+        if (end < 0) continue;
+        for (const opt of html.slice(m.index, end).match(/<option\b[^>]*>[\s\S]*?<\/option>/gi) || []) {
+          const v = attr(opt, 'value');
+          if (v === null || v !== value) continue;
+          if (opt.replace(/<\/?option\b[^>]*>/gi, '').trim() !== ev.label) continue;
+          return { from: e.id, select: name };
+        }
+      }
+    }
+    return null;
+  }
+
   // Latest response first; values under 4 characters are too easy to match by chance. A candidate the
   // runner would not extract the value from is rejected and the search goes on to older answers.
   function findFrom(value, idx) {
@@ -287,8 +311,9 @@ function compileProgram(capture) {
       for (let i = idx - 1; i >= 0; i--) {
         const e = events[i];
         if (e.kind === 'input' && typedAsSent(e, value)) {
+          const opt = optionFrom(String(value), e, idx);
           addParam(e.field, typeof value === 'number' ? 'number' : 'string');
-          return { param: e.field };
+          return opt ? { param: e.field, option: opt } : { param: e.field };
         }
       }
     }
@@ -331,10 +356,11 @@ function compileProgram(capture) {
 
   function bindStep(value, name, ev, idx, url) {
     const b = bind(value, name, ev, idx, url);
-    if (b && b.from != null) {
-      const j = idToIdx.get(b.from);
+    const from = b && b.option ? b.option : b;
+    if (from && from.from != null) {
+      const j = idToIdx.get(from.from);
       if (j !== undefined) {
-        if (landings.has(j)) b.from = events[landings.get(j)].id;
+        if (landings.has(j)) from.from = events[landings.get(j)].id;
         else buildStep(j);
       }
     }
@@ -471,10 +497,12 @@ function compileProgram(capture) {
     const keys = Object.keys(v);
     if (keys[0] === 'from' && typeof v.from === 'string' && ['json', 'html', 'around', 'header'].includes(keys[1]))
       return keys.length === 2 || (keys.length === 3 && keys[2] === 'prefix' && typeof v.prefix === 'string');
-    return keys.length === 1 && ((keys[0] === 'const') || (keys[0] === 'param' && typeof v.param === 'string') ||
+    return (keys.length === 2 && keys[0] === 'param' && typeof v.param === 'string'
+      && typeof v.option === 'object' && v.option !== null && 'from' in v.option && 'select' in v.option)
+      || (keys.length === 1 && ((keys[0] === 'const') || (keys[0] === 'param' && typeof v.param === 'string') ||
       (keys[0] === 'cookie' && typeof v.cookie === 'string') || (keys[0] === 'from' && typeof v.from === 'string') ||
       (keys[0] === 'sign' && typeof v.sign === 'object') || (keys[0] === 'now' && (v.now === 's' || v.now === 'ms')) ||
-      (keys[0] === 'uuid' && v.uuid === true));
+      (keys[0] === 'uuid' && v.uuid === true)));
   }
   function auditNode(v, name, ev) {
     if (v !== null && typeof v === 'object' && !Array.isArray(v) && !isBinding(v)) {
