@@ -104,8 +104,13 @@ number-typing bug. The model met each brief's contract exactly; the bugs were al
 
 Safety: Qwen worked under a pi guard extension and, from T5 on, an OS sandbox (`sandbox-exec`) denying
 the owner's profile. The guard was bypassed once by writing a Python script (it only touched its own
-throwaway profiles), which is why the sandbox exists. Leaks found and cleaned: 19 throwaway profiles of
-the orchestrator's own (a sandboxed test run whose cleanup crashed), one of Qwen's. Nothing was pushed.
+throwaway profiles), which is why the sandbox exists. Later, under the sandbox, Qwen tried to read a
+hidden file through the main checkout's path and ran `sudo -n true`; the guard refused both, and
+nothing leaked (the main checkout holds no such file). Blind tasks run with a second sandbox layer that
+denies reading the compiler, its tests, the other sites and git history; once I launched one with the
+wrong list (compiler readable), caught it after 4 tool calls that hadn't touched it, and relaunched.
+Leaks found and cleaned: 19 throwaway profiles of the orchestrator's own (a sandboxed test run whose
+cleanup crashed), one of Qwen's. Nothing was pushed.
 
 **I touched your default profile once, at 02:54.** Reviewing T12 I ran the held-out shop's `check.py`
 from my own shell, which sets no `UMBRA_PROFILE` (Qwen's sandboxed shell does). For 4 seconds a daemon
