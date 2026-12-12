@@ -101,7 +101,7 @@ def blind(attempt, hide):
     """lane.sb plus read denials for the worktree paths in `hide`: a held-out task can't see the key."""
     rules = ' '.join(f'(regex #"{h[3:]}")' if h.startswith('re:') else '(literal "{0}") (subpath "{0}")'.format(ROOT / h) for h in hide)
     path = RUNS / f'{attempt}.sb'
-    path.write_text((HERE / 'lane.sb').read_text() + f'\n;; held out from this task\n(deny file-read* {rules})\n')
+    path.write_text((HERE / 'lane.sb').read_text() + f'\n;; held out from this task\n(deny file-read-data {rules})\n')
     return ['sandbox-exec', '-f', str(path)]
 
 
