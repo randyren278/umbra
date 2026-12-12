@@ -1,0 +1,112 @@
+[
+ {
+  "errand": "z1",
+  "params": [
+   "body",
+   "title"
+  ],
+  "steps": [
+   "GET /z1 ",
+   "POST /api/articles body.data.attributes.body=param body.data.attributes.title=param body.data.type=from header.Accept=const header.Content-Type=const"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.174,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "z1",
+    "title": "Draft two",
+    "body": "A different body"
+   }
+  ],
+  "outcome": "scored"
+ },
+ {
+  "errand": "z2",
+  "params": [
+   "message",
+   "subject"
+  ],
+  "steps": [
+   "POST /z2/apply body.message=param body.subject=param"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.122,
+  "exit": 4,
+  "error": "{\"error\":{\"code\":4,\"message\":\"step ggblgds4ccpq2 (POST /z2/apply): HTTP 403, expected 300\u2013399\"}}",
+  "healed": false,
+  "ledger": [],
+  "writes_before_failure": [],
+  "outcome": "safe failure"
+ },
+ {
+  "errand": "z3",
+  "params": [
+   "note",
+   "title"
+  ],
+  "steps": [
+   "GET /z3 ",
+   "POST /z3/submit/{} body.note=param body.title=param path.2=from"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.176,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "z3",
+    "title": "Second publish",
+    "note": "A fresh token, a fresh note"
+   }
+  ],
+  "outcome": "scored"
+ },
+ {
+  "errand": "z4",
+  "params": [
+   "handle"
+  ],
+  "steps": [
+   "POST /z4/confirm body.handle=param"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.118,
+  "exit": 4,
+  "error": "{\"error\":{\"code\":4,\"message\":\"step pw2sl5tnkmaq2 (POST /z4/confirm): HTTP 403, expected 300\u2013399\"}}",
+  "healed": false,
+  "ledger": [],
+  "writes_before_failure": [],
+  "outcome": "safe failure"
+ },
+ {
+  "errand": "z5",
+  "params": [
+   "text"
+  ],
+  "steps": [
+   "POST /z5/notes body._method=const body.text=param"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.122,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "z5",
+    "method": "PUT",
+    "text": "Renamed once more"
+   }
+  ],
+  "outcome": "scored"
+ }
+]

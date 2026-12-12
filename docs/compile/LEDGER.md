@@ -429,3 +429,17 @@ against the recorded one.
 
 All pass: compiler 45/45, runner 14/14, test_compile, goldens, MCP conformance, make check.
 **Third site 4/5 → 5/5; all three blind sites 15/15**, 0 silent wrong at any point.
+
+### T21: a fourth blind site, its patterns chosen by Qwen (714 s, 52 turns), first contact 3/5
+
+My first launch used the fix-task hide list, which leaves the compiler readable; caught after 4 tool
+calls, none of which touched the compiler or its tests; discarded and relaunched with the blind list.
+Qwen picked, and documented in the site's docstring: JSON:API (`application/vnd.api+json`, server ids),
+Origin + Referer + Sec-Fetch-Site checks with no token, a one-time session-bound secret in the URL path,
+session-id rotation on a privileged page (HttpOnly), and Rack's `_method=put` override.
+`test_site.py` and `check.py` (10/10 under a throwaway profile) pass; `check.py` refuses the default profile.
+
+First contact: **3/5 scored, 0 silent wrong** (Z1 JSON:API, Z3 the path secret `from` the page, Z5
+`_method` all scored). Z2: 403, the runner's fetch carries the scratch tab as Referer, not the form's
+page. Z4: 403, the page that rotated the HttpOnly session was dropped (no value flows from it), so the
+write went out with a retired session. Both general (T22).
