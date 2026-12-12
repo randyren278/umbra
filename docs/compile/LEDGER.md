@@ -168,7 +168,7 @@ ledger. The compiled arm's program was recorded beforehand from the scripted err
   goldens and route tests pass outside the sandbox.
 - Its debugging habit was a cost: 56 bash calls, many short probes of the sandbox (a profile named
   `lane-…` was refused; `test-…` was not) before it settled.
-- Leak: one of its sandbox probes started a daemon under `test-151676c0` and never cleaned it (4 support
+- Leak (by timing, most likely its: the name is generated inside a probe script, so it is not in the log): a sandbox probe started a daemon under `test-151676c0` and never cleaned it (4 support
   files, no WebKit store). Found and removed by the orchestrator. The run harness cleans only the lane's
   own `qwen-` profile; a profile the model names itself is its own to clean, and it forgot once.
 
