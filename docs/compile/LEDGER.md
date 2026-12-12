@@ -253,3 +253,23 @@ value was read or printed. No default daemon was running before it (last default
 12:43), so no live job lost its daemon. I did not touch the default profile again to undo it: that is
 the owner's call. Fix: `check.py` now refuses to run unless `UMBRA_PROFILE` names a throwaway profile
 (3 orchestrator lines); I run every Umbra-driving script with an explicit throwaway profile.
+
+### Held-out shop, before any fix (`bench/compile/heldout.py`)
+
+T12's shop: five writes protected the way well-known frameworks do it, written by Qwen in a sandbox that
+hid the compiler, its tests, the original fixture and the git history. Each errand recorded once,
+compiled, run in a fresh daemon with other values:
+
+| Errand | Protection | Outcome |
+|---|---|---|
+| H1 | Rails: `X-CSRF-Token` from a `<meta>` tag | **scored**, 0.17 s; token `from` the page's meta |
+| H2 | Django: double-submit cookie, plain HTML form, 302 | **scored**, 0.18 s; hidden field `from` the form |
+| H3 | `Idempotency-Key`: a fresh UUID v4, reuse refused | **scored**, 0.12 s; key bound as `uuid` |
+| H4 | `Authorization: Bearer` from a token endpoint, kept in sessionStorage | **refused** at compile: "a constant value in Authorization looks like a credential" |
+| H5 | cart → shipping → place with the server's own total | **stopped mid-way**: `total` compiled as const 35; the place step got 409 after the cart and shipping were sent |
+
+0 silent wrong. Two compiler gaps, both general: a token behind a scheme prefix has no provenance
+(findFrom matches whole values), and values under 4 characters never get `from` (so a server-computed
+total of 35 is a stale constant; a shop that trusted the client's total would have taken the wrong one).
+H5 is why "stopped mid-way" is its own outcome now: a failure after earlier writes is not "safe".
+T13 fixes both, with the held-out shop hidden from Qwen again.
