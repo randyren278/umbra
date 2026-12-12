@@ -50,7 +50,7 @@ weights=(test_keepalive:191 test_explore:58 test_runtime:55 test_execution:51 te
          test_semantic:14 test_process_metrics:14 test_units:13 test_request_identity:12 test_routes:11 test_frames:10
          test_login_page:10 test_watch_cleanup:10 test_transport_pressure:10 test_benchmark_cleanup:9 test_recovery:9 test_activity:8
          test_install:8 test_events:8 test_habits:7 test_bench_observation:7 test_mcp_runtime:6 test_observation_efficiency:5
-         test_sdk:5 test_failure_bundle:4 test_popup_ownership:3 test_speed:3 test_golden:2 test_headroom:1 test_lint:4 test_gate:3 test_models:1 test_runner:1)
+         test_sdk:5 test_failure_bundle:4 test_popup_ownership:3 test_speed:3 test_golden:2 test_headroom:1 test_compile:50 test_lint:4 test_gate:3 test_models:1 test_runner:1)
 weights+=(smoke:8)  # not dealt: share 0 runs it
 fast=(test_units test_golden test_gate test_models test_runner $repo/tests/test_lint.py(N:t:r) smoke mcp_conformance test_surface test_routes test_records
       test_database test_forms test_sdk)
