@@ -85,7 +85,25 @@ them in order.
 response had at capture. A run whose response breaks a guard stops there, exit 4, saying which step,
 and the program is marked stale. A write is never retried automatically.
 
-### 4. Store
+### 4. Heal (deopt)
+
+A compiled program is a guess about a site's internals, and sites redeploy. When that guess breaks,
+Umbra falls back to what still works, the browser, and learns the site again, like a JIT that
+deoptimizes and recompiles.
+
+- While a tab records, the daemon also keeps the Umbra commands the tab ran (open, snapshot, fill,
+  click, wait…). `compile stop` saves them with the program as its `replay`, each typed value that
+  became a param stored as that param. A typed value that is not a param (a password, say) means no
+  replay is kept: the store never holds a typed value.
+- A `--commit` run that fails **before any write was sent** (a token no longer on the page, a key no
+  longer in its script, a source that 404s) replays those commands with the new params in a tab of its
+  own, recording, and compiles the replay into the program again. The reply says `healed: true` and
+  why. The next run is compiled again.
+- A run that sent a write and then failed never replays: replaying could submit twice. A dry run never
+  replays; it rehearses (every binding that does not need an unsent write's answer is resolved) and says
+  a `--commit` run would replay. When the replay fails too, the run reports both failures.
+
+### 5. Store
 
 `programs[-PROFILE].json`, mode 0600. It holds templates and bindings only: never a cookie value, a
 token, a nonce, a signature, key bytes, or a value a caller passed. `umbra programs [SITE]` lists them;
@@ -99,6 +117,7 @@ token, a nonce, a signature, key bytes, or a value a caller passed. `umbra progr
    issued).
 4. A run never sends a write whose guard failed in an earlier step.
 5. Capture data lives in daemon memory and dies with the tab or `compile stop`.
+6. A run replays its recording only under `--commit` and only when it sent no write.
 
 ## This week's experiment
 

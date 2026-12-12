@@ -233,5 +233,87 @@ class RunTests(CompileCase):
         self.assertSays(self.data('run', 'shop', 'nope', code=64), 'nope')
 
 
+class HealTests(CompileCase):
+    """Deopt (docs/compile/SPEC.md, "Heal"): the site redeploys and P1's hidden token is renamed while its
+    page looks the same. A --commit run that fails before any write is sent replays the browser commands
+    it was recorded from, with the new params, in a tab of its own; that replay is recorded and compiled
+    again, so the next run is compiled and fast."""
+
+    def setUp(self):
+        super().setUp()
+        self.shop.get('/__evolve?to=0', 'POST')
+        self.shop.get('/__reset', 'POST')
+
+    def tearDown(self):
+        self.shop.get('/__evolve?to=0', 'POST')
+        super().tearDown()
+
+    def writes(self):
+        return [e for e in self.shop.get('/__log') if e['method'] != 'GET']
+
+    def recorded_then_redeployed(self, name):
+        self.record(name)
+        self.umbra('stop')
+        self.shop.get('/__evolve?to=1', 'POST')
+        self.shop.get('/__reset', 'POST')
+        return RERUN[name]
+
+    def test_heals_after_a_redeploy(self):
+        values, expected = self.recorded_then_redeployed('p1')
+        tabs = len(self.data('tabs')['tabs'])
+        healed = self.data('run', 'shop', 'p1', '--params', json.dumps(values), '--commit')
+        self.assertTrue(healed['sent'])
+        self.assertTrue(healed['healed'])
+        self.assertIn('authenticity_token', healed['reason'], 'the reason is the compiled run\'s own failure')
+        self.assertEqual(self.shop.get('/__ledger'), [expected], 'written once: the failed run sent no write')
+        self.assertEqual(len(self.data('tabs')['tabs']), tabs, 'the replay tab was closed')
+        stored = self.programs_file().read_text()
+        self.assertIn('csrf_token', stored, 'the program was compiled again from the replay')
+        self.assertNotIn('authenticity_token', stored)
+        self.assertNoSecrets(stored)
+
+        self.shop.get('/__reset', 'POST')
+        again = self.data('run', 'shop', 'p1', '--params', json.dumps(values), '--commit')
+        self.assertFalse(again.get('healed', False))
+        self.assertEqual(self.shop.get('/__ledger'), [expected])
+        pages = [e['path'] for e in self.shop.get('/__log') if e['nav'] and e['path'] != '/robots.txt']
+        self.assertEqual(pages, [], 'the healed program runs without loading app pages')
+
+    def test_the_replay_keeps_params_not_typed_values(self):
+        self.record('p1')
+        stored = self.programs_file().read_text()
+        self.assertNotIn('Jordan Lee', stored, 'a typed value is stored as its param, never as itself')
+        self.assertIn('display_name', stored)
+
+    def test_a_dry_run_never_replays(self):
+        values, _ = self.recorded_then_redeployed('p1')
+        r = self.data('run', 'shop', 'p1', '--params', json.dumps(values), code=4)
+        self.assertSays(r, 'authenticity_token', '--commit')
+        self.assertEqual(self.shop.get('/__ledger'), [])
+        self.assertEqual(self.writes(), [])
+
+    def test_never_replays_after_a_write_was_sent(self):
+        """The site refused the first write: replaying could submit twice, so the run stops."""
+        self.record('p6')
+        self.umbra('stop')
+        self.shop.get('/__reset', 'POST')
+        values, _ = RERUN['p6']
+        r = self.data('run', 'shop', 'p6', '--params', json.dumps({**values, 'plan': 'gold'}), '--commit', code=4)
+        self.assertEqual(self.shop.get('/__ledger'), [])
+        self.assertEqual(len(self.writes()), 1, 'only the refused write was sent; nothing was replayed')
+        self.assertNotIn('healed', r.err)
+
+    def test_a_failed_replay_reports_both_failures(self):
+        """Wrong params, not a redeploy: the lookup 404s, and the replay fails too. No write is sent."""
+        self.record('e1')
+        self.umbra('stop')
+        self.shop.get('/__reset', 'POST')
+        values, _ = RERUN['e1']
+        r = self.data('run', 'shop', 'e1', '--params', json.dumps({**values, 'email': 'someone@else.com'}), '--commit', code=4)
+        self.assertSays(r, '404', 'replay')
+        self.assertEqual(self.shop.get('/__ledger'), [])
+        self.assertEqual(self.writes(), [])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1,0 +1,194 @@
+[
+ {
+  "arm": "browse",
+  "n": 0,
+  "success": true,
+  "claims": 1,
+  "wall_s": 10.0,
+  "timed_out": false,
+  "umbra_calls": 30,
+  "shell_calls": 14,
+  "answer": "Claim filed and submitted successfully. \u2705\n\n- **Order:** DY-1042 (#7311) \u2014 Airwrap, paid 649.99\n- **Competitor price:** 459.00 at https://other.example/aw\n- **Claim id: 2**\n- **Refund: 190.99** (exactly 649.99 \u2212 459.00)",
+  "turns": 15,
+  "tools": {
+   "bash": 14
+  },
+  "tool_errors": 0,
+  "guard_blocks": 0,
+  "usage": {
+   "input": 3613,
+   "output": 1271,
+   "cacheRead": 32096,
+   "reasoning": 507
+  },
+  "peak_context": 4628,
+  "model_s": 8.3,
+  "tool_s": 1.4,
+  "stop": "stop",
+  "requests": 14,
+  "decode_tps_median": 183.7,
+  "prefill_tps_median": 2390.05,
+  "ttft_s_median": 0.1,
+  "cache_hit": 0.924
+ },
+ {
+  "arm": "compiled",
+  "n": 0,
+  "success": true,
+  "claims": 1,
+  "wall_s": 4.0,
+  "timed_out": false,
+  "umbra_calls": 3,
+  "shell_calls": 3,
+  "answer": "Done \u2014 the compiled program handled it end-to-end (start claim \u2192 details with competitor info \u2192 submit with terms agreed), no page loading needed.\n\n**Result:**\n- Claim ID: **3**\n- Refund: **$190.99**\n\nThe claim for order DY-1042 was filed against the $459.00 price at https://other.example/aw and was submitted successfully (HTTP 200).",
+  "turns": 4,
+  "tools": {
+   "bash": 3
+  },
+  "tool_errors": 0,
+  "guard_blocks": 0,
+  "usage": {
+   "input": 611,
+   "output": 539,
+   "cacheRead": 4512,
+   "reasoning": 198
+  },
+  "peak_context": 1798,
+  "model_s": 3.3,
+  "tool_s": 0.5,
+  "stop": "stop",
+  "requests": 3,
+  "decode_tps_median": 226.6,
+  "prefill_tps_median": null,
+  "ttft_s_median": 0.1,
+  "cache_hit": 0.943
+ },
+ {
+  "arm": "browse",
+  "n": 1,
+  "success": true,
+  "claims": 1,
+  "wall_s": 9.0,
+  "timed_out": false,
+  "umbra_calls": 30,
+  "shell_calls": 12,
+  "answer": "** 4\n- **Refund:** 190.99 (order DY-1042 / #7311, Airwrap at 649.99 \u2192 matched to 459.00 at other.example/aw, difference 190.99 \u2713)\n\nThe flow required looking up the order first (`/orders/lookup` with DY-1042 + randy@example.com) since starting the claim without an order context failed; I then went through `/claim?order=7311`, entered the competitor URL and price, agreed to the terms, and submitted.",
+  "turns": 13,
+  "tools": {
+   "bash": 12
+  },
+  "tool_errors": 0,
+  "guard_blocks": 0,
+  "usage": {
+   "input": 1632,
+   "output": 1188,
+   "cacheRead": 24736,
+   "reasoning": 364
+  },
+  "peak_context": 3530,
+  "model_s": 7.3,
+  "tool_s": 1.5,
+  "stop": "stop",
+  "requests": 13,
+  "decode_tps_median": 182.64999999999998,
+  "prefill_tps_median": null,
+  "ttft_s_median": 0.1,
+  "cache_hit": 0.938
+ },
+ {
+  "arm": "compiled",
+  "n": 1,
+  "success": true,
+  "claims": 1,
+  "wall_s": 2.2,
+  "timed_out": false,
+  "umbra_calls": 3,
+  "shell_calls": 3,
+  "answer": "Done \u2014 the compiled `shop price-match` program handled it in one committed run (5 requests, last answered 200).\n\n- **Claim ID:** 5\n- **Refund:** 190.99",
+  "turns": 4,
+  "tools": {
+   "bash": 3
+  },
+  "tool_errors": 0,
+  "guard_blocks": 0,
+  "usage": {
+   "input": 273,
+   "output": 295,
+   "cacheRead": 4704,
+   "reasoning": 52
+  },
+  "peak_context": 1554,
+  "model_s": 1.5,
+  "tool_s": 0.5,
+  "stop": "stop",
+  "requests": 4,
+  "decode_tps_median": 252.0,
+  "prefill_tps_median": null,
+  "ttft_s_median": 0.05,
+  "cache_hit": 0.945
+ },
+ {
+  "arm": "browse",
+  "n": 2,
+  "success": true,
+  "claims": 1,
+  "wall_s": 11.0,
+  "timed_out": false,
+  "umbra_calls": 33,
+  "shell_calls": 15,
+  "answer": "Done! The price match claim was filed successfully:\n\n- **Order:** #7311 (DY-1042, Airwrap, paid 649.99)\n- **Competitor price:** 459.00 at other.example/aw\n- **Claim ID:** 6\n- **Refund:** 190.99 (the 649.99 \u2212 459.00 difference, per the 30-day price match policy)",
+  "turns": 16,
+  "tools": {
+   "bash": 15
+  },
+  "tool_errors": 0,
+  "guard_blocks": 0,
+  "usage": {
+   "input": 1850,
+   "output": 1518,
+   "cacheRead": 34528,
+   "reasoning": 605
+  },
+  "peak_context": 4010,
+  "model_s": 8.9,
+  "tool_s": 1.8,
+  "stop": "stop",
+  "requests": 15,
+  "decode_tps_median": 195.9,
+  "prefill_tps_median": null,
+  "ttft_s_median": 0.1,
+  "cache_hit": 0.949
+ },
+ {
+  "arm": "compiled",
+  "n": 2,
+  "success": true,
+  "claims": 1,
+  "wall_s": 3.3,
+  "timed_out": false,
+  "umbra_calls": 3,
+  "shell_calls": 3,
+  "answer": "Claim filed via the compiled `shop price-match` program (5 requests, last answered 200):\n\n- **Claim id:** 7\n- **Refund:** 190.99 \u2014 the shop's price minus the matched price of 459.00, which checks out (their item is 649.99, so 649.99 \u2212 459.00 = 190.99).",
+  "turns": 4,
+  "tools": {
+   "bash": 3
+  },
+  "tool_errors": 0,
+  "guard_blocks": 0,
+  "usage": {
+   "input": 276,
+   "output": 464,
+   "cacheRead": 4736,
+   "reasoning": 151
+  },
+  "peak_context": 1723,
+  "model_s": 2.6,
+  "tool_s": 0.5,
+  "stop": "stop",
+  "requests": 4,
+  "decode_tps_median": 215.3,
+  "prefill_tps_median": null,
+  "ttft_s_median": 0.1,
+  "cache_hit": 0.945
+ }
+]
