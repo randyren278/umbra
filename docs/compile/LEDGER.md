@@ -200,3 +200,9 @@ knowledge; then Umbra compiles the session and runs it in a fresh daemon with an
   and the sources only it needed go with it. The orchestrator added two small things from review: a
   `from` reference counts only when it is a step id (the membership mistake again), and a param only a
   dropped try took is dropped with it (or every later run would demand a value nothing uses).
+- **Rerun after T10: 3/3 learned programs scored** (before: 0/3). All three sessions again opened
+  `/claim` first and made the refused `start` click; all three compiled to the same clean five steps
+  (lookup, claim page, start, details, submit) with all four params, and each ran in a fresh daemon
+  with another URL and price in about 0.62 s, loading no page. The agent took a median 10.1 s and 17
+  turns to do the errand once; afterwards the errand is a 0.6 s call. (Before-T10 output kept in
+  `docs/evaluation/compile/agent_arm_learn_before_T10.txt`.)

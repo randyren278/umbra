@@ -9,11 +9,10 @@
    "params": [
     "email",
     "number",
+    "price",
     "url"
    ],
    "steps": [
-    "GET /claim",
-    "POST /api/claim/start",
     "GET /api/orders",
     "GET /claim",
     "POST /api/claim/start",
@@ -21,19 +20,19 @@
     "POST /api/claim/submit"
    ],
    "replay_kept": true,
-   "run_s": 0.737,
+   "run_s": 0.605,
    "run_exit": 0,
    "run_error": null,
-   "scored": false,
+   "scored": true,
    "healed": false,
    "pages_loaded": []
   },
   "claims": 1,
-  "wall_s": 38.6,
+  "wall_s": 7.3,
   "timed_out": false,
-  "umbra_calls": 30,
+  "umbra_calls": 32,
   "shell_calls": 12,
-  "answer": "Claim id:** 1\n- **Refund:** 190.99 (order DY-1042 \"Airwrap\" at 649.99 minus the 459.00 competitor price = 190.99)\n\nFlow recap: looked up order DY-1042 with randy@example.com at `/orders/lookup`, followed the \"Claim a price match\" link, entered the competitor URL `https://other.example/aw` and price `459.00`, ticked the agree checkbox, and submitted \u2014 the confirmation read \"Claim 1: refund 190.99\".",
+  "answer": "Done. I looked up order DY-1042 (randy@example.com), filed the price match claim with the competitor link https://other.example/aw at 459.00, agreed to the terms, and submitted:\n\n- **Claim ID:** 1\n- **Refund:** 190.99 (649.99 \u2212 459.00)",
   "turns": 13,
   "tools": {
    "bash": 12
@@ -41,20 +40,20 @@
   "tool_errors": 0,
   "guard_blocks": 0,
   "usage": {
-   "input": 1852,
-   "output": 1138,
-   "cacheRead": 24416,
-   "reasoning": 418
+   "input": 1836,
+   "output": 909,
+   "cacheRead": 23424,
+   "reasoning": 238
   },
-  "peak_context": 3460,
-  "model_s": 6.8,
-  "tool_s": 31.6,
+  "peak_context": 3232,
+  "model_s": 5.4,
+  "tool_s": 1.6,
   "stop": "stop",
   "requests": 12,
-  "decode_tps_median": 193.5,
+  "decode_tps_median": 195.5,
   "prefill_tps_median": null,
   "ttft_s_median": 0.1,
-  "cache_hit": 0.938
+  "cache_hit": 0.936
  },
  {
   "arm": "learn",
@@ -66,12 +65,10 @@
    "params": [
     "email",
     "number",
+    "price",
     "url"
    ],
    "steps": [
-    "GET /claim",
-    "POST /api/claim/start",
-    "POST /api/claim/start",
     "GET /api/orders",
     "GET /claim",
     "POST /api/claim/start",
@@ -79,40 +76,40 @@
     "POST /api/claim/submit"
    ],
    "replay_kept": true,
-   "run_s": 0.799,
+   "run_s": 0.638,
    "run_exit": 0,
    "run_error": null,
-   "scored": false,
+   "scored": true,
    "healed": false,
    "pages_loaded": []
   },
   "claims": 1,
-  "wall_s": 14.3,
+  "wall_s": 13.0,
   "timed_out": false,
-  "umbra_calls": 39,
-  "shell_calls": 18,
-  "answer": "Claim filed successfully \u2705\n\nThe flow: looked up order DY-1042 (randy@example.com) \u2192 found order #7311 \"Airwrap 649.99\" \u2192 opened the price-match claim for it \u2192 entered the competitor link `https://other.example/aw` and price `459.00` \u2192 agreed to the terms \u2192 submitted.\n\n- **Claim id:** 3\n- **Refund:** 190.99 (649.99 \u2212 459.00)",
-  "turns": 19,
+  "umbra_calls": 32,
+  "shell_calls": 16,
+  "answer": "9.99 \u2212 459.00, the full price difference the policy promises.\n\nOne note worth flagging: the earlier `/claim` page failed silently because it lacked the order parameter, and the wizard advances via a rotating `wizard` token held in a hidden field, so re-running the flow from a stale page would have failed at a later step. The order lookup link is the only entry point that carries the order through.",
+  "turns": 17,
   "tools": {
-   "bash": 18
+   "bash": 16
   },
   "tool_errors": 0,
   "guard_blocks": 0,
   "usage": {
-   "input": 2506,
-   "output": 1858,
-   "cacheRead": 50304,
-   "reasoning": 786
+   "input": 3091,
+   "output": 1848,
+   "cacheRead": 42336,
+   "reasoning": 572
   },
-  "peak_context": 5223,
-  "model_s": 12.0,
-  "tool_s": 2.0,
+  "peak_context": 5568,
+  "model_s": 11.2,
+  "tool_s": 1.6,
   "stop": "stop",
-  "requests": 18,
-  "decode_tps_median": 187.6,
-  "prefill_tps_median": 2542.9,
+  "requests": 16,
+  "decode_tps_median": 207.8,
+  "prefill_tps_median": 2429.95,
   "ttft_s_median": 0.1,
-  "cache_hit": 0.952
+  "cache_hit": 0.931
  },
  {
   "arm": "learn",
@@ -124,6 +121,7 @@
    "params": [
     "email",
     "number",
+    "price",
     "url"
    ],
    "steps": [
@@ -134,39 +132,39 @@
     "POST /api/claim/submit"
    ],
    "replay_kept": true,
-   "run_s": 0.61,
+   "run_s": 0.619,
    "run_exit": 0,
    "run_error": null,
-   "scored": false,
+   "scored": true,
    "healed": false,
    "pages_loaded": []
   },
   "claims": 1,
-  "wall_s": 7.0,
+  "wall_s": 10.1,
   "timed_out": false,
-  "umbra_calls": 25,
-  "shell_calls": 11,
-  "answer": "Done. I looked up order DY-1042 (#7311, Airwrap at 649.99), filed the price match claim with the competitor link https://other.example/aw at 459.00, agreed to the terms, and submitted.\n\n- **Claim id:** 5\n- **Refund:** 190.99 (649.99 \u2212 459.00)",
-  "turns": 12,
+  "umbra_calls": 33,
+  "shell_calls": 16,
+  "answer": "Looked up order **DY-1042** at `/orders/lookup` with email `randy@example.com` \u2192 found order **#7311: Airwrap at 649.99**\n2. Opened the price match claim for that order and entered the competitor link `https://other.example/aw` and price `459.00`\n3. Agreed to the terms and submitted\n\n**Result:**\n- **Claim ID: 5**\n- **Refund: 190.99** (649.99 \u2212 459.00, matching the policy's price-difference refund)",
+  "turns": 17,
   "tools": {
-   "bash": 11
+   "bash": 16
   },
-  "tool_errors": 0,
+  "tool_errors": 1,
   "guard_blocks": 0,
   "usage": {
-   "input": 2013,
-   "output": 894,
-   "cacheRead": 22912,
-   "reasoning": 260
+   "input": 2557,
+   "output": 1374,
+   "cacheRead": 40096,
+   "reasoning": 471
   },
-  "peak_context": 3607,
-  "model_s": 5.5,
-  "tool_s": 1.3,
+  "peak_context": 4576,
+  "model_s": 8.3,
+  "tool_s": 1.6,
   "stop": "stop",
-  "requests": 11,
-  "decode_tps_median": 188.3,
-  "prefill_tps_median": 2608.8,
+  "requests": 16,
+  "decode_tps_median": 186.9,
+  "prefill_tps_median": 2617.1,
   "ttft_s_median": 0.1,
-  "cache_hit": 0.917
+  "cache_hit": 0.939
  }
 ]
