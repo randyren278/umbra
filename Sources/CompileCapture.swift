@@ -69,6 +69,61 @@ let captureJS = #"""
     return false;
   };
 
+  // What the page stores from an answer (a token a sign-in returns, written to a cookie or localStorage)
+  // is part of the errand's effect: a run stores it again. The page finds which answer and JSON path held
+  // the value and only that leaves it, never the value. Expiry is kept as a lifetime, never a date.
+  const answered = new Map();  // string leaf of a recent JSON answer → {from, json}
+  const noteAnswer = (id, text) => {
+    let parsed = null;
+    try { parsed = JSON.parse(text); } catch {}
+    const walk = (node, path) => {
+      if (typeof node === 'string') { if (node.length >= 8 && answered.size < 5000) answered.set(node, {from: id, json: path}); }
+      else if (node !== null && typeof node === 'object') for (const k of Object.keys(node)) walk(node[k], path.concat(Array.isArray(node) ? Number(k) : k));
+    };
+    if (parsed !== null && typeof parsed === 'object') walk(parsed, []);
+    for (const w of waiting.splice(0)) if (!match(w) && Date.now() - w.at < 5000) waiting.push(w);
+  };
+  // A cookie library may URL-encode what it stores (an ISO date's colons as %3A).
+  const match = w => {
+    let decoded = null;
+    try { decoded = decodeURIComponent(w.value); } catch {}
+    const plain = answered.get(w.value), hit = plain ?? (decoded !== w.value ? answered.get(decoded) : undefined);
+    if (hit) post({kind: 'set', store: w.store, name: w.name, from: hit.from, json: hit.json, ...(plain ? {} : {encode: 'uri'}), ...w.extra});
+    return hit !== undefined;
+  };
+  // The page often stores a value before this script has read the answer that held it.
+  const waiting = [];
+  const stored = (store, name, value, extra) => {
+    const w = {store, name, value, extra, at: Date.now()};
+    if (!match(w) && waiting.length < 50) waiting.push(w);
+  };
+  const cookie0 = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie');
+  if (cookie0?.set) Object.defineProperty(Document.prototype, 'cookie', {
+    configurable: true, enumerable: cookie0.enumerable, get() { return cookie0.get.call(this); },
+    set(text) {
+      try {
+        const [pair, ...rest] = String(text).split(';');
+        const i = pair.indexOf('=');
+        const attrs = [];
+        let maxAge = null;
+        for (const a of rest) {
+          const [k, ...v] = a.trim().split('=');
+          const key = k.toLowerCase(), val = v.join('=');
+          if (key === 'max-age') maxAge = Number(val);
+          else if (key === 'expires') maxAge = Math.round((Date.parse(val) - Date.now()) / 1000);
+          else if (key) attrs.push(a.trim());
+        }
+        if (i > 0) stored('cookie', pair.slice(0, i).trim(), pair.slice(i + 1).trim(), {attrs, maxAge});
+      } catch {}
+      return cookie0.set.call(this, text);
+    }
+  });
+  const setItem0 = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key, value) {
+    try { if (this === window.localStorage) stored('storage', String(key), String(value), {}); } catch {}
+    return setItem0.apply(this, arguments);
+  };
+
   const typed = new Map();
   const remember = e => { if (e.target instanceof Element) typed.set(e.target, true); };
   document.addEventListener('input', remember, true);
@@ -145,8 +200,11 @@ let captureJS = #"""
       flushTyped(t0);
       sent(id, method);
       return fetch0.apply(this, arguments).then(response => {
-        response.clone().text().then(text => post({kind: 'request', id, via: 'fetch', status: response.status,
-          response: text.slice(0, 262144), responseHeaders: respHeaders(response.headers), t: t0, ...prepared})).catch(() => {});
+        response.clone().text().then(text => {
+          noteAnswer(id, text);
+          post({kind: 'request', id, via: 'fetch', status: response.status,
+                response: text.slice(0, 262144), responseHeaders: respHeaders(response.headers), t: t0, ...prepared});
+        }).catch(() => {});
         return response;
       });
     } catch { return fetch0.apply(this, arguments); }
@@ -183,6 +241,8 @@ let captureJS = #"""
           const i = line.indexOf(':');
           if (i > 0) pairs.push([line.slice(0, i), line.slice(i + 1)]);
         }
+        if (this.responseType === '' || this.responseType === 'text') noteAnswer(id, String(this.responseText || ''));
+        else if (this.responseType === 'json' && this.response !== null) noteAnswer(id, JSON.stringify(this.response));
         post({kind: 'request', id, via: 'xhr', status: this.status,
           response: this.responseType === '' || this.responseType === 'text' ? String(this.responseText || '').slice(0, 262144) : null,
           responseHeaders: respHeaders(pairs), t: t0, ...prepared});

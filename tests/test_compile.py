@@ -217,6 +217,12 @@ class RunTests(CompileCase):
         r = self.data('run', 'shop', 'p5', '--params', '{}', code=64)
         self.assertSays(r, 'choice')
 
+    def test_unknown_param(self):
+        """A param the program does not take was a constant when recorded: naming it must not pass silently."""
+        self.record('p5')
+        r = self.data('run', 'shop', 'p5', '--params', json.dumps({'choice': 'x', 'quantity': 3}), '--commit', code=64)
+        self.assertSays(r, 'quantity')
+
     def test_guard_stops_the_run(self):
         """A step answered differently than at capture (the order lookup now 404s) stops the run there:
         no write after it is sent."""

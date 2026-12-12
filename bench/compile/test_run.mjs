@@ -263,6 +263,7 @@ const tests = {
     delete globalThis.localStorage;
     assert.equal(gone.ok, false);
     assert.match(gone.error, /item token is missing/);
+    assert.equal(gone.signedOut, true);
     assert.equal(sent.length, 0);
   },
   'a form post sends line breaks as CRLF, as a browser does': async () => {
@@ -294,6 +295,30 @@ const tests = {
     assert.match(away.error, /landed on \/login, not \/secure/);
     assert.equal((await land('/secure', '/secure')).ok, true);
     assert.equal((await land('/orders/1043', '/orders/1042')).ok, true);
+  },
+  'a run stores what the page stored from an answer, and hides credential fields in what it returns': async () => {
+    sent.length = 0;
+    const jar = [];
+    globalThis.document = { get cookie() { return ''; }, set cookie(v) { jar.push(v); } };
+    const items = {};
+    globalThis.localStorage = { setItem: (k, v) => { items[k] = v; }, getItem: k => items[k] ?? null };
+    globalThis.fetch = async (url, init) => {
+      sent.push({ url, ...init });
+      return { type: 'basic', status: 200, headers: new Headers(),
+        text: async () => '{"token": "eyJ.tok.en", "password": "pw-echoed", "author": "Ada", "userId": "u-1234567", "expires": "2026-12-19T18:54:43.000Z"}' };
+    };
+    const program = { origin: 'http://127.0.0.1:1', params: [], steps: [
+      { id: 'w', kind: 'write', method: 'POST', url: { path: ['login'], query: [] }, headers: [], body: null,
+        sets: [{ store: 'cookie', name: 'token', value: { from: 'w', json: ['token'] }, attrs: ['path=/'], maxAge: 60 },
+               { store: 'cookie', name: 'expires', value: { from: 'w', json: ['expires'] }, encode: 'uri', attrs: [] },
+               { store: 'storage', name: 'uid', value: { from: 'w', json: ['userId'] } }] }] };
+    const out = await runProgram(program, {}, true);
+    delete globalThis.document;
+    delete globalThis.localStorage;
+    assert.equal(out.ok, true, out.error);
+    assert.deepEqual(jar, ['token=eyJ.tok.en; path=/; max-age=60', 'expires=2026-12-19T18%3A54%3A43.000Z']);
+    assert.equal(items.uid, 'u-1234567');
+    assert.deepEqual(out.result, { token: '(hidden)', password: '(hidden)', author: 'Ada', userId: '(hidden)', expires: '(hidden)' });
   },
 };
 let failed = 0;

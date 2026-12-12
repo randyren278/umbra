@@ -30,12 +30,20 @@ async function runProgram(program, params, commit) {
       && b.option !== null && typeof b.option === 'object' && 'from' in b.option && 'select' in b.option;
   };
 
+  // A session the program needs is gone. Healing would record the errand signed out and save that
+  // program over this one, and every run after the next sign-in would then act as a guest.
+  function signedOut(message) {
+    const error = new Error(message);
+    error.signedOut = true;
+    return error;
+  }
+
   function cookieValue(name) {
     for (const part of document.cookie.split(';')) {
       const i = part.indexOf('=');
       if (part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
     }
-    throw new Error('cookie ' + name + ' is missing: load one of the site\'s own pages again');
+    throw signedOut('cookie ' + name + ' is missing: the site has signed you out (sign in again)');
   }
 
   function fromValue(binding) {
@@ -109,7 +117,7 @@ async function runProgram(program, params, commit) {
     if ('cookie' in b) return (b.prefix || '') + cookieValue(b.cookie);
     if ('storage' in b) {
       const value = localStorage.getItem(b.storage);
-      if (value === null) throw new Error('item ' + b.storage + ' is missing from the site\'s storage: sign in again');
+      if (value === null) throw signedOut('item ' + b.storage + ' is missing from the site\'s storage: the site has signed you out (sign in again)');
       return (b.prefix || '') + value;
     }
     if ('from' in b) {
@@ -129,6 +137,19 @@ async function runProgram(program, params, commit) {
       return out;
     }
     return resolve(value);
+  }
+
+  // A sign-in's answer holds its token (and some sites echo the password): those stay in the tab, as
+  // does any value the page keeps as a cookie or stored item, which a cookie value never leaves.
+  const stored = new Set();
+  const SECRET = /token|secret|passw|csrf|xsrf|sessionid|session_id|apikey|api_key|credential|signature|nonce|jwt|^auth$|authorization/i;
+  function hidden(node) {
+    if (Array.isArray(node)) return node.map(hidden);
+    if (typeof node === 'string' && stored.has(node)) return '(hidden)';
+    if (node === null || typeof node !== 'object') return node;
+    const out = {};
+    for (const k of Object.keys(node)) out[k] = SECRET.test(k) && node[k] !== null && typeof node[k] !== 'object' ? '(hidden)' : hidden(node[k]);
+    return out;
   }
 
   // A page a form landed on holds the next form's hidden token: only what a person would read leaves the tab.
@@ -238,6 +259,16 @@ async function runProgram(program, params, commit) {
       for (const key of (step.expect && step.expect.keys) || []) if (!(key in json))
         throw new Error('step ' + step.id + ' (' + step.method + ' ' + request.path + '): answer lacks ' + key);
     steps.push({id: step.id, kind: step.kind, method: step.method, path: request.path, status});
+    // What the page stored from this answer, stored again; the value never leaves the page.
+    for (const set of step.sets || []) {
+      const value = fromValue(set.value);
+      const raw = typeof value === 'string' ? value : JSON.stringify(value);
+      stored.add(raw);
+      const text = set.encode === 'uri' ? encodeURIComponent(raw) : raw;
+      if (set.store === 'storage') localStorage.setItem(set.name, text);
+      else document.cookie = [set.name + '=' + text, ...(set.attrs || []),
+        ...(typeof set.maxAge === 'number' ? ['max-age=' + set.maxAge] : [])].join('; ');
+    }
   }
 
   function describe(b) {
@@ -280,11 +311,11 @@ async function runProgram(program, params, commit) {
       await send(step);
     }
   } catch (error) {
-    return {ok: false, error: String(error && error.message || error), sent: commit, wrote, steps};
+    return {ok: false, error: String(error && error.message || error), signedOut: !!(error && error.signedOut), sent: commit, wrote, steps};
   }
   if (!commit) return {ok: true, sent: false, wrote, steps};
   const writes = program.steps.filter(s => s.kind === 'write');
   const last = answers.get(writes[writes.length - 1].id);
-  return {ok: true, sent: true, wrote, steps, result: last.json !== null ? last.json : visibleText(last.text).slice(0, 2000)};
+  return {ok: true, sent: true, wrote, steps, result: last.json !== null ? hidden(last.json) : visibleText(last.text).slice(0, 2000)};
 }
 """#

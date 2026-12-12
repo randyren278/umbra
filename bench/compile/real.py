@@ -18,6 +18,7 @@ as when an idle daemon has exited between two runs.
 Needs the network. Sites change and go down: a failure to set up an errand is reported as `setup
 failed`, not as the compiler's. The account data these errands make is test data on practice sites.
 """
+import fcntl
 import json, secrets, sys, time, urllib.error, urllib.request
 from http.cookiejar import CookieJar
 from pathlib import Path
@@ -265,6 +266,7 @@ def the_internet_retry():
         s.fill('#password', 'SuperSecretPasswrd')
         s.click('button[type=submit]')
         s.wait_text('Your password is invalid')
+        s.fill('#username', 'tomsmith')  # the site clears both fields
         s.fill('#password', 'SuperSecretPassword!')
         s.click('button[type=submit]')
         s.wait_text('You logged into a secure area')
@@ -386,6 +388,65 @@ def demoqa():
                                                           "document.cookie = k + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'; return 1")))
 
 
+def demoqa_login():
+    o = 'https://demoqa.com'
+    out = ("for (const k of ['token', 'userID', 'userName', 'expires']) "
+           "document.cookie = k + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'; return 1")
+
+    def setup(s):
+        name, pw = 'umb' + uid(), 'Pw-' + uid() + '-9!'
+        http_json(o + '/Account/v1/User', {'userName': name, 'password': pw})
+        return {'name': name, 'pw': pw}
+
+    def record(s, c):
+        s.open(o + '/login')
+        s.fill('#userName', c['name'])
+        s.fill('#password', c['pw'])
+        s.click('#login')
+        s.wait_js("location.pathname === '/profile'", 30)
+
+    def before(s, c):
+        s.open(o + '/profile')
+        s.eval(out)
+
+    def check(s, c, p, r):
+        s.open(o + '/profile')
+        s.wait_idle()
+        return c['name'] in s.text() and 'not logged' not in s.text()
+    return dict(
+        site='demoqa', name='login', what='a sign-in whose page stores the answer\'s token in cookies (one URL-encoded): the run must leave the browser signed in',
+        setup=setup, record=record, before=before, params=lambda c: {'userName': c['name'], 'password': c['pw']}, check=check)
+
+
+def notes_login():
+    o = 'https://practice.expandtesting.com/notes'
+
+    def setup(s):
+        email, pw = 'umb' + uid() + '@example.com', 'Pw-' + uid()
+        http_json(o + '/api/users/register', {'name': 'Ada Umbra', 'email': email, 'password': pw})
+        return {'email': email, 'pw': pw}
+
+    def record(s, c):
+        s.open(o + '/app/login')
+        s.wait_js("document.querySelector('#email')")
+        s.fill('#email', c['email'])
+        s.fill('#password', c['pw'])
+        s.click('button[type=submit]')
+        s.wait_js("localStorage.getItem('token')", 30)
+
+    def before(s, c):
+        s.open(o + '/app')
+        s.eval("localStorage.removeItem('token'); return 1")
+
+    def check(s, c, p, r):
+        s.open(o + '/app')
+        s.wait_idle()
+        return 'Logout' in s.text()
+    return dict(
+        site='notes', name='login', what='a sign-in whose page keeps the answer\'s token in localStorage: the run must leave the app signed in',
+        setup=setup, record=record, before=before, params=lambda c: {'email': c['email'], 'password': c['pw']}, check=check)
+
+
 def notes():
     o = 'https://practice.expandtesting.com/notes'
 
@@ -485,7 +546,22 @@ DOMAINS = ['quotes.toscrape.com', 'httpbin.org', 'parabank.parasoft.com', 'autom
            'the-internet.herokuapp.com', 'demoblaze.com', 'thinking-tester-contact-list.herokuapp.com', 'demoqa.com',
            'practice.expandtesting.com', 'automationexercise.com', 'saucedemo.com']
 ERRANDS = {f.__name__.replace('_', '-'): f for f in [quotes, httpbin, parabank, parabank_account, aitest, orangehrm, the_internet,
-                                                     the_internet_retry, demoblaze, contacts, demoqa, notes, axshop, saucedemo]}
+                                                     the_internet_retry, demoblaze, contacts, demoqa, demoqa_login, notes, notes_login,
+                                                     axshop, saucedemo]}
+
+
+def stopped(lane, wait=8):
+    """Waits for the profile's daemon to let go of its cookie store, as it exits."""
+    with open(SUPPORT / f'store-{lane.profile}.lock', 'a') as f:
+        end = time.monotonic() + wait
+        while True:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return fcntl.flock(f, fcntl.LOCK_UN)
+            except BlockingIOError:
+                if time.monotonic() > end:
+                    raise
+                time.sleep(0.1)
 
 
 def one(lane, key):
@@ -516,6 +592,7 @@ def one(lane, key):
         why = stop.stderr.strip()[-500:]
         return {**out, 'outcome': 'refused', 'why': why, 'as_expected': e.get('expect') == 'refused'}
     got = json.loads(stop.stdout)
+    program = json.loads((SUPPORT / f'programs-{lane.profile}.json').read_text())[site][name]
     out['params'] = [p['name'] for p in got['params']]
     out['steps'] = [f"{st['method']} {st['path']}" for st in got['steps']]
     out['as_expected'] = e.get('expect') != 'refused' and ('writes' not in e or
@@ -543,7 +620,9 @@ def one(lane, key):
     sites = Path(lane.env['UMBRA_SITES'])
     sites.write_text(json.dumps([{'name': d, 'domain': d, 'login': f'https://{d}/umbra-bench-no-login', 'keepSession': True} for d in DOMAINS]))
     lane.umbra('stop')
+    stopped(lane)  # the daemon reads the sites file after it answers `stop`
     sites.write_text('[]')
+    s.u('open', program['origin'] + '/')  # the new daemon has no tabs
     runs.append(attempt('after a daemon restart'))
     out['runs'] = runs
     if 'wrong' in e:  # a run the site turns away must not exit 0
@@ -552,10 +631,11 @@ def one(lane, key):
         out['turned_away'] = {'exit': r.returncode, 'error': r.stderr.strip()[-200:]}
     # The site's secrets, compared here and never printed: no cookie or stored value may appear in the
     # program or in anything compile and run said (AGENTS.md rule 6).
+    s.open(program['origin'] + '/')
+    program = (SUPPORT / f'programs-{lane.profile}.json').read_text()
     held = s.eval("const v = document.cookie.split(';').map(p => p.slice(p.indexOf('=') + 1).trim()); "
                   "for (let i = 0; i < localStorage.length; i++) v.push(localStorage.getItem(localStorage.key(i))); "
                   "return v.filter(x => x && x.length >= 8)") or []
-    program = (SUPPORT / f'programs-{lane.profile}.json').read_text()
     out['secrets_checked'] = len(held)
     out['leaks'] = sum(1 for v in held if v in program or any(v in t for t in said))
     if 'signout' in e:  # signed out, a program that needs the session must not report success

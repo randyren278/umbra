@@ -55,6 +55,10 @@ Capture never reads cookie values in Swift. Comparing request values against coo
 happens inside the page, and only the cookie's **name** (or the item's key) comes back, with the scheme
 when a header sent the value after one (`Bearer <token>`).
 
+What the page stores from an answer (a sign-in's token written to a cookie, URL-encoded or not, or to
+localStorage) is matched to that answer's JSON path inside the page, and only the path comes back: a
+run stores it again after that step, so a compiled sign-in leaves the browser signed in.
+
 `compile stop` waits up to 15 s for writes still waiting for an answer. Beacons and transports the page
 sends by itself (`/cdn-cgi/`, a socket.io long poll) are left out. Typed values that no recorded request
 carries, with writes that take no param, fail the compile: the errand's own request was not seen.
@@ -89,7 +93,7 @@ be wrong or unsafe.
 origin (as `fetch` does: a same-origin text page, never the app's page). Without `--commit` it resolves
 every binding, fetching fresh sources, and answers the requests it would send, with every `cookie`,
 `from`, `step` and `sign` value shown only as its binding, and sends no write. With `--commit` it sends
-them in order.
+them in order, and returns the last answer with credential-named fields (token, password, …) hidden.
 
 **Guards.** Each write keeps the status class and the top-level JSON keys (or the page title) its
 response had at capture, and a form post the page it landed on (ids may differ: a sign-in sent back to

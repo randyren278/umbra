@@ -463,9 +463,16 @@ func compileCommands() -> [Command] {
                 params = parsed
             }
             let declared = program["params"] as? [[String: Any]] ?? []
-            let missing = declared.compactMap { $0["name"] as? String }.filter { params[$0] == nil }
+            let names = declared.compactMap { $0["name"] as? String }
+            let missing = names.filter { params[$0] == nil }
             if !missing.isEmpty {
                 return reply(.failure(UmbraError(64, "\(name) needs params: \(missing.joined(separator: ", "))")))
+            }
+            // A value the recording held constant cannot be changed by naming it: refused, not ignored.
+            let unknown = params.keys.filter { !names.contains($0) }.sorted()
+            if !unknown.isEmpty {
+                let takes = names.isEmpty ? "no params" : "only \(names.joined(separator: ", "))"
+                return reply(.failure(UmbraError(64, "\(name) takes \(takes), not \(unknown.joined(separator: ", ")): a value it does not take was a constant when it was recorded; record the errand again with it changed")))
             }
             for param in declared where param["type"] as? String == "number" {
                 let key = param["name"] as? String ?? ""
@@ -488,6 +495,7 @@ func compileCommands() -> [Command] {
                     }
                     guard outcome["ok"] as? Bool == true else {
                         let why = outcome["error"] as? String ?? "the run failed"
+                        if outcome["signedOut"] as? Bool == true { return finish(.failure(UmbraError(3, why))) }
                         let replay = program["replay"] as? [[String: Any]]
                         // A run that sent no write has not submitted twice, so its recording can be replayed.
                         guard commit, outcome["wrote"] as? Bool != true, let steps = replay, !steps.isEmpty else {

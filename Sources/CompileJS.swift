@@ -615,6 +615,22 @@ function compileProgram(capture) {
     }
   }
   for (const i of rotated) buildStep(i);
+  // The page stored a value from an answer (a sign-in's token into a cookie or localStorage): the run
+  // stores it again after that step, or a compiled sign-in would leave the browser signed out.
+  for (const e of events) {
+    if (e.kind !== 'set' || typeof e.from !== 'string' || !Array.isArray(e.json)) continue;
+    const j = idToIdx.get(e.from);
+    if (j === undefined || isNoise(events[j]) || !(events[j].status < 400)) continue;
+    buildStep(j);
+    const st = steps.get(j);
+    const set = { store: e.store === 'storage' ? 'storage' : 'cookie', name: String(e.name), value: { from: e.from, json: e.json } };
+    if (e.encode === 'uri') set.encode = 'uri';
+    if (set.store === 'cookie') {
+      set.attrs = Array.isArray(e.attrs) ? e.attrs.map(String) : [];
+      if (typeof e.maxAge === 'number' && Number.isFinite(e.maxAge)) set.maxAge = e.maxAge;
+    }
+    (st.sets = st.sets || []).push(set);
+  }
   // A form is posted from its page, and a server may hold state the page's GET set up (a Spring form's
   // session attributes): the page the form was on stays as a source. A page that was an earlier form's
   // landing is fetched by that form's step already.

@@ -771,6 +771,28 @@ test('a recording begun on another site\'s page runs from the page the errand wr
   assert.equal(p.steps[0].origin, undefined);
 });
 
+test('a value the page stored from an answer is stored again after that step', () => {
+  const login = req('w1', 'POST', '/Account/v1/Login', { body: json({ userName: 'ada', password: 'pw-ada-1' }),
+    response: '{"token": "eyJhbGciOiJIUzI1NiJ9.e30.x", "userId": "f63b2b00-2b9f-4d53-b30b-e9b6221b693d"}' });
+  const set1 = { kind: 'set', store: 'cookie', name: 'token', from: 'w1', json: ['token'], attrs: ['path=/'], maxAge: 604800, t: t() };
+  const set2 = { kind: 'set', store: 'storage', name: 'uid', from: 'w1', json: ['userId'], t: t() };
+  const p = compiled({ site: 's', origin: O, events: [input('userName', 'ada'), input('password', 'pw-ada-1'), login, set1, set2] });
+  assert.deepEqual(p.steps[0].sets, [
+    { store: 'cookie', name: 'token', value: { from: 'w1', json: ['token'] }, attrs: ['path=/'], maxAge: 604800 },
+    { store: 'storage', name: 'uid', value: { from: 'w1', json: ['userId'] } }]);
+  clean(p, 'eyJhbGciOiJIUzI1NiJ9.e30.x', 'pw-ada-1');
+});
+
+test('a value stored from a beacon\'s answer brings no beacon into the program', () => {
+  const page = doc('d1', '/', '<form></form>');
+  const beacon = req('b1', 'POST', '/cdn-cgi/rum', { body: json({ x: 1 }), response: '{"sid": "beacon-session-1234"}' });
+  const write = req('w1', 'POST', '/api/message', { body: json({ name: 'Ada Umbra' }), response: '{"ok": true}' });
+  const set = { kind: 'set', store: 'storage', name: 'sid', from: 'b1', json: ['sid'], t: t() };
+  const p = compiled({ site: 's', origin: O, events: [page, beacon, set, input('name', 'Ada Umbra'), write] });
+  assert.equal(p.steps.some(st => st.url.path.includes('cdn-cgi')), false);
+  assert.equal(p.steps.some(st => st.sets), false);
+});
+
 test('the compiler knows nothing of the fixture', () => {
   for (const word of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'authenticity_token', 'X-Sig', 'X-CSRF', 'wizard', 'SIGNING_KEY', 'graphql', 'claim'])
     assert.ok(!js.toLowerCase().includes(word.toLowerCase()), `compileJS mentions ${word}`);
