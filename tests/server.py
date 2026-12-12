@@ -79,12 +79,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.server.owner.closing.wait(120)
 
 
+class Local(http.server.ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer's own looks up 127.0.0.1's name, which takes 30 s and more on CI's runners: long
+        # enough for the daemon to drop a test's idle connection (Server.swift reads with a 30 s timeout).
+        http.server.socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class Server:
     def __init__(self):
         self.routes = {}
         self.log = []
         self.closing = threading.Event()
-        self.httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.httpd = Local(('127.0.0.1', 0), Handler)
         self.httpd.daemon_threads = True
         self.httpd.owner = self
         self.port = self.httpd.server_address[1]
