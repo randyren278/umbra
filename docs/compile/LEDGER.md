@@ -39,3 +39,10 @@ run tests restart the daemon, and session-only cookies die with it; real sign-in
 The fixture's pages were then driven by Umbra with the browser-arm commands of `bench/compile/errands.py`:
 all seven errands left exactly the expected ledger entry. Scripted, with no model deciding, E1 took
 1.07 s against a 250 ms floor: the browser itself is not where the 700× goes.
+
+### T2: the compiler. Passed on the first attempt.
+
+4.4 minutes, 14 turns, 14 tool calls, no tool errors. 278 lines of JavaScript; `test_compiler.mjs` 14 of
+14, `swiftc -parse` clean. Review: generic throughout (it finds values by shape and provenance, never
+by name, except the credential check the brief specified); a failed signing-key lookup records an
+error, so no partial program with a captured signature is ever returned.

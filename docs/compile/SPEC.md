@@ -151,6 +151,10 @@ Also reported: E1 browser arm wall time, and a modeled agent time (decisions × 
   fixture path, field name or header name.
 - Real sites sign with custom JavaScript, not WebCrypto (X's transaction ID is one). That is outside
   this week; P4 is the WebCrypto case only.
+- The fixture's sign-in and CSRF cookies persist (`Max-Age`). A site whose CSRF cookie is session-only
+  needs its page loaded again to set a new one; the compiler does not yet know which response set a
+  cookie (page scripts can't see `Set-Cookie`), so such a program fails its run and says which cookie
+  is missing.
 - Adoption is separate: this measures whether compiled writes work, not whether agents choose them.
   Task replay (`do`) was deleted because they didn't.
 
