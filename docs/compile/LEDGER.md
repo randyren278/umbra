@@ -195,3 +195,8 @@ knowledge; then Umbra compiles the session and runs it in a fresh daemon with an
 - A clean recording is not an agent's recording. This is the most important finding of the night: a
   learned program that silently does the wrong thing is worse than no program, and only a real model's
   messy session showed it. Tests for both (`test_compiler.mjs`, `LearnTests`) fail before T10.
+- T10 (Qwen) fixed both in 3.0 minutes on the first attempt: 16 turns, one edit of 42 lines. A typed
+  string that parses to the number sent is that param; a refused write nothing depends on is dropped,
+  and the sources only it needed go with it. The orchestrator added two small things from review: a
+  `from` reference counts only when it is a step id (the membership mistake again), and a param only a
+  dropped try took is dropped with it (or every later run would demand a value nothing uses).

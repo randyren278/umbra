@@ -299,8 +299,10 @@ test('a write the site refused, that nothing takes a value from, is not part of 
   const look = req('r1', 'GET', '/api/orders?number=A-1', { response: '{"id": 7311}' });
   const start = req('w1', 'POST', '/api/start', { body: json({ order: 7311 }), response: '{"token": "tk_9f8e7d6c5b4a"}' });
   const finish = req('w2', 'POST', '/api/finish', { body: json({ token: 'tk_9f8e7d6c5b4a' }), response: '{"ok": true}' });
-  const program = compiled({ site: 's', origin: O, events: [early, input('number', 'A-1'), look, start, finish] });
+  const program = compiled({ site: 's', origin: O, events: [input('note', 'first try'), { ...early, body: json({ order: null, note: 'first try' }) },
+    input('number', 'A-1'), look, start, finish] });
   assert.deepEqual(program.steps.map(x => x.id), ['r1', 'w1', 'w2']);
+  assert.deepEqual(program.params.map(p => p.name), ['number'], 'a param only the refused try took goes with it');
   assert.deepEqual(step(program, 'POST', 'api/finish').expect.status, [200, 299]);
 });
 

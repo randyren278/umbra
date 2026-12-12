@@ -40,6 +40,18 @@ function compileProgram(capture) {
     return null;
   }
 
+  // A person types text ("459.00") and the page may send it as a number (459): a typed string that
+  // parses (trimmed) to the sent number is that value. A string sent is matched as text only.
+  function typedAsSent(e, value) {
+    if (typeof e.value === 'boolean') return false;
+    if (String(e.value) === String(value)) return true;
+    if (typeof value === 'number' && typeof e.value === 'string') {
+      const s = e.value.trim();
+      return s !== '' && Number.isFinite(Number(s)) && Number(s) === value;
+    }
+    return false;
+  }
+
   function attr(tag, name) {
     const m = tag.match(new RegExp('(?:^|\\s)' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s>]+))', 'i'));
     if (!m) return null;
@@ -157,7 +169,7 @@ function compileProgram(capture) {
     if (typeof value !== 'boolean') {
       for (let i = idx - 1; i >= 0; i--) {
         const e = events[i];
-        if (e.kind === 'input' && typeof e.value !== 'boolean' && String(e.value) === String(value)) {
+        if (e.kind === 'input' && typedAsSent(e, value)) {
           addParam(e.field, typeof value === 'number' ? 'number' : 'string');
           return { param: e.field };
         }
@@ -285,7 +297,38 @@ function compileProgram(capture) {
     const e = events[i];
     if (e.kind === 'request' && e.method !== 'GET') buildStep(i);
   }
+
+  // Agents try things that fail first: a write the site refused at capture that no step takes a value
+  // from was a try given up on, not part of the errand; the sources only that try needed go with it.
+  function fromRefs(node, out) {
+    if (Array.isArray(node)) { node.forEach(x => fromRefs(x, out)); return; }
+    if (node !== null && typeof node === 'object') {
+      if (typeof node.from === 'string') out.add(node.from);
+      else for (const k of Object.keys(node)) fromRefs(node[k], out);
+    }
+  }
+  function refsOfSteps() {
+    const refs = new Set();
+    for (const st of steps.values()) fromRefs(st, refs);
+    return refs;
+  }
+  function dropStep(idx) {
+    const id = steps.get(idx).id;
+    steps.delete(idx);
+    for (let i = errors.length - 1; i >= 0; i--)
+      if (errors[i].step === id) errors.splice(i, 1);
+  }
+  let refs = refsOfSteps();
+  for (const [idx, st] of [...steps]) {
+    const s = events[idx].status;
+    if (st.kind === 'write' && typeof s === 'number' && s >= 400 && !refs.has(st.id)) dropStep(idx);
+  }
+  refs = refsOfSteps();
+  for (const [idx, st] of [...steps])
+    if (st.kind === 'source' && !refs.has(st.id)) dropStep(idx);
   const ordered = [...steps.keys()].sort((a, b) => a - b).map(i => steps.get(i));
-  return errors.length ? { ok: false, errors } : { ok: true, program: { site: capture.site, origin: capture.origin, params, steps: ordered } };
+  const used = new Set(JSON.stringify(ordered).match(/"param":"[^"]*"/g) || []);
+  const kept = params.filter(p => used.has(JSON.stringify({ param: p.name }).slice(1, -1)));  // a dropped try's params go with it
+  return errors.length ? { ok: false, errors } : { ok: true, program: { site: capture.site, origin: capture.origin, params: kept, steps: ordered } };
 }
 """#
