@@ -1,0 +1,98 @@
+# Compile the web: what one night proved, and what it didn't
+
+Branch `lane/compile-web` (local, not pushed), from v0.7.0 (65fa983). Spec: `SPEC.md`. Every attempt,
+review finding and mistake: `LEDGER.md`. Local-model metrics: `QWEN.md`. Decision numbers:
+`docs/evaluation/compile/README.md` (regenerate with `python3 bench/compile/harness.py`).
+
+## What Umbra can do now
+
+```sh
+umbra compile start shop --tab w      # record while you (or an agent) do the errand once
+...the errand, by any Umbra commands...
+umbra compile stop price-match --tab w
+umbra programs shop                    # price-match (params: email, number, price, url) 5 steps
+umbra run shop price-match --params '{"number":"DY-1042","email":"…","url":"…","price":449}'           # dry run: rehearses, sends no write
+umbra run shop price-match --params '…' --commit                                                       # the site's own requests, no page loaded
+```
+
+- **Compile**: records a tab's own requests (fetch, XHR, forms, WebCrypto signatures) and compiles them
+  by value provenance: each field of each write becomes a param, a constant, a cookie, a value taken from
+  an earlier answer, a fresh timestamp or UUID, or a signature recomputed from a key found in the site's
+  own script. No cookie value, token, nonce, signature or key is ever stored.
+- **Run**: replays the writes from a same-origin scratch tab at the network floor, with guards: a step
+  answered differently than at capture stops the run before any later write.
+- **Heal**: when a site redeploys and the program breaks before it sent a write, Umbra replays the
+  recorded browser commands with the new values, recompiles on the way, and the next run is compiled
+  again. A run that already sent a write never replays (no double submission); a dry run never does.
+- **MCP**: every program is a typed MCP tool (`shop_price_match`), destructive, dry run by default.
+- **Learns from agents**: a program compiled from a real agent's messy session (detours, refused tries,
+  stale refs) works.
+
+## The numbers (fixture shop, 50 ms per request, Apple M5 Pro)
+
+| Measure | Result |
+|---|---|
+| P-score: six write protections (CSRF hidden input, double-submit cookie, persisted query, HMAC signature after key rotation, one-time nonce, chained wizard tokens), replayed in a fresh daemon | **6/6** |
+| E1 errand (lookup, claim, three writes): compiled run ÷ network floor ("idiot index") | **1.28** (0.33 s vs 0.25 s floor; scripted browser 1.09 s, 4.3×) |
+| Pre-registered decision | **Build it** (P ≥ 5/6 and index ≤ 10) |
+| Heal after a redeploy (P1 token renamed, P5 endpoint moved) | 2/2 healed in ~0.39 s, written once; next run compiled again in 0.16–0.18 s |
+| A real model as the agent (Qwen 4, local), E1: browse vs compiled | 10.0 s, 15 turns, 35.7K tokens vs **3.3 s, 4 turns, 5.0K tokens**; 3/3 each |
+| Programs compiled from that agent's own sessions | **0/3 worked before the fix, 3/3 after** (see below) |
+| Whole test suite | 49/51 suites pass; the 2 failing are visible-window tests that fail identically on the base commit tonight (no window can show) |
+
+## The finding that matters most
+
+A program compiled from a clean, scripted recording is not a program compiled from an agent. When Qwen
+did the errand itself, recorded without knowing, all three of its sessions compiled and all three
+programs **ran with exit 0 and filed the wrong claim**: the agent typed `459.00`, the page sends
+`Number()`, and the compiler baked 459 in as a constant; and the agent's refused first tries were kept
+as writes. Fixed generically (T10), proven by tests that fail before the fix, then measured again on new
+agent sessions that made the same detours: 3/3 right. The worst failure mode of this bet is a silent
+wrong write, and only a real model's session exposed it. Any future work should keep an agent arm in
+the loop, not just fixtures.
+
+## Honest limits
+
+- **Fixtures, not the web.** I wrote both the locks and the key (the compiler may not name a fixture
+  path, field or header, and a test enforces it). No real site has been compiled: AGENTS.md forbids
+  touching the owner's profile, and tests visit only 127.0.0.1. The next proof is one real errand, run by
+  you, on a site you're signed in to.
+- **On tiny pages a fast local model browses fast.** Qwen takes ~0.55 s a turn here, so browsing E1 costs
+  10 s, not minutes. The compiled arm is 3× faster and reads 7× fewer tokens; the gap should grow with
+  real page sizes (the Dyson errand: 63 commands, 23.6 min), but that is unmeasured.
+- Custom-JavaScript signers (not WebCrypto), session-only CSRF cookies, and values the page transforms
+  (other than numbers) are not compiled; the run fails and says why, and healing falls back to the browser
+  only when no write was sent.
+- Adoption (will agents choose programs?) is untested beyond: told that programs exist, Qwen used one
+  every time.
+
+## How it was built: Claude orchestrating, local Qwen 4 writing
+
+Claude wrote the spec, the acceptance tests, each brief, and reviewed and verified every attempt; Qwen 4
+(35B-A3B, IQ3_XXS, local through pi) wrote the implementation.
+
+| | |
+|---|---|
+| Build tasks | 10, all passed, 9 on the first attempt |
+| Product code | ~1,240 lines of Swift and JavaScript in `Sources/`; 60 lines written by the orchestrator from review |
+| Model time / wall time | 33 min of model time in 94 min of wall (the rest: builds and tests) |
+| Tokens | 287K generated (196K thinking), 26.6M read from cache (97–99% hit) |
+| Speed | decode ~165–176 tok/s flat up to 128K context, ~151 above; prefill 2.0–2.7K tok/s |
+
+Review caught what the acceptance tests didn't, every time it mattered: a body key named `from` sent as
+`{"const": 3}`, a dry run that never showed JSON fields, a heal that replayed the old vote, the
+number-typing bug. The model met each brief's contract exactly; the bugs were all outside it.
+
+Safety: Qwen worked under a pi guard extension and, from T5 on, an OS sandbox (`sandbox-exec`) denying
+the owner's profile. The guard was bypassed once by writing a Python script (it only touched its own
+throwaway profiles), which is why the sandbox exists. Leaks found and cleaned: 19 throwaway profiles of
+the orchestrator's own (a sandboxed test run whose cleanup crashed), one of Qwen's. The default profile
+was never touched; nothing was pushed.
+
+## What I'd do next
+
+1. Run one real errand yourself: `compile start` on a site you use, do it once, `compile stop`, then a
+   dry run. That is the only test that settles the bet.
+2. Keep an agent arm in CI: record a model doing each errand, compile, replay with new values.
+3. A typed-value audit: refuse to compile when a value the agent typed reaches a write in a form the
+   compiler can't trace (a transformed date, an uppercased code), instead of baking it in.
