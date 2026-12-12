@@ -1,5 +1,7 @@
 # Passwords and passkey integration
 
+> Removed after 0.7.0: the key button only told you to copy a password from the Passwords app by hand, and local passkeys never worked without Apple's browser entitlement. This record stays as evidence of what was tried.
+
 The requested outcome is Safari-like sign-in in Umbra: use the same signed-in sessions, or use Apple Passwords/passkeys without typing credentials. **That complete outcome is blocked by platform access requirements.** The local implementation provides a Passwords handoff and conditional native passkey authorization, not automatic password filling or Safari session synchronization.
 
 ## Architecture decision

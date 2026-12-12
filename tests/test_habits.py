@@ -1,5 +1,6 @@
 """Cheaper steps and habits on Northwind Ops: the spare tab, observe --since last, the at-login and
 warming launch agents (written to a temporary UMBRA_AGENTS) and the usage log."""
+import json
 import os
 import plistlib
 import shutil
@@ -13,6 +14,7 @@ sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'bench'))
 from bench import SUPPORT, Failed, Umbra, start_site  # noqa: E402
+from server import Server  # noqa: E402
 
 BINARY = os.environ.get('UMBRA') or str(REPO / 'build/Umbra.app/Contents/MacOS/umbra')
 
@@ -100,6 +102,27 @@ class HabitTests(unittest.TestCase):
         self.assertTrue(tabs['warm-127.0.0.1']['url'].endswith('/app/orders/1017'))
         for name in ('use', 'warm-127.0.0.1'):
             self.call('tab', action='close', name=name)
+
+    def test_a_sign_in_page_an_agent_lands_on_is_marked(self):
+        srv = Server()
+        try:
+            srv.page('/signin', '<title>Sign in</title><form><input name=u><input type=password name=p></form>')
+            srv.page('/news', '<title>News</title><p>Nothing to sign in to</p>')
+            for path in ('/signin', '/news'):
+                self.call('open', url=srv.url(path), tab='wall')
+            self.call('back', tab='wall')  # lands on the sign-in page again: a wall, but no page opened
+            self.call('reload', tab='wall')
+            entries = [json.loads(line) for line in (SUPPORT / f'usage-{self.umbra.profile}.jsonl').read_text().splitlines()]
+            site = srv.url('/').rstrip('/')
+            mine = [e for e in entries if e['site'] == site]
+            self.assertTrue(next(e for e in mine if e['path'] == '/signin' and 'by' not in e).get('wall'))
+            self.assertNotIn('wall', next(e for e in mine if e['path'] == '/news'))
+            self.assertEqual(sorted(e['by'] for e in mine if 'by' in e), ['back', 'reload'])
+            self.assertTrue(all(e.get('wall') for e in mine if 'by' in e))
+            self.assertEqual(len([e for e in mine if 'by' not in e]), 2)  # only the opens count as pages used
+        finally:
+            self.call('tab', action='close', name='wall')
+            srv.close()
 
     def test_warming_never_opens_a_sign_out_page(self):
         for _ in range(4):  # the most used page here signs out (a GET that changes something)

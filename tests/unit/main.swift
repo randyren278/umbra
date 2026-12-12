@@ -328,10 +328,38 @@ func sqlOnlyReads() {
     check(!FileManager.default.fileExists(atPath: "/tmp/umbra-unit-vacuum.db"), "vacuum into wrote nothing", "")
 }
 
+func loginPageNames() {
+    let cases: [(String, [String], String?)] = [
+        ("github.com", ["", "GitHub: Let's build from here · GitHub"], "GitHub"),
+        ("linkedin.com", ["LinkedIn", "LinkedIn: Log In or Sign Up"], "LinkedIn"),
+        ("canvas.ubc.ca", ["", "Canvas LMS"], "Canvas"),
+        ("news.ycombinator.com", ["", "Hacker News"], nil),  // nothing in its name spells the domain: the host's own is used
+        ("example.com", ["", "Example Domain"], "Example"),
+        ("shop.test", ["", "Welcome to the best shop on the whole internet, really"], "shop"),
+        ("acme.io", ["", ""], nil),
+        ("acme.io", ["", "A title far too long to be anyone's name for a site"], nil),
+    ]
+    for (domain, texts, want) in cases {
+        let got = LoginPage.name(domain, texts)
+        check(got == want, "a site is named as it names itself", "\(domain) \(texts) -> \(String(describing: got)), want \(String(describing: want))")
+    }
+    check(LoginPage.address("bbc", used: ["news.example", "bbc.co.uk"])?.host == "bbc.co.uk", "a bare name is a site agents used by that name", "bbc")
+    check(LoginPage.address("GitHub", used: ["gist.github.com"])?.absoluteString == "https://github.com/", "a bare name no used site starts with is its .com", "GitHub")
+    check(LoginPage.address("shop.test/login", used: ["shop.test"])?.path == "/login", "an address is taken as typed", "shop.test/login")
+    check(LoginPage.address("localhost", used: ["http://localhost:8811"])?.absoluteString.hasPrefix("http://localhost:8811") == true, "a used site keeps its scheme and port", "localhost")
+    for _ in 0..<200 {
+        let label = String((0..<(3 + r.int(8))).map { _ in r.pick(Array("abcdefghij")) })
+        let title = r.pick(["", "Welcome", "Home | \(label.uppercased())", "\(label) — the app"])
+        let got = LoginPage.name(label + ".com", ["", title])
+        check(got == nil || got!.count <= 24 || got!.lowercased().filter(\.isLetter) == label, "a name is the site's own or short", "\(label) \(title) -> \(got ?? "nil")")
+    }
+}
+
 let properties: [(String, () -> Void)] = [
     ("alias", aliasIdempotentAndInCharset), ("learned/resolve", learnedResolveRoundTrip), ("resolve", resolveStaysOnRoute),
     ("query parameters", queryParametersAreDistinct), ("recordKeys", recordKeysDistinct), ("inferShape", inferShapeProperties),
     ("parseArguments", parseRoundTrip), ("explore", exploreSkips), ("credentials", credentialChecksAgree), ("sql", sqlOnlyReads),
+    ("login page names", loginPageNames),
 ]
 
 loadRegistry()

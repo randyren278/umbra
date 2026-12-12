@@ -266,8 +266,6 @@ func installMenus() {
     view.addItem(withTitle: "Zoom Out", action: #selector(BrowserView.browserZoomOut(_:)), keyEquivalent: "-")
     view.addItem(withTitle: "Actual Size", action: #selector(BrowserView.browserActualSize(_:)), keyEquivalent: "0")
     view.addItem(.separator())
-    view.addItem(withTitle: "Passwords & Passkeys…", action: #selector(BrowserView.browserCredentials(_:)), keyEquivalent: "")
-    view.addItem(.separator())
     let full = view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
     full.keyEquivalentModifierMask = [.command, .control]  // AppKit retitles it Exit Full Screen while full screen
     let history = NSMenu(title: "History")

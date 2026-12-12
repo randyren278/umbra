@@ -556,6 +556,9 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     private var finished: Set<String> = []     // sites whose page ended with Done (or the window closing)
     private var navigated = false              // a page loaded after the baseline: a sign-in, not just the login page
     private var learning: Set<String> = []     // added accounts whose sign-in cookie isn't known yet
+    private var passed: Set<String> = []       // sites whose sign-in stopped an agent that the person said Not Now to
+    private var habitsMark: Date?              // the usage log as Home last read it
+    private var shownWall: String?             // the site Home's sign-in banner is for
     private var arrived = 0                    // looks in a row at a page a site with no check moved on to
     private var verifying = false
     private var verifiedAt = Date.distantPast
@@ -1171,7 +1174,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             return learn(site) {
                 guard let now = self.sites.first(where: site.matches) else { return }
                 self.states[site.name] = .checking
-                self.paint(now)
+                self.showList()  // now, not after the check: a site with no cookie yet takes seconds to answer
                 Check.run(now) { state in
                     self.update([site.name: state])
                     self.answer(closing: false)
@@ -1185,39 +1188,66 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     }
 
     /// Asks for a site (its address, a well-known name or a login link) and a name, lists the site,
-    /// and opens its login page.
+    /// and opens its login page. A site that can't be added says why in place, so the person can fix it.
     @objc private func addAccount(_ sender: Any?) {
-        let link = NSComboBox(string: "")
-        link.placeholderString = "github.com, or a login link"
-        link.addItems(withObjectValues: LoginPage.known.map(\.name))
-        link.completes = true
-        link.numberOfVisibleItems = 8
-        let name = NSTextField(string: "")
-        name.placeholderString = "Name (optional)"
+        let link = Entry("github.com, or a login link"), name = Entry("Name (optional)")
         let preview = NSTextField(labelWithString: "")
-        preview.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        preview.textColor = .secondaryLabelColor
-        preview.lineBreakMode = .byTruncatingMiddle
-        for field in [link, name, preview] { field.widthAnchor.constraint(equalToConstant: 300).isActive = true }
-        let fields = NSStackView(views: [link, name, preview])
-        fields.orientation = .vertical
-        fields.alignment = .leading
-        fields.spacing = 8
-        fields.frame = NSRect(x: 0, y: 0, width: 300, height: 78)
+        preview.font = .systemFont(ofSize: 11.5)
+        preview.textColor = muted
+        preview.lineBreakMode = .byWordWrapping
+        preview.maximumNumberOfLines = 3
+        preview.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let picks = NSStackView()
+        picks.spacing = 6
+        picks.setClippingResistancePriority(.defaultLow, for: .horizontal)  // picks that don't fit drop off the end
+        let cancel = Pill("Cancel", target: nil, action: nil), add = Pill("Add", target: nil, action: nil)
+        add.solid = true
         let file = self.file.resolvingSymlinksInPath()
         // Where each text's sign-in starts, found once: a site's home page is fetched to find it.
         var found: [String: LoginPage.Found] = [:]
         var waiting: DispatchWorkItem?
+        let typed = { link.text.stringValue.trimmingCharacters(in: .whitespaces) }
         let site = { (found: LoginPage.Found) in
-            account(link: found.link, name: name.stringValue.isEmpty ? found.name : name.stringValue, site: found.site, file: file)
+            account(link: found.link, name: name.text.stringValue.isEmpty ? found.name : name.text.stringValue, site: found.site, file: file)
+        }
+        var show = {}
+        // Sites agents use that aren't accounts yet, those whose sign-in stopped an agent first, then the
+        // most used: offered as the person types, to pick instead of finishing the address.
+        let listed = knownSites()
+        let all = Habits.sites()
+        let addresses = all.sorted { $0.uses > $1.uses }.map(\.address)
+        let used = all.filter { seen in !listed.contains { site in URL(string: "https://\(seen.host)/").map(site.owns) == true } }
+            .sorted { ($0.walls, $0.uses, $0.last) > ($1.walls, $1.uses, $1.last) }
+        let offer = {
+            picks.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            let text = typed().lowercased()
+            let shown = used.filter { text.isEmpty || $0.address != text && ($0.host.hasPrefix(text) || $0.host.split(separator: ".").contains { $0.hasPrefix(text) }) }
+            picks.isHidden = shown.isEmpty
+            for (i, seen) in shown.enumerated() {
+                let pick = Pill(seen.host, target: nil, action: nil)
+                if seen.walls > 0 {
+                    pick.image = NSImage(systemSymbolName: "lock", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+                    pick.imagePosition = .imageLeading
+                    pick.imageHugsTitle = true
+                    pick.toolTip = "Its sign-in page stopped an agent \(seen.walls == 1 ? "once" : "\(seen.walls) times")"
+                }
+                pick.act = {
+                    link.text.stringValue = seen.address
+                    show()
+                    link.focus()
+                }
+                picks.addArrangedSubview(pick)
+                picks.setVisibilityPriority(NSStackView.VisibilityPriority(rawValue: Float(999 - i)), for: pick)
+            }
         }
         // As the person types, says what Add will list and which page it opens, or why it can't.
-        let show = {
+        show = {
             waiting?.cancel()
-            let text = link.stringValue.trimmingCharacters(in: .whitespaces)
+            offer()
+            let text = typed()
             if text.isEmpty { return preview.stringValue = "" }
-            guard LoginPage.lookup(text) != nil || webLink(text) != nil else { return preview.stringValue = "Type the site's address, such as github.com" }
-            guard LoginPage.lookup(text) != nil || LoginPage.complete(text) else { return preview.stringValue = "" }  // still typing the address
+            guard LoginPage.address(text, used: addresses) != nil else { return preview.stringValue = "Type the site's address, such as github.com" }
+            guard LoginPage.bareName(text) || LoginPage.complete(text) else { return preview.stringValue = "" }  // still typing the address
             let say = { (result: LoginPage.Found) in
                 found[text] = result
                 switch site(result) {
@@ -1229,55 +1259,81 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             }
             if let result = found[text] { return say(result) }
             preview.stringValue = "Finding its sign-in page…"
-            let work = DispatchWorkItem { LoginPage.find(text) { if link.stringValue.trimmingCharacters(in: .whitespaces) == text { say($0) } } }
+            let work = DispatchWorkItem { LoginPage.find(text, used: addresses, still: { typed() == text }) { if typed() == text { say($0) } } }
             waiting = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)  // a pause, so half-typed hosts aren't fetched
         }
-        let watchers = [link, name].map {
-            NotificationCenter.default.addObserver(forName: NSControl.textDidChangeNotification, object: $0, queue: .main) { _ in show() }
-        } + [NotificationCenter.default.addObserver(forName: NSComboBox.selectionDidChangeNotification, object: link, queue: .main) { _ in
-            DispatchQueue.main.async(execute: show)  // the field takes the picked item after this notice
-        }]
-        let alert = NSAlert()
-        alert.messageText = "Add an account"
-        alert.informativeText = "Type the site's address or pick one below; Umbra finds its login page. A login link works too. You sign in once; Umbra remembers it, and agents can use it."
-        alert.accessoryView = fields
-        alert.addButton(withTitle: "Add")
-        alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = link
-        alert.beginSheetModal(for: window) { response in
-            watchers.forEach(NotificationCenter.default.removeObserver)
-            waiting?.cancel()
-            guard response == .alertFirstButtonReturn else { return }
-            let text = link.stringValue.trimmingCharacters(in: .whitespaces)
-            if let result = found[text] { return self.added(site(result), file) }
-            LoginPage.find(text) { self.added(site($0), file) }
+        link.changed = { show() }
+        name.changed = { show() }
+        for entry in [link, name] {
+            entry.returned = { add.performClick(nil) }
+            entry.escaped = { cancel.performClick(nil) }
         }
+        link.text.nextKeyView = name.text
+        name.text.nextKeyView = link.text  // Tab stays in the card, never reaching the page under it
+
+        let title = NSTextField(labelWithString: "Add an account")
+        title.font = .systemFont(ofSize: 17, weight: .semibold)
+        let note = NSTextField(wrappingLabelWithString: "Type the site's address or name, or pick a site your agents use. Umbra finds its sign-in page; a login link works too. You sign in once, Umbra remembers it, and agents can use it.")
+        note.font = .systemFont(ofSize: 12.5)
+        note.textColor = muted
+        let gap = NSView()
+        gap.setContentHuggingPriority(.init(1), for: .horizontal)
+        let buttons = NSStackView(views: [gap, cancel, add])
+        buttons.spacing = 8
+        let body = NSStackView(views: [title, note, link, picks, name, preview, buttons])
+        body.orientation = .vertical
+        body.alignment = .leading
+        body.spacing = 10
+        body.setCustomSpacing(6, after: title)
+        body.setCustomSpacing(16, after: note)
+        body.setCustomSpacing(14, after: picks)
+        body.setCustomSpacing(18, after: preview)
+        body.edgeInsets = NSEdgeInsets(top: 22, left: 24, bottom: 20, right: 24)
+        for view in body.arrangedSubviews { view.widthAnchor.constraint(equalTo: body.widthAnchor, constant: -48).isActive = true }
+        body.widthAnchor.constraint(equalToConstant: 440).isActive = true
+        let overlay = Overlay(body, label: "Add an account")
+        overlay.dismiss = {
+            waiting?.cancel()
+            show = {}  // these hold the card's views, and the views hold them
+            for entry in [link, name] { (entry.changed, entry.returned, entry.escaped) = ({}, {}, {}) }
+        }
+        cancel.act = { [weak overlay] in overlay?.close() }
+        add.act = { [weak overlay, weak add] in
+            guard let overlay, let add else { return }
+            let text = typed()
+            guard !text.isEmpty else { return link.focus() }
+            let commit = { (result: LoginPage.Found) in
+                add.isEnabled = true
+                do {
+                    try self.added(site(result).get(), file) { overlay.close() }
+                } catch {
+                    preview.stringValue = (error as? UmbraError)?.message ?? error.localizedDescription
+                }
+            }
+            waiting?.cancel()
+            if let result = found[text] { return commit(result) }
+            add.isEnabled = false
+            preview.stringValue = "Finding its sign-in page…"
+            LoginPage.find(text, used: addresses, still: { [weak overlay] in overlay?.window != nil }) { result in
+                found[text] = result
+                if overlay.window != nil { commit(result) }
+            }
+        }
+        offer()
+        overlay.show(in: window, focus: link.text)
     }
 
-    /// Lists an account the person added and opens its login page, or says why it can't be added.
-    private func added(_ result: Result<Site, UmbraError>, _ file: URL) {
-        switch result {
-        case .failure(let error):
-            let problem = NSAlert()
-            problem.messageText = "Couldn't add that account"
-            problem.informativeText = error.message
-            problem.beginSheetModal(for: self.window)
-        case .success(let site):
-            do {
-                if let error = self.rowConflict(site, from: file) { throw error }
-                try saveSite(site, to: file)
-            } catch {
-                let problem = NSAlert()
-                problem.messageText = "Couldn't add that account"
-                problem.informativeText = (error as? UmbraError)?.message ?? error.localizedDescription
-                return problem.beginSheetModal(for: self.window)
-            }
-            self.learning.insert(site.name)
-            self.pinned = true
-            self.add([site], sources: [file], known: [site.name: .unknown])
-            self.begin(site)
-        }
+    /// Lists an account the person added and opens its login page; it throws, listing nothing, if the
+    /// account can't be saved. `saved` runs between the two, so the card goes before the page changes.
+    private func added(_ site: Site, _ file: URL, saved: () -> Void) throws {
+        if let error = rowConflict(site, from: file) { throw error }
+        try saveSite(site, to: file)
+        saved()
+        learning.insert(site.name)
+        pinned = true
+        add([site], sources: [file], known: [site.name: .unknown])
+        begin(site)
     }
 
     /// Installs the latest release, then opens the new app in place of this one.
@@ -1573,6 +1629,9 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             page.insert(group(banner), at: 0)
         }
 
+        habitsMark = Habits.changed
+        shownWall = nil
+        if section == .home, let banner = stopped() { page.insert(banner, at: 0) }
         let column = NSStackView(views: [heading] + page)
         self.column = column
         column.orientation = .vertical
@@ -1632,6 +1691,58 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         count()
         // Now, the hero and the record follow the agents while the window is up.
         tick = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.follow() }
+    }
+
+    /// The latest site, in the last week, whose sign-in page stopped an agent and isn't an account yet:
+    /// Sign In adds it and opens that page, so an account is added when an agent needs it.
+    private func latestWall() -> (host: String, address: String)? {
+        let listed = knownSites(), week = Date().timeIntervalSince1970 - 7 * 86400
+        return Habits.sites().filter { seen in
+            seen.walled > week && !passed.contains(seen.host)
+                && !listed.contains { site in URL(string: "https://\(seen.host)/").map(site.owns) == true }
+        }.max { $0.walled < $1.walled }.map { ($0.host, $0.address) }
+    }
+
+    private func stopped() -> NSView? {
+        guard let wall = latestWall() else { return nil }
+        shownWall = wall.host
+        let dot = Fill(ink, radius: 3)
+        NSLayoutConstraint.activate([dot.widthAnchor.constraint(equalToConstant: 6), dot.heightAnchor.constraint(equalToConstant: 6)])
+        let label = NSTextField(labelWithString: "An agent was stopped at \(wall.host)'s sign-in")
+        label.font = .systemFont(ofSize: 13, weight: .medium)
+        label.lineBreakMode = .byTruncatingMiddle
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let note = quiet("Sign in once and agents can use it.")
+        note.lineBreakMode = .byTruncatingTail
+        note.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let later = Pill("Not Now", target: nil, action: nil), sign = Pill("Sign In", target: nil, action: nil)
+        sign.solid = true
+        later.act = { [weak self] in
+            self?.passed.insert(wall.host)
+            self?.showList()
+        }
+        sign.act = { [weak self, weak sign] in
+            guard let self else { return }
+            sign?.isEnabled = false
+            note.stringValue = "Finding its sign-in page…"
+            let file = self.file.resolvingSymlinksInPath()
+            LoginPage.find(wall.address) { found in
+                do {
+                    try self.added(account(link: found.link, name: found.name, site: found.site, file: file).get(), file) {}
+                } catch {
+                    sign?.isEnabled = true
+                    note.stringValue = (error as? UmbraError)?.message ?? error.localizedDescription
+                }
+            }
+        }
+        let gap = NSView()
+        gap.setContentHuggingPriority(.init(1), for: .horizontal)
+        let banner = NSStackView(views: [dot, label, note, gap, later, sign])
+        banner.alignment = .centerY
+        banner.spacing = 8
+        banner.setCustomSpacing(10, after: dot)
+        banner.edgeInsets = NSEdgeInsets(top: 10, left: 14, bottom: 10, right: 10)
+        return group(banner)
     }
 
     /// Home's Accounts card: every site, what needs the person first, Add Account, and the file.
@@ -1712,6 +1823,10 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         sidebar?.show(liveStatus(SignInWindow.engine))
         switch section {
         case .home:
+            if Habits.changed != habitsMark, !(window.contentView?.subviews.contains { $0 is Overlay } ?? false) {
+                habitsMark = Habits.changed
+                if latestWall()?.host != shownWall { return showList() }  // an agent met another sign-in page
+            }
             narrate()
             if let now = nowHolder {
                 now.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -2058,9 +2173,16 @@ let ink = tone(0x5a4fc0, 0x8178dc)
 /// A capsule button: ink on the page when it is the thing to do next, a quiet outline otherwise.
 final class Pill: NSButton {
     var prominent = false { didSet { style() } }
+    /// The page's own white (black in light), for the thing to do next where ink would be the only color.
+    var solid = false { didSet { style() } }
     override var title: String { didSet { style() } }
 
-    convenience init(_ title: String, target: AnyObject?, action: Selector) {
+    /// What a click does, for a pill made without a target.
+    var act: (() -> Void)? {
+        didSet { (target, action) = (self, #selector(click)) }
+    }
+
+    convenience init(_ title: String, target: AnyObject?, action: Selector?) {
         self.init(title: title, target: target, action: action)
         isBordered = false
         wantsLayer = true
@@ -2070,8 +2192,8 @@ final class Pill: NSButton {
 
     private func style() {
         attributedTitle = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium),
-            .foregroundColor: prominent ? NSColor.white : NSColor.labelColor])
-        contentTintColor = prominent ? .white : .labelColor
+            .foregroundColor: prominent ? NSColor.white : solid ? night : NSColor.labelColor])
+        contentTintColor = prominent ? .white : solid ? night : .labelColor
         needsDisplay = true
     }
 
@@ -2079,10 +2201,152 @@ final class Pill: NSButton {
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
         layer?.cornerRadius = bounds.height / 2
-        let fill = prominent ? ink : NSColor.labelColor.withAlphaComponent(0.06)
-        layer?.backgroundColor = (isHighlighted ? fill.withAlphaComponent(prominent ? 0.75 : 0.12) : fill).cgColor
-        layer?.borderWidth = prominent ? 0 : 1 / (window?.backingScaleFactor ?? 2)
+        let fill = prominent ? ink : solid ? NSColor.labelColor : NSColor.labelColor.withAlphaComponent(0.06)
+        layer?.backgroundColor = (isHighlighted ? fill.withAlphaComponent(prominent || solid ? 0.75 : 0.12) : fill).cgColor
+        layer?.borderWidth = prominent || solid ? 0 : 1 / (window?.backingScaleFactor ?? 2)
         layer?.borderColor = NSColor.separatorColor.cgColor
+    }
+
+    @objc private func click() { act?() }
+}
+
+/// A card over the window's page, in its theme, where AppKit would put a sheet: the page dims and
+/// takes no clicks until it goes. The list rebuilds its page as agents work, so the card follows the
+/// window's content view instead of holding on to one.
+final class Overlay: NSView {
+    var dismiss: () -> Void = {}
+    private let card: NSView
+    private weak var focus: NSView?
+    private var watch: NSKeyValueObservation?
+    private var closing: NSObjectProtocol?
+
+    init(_ content: NSView, label: String) {
+        let box = Fill(tone(0xffffff, 0x050507), radius: 14)  // the page's own black
+        box.border = true
+        box.setAccessibilityElement(true)
+        box.setAccessibilityRole(.group)
+        box.setAccessibilityLabel(label)
+        box.addSubview(content)
+        content.translatesAutoresizingMaskIntoConstraints = false
+        card = box
+        super.init(frame: .zero)
+        wantsLayer = true
+        addSubview(box)
+        box.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([content.leadingAnchor.constraint(equalTo: box.leadingAnchor), content.trailingAnchor.constraint(equalTo: box.trailingAnchor),
+                                     content.topAnchor.constraint(equalTo: box.topAnchor), content.bottomAnchor.constraint(equalTo: box.bottomAnchor),
+                                     box.centerXAnchor.constraint(equalTo: centerXAnchor),
+                                     box.topAnchor.constraint(equalTo: centerYAnchor, constant: -180)])  // grows down as its words change, never jumping
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(in window: NSWindow, focus: NSView) {
+        self.focus = focus
+        attach(window)
+        watch = window.observe(\.contentView) { [weak self] window, _ in self?.attach(window) }
+        closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in self?.close() }
+        fade(to: 1)
+    }
+
+    func close() {
+        guard watch != nil else { return }
+        watch = nil
+        closing.map(NotificationCenter.default.removeObserver)
+        dismiss()
+        fade(to: 0) { self.removeFromSuperview() }
+    }
+
+    private func attach(_ window: NSWindow) {
+        guard let page = window.contentView, superview !== page else { return }
+        translatesAutoresizingMaskIntoConstraints = false
+        page.addSubview(self)
+        NSLayoutConstraint.activate([leadingAnchor.constraint(equalTo: page.leadingAnchor), trailingAnchor.constraint(equalTo: page.trailingAnchor),
+                                     topAnchor.constraint(equalTo: page.topAnchor), bottomAnchor.constraint(equalTo: page.bottomAnchor)])
+        window.makeFirstResponder(focus)
+    }
+
+    private func fade(to alpha: CGFloat, then done: @escaping () -> Void = {}) {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { alphaValue = alpha; return done() }
+        if alpha > 0 { alphaValue = 0 }
+        NSAnimationContext.runAnimationGroup({ $0.duration = 0.18; animator().alphaValue = alpha }, completionHandler: done)
+    }
+
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func cancelOperation(_ sender: Any?) { close() }
+    override func mouseDown(with event: NSEvent) {
+        if !card.frame.contains(convert(event.locationInWindow, from: nil)) { close() }
+    }
+    override func scrollWheel(with event: NSEvent) {}
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() { layer?.backgroundColor = night.withAlphaComponent(0.8).cgColor }
+}
+
+/// A text field in the window's theme: a quiet well with a hairline edge that takes the accent while typing.
+final class Entry: NSView, NSTextFieldDelegate {
+    let text = Field(string: "")
+    var changed: () -> Void = {}
+    var returned: () -> Void = {}
+    var escaped: () -> Void = {}
+    private var editing = false { didSet { needsDisplay = true } }
+
+    final class Field: NSTextField {
+        var editing: (Bool) -> Void = { _ in }
+        override func becomeFirstResponder() -> Bool {
+            let ok = super.becomeFirstResponder()
+            if ok { editing(true) }
+            (currentEditor() as? NSTextView)?.insertionPointColor = ink  // not the system's blue
+            return ok
+        }
+        override func textDidEndEditing(_ notification: Notification) {
+            super.textDidEndEditing(notification)
+            editing(false)
+        }
+    }
+
+    init(_ placeholder: String) {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.cornerCurve = .continuous
+        text.isBordered = false
+        text.drawsBackground = false
+        text.focusRingType = .none
+        text.font = .systemFont(ofSize: 13)
+        text.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.foregroundColor: NSColor.tertiaryLabelColor, .font: NSFont.systemFont(ofSize: 13)])
+        text.cell?.isScrollable = true
+        text.cell?.wraps = false
+        text.editing = { [weak self] in self?.editing = $0 }
+        text.delegate = self
+        addSubview(text)
+        text.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([text.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10), text.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+                                     text.centerYAnchor.constraint(equalTo: centerYAnchor), heightAnchor.constraint(equalToConstant: 32)])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func focus() {
+        window?.makeFirstResponder(text)
+        text.currentEditor()?.selectedRange = NSRange(location: text.stringValue.utf16.count, length: 0)
+    }
+
+    func controlTextDidChange(_ notification: Notification) { changed() }
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+        switch command {
+        case #selector(NSResponder.insertNewline(_:)): returned()
+        case #selector(NSResponder.cancelOperation(_:)): escaped()
+        default: return false
+        }
+        return true
+    }
+
+    override func mouseDown(with event: NSEvent) { focus() }
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() {
+        layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(editing ? 0.06 : 0.04).cgColor
+        layer?.borderWidth = editing ? 1 : 1 / (window?.backingScaleFactor ?? 2)
+        layer?.borderColor = (editing ? ink : NSColor.separatorColor).cgColor
     }
 }
 
@@ -2151,7 +2415,9 @@ func signInCommands() -> [Command] {
             }
             // An account being added may be named by its address or a well-known name: find its login page first.
             guard args.string("save") != nil, names.count == 1 else { return go(names, nil) }
-            LoginPage.find(names[0]) { go([$0.link], $0.site) }
+            // A listed site's name means that site, which --save refuses: never a bare name to look up on the web.
+            if ((try? readSites(file)) ?? []).contains(where: { $0.name.caseInsensitiveCompare(names[0]) == .orderedSame }) { return go(names, nil) }
+            LoginPage.find(names[0], used: Habits.sites().sorted { $0.uses > $1.uses }.map(\.address), still: active) { go([$0.link], $0.site) }
         },
         Command(name: "sign-out", help: "Remove a site's cookies from this profile, so its next sign-in starts fresh. The person's sign-in is gone afterwards: ask them first.",
                 params: [Param(name: "site", kind: .string, help: "A site name from the sites file, or a domain", required: true, positional: true)],
