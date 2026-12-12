@@ -18,7 +18,6 @@ as when an idle daemon has exited between two runs.
 Needs the network. Sites change and go down: a failure to set up an errand is reported as `setup
 failed`, not as the compiler's. The account data these errands make is test data on practice sites.
 """
-import fcntl
 import json, secrets, sys, time, urllib.error, urllib.request
 from http.cookiejar import CookieJar
 from pathlib import Path
@@ -550,20 +549,6 @@ ERRANDS = {f.__name__.replace('_', '-'): f for f in [quotes, httpbin, parabank, 
                                                      axshop, saucedemo]}
 
 
-def stopped(lane, wait=8):
-    """Waits for the profile's daemon to let go of its cookie store, as it exits."""
-    with open(SUPPORT / f'store-{lane.profile}.lock', 'a') as f:
-        end = time.monotonic() + wait
-        while True:
-            try:
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                return fcntl.flock(f, fcntl.LOCK_UN)
-            except BlockingIOError:
-                if time.monotonic() > end:
-                    raise
-                time.sleep(0.1)
-
-
 def one(lane, key):
     e = ERRANDS[key]()
     s = Session(lane)
@@ -623,7 +608,7 @@ def one(lane, key):
     sites = Path(lane.env['UMBRA_SITES'])
     sites.write_text(json.dumps([{'name': d, 'domain': d, 'login': f'https://{d}/umbra-bench-no-login', 'keepSession': True} for d in DOMAINS]))
     lane.umbra('stop')
-    stopped(lane)  # the daemon reads the sites file after it answers `stop`
+    lane.stopped()  # the daemon reads the sites file after it answers `stop`
     sites.write_text('[]')
     s.u('open', program['origin'] + '/')  # the new daemon has no tabs
     runs.append(attempt('after a daemon restart'))

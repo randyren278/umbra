@@ -1,5 +1,6 @@
 """A throwaway Umbra profile and the fixture site, for the compile harness: everything they make is
 deleted on exit (AGENTS.md rule 1). `with Lane() as lane: lane.umbra('open', lane.base + '/p1/profile')`."""
+import fcntl
 import hashlib, json, os, secrets, shutil, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 
@@ -59,8 +60,23 @@ class Lane:
             time.sleep(0.05)
         return self.ledger()
 
+    def stopped(self, wait=8):
+        """Waits for the daemon to let go of its cookie store: it answers `stop` first, then writes its
+        cookies, which would make a store deleted before that again."""
+        with open(SUPPORT / f'store-{self.profile}.lock', 'a') as f:
+            end = time.monotonic() + wait
+            while True:
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    return fcntl.flock(f, fcntl.LOCK_UN)
+                except BlockingIOError:
+                    if time.monotonic() > end:
+                        raise
+                    time.sleep(0.1)
+
     def close(self):
         subprocess.run([UMBRA, 'stop'], env=self.env, capture_output=True, timeout=20)
+        self.stopped()
         if self.site:
             self.site.kill()
             self.site.wait()
