@@ -26,6 +26,22 @@ def nav(h):
     return (h.req.headers.get('Accept') or '').startswith('text/html')
 
 
+# COMPILE_BULK=1 pads every page the way a real shop's are padded (a mega-menu, recommendations, a
+# footer: ~450 links), after its title, so an agent reading snapshots pays what it would on a real site.
+# Off by default: nothing else changes.
+CATEGORIES = ['Hair', 'Skin', 'Vacuums', 'Fans', 'Heaters', 'Purifiers', 'Lighting', 'Audio', 'Parts', 'Outlet']
+BULK = os.environ.get('COMPILE_BULK') == '1' and (
+    '<header><a href="/">Shop</a><input type="search" aria-label="Search the shop"><a href="/account">Account</a>'
+    + '<a href="/cart">Cart</a></header><nav aria-label="All products">'
+    + ''.join(f'<section><h2>{c}</h2>' + ''.join(f'<a href="/c/{c.lower()}/{i}">{c} model {i}</a>' for i in range(30)) + '</section>'
+              for c in CATEGORIES)
+    + '</nav><aside><h2>Recommended for you</h2>'
+    + ''.join(f'<article><a href="/p/{i}"><img alt="Product {i}">Product {i}</a><p>${99 + i}.99</p>'
+              f'<button>Add to cart</button></article>' for i in range(40))
+    + '</aside><footer>' + ''.join(f'<a href="/help/{i}">Help topic {i}</a>' for i in range(60))
+    + '<p>' + 'Free shipping on orders over $50. Returns within 30 days. ' * 20 + '</p></footer>')
+
+
 def add(path):
     """Registers a route with the harness delay and page log, skipped for /__ paths."""
     def register(fn):
@@ -33,6 +49,14 @@ def add(path):
             if not path.startswith('/__'):
                 LOG.append({'method': h.req.method, 'path': h.req.path, 'nav': nav(h), 't': time.monotonic()})
                 time.sleep(DELAY)
+            if BULK:
+                reply = h.reply
+
+                def padded(status=200, body=b'', *a, **k):
+                    if isinstance(body, str) and '</title>' in body:
+                        body = body.replace('</title>', '</title>' + BULK, 1)
+                    return reply(status, body, *a, **k)
+                h.reply = padded
             fn(h)
         srv.routes[path] = wrapped
         return fn

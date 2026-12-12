@@ -37,6 +37,7 @@ umbra run shop price-match --params '…' --commit                              
 | Pre-registered decision | **Build it** (P ≥ 5/6 and index ≤ 10) |
 | Heal after a redeploy (P1 token renamed, P5 endpoint moved) | 2/2 healed in ~0.39 s, written once; next run compiled again in 0.16–0.18 s |
 | A real model as the agent (Qwen 4, local), E1: browse vs compiled | 10.0 s, 15 turns, 35.7K tokens vs **3.3 s, 4 turns, 5.0K tokens**; 3/3 each |
+| Same, pages padded as a real shop's (~450 links, 21K-char snapshot) | 27.7 s, 21 turns, **554K tokens** vs **2.6 s, 4 turns, 5.1K tokens** (~10× faster, ~109× fewer tokens); 3/3 each |
 | Programs compiled from that agent's own sessions | **0/3 worked before the fix, 3/3 after** (see below) |
 | Whole test suite | 49/51 suites pass; the 2 failing are visible-window tests that fail identically on the base commit tonight (no window can show) |
 
@@ -57,9 +58,10 @@ the loop, not just fixtures.
   path, field or header, and a test enforces it). No real site has been compiled: AGENTS.md forbids
   touching the owner's profile, and tests visit only 127.0.0.1. The next proof is one real errand, run by
   you, on a site you're signed in to.
-- **On tiny pages a fast local model browses fast.** Qwen takes ~0.55 s a turn here, so browsing E1 costs
-  10 s, not minutes. The compiled arm is 3× faster and reads 7× fewer tokens; the gap should grow with
-  real page sizes (the Dyson errand: 63 commands, 23.6 min), but that is unmeasured.
+- **Page size decides the gap.** On the bare fixture a fast local model browses E1 in 10 s and the
+  compiled arm is 3× faster. With pages padded to a modest real-shop size, browsing takes 27.7 s and
+  554K tokens while the compiled arm stays at 2.6 s and 5K. The padding is synthetic; real pages and a
+  slower, smarter model (the Dyson errand: 63 commands, 23.6 min) should widen it further, unmeasured.
 - Custom-JavaScript signers (not WebCrypto), session-only CSRF cookies, and values the page transforms
   (other than numbers) are not compiled; the run fails and says why, and healing falls back to the browser
   only when no write was sent.

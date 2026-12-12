@@ -57,3 +57,50 @@ for lo, hi in bands:
     pre = med([q['prefill_tps'] for q in band if q['prefill_tps'] and q['input'] - q['cached'] >= 512])
     ttft = med([q['ttft_s'] for q in band])
     print(f"| {lo // 1000}K–{hi // 1000}K | {len(band)} | {round(dec, 1) if dec else '-'} | {round(pre) if pre else '-'} | {ttft:.2f} s |")
+
+
+def behaviour(name):
+    """How an attempt spent its turns: exploring, editing, verifying."""
+    path = HERE / 'runs' / f'{name}.jsonl'
+    if not path.exists():
+        return None
+    start, first_edit, explore, verify, edits, other = None, None, 0, 0, 0, 0
+    for line in path.open():
+        e = json.loads(line)
+        if e['type'] == 'session':
+            start = e['timestamp']
+        if e['type'] == 'message_end' and e['message'].get('role') == 'assistant':
+            calls = [c for c in e['message'].get('content', []) if c.get('type') == 'toolCall']
+            if first_edit is None and any(c.get('name') in ('write', 'edit') for c in calls):
+                first_edit = e['message']['timestamp']
+        if e['type'] != 'tool_execution_start':
+            continue
+        tool, cmd = e['toolName'], e['args'].get('command', '')
+        if tool in ('write', 'edit'):
+            edits += 1
+        elif tool == 'read' or (tool == 'bash' and cmd.lstrip().split(' ')[0] in ('grep', 'sed', 'cat', 'ls', 'head', 'tail', 'find', 'wc', 'git', 'rg')):
+            explore += 1
+        elif tool == 'bash' and any(w in cmd for w in ('make ', 'test', 'harness.py', '.mjs')):
+            verify += 1
+        else:
+            other += 1
+    to_edit = None
+    if start and first_edit:
+        from datetime import datetime
+        to_edit = (first_edit / 1000 - datetime.fromisoformat(start.replace('Z', '+00:00')).timestamp()) / 60
+    return to_edit, explore, edits, verify, other
+
+
+print('\n## How it worked\n')
+print('Tool calls by purpose: explore (read, grep, sed, ls, git…), edit (write, edit), verify (builds, tests, the harness), other (probes and')
+print('debug scripts). Thinking share is reasoning tokens over all output tokens. "Began its first edit" is when the reply holding the first write or edit started streaming.\n')
+print('| Attempt | Began its first edit at | Explore | Edit | Verify | Other | Thinking share | Output tok per turn |')
+print('|---|---|---|---|---|---|---|---|')
+for r in attempts:
+    b = behaviour(r['attempt'])
+    if not b:
+        continue
+    to_edit, explore, edits, verify, other = b
+    share = r['usage']['reasoning'] / r['usage']['output'] if r['usage']['output'] else 0
+    print(f"| {r['attempt']} | {f'{to_edit:.1f} min' if to_edit is not None else '-'} | {explore} | {edits} | {verify} | {other} | "
+          f"{share:.0%} | {round(r['usage']['output'] / max(r['turns'], 1))} |")

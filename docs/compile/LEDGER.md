@@ -219,3 +219,20 @@ knowledge; then Umbra compiles the session and runs it in a fresh daemon with an
   of 3+ characters once both are trimmed, lowercased and whitespace-collapsed fails the compile, naming
   the field, never the value. Review: an error on a refused try the compiler drops goes with it; path
   segments are not audited (a typed value the page puts transformed into a URL path still bakes in).
+
+### Page size: the agent arms on padded pages
+
+`agent_arm.py --repeats 3 --bulk`: the same errand with every page padded the way a real shop's are
+(`COMPILE_BULK=1`: a mega-menu, 40 recommendations, a footer; ~450 links; an interactive snapshot of 21K
+characters instead of 112). Off by default; the fixture tests pass with and without it.
+
+| E1, Qwen as the agent | plain pages | padded pages |
+|---|---|---|
+| browse: wall (median, range) | 10.0 s | 27.7 s (16.2–72.8) |
+| browse: turns / tokens processed / peak context | 15 / 35.7K / 4.0K | 21 / 554K / 32.5K |
+| compiled: wall | 3.3 s | 2.6 s |
+| compiled: turns / tokens processed | 4 / 5.0K | 4 / 5.1K |
+
+All 12 runs succeeded. The compiled arm does not see the pages, so its cost does not move; browsing
+grows with every snapshot. On padded pages the compiled agent is ~10× faster in wall time and reads
+~109× fewer tokens. Real pages are often larger than this padding; the gap is a floor, not a ceiling.

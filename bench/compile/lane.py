@@ -22,7 +22,7 @@ class Lane:
                     'UMBRA_CHECK': '1', 'UMBRA_NOTIFY': 'log', 'UMBRA_UPDATES': 'off', 'UMBRA_WELCOME': '0',
                     'UMBRA_SITES': str(Path(self.agents) / 'no-sites.json')}
         self.site = subprocess.Popen([sys.executable, str(HERE / 'site.py')], stdout=subprocess.PIPE, text=True,
-                                     env={**os.environ, 'COMPILE_DELAY_MS': str(delay_ms)})
+                                     env={**os.environ, 'COMPILE_DELAY_MS': str(delay_ms)})  # COMPILE_BULK passes through
         self.base = self.site.stdout.readline().strip()
 
     def __enter__(self):

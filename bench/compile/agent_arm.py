@@ -1,7 +1,9 @@
 """The errand done by a real model as the agent: the local Qwen 4 through pi, with only a shell and the
 `umbra` CLI of this worktree's build, on the fixture shop (50 ms per request).
 
-    python3 bench/compile/agent_arm.py [--repeats N] [--arms browse,compiled] [--out DIR]
+    python3 bench/compile/agent_arm.py [--repeats N] [--arms browse,compiled] [--bulk] [--out DIR]
+
+--bulk pads every page as a real shop's are (site.py, COMPILE_BULK): ~450 links, a 21K-character snapshot.
 
 - browse: the agent is told what Umbra's browser commands are and does the errand in a tab.
 - compiled: the same request, and the agent is told compiled programs exist (`umbra programs`,
@@ -122,6 +124,9 @@ def main():
     arms = (a[a.index('--arms') + 1] if '--arms' in a else 'browse,compiled').split(',')
     out = Path(a[a.index('--out') + 1]) if '--out' in a else REPO / 'docs/evaluation/compile'
     out.mkdir(parents=True, exist_ok=True)
+    bulk = '--bulk' in a
+    if bulk:
+        os.environ['COMPILE_BULK'] = '1'
     results = []
     with Lane() as lane:
         lane.umbra('open', lane.base + '/login', '--tab', 'w')
@@ -136,7 +141,8 @@ def main():
                 r = one(arm, lane, n)
                 results.append(r)
                 print(json.dumps({k: r[k] for k in ('arm', 'n', 'success', 'wall_s', 'turns', 'umbra_calls', 'model_s', 'learned')}), flush=True)
-    (out / ('agent_arm.json' if arms == ['browse', 'compiled'] else f"agent_arm_{'_'.join(arms)}.json")).write_text(json.dumps(results, indent=1))
+    name = 'agent_arm' + ('' if arms == ['browse', 'compiled'] else '_' + '_'.join(arms)) + ('_bulk' if bulk else '')
+    (out / f'{name}.json').write_text(json.dumps(results, indent=1))
     for arm in arms:
         rs = [r for r in results if r['arm'] == arm]
         med = lambda k: statistics.median(r[k] for r in rs)

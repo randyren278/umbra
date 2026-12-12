@@ -1,0 +1,200 @@
+[
+ {
+  "arm": "browse",
+  "n": 0,
+  "success": true,
+  "learned": null,
+  "claims": 1,
+  "wall_s": 16.2,
+  "timed_out": false,
+  "umbra_calls": 35,
+  "shell_calls": 13,
+  "answer": "Done. I looked up order DY-1042 (randy@example.com \u2192 order #7311, Airwrap at $649.99), started the price match claim on /claim?order=7311, entered the competitor URL (https://other.example/aw) and price (459.00), agreed to the terms, and submitted.\n\n**Result: Claim ID 2, refund $190.99** (649.99 \u2212 459.00, as confirmed on the confirmation page: \"Claim 2: refund 190.99\").",
+  "turns": 14,
+  "tools": {
+   "bash": 13
+  },
+  "tool_errors": 1,
+  "guard_blocks": 0,
+  "usage": {
+   "input": 23002,
+   "output": 1144,
+   "cacheRead": 141472,
+   "reasoning": 260
+  },
+  "peak_context": 24594,
+  "model_s": 14.5,
+  "tool_s": 1.5,
+  "stop": "stop",
+  "requests": 13,
+  "decode_tps_median": 196.4,
+  "prefill_tps_median": 2561.3,
+  "ttft_s_median": 0.4,
+  "cache_hit": 0.861
+ },
+ {
+  "arm": "compiled",
+  "n": 0,
+  "success": true,
+  "learned": null,
+  "claims": 1,
+  "wall_s": 3.9,
+  "timed_out": false,
+  "umbra_calls": 6,
+  "shell_calls": 5,
+  "answer": "Done \u2014 the compiled `price-match` program handled the whole claim in one committed run (5 requests, order looked up, terms agreed, submitted).\n\n- **Claim id:** 3\n- **Refund:** 190.99",
+  "turns": 6,
+  "tools": {
+   "bash": 5
+  },
+  "tool_errors": 1,
+  "guard_blocks": 0,
+  "usage": {
+   "input": 2230,
+   "output": 478,
+   "cacheRead": 10432,
+   "reasoning": 96
+  },
+  "peak_context": 3304,
+  "model_s": 3.1,
+  "tool_s": 0.6,
+  "stop": "stop",
+  "requests": 5,
+  "decode_tps_median": 260.25,
+  "prefill_tps_median": 2900.3,
+  "ttft_s_median": 0.1,
+  "cache_hit": 0.841
+ },
+ {
+  "arm": "browse",
+  "n": 1,
+  "success": true,
+  "learned": null,
+  "claims": 1,
+  "wall_s": 27.7,
+  "timed_out": false,
+  "umbra_calls": 39,
+  "shell_calls": 21,
+  "answer": ". Found the order via `/orders/lookup` with `DY-1042` + `randy@example.com` \u2192 order #7311, Airwrap, paid **$649.99**\n2. Opened `/claim?order=7311`, clicked **Start claim**\n3. Step 2: entered competitor URL `https://other.example/aw` and price `459.00`, clicked **Next**\n4. Step 3: ticked the terms checkbox and clicked **Submit**\n\n**Result:**\n- **Claim ID: 4**\n- **Refund: $190.99** (649.99 \u2212 459.00)",
+  "turns": 21,
+  "tools": {
+   "bash": 21
+  },
+  "tool_errors": 0,
+  "guard_blocks": 0,
+  "usage": {
+   "input": 29345,
+   "output": 2555,
+   "cacheRead": 524864,
+   "reasoning": 766
+  },
+  "peak_context": 32508,
+  "model_s": 25.9,
+  "tool_s": 1.7,
+  "stop": "stop",
+  "requests": 20,
+  "decode_tps_median": 181.55,
+  "prefill_tps_median": 2363.4,
+  "ttft_s_median": 0.2,
+  "cache_hit": 0.947
+ },
+ {
+  "arm": "compiled",
+  "n": 1,
+  "success": true,
+  "learned": null,
+  "claims": 1,
+  "wall_s": 2.6,
+  "timed_out": false,
+  "umbra_calls": 3,
+  "shell_calls": 3,
+  "answer": "Done. The price match claim for order DY-1042 was filed via the compiled program (terms agreed and submitted):\n\n- **Claim ID:** 5\n- **Refund:** 190.99",
+  "turns": 4,
+  "tools": {
+   "bash": 3
+  },
+  "tool_errors": 0,
+  "guard_blocks": 0,
+  "usage": {
+   "input": 294,
+   "output": 337,
+   "cacheRead": 4800,
+   "reasoning": 65
+  },
+  "peak_context": 1596,
+  "model_s": 1.9,
+  "tool_s": 0.5,
+  "stop": "stop",
+  "requests": 4,
+  "decode_tps_median": 237.5,
+  "prefill_tps_median": null,
+  "ttft_s_median": 0.1,
+  "cache_hit": 0.942
+ },
+ {
+  "arm": "browse",
+  "n": 2,
+  "success": true,
+  "learned": null,
+  "claims": 1,
+  "wall_s": 72.8,
+  "timed_out": false,
+  "umbra_calls": 60,
+  "shell_calls": 28,
+  "answer": "ic id, not the order number.\n2. Looked up order **DY-1042** (randy@example.com) via `/orders/lookup` \u2192 order **#7311**, Airwrap at **649.99**.\n3. Ran the claim at `/claim?order=7311`: Start claim \u2192 competitor URL `https://other.example/aw` + price `459.00` \u2192 ticked \"agree\" \u2192 Submit.\n\n**Result:**\n- **Claim ID: 6**\n- **Refund: $190.99** (649.99 \u2212 459.00, the price difference, as the policy promises)",
+  "turns": 25,
+  "tools": {
+   "bash": 28
+  },
+  "tool_errors": 3,
+  "guard_blocks": 0,
+  "usage": {
+   "input": 29923,
+   "output": 4408,
+   "cacheRead": 651680,
+   "reasoning": 1855
+  },
+  "peak_context": 34833,
+  "model_s": 39.6,
+  "tool_s": 33.3,
+  "stop": "stop",
+  "requests": 25,
+  "decode_tps_median": 169.6,
+  "prefill_tps_median": 2321.5,
+  "ttft_s_median": 0.1,
+  "cache_hit": 0.956
+ },
+ {
+  "arm": "compiled",
+  "n": 2,
+  "success": true,
+  "learned": null,
+  "claims": 1,
+  "wall_s": 2.2,
+  "timed_out": false,
+  "umbra_calls": 3,
+  "shell_calls": 3,
+  "answer": "Done \u2014 the compiled `price-match` program handled it (dry run first, then committed):\n\n- **Claim id:** 7\n- **Refund:** 190.99",
+  "turns": 4,
+  "tools": {
+   "bash": 3
+  },
+  "tool_errors": 0,
+  "guard_blocks": 0,
+  "usage": {
+   "input": 271,
+   "output": 281,
+   "cacheRead": 4672,
+   "reasoning": 54
+  },
+  "peak_context": 1540,
+  "model_s": 1.4,
+  "tool_s": 0.5,
+  "stop": "stop",
+  "requests": 4,
+  "decode_tps_median": 304.9,
+  "prefill_tps_median": null,
+  "ttft_s_median": 0.05,
+  "cache_hit": 0.945
+ }
+]
