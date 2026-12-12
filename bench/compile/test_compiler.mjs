@@ -313,6 +313,27 @@ test('a refused write a later step depends on stays, with its own status expecte
   assert.deepEqual(program.steps.map(x => x.id), ['w0', 'w1']);
 });
 
+test('a typed value the page transformed is refused, never baked in', () => {
+  // The page uppercases the code and collapses the street's spacing before sending: neither is the text
+  // typed, so neither can be a param, and a constant would send the old values forever.
+  const save = req('w1', 'POST', '/api/address', { body: json({ code: 'DY-1042', street: '12 main st', note: 'ok' }), response: '{}' });
+  const r = compileProgram(structuredClone({ site: 's', origin: O, events: [
+    input('code', 'dy-1042'), input('street', '12  Main St'), save] }));
+  assert.equal(r.ok, false);
+  const fields = r.errors.map(e => e.field).sort();
+  assert.deepEqual(fields, ['code', 'street']);
+  for (const e of r.errors) {
+    assert.ok(/typed/.test(e.reason), e.reason);
+    assert.ok(!e.reason.includes('dy-1042') && !e.reason.includes('Main'), 'the reason names fields, not what was typed');
+  }
+});
+
+test('short or unrelated typed values do not trip the audit', () => {
+  const save = req('w1', 'POST', '/api/order', { body: json({ size: 'M', mode: 'Express', qty: 3 }), response: '{}' });
+  const program = compiled({ site: 's', origin: O, events: [input('size', 'm'), input('qty', '3'), input('search', 'express shipping'), save] });
+  assert.deepEqual(leaf(step(program, 'POST', 'api/order').body, 'mode'), { const: 'Express' });
+});
+
 test('the compiler knows nothing of the fixture', () => {
   for (const word of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'authenticity_token', 'X-Sig', 'X-CSRF', 'wizard', 'SIGNING_KEY', 'graphql', 'claim'])
     assert.ok(!js.toLowerCase().includes(word.toLowerCase()), `compileJS mentions ${word}`);
