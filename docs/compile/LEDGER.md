@@ -168,3 +168,13 @@ ledger. The compiled arm's program was recorded beforehand from the scripted err
   goldens and route tests pass outside the sandbox.
 - Its debugging habit was a cost: 56 bash calls, many short probes of the sandbox (a profile named
   `lane-…` was refused; `test-…` was not) before it settled.
+- Leak: one of its sandbox probes started a daemon under `test-151676c0` and never cleaned it (4 support
+  files, no WebKit store). Found and removed by the orchestrator. The run harness cleans only the lane's
+  own `qwen-` profile; a profile the model names itself is its own to clean, and it forgot once.
+
+### The whole suite after T8 and T6
+
+`tests/run.sh`: 49 of 51 suites pass. `test_daemon.py` (27 sign-in window and handoff tests) and
+`test_update.py` (2 accounts-window tests) fail because no window can show tonight; the same tests fail
+identically at the base commit 65fa983 in a scratch worktree ("the sign-in window never showed"), so
+they are environmental, not regressions. Visible-window tests need a run with the screen unlocked.
