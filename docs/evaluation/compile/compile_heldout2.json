@@ -1,0 +1,101 @@
+[
+ {
+  "errand": "g1",
+  "params": [
+   "nickname"
+  ],
+  "steps": [
+   "POST /api/g1/settings body.nickname=param header.Content-Type=const header.X-XSRF-TOKEN=cookie"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.124,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "g1",
+    "nickname": "grace"
+   }
+  ],
+  "outcome": "scored"
+ },
+ {
+  "errand": "g2",
+  "params": [
+   "title"
+  ],
+  "steps": [
+   "GET /api/g2/doc ",
+   "PUT /api/g2/doc body.title=param header.Content-Type=const header.If-Match=from"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.182,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "g2",
+    "title": "Held-out site"
+   }
+  ],
+  "outcome": "scored"
+ },
+ {
+  "errand": "g3",
+  "params": [
+   "text"
+  ],
+  "steps": [
+   "GET /g3/notes ",
+   "POST /graphql body.operationName=const body.query=from header.Content-Type=const",
+   "POST /graphql body.operationName=const body.query=from body.variables.board=from body.variables.text=param header.Content-Type=const"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.242,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "g3",
+    "text": "milk and batteries"
+   }
+  ],
+  "outcome": "scored"
+ },
+ {
+  "errand": "g4",
+  "params": [
+   "event",
+   "guests"
+  ],
+  "steps": [
+   "GET /g4/rsvp/form query.event=param",
+   "POST /g4/rsvp body.authenticity_token=from body.event=param body.guests=param"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.186,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "g4",
+    "event": "retro",
+    "guests": 3
+   }
+  ],
+  "outcome": "scored"
+ },
+ {
+  "errand": "g5",
+  "outcome": "refused",
+  "why": "{\"error\":{\"code\":4,\"errors\":[{\"field\":\"X-Signature\",\"reason\":\"signing key not found in any of the site's scripts\",\"step\":\"2i9fo4kba4iq3\"}],\"message\":\"compile failed:\\n2i9fo4kba4iq3 X-Signature: signing key not found in any of the site's scripts\"}}"
+ }
+]

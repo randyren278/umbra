@@ -65,6 +65,15 @@ let captureJS = #"""
     else if (h && typeof h === 'object') for (const k of Object.keys(h)) out[k] = String(h[k]);
     return out;
   };
+  // Response headers as recorded, lowercased; set-cookie never leaves the page (AGENTS.md rule 6).
+  const respHeaders = pairs => {
+    const out = {};
+    for (const [k, v] of pairs) {
+      const name = String(k).toLowerCase();
+      if (name !== 'set-cookie') out[name] = String(v);
+    }
+    return out;
+  };
   const bodyOf = body => {
     if (body instanceof URLSearchParams || body instanceof FormData) {
       const pairs = [];
@@ -100,7 +109,7 @@ let captureJS = #"""
       flushTyped(t0);
       return fetch0.apply(this, arguments).then(response => {
         response.clone().text().then(text => post({kind: 'request', id, via: 'fetch', status: response.status,
-          response: text.slice(0, 262144), t: t0, ...prepared})).catch(() => {});
+          response: text.slice(0, 262144), responseHeaders: respHeaders(response.headers), t: t0, ...prepared})).catch(() => {});
         return response;
       });
     } catch { return fetch0.apply(this, arguments); }
@@ -129,9 +138,16 @@ let captureJS = #"""
       const t0 = Date.now(), id = nextId();
       const prepared = describe(xhr.method, xhr.url, xhr.headers, bodyOf(typeof body === 'string' ? body : null), cookieMap());
       flushTyped(t0);
-      this.addEventListener('loadend', () => post({kind: 'request', id, via: 'xhr', status: this.status,
-        response: this.responseType === '' || this.responseType === 'text' ? String(this.responseText || '').slice(0, 262144) : null,
-        t: t0, ...prepared}));
+      this.addEventListener('loadend', () => {
+        const pairs = [];
+        for (const line of String(this.getAllResponseHeaders() || '').split('\r\n')) {
+          const i = line.indexOf(':');
+          if (i > 0) pairs.push([line.slice(0, i), line.slice(i + 1)]);
+        }
+        post({kind: 'request', id, via: 'xhr', status: this.status,
+          response: this.responseType === '' || this.responseType === 'text' ? String(this.responseText || '').slice(0, 262144) : null,
+          responseHeaders: respHeaders(pairs), t: t0, ...prepared});
+      });
     } catch {}
     return send0.apply(this, arguments);
   };

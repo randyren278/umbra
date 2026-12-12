@@ -5,7 +5,8 @@
 //   {site, origin, events: [...]}, each event one of
 //   {kind: 'request', id, via: 'fetch'|'xhr'|'form'|'document', method, url, headers: {name: value},
 //    body: null | {type: 'json', value} | {type: 'form', pairs: [[name, value], ...]} | {type: 'text', value},
-//    status, response: string|null, t}
+//    status, response: string|null, responseHeaders: {lowercased name: value}, t}
+//   responseHeaders never holds set-cookie: a cookie value never leaves the page.
 //   {kind: 'input', field, value, t}            a value an Umbra command typed, selected or checked
 //   {kind: 'crypto', op: 'importKey', key, bytes, t}  bytes: the key as text (UTF-8)
 //   {kind: 'crypto', op: 'sign', key, algorithm, data, signature, t}  data as text, signature lowercase hex
@@ -22,7 +23,7 @@
 //   step takes a value from. Steps keep capture order; GETs nothing depends on are dropped.
 // binding = {param: NAME} | {const: VALUE} | {cookie: NAME} | {now: 's'|'ms'} | {uuid: true}
 //         | {from: STEP_ID, json: [path...]} | {from: STEP_ID, html: {tag: 'input'|'meta', name: NAME}}
-//         | {from: STEP_ID, around: {before, after}}   each may carry prefix: '<scheme> ' when the
+//         | {from: STEP_ID, around: {before, after}} | {from: STEP_ID, header: NAME}  each may carry prefix: '<scheme> ' when the
 //         value sent was '<scheme> <token>' and only the token has provenance
 //         | {sign: {algorithm, encoding: 'hex', key: {script: URL_PATH, before, after}, data: [part]}}
 //   sign data parts: {text: '...'} | {ref: 'method'} | {ref: 'path'} | {ref: 'body'} | {ref: 'header', name}
@@ -373,6 +374,69 @@ test('short or unrelated typed values do not trip the audit', () => {
   const save = req('w1', 'POST', '/api/order', { body: json({ size: 'M', mode: 'Express', qty: 3 }), response: '{}' });
   const program = compiled({ site: 's', origin: O, events: [input('size', 'm'), input('qty', '3'), input('search', 'express shipping'), save] });
   assert.deepEqual(leaf(step(program, 'POST', 'api/order').body, 'mode'), { const: 'Express' });
+});
+
+// What the runner's fromValue would get from an answer, for asserting a binding reproduces its value.
+const applies = (answer, b) => {
+  if ('const' in b) return b.const;
+  if (b.json) { let n = answer; for (const seg of b.json) n = n[seg]; return String(n); }
+  if (b.html) {
+    for (const tag of answer.match(new RegExp('<' + b.html.tag + '\\b[^>]*>', 'gi')) || []) {
+      const m = tag.match(new RegExp('(?:^|\\s)' + b.html.name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s>]+))', 'i'));
+      if (m) return m[1] !== undefined ? m[1] : (m[2] !== undefined ? m[2] : m[3]);
+    }
+    return null;
+  }
+  if (b.around) {
+    const s = answer.indexOf(b.around.before);
+    if (s < 0) return null;
+    const e = answer.indexOf(b.around.after, s + b.around.before.length);
+    return e < 0 ? null : answer.slice(s + b.around.before.length, e);
+  }
+  throw new Error('not a from or const binding: ' + JSON.stringify(b));
+};
+
+test('an around whose context first occurs earlier is widened until it extracts the sent value', () => {
+  // Both calls carry the same `{operationName: '` context, so the first occurrence extracts the Me call.
+  const page = `<html><script>
+send({operationName: 'Me', v: 1});
+send({operationName: 'AddNote', v: 2});
+</script></html>`;
+  const doc = req('r1', 'GET', '/notes', { via: 'document', response: page });
+  const write = req('w1', 'POST', '/api/notes', { body: json({ operationName: 'AddNote', v: 2 }), response: '{"ok":true}' });
+  const p = compiled({ site: 's', origin: O, events: [doc, write] });
+  const b = leaf(step(p, 'POST', 'api/notes').body, 'operationName');
+  assert.equal(applies(page, b), 'AddNote', JSON.stringify(b));
+});
+
+test('an html candidate shadowed by an earlier input of the same name is not used', () => {
+  const SECRET = 'nv_9a8b7c6d5e4f';
+  const page = `<html><input name="note" value="wrong"><input name="note" value="${SECRET}"><p>end</p></html>`;
+  const doc = req('r1', 'GET', '/notes', { via: 'document', response: page });
+  const write = req('w1', 'POST', '/api/notes', { body: json({ note: SECRET }), response: '{"ok":true}' });
+  const p = compiled({ site: 's', origin: O, events: [doc, write] });
+  const b = leaf(step(p, 'POST', 'api/notes').body, 'note');
+  assert.ok(!('html' in b), 'the shadowed html binding was used: ' + JSON.stringify(b));
+  assert.equal(applies(page, b), SECRET, JSON.stringify(b));
+});
+
+test('an ETag response header the write sends back binds as a header binding', () => {
+  const ETAG = '"v2_9f8e7d6c5b4a"';
+  const doc = req('r1', 'GET', '/api/doc', { response: '<html><p>doc</p></html>', responseHeaders: { etag: ETAG } });
+  const write = req('w1', 'POST', '/api/doc', { headers: { 'If-Match': ETAG }, body: json({ note: 'ok' }), response: '{"ok": true}' });
+  const p = compiled({ site: 's', origin: O, events: [doc, write] });
+  const w = step(p, 'POST', 'api/doc');
+  assert.deepEqual(header(w, 'If-Match'), { from: 'r1', header: 'etag' });
+  assert.deepEqual(p.steps.map(s => s.id), ['r1', 'w1'], 'the write keeps its source step');
+});
+
+test('a set-cookie value in a recording never becomes a header binding', () => {
+  // A capture that wrongly held one is ignored: the cookie value never leaves the page.
+  const SECRET = 'sid_7c4a9e2f1b8d';
+  const doc = req('r1', 'GET', '/api/doc', { response: '{"ok":true}', responseHeaders: { 'set-cookie': SECRET } });
+  const write = req('w1', 'POST', '/api/doc', { headers: { 'X-Trace': SECRET }, body: json({ a: 1 }), response: '{"ok": true}' });
+  const p = compiled({ site: 's', origin: O, events: [doc, write] });
+  assert.deepEqual(header(step(p, 'POST', 'api/doc'), 'X-Trace'), { const: SECRET }, 'the wrongly captured set-cookie was used');
 });
 
 test('the compiler knows nothing of the fixture', () => {

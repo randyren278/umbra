@@ -116,7 +116,7 @@ def task(name, brief, resume=None, minutes=60, hide=()):
         'UMBRA_NOTIFY': 'log', 'UMBRA_UPDATES': 'off', 'UMBRA_WELCOME': '0',
         'PATH': f'{HERE / "bin"}:$PATH'}.items())  # the ps shim: the sandbox can't exec setuid /bin/ps
     message = Path(brief).read_text()
-    session_dir = RUNS / ('sessions-' + attempt if hide else 'sessions')  # a blind task can't read the others' sessions
+    session_dir = RUNS / ('sessions-' + name if hide else 'sessions')  # a blind task can't read the others' sessions
     args = (blind(attempt, hide) if hide else SANDBOX) + [str(PI), '-p', '--model', 'local/qwen4', '--mode', 'json', '--no-extensions', '-e', str(HERE / 'guard.ts'),
             '--no-skills', '--no-mcp', '--no-prompt-templates', '--agent-dir', str(HERE / 'agent'), '--session-dir', str(session_dir), '--name', attempt]
     if resume:

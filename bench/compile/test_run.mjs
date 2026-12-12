@@ -10,7 +10,7 @@ const runProgram = new Function(runJS + '\nreturn runProgram;')();
 const sent = [];
 globalThis.fetch = async (url, init) => {
   sent.push({ url, ...init });
-  return { type: 'basic', status: 200, text: async () => '{"ok": true}' };
+  return { type: 'basic', status: 200, headers: new Headers(), text: async () => '{"ok": true}' };
 };
 
 const step = body => ({ program: { origin: 'http://127.0.0.1:1', params: [{ name: 'who', type: 'string' }], steps: [
@@ -25,7 +25,7 @@ const tests = {
         headers: [['Authorization', { from: 'r', json: ['access_token'], prefix: 'Bearer ' }]], body: { type: 'json', value: {} } }] };
     globalThis.fetch = async (url, init) => {
       sent.push({ url, ...init });
-      return { type: 'basic', status: 200, text: async () => '{"access_token":"tk_1"}' };
+      return { type: 'basic', status: 200, headers: new Headers(), text: async () => '{"access_token":"tk_1"}' };
     };
     const out = await runProgram(program, {}, true);
     assert.equal(out.ok, true, out.error);
@@ -37,9 +37,37 @@ const tests = {
     assert.equal(out.ok, true, out.error);
     assert.deepEqual(JSON.parse(sent.at(-1).body), { from: 'alice', to: 'bob', const: 3, note: { cookie: 'x' } });
   },
+  'a from-header binding resolves from the earlier step\'s response header': async () => {
+    sent.length = 0;
+    const program = { origin: 'http://127.0.0.1:1', params: [], steps: [
+      { id: 'r', kind: 'source', method: 'GET', url: { path: ['api', 'doc'], query: [] }, headers: [], body: null },
+      { id: 'w', kind: 'write', method: 'POST', url: { path: ['api', 'doc'], query: [] },
+        headers: [['If-Match', { from: 'r', header: 'etag' }]], body: null }] };
+    globalThis.fetch = async (url, init) => {
+      sent.push({ url, ...init });
+      return { type: 'basic', status: 200, headers: new Headers({ ETag: '"w_3c8d1e7a9f2b"' }), text: async () => 'ok' };
+    };
+    const out = await runProgram(program, {}, true);
+    assert.equal(out.ok, true, out.error);
+    assert.equal(sent.at(-1).headers['If-Match'], '"w_3c8d1e7a9f2b"');
+  },
+  'a missing response header fails the run': async () => {
+    sent.length = 0;
+    const program = { origin: 'http://127.0.0.1:1', params: [], steps: [
+      { id: 'r', kind: 'source', method: 'GET', url: { path: ['api', 'doc'], query: [] }, headers: [], body: null },
+      { id: 'w', kind: 'write', method: 'POST', url: { path: ['api', 'doc'], query: [] },
+        headers: [['If-Match', { from: 'r', header: 'etag' }]], body: null }] };
+    globalThis.fetch = async (url, init) => {
+      sent.push({ url, ...init });
+      return { type: 'basic', status: 200, headers: new Headers(), text: async () => 'ok' };
+    };
+    const out = await runProgram(program, {}, true);
+    assert.equal(out.ok, false);
+    assert.match(out.error, /no etag response header/, out.error);
+  },
   'a dry run sends nothing and shows each bound field of a JSON body': async () => {
     sent.length = 0;
-    globalThis.fetch = async (url, init) => { sent.push({ url, ...init }); return { type: 'basic', status: 200, text: async () => '{"ok": true}' }; };
+    globalThis.fetch = async (url, init) => { sent.push({ url, ...init }); return { type: 'basic', status: 200, headers: new Headers(), text: async () => '{"ok": true}' }; };
     const { program } = step({ from: { param: 'who' }, deep: [{ const: 1 }, { uuid: true }] });
     const out = await runProgram(program, { who: 'alice' }, false);
     assert.equal(sent.length, 0);

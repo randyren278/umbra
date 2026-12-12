@@ -316,3 +316,19 @@ than the one recorded. Here the server refused; a lenient one would have taken i
 invariant the compiler lacks: every `from` binding must reproduce its recorded value from its recorded
 answer, or it is not a binding (T15). The classifier also over-counted G2 as "stopped mid-way" (the
 failing PUT itself); it now counts only the non-GET requests before the failing one.
+
+### T15: every `from` binding must reproduce its recorded value; response headers (Qwen)
+
+Attempt 1 (243 s, 12 turns) ended with no edit: the model's last reply hit the output-length limit
+while still thinking (`stopReason: length`). The resume first failed on my harness (blind runs kept
+sessions per attempt; now per task). Attempt 2, resumed with "work in small steps" (267 s, 31 turns):
+`extract()` mirrors the runner's extraction; every `from` candidate (json, html, around, keyed) is kept
+only if it gives back the recorded value from the recorded answer; `around` widens to 32 then 64
+characters before giving up; capture records response headers (lowercased, never `set-cookie`) and
+`{from, header}` binds an ETag. Review found nothing to change. Compiler tests 30/30, runner 5/5,
+test_compile, goldens, MCP conformance, make check pass; harness P 6/6, both heals scored. (One
+orchestrator line in T14's shop: an unused import Qwen had tried to delete, but in a command the guard
+refused for its empty `UMBRA_PROFILE`.)
+
+Second shop after T15: **4/5 scored** (G2 `If-Match` from the GET's `etag` header; G3 `operationName`
+now a reproducing binding, `board` from the `Me` answer); G5 still refused (T16). First shop: 5/5.

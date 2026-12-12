@@ -161,7 +161,7 @@ function summarize(result) {
   if (!result.ok) return null;
   const isBinding = b => b !== null && typeof b === 'object' && !Array.isArray(b)
     && (Object.keys(b).length === 1 ? BIND.has(Object.keys(b)[0])
-        : Object.keys(b)[0] === 'from' && ['json', 'html', 'around'].includes(Object.keys(b)[1])
+        : Object.keys(b)[0] === 'from' && ['json', 'html', 'around', 'header'].includes(Object.keys(b)[1])
         && (Object.keys(b).length === 2 || (Object.keys(b).length === 3 && Object.keys(b)[2] === 'prefix')));
   const kindOf = b => Object.keys(b)[0];
   const walk = (node, prefix, fields) => {

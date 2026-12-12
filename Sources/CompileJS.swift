@@ -70,8 +70,37 @@ function compileProgram(capture) {
     if (path.length > 0 && String(node) === value) out.push(path);
   }
 
-  // Latest response first; values under 4 characters are too easy to match by chance.
+  // The runner's own extraction (CompileRunJS.swift's fromValue) of a binding from an answer, with the
+  // regex attr parsing above standing in for DOMParser. A candidate is kept only when this gets the
+  // recorded value back from the recorded answer: an `around` whose context text first occurs earlier
+  // extracts another span, and an earlier tag of the same name shadows a later one.
+  function extract(answer, b) {
+    if ('json' in b) {
+      let node = answer;
+      for (const seg of b.json) {
+        if (node === null || typeof node !== 'object' || !(seg in node)) return null;
+        node = node[seg];
+      }
+      return node;
+    }
+    if ('html' in b) {
+      for (const tag of answer.match(new RegExp('<' + b.html.tag + '\\b[^>]*>', 'gi')) || []) {
+        const name = attr(tag, 'name');
+        if (name !== null && name === b.html.name)
+          return b.html.tag === 'meta' ? attr(tag, 'content') : attr(tag, 'value');
+      }
+      return null;
+    }
+    const start = answer.indexOf(b.around.before);
+    if (start < 0) return null;
+    const end = answer.indexOf(b.around.after, start + b.around.before.length);
+    return end < 0 ? null : answer.slice(start + b.around.before.length, end);
+  }
+
+  // Latest response first; values under 4 characters are too easy to match by chance. A candidate the
+  // runner would not extract the value from is rejected and the search goes on to older answers.
   function findFrom(value, idx) {
+    const takes = (answer, b) => String(extract(answer, b)) === value ? b : null;
     for (let i = idx - 1; i >= 0; i--) {
       const e = events[i];
       if (e.kind !== 'request' || e.response == null) continue;
@@ -80,23 +109,42 @@ function compileProgram(capture) {
       if (parsed !== null && typeof parsed === 'object') {
         const out = [];
         jsonPath(value, parsed, [], out);
-        if (out.length) return { from: e.id, json: out[0] };
-        continue;
+        for (const path of out) {
+          const b = takes(parsed, { from: e.id, json: path });
+          if (b) return b;
+        }
+      } else {
+        const html = e.response;
+        for (const tag of html.match(/<input\b[^>]*>/gi) || []) {
+          const name = attr(tag, 'name'), v = attr(tag, 'value');
+          if (name != null && v != null && v === value) {
+            const b = takes(html, { from: e.id, html: { tag: 'input', name } });
+            if (b) return b;
+          }
+        }
+        for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+          const name = attr(tag, 'name'), content = attr(tag, 'content');
+          if (name != null && content != null && content === value) {
+            const b = takes(html, { from: e.id, html: { tag: 'meta', name } });
+            if (b) return b;
+          }
+        }
+        const at = html.indexOf(value);
+        // Context widens until the runner's extraction gets this value back from this answer.
+        if (at >= 0) for (const w of [16, 32, 64]) {
+          const b = takes(html, { from: e.id, around: {
+            before: html.slice(Math.max(0, at - w), at),
+            after: html.slice(at + value.length, at + value.length + w)
+          } });
+          if (b) return b;
+        }
       }
-      const html = e.response;
-      for (const tag of html.match(/<input\b[^>]*>/gi) || []) {
-        const name = attr(tag, 'name'), v = attr(tag, 'value');
-        if (name != null && v != null && v === value) return { from: e.id, html: { tag: 'input', name } };
+      // A response header equal to the sent value carries it (an ETag sent back as If-Match). An exact
+      // match needs no self-check; set-cookie never becomes a binding, even in a capture that held one.
+      for (const hname of Object.keys(e.responseHeaders || {})) {
+        const name = String(hname).toLowerCase();
+        if (name !== 'set-cookie' && e.responseHeaders[hname] === value) return { from: e.id, header: name };
       }
-      for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
-        const name = attr(tag, 'name'), content = attr(tag, 'content');
-        if (name != null && content != null && content === value) return { from: e.id, html: { tag: 'meta', name } };
-      }
-      const at = html.indexOf(value);
-      if (at >= 0) return { from: e.id, around: {
-        before: html.slice(Math.max(0, at - 16), at),
-        after: html.slice(at + value.length, at + value.length + 16)
-      } };
     }
     return null;
   }
@@ -126,7 +174,10 @@ function compileProgram(capture) {
       if (parsed === null || typeof parsed !== 'object') continue;
       const out = [];
       keyPath(name, value, parsed, [], out);
-      if (out.length) return { from: e.id, json: out[0] };
+      for (const path of out) {
+        const b = { from: e.id, json: path };
+        if (String(extract(parsed, b)) === String(value)) return b;
+      }
     }
     return null;
   }
@@ -365,7 +416,7 @@ function compileProgram(capture) {
   function isBinding(v) {
     if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
     const keys = Object.keys(v);
-    if (keys[0] === 'from' && typeof v.from === 'string' && ['json', 'html', 'around'].includes(keys[1]))
+    if (keys[0] === 'from' && typeof v.from === 'string' && ['json', 'html', 'around', 'header'].includes(keys[1]))
       return keys.length === 2 || (keys.length === 3 && keys[2] === 'prefix' && typeof v.prefix === 'string');
     return keys.length === 1 && ((keys[0] === 'const') || (keys[0] === 'param' && typeof v.param === 'string') ||
       (keys[0] === 'cookie' && typeof v.cookie === 'string') || (keys[0] === 'from' && typeof v.from === 'string') ||

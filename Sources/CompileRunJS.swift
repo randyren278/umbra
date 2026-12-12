@@ -17,9 +17,9 @@ async function runProgram(program, params, commit) {
     return (keys === 'param' && typeof b.param === 'string') || (keys === 'const' && prim(b.const))
       || (keys === 'cookie' && typeof b.cookie === 'string') || (keys === 'now' && (b.now === 's' || b.now === 'ms'))
       || (keys === 'uuid' && b.uuid === true) || (keys === 'sign' && prim(b.sign) === false)
-      || (['around,from', 'from,json', 'from,html'].includes(keys) && typeof b.from === 'string')
-      || (['around,from,prefix', 'from,json,prefix', 'from,html,prefix'].includes(keys) && typeof b.from === 'string'
-          && typeof b.prefix === 'string');
+      || (['around,from', 'from,json', 'from,html', 'from,header'].includes(keys) && typeof b.from === 'string')
+      || (['around,from,prefix', 'from,json,prefix', 'from,html,prefix', 'from,header,prefix'].includes(keys)
+          && typeof b.from === 'string' && typeof b.prefix === 'string');
   };
   const str = v => typeof v === 'string' ? v : JSON.stringify(v);
 
@@ -52,6 +52,12 @@ async function runProgram(program, params, commit) {
       const value = el ? (binding.html.tag === 'meta' ? el.getAttribute('content') : el.value) : null;
       if (value === null) throw new Error('step ' + binding.from + "'s answer has no " + binding.html.name);
       return value;
+    }
+    if ('header' in binding) {
+      const headers = answer.headers || {};
+      if (!(binding.header in headers))
+        throw new Error('step ' + binding.from + "'s answer has no " + binding.header + ' response header');
+      return headers[binding.header];
     }
     const start = answer.text.indexOf(binding.around.before);
     const end = start < 0 ? -1 : answer.text.indexOf(binding.around.after, start + binding.around.before.length);
@@ -148,7 +154,12 @@ async function runProgram(program, params, commit) {
     const text = response.type === 'opaqueredirect' ? '' : await response.text();
     let json = null;
     try { json = JSON.parse(text); } catch {}
-    answers.set(step.id, {status, text, json});
+    const headers = {};
+    for (const [k, v] of response.headers) {
+      const name = k.toLowerCase();
+      if (name !== 'set-cookie') headers[name] = v;
+    }
+    answers.set(step.id, {status, text, json, headers});
     const [lo, hi] = step.expect && step.expect.status ? step.expect.status : [200, 299];
     const passed = step.via === 'form' ? status >= 200 && status <= 399 : status >= lo && status <= hi;
     if (!passed) throw new Error('step ' + step.id + ' (' + step.method + ' ' + request.path + '): HTTP ' + status + ', expected ' + lo + '–' + hi);

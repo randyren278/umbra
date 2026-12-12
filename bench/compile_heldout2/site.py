@@ -2,7 +2,6 @@
 well-known framework or API protects it. Starts as a server: prints its base URL on stdout."""
 import hashlib
 import hmac
-import http.server
 import json
 import os
 import secrets
