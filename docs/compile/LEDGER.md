@@ -346,3 +346,25 @@ error and fails on Qwen's version. Compiler tests 32/32, runner 6/6, all suites,
 `X-Key-Id` `from` the same answer, `X-Timestamp` `now`; 0.18 s). First shop: 5/5.
 Held-out record across both shops, first contact: 5/10 scored, 2 refused at compile, 3 failed after
 the server refused the write, 0 silent wrong. After T13, T15 and T16: 10/10.
+
+### T17: a third blind site (Qwen, 415 s, 57 turns), first contact 0/5
+
+Select-by-name sending an id, OAuth-style `state` through a redirect, JSON Patch with a version test,
+multipart with a csrf field, a nonce cookie set by an answer and read by script. `test_site.py` (14
+checks) and `check.py` pass; `check.py` refuses the default profile. The guard refused three probes
+(two at the owner's Umbra support paths, one unsetting the profile).
+
+First contact: **0/5 scored, 0 silent wrong**; 4 safe failures, 1 stopped mid-way (K5's `begin` was
+sent). Five separate general gaps:
+
+| | What the compiler did | Gap |
+|---|---|---|
+| K1 | `product_id` became a param that received the label ("USB-C cable") | a `<select>` chosen by label sends its option's value; no label → value lookup |
+| K2 | `state` in the redirect target compiled as const | a form post's redirect landing is not treated as that step's answer |
+| K3 | the version in `{"op":"test","path":"/version","value":1}` compiled as const | a short value is keyed only by its own key, not by a JSON Patch `path` |
+| K4 | multipart body sent urlencoded (400) | capture and runner treat FormData as a urlencoded form (and drop file parts silently) |
+| K5 | `nonce` compiled as `{"$cookie": <binding>}` | `bindTree` walks into the `$cookie` marker inside JSON bodies: a bug |
+
+Also seen: K3's `op: "test"` and `path: "/version"` were bound `around` the page's own script text.
+They reproduce (the self-check passes), but they tie the program to the page's code; a constant
+would be sturdier. Not fixed tonight.
