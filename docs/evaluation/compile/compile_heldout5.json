@@ -1,0 +1,131 @@
+[
+ {
+  "errand": "y1",
+  "params": [
+   "body",
+   "title"
+  ],
+  "steps": [
+   "GET /y1 ",
+   "POST /admin-ajax.php body.action=from body.body=param body.title=param header.X-Requested-With=const"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.18,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "y1",
+    "action": "save_note",
+    "title": "Points failure",
+    "body": "Points 12 to 15 are locked out."
+   }
+  ],
+  "outcome": "scored"
+ },
+ {
+  "errand": "y2",
+  "params": [
+   "body",
+   "title"
+  ],
+  "steps": [
+   "POST /api/repos/acme/depot/issues body.body=param body.title=param header.Accept=const header.Content-Type=const"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.122,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "y2",
+    "title": "Escape lights dim",
+    "body": "The escape lights fade after ten minutes."
+   }
+  ],
+  "outcome": "scored"
+ },
+ {
+  "errand": "y3",
+  "params": [
+   "note[body]",
+   "note[meta][priority]",
+   "note[title]"
+  ],
+  "steps": [
+   "GET /y3 ",
+   "POST /notes body.commit=from body.note[body]=param body.note[meta][priority]=param body.note[title]=param"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.243,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "y3",
+    "title": "Handover notes",
+    "body": "Two cleaners short on Saturday.",
+    "priority": "low"
+   }
+  ],
+  "outcome": "scored"
+ },
+ {
+  "errand": "y4",
+  "params": [
+   "location",
+   "owner",
+   "retentionDays"
+  ],
+  "steps": [
+   "PATCH /api/configurations/depot body.location=param body.properties.owner=param body.properties.retentionDays=param header.Content-Type=const"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.122,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "y4",
+    "location": "westus2",
+    "retentionDays": 14,
+    "owner": "day-shift"
+   }
+  ],
+  "outcome": "scored"
+ },
+ {
+  "errand": "y5",
+  "params": [
+   "holder",
+   "seat"
+  ],
+  "steps": [
+   "GET /y5 ",
+   "POST /slots/hold body.holder=param body.seat=param",
+   "POST /slots/book body.holder=param body.seat=param"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.231,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "y5",
+    "seat": "A-2",
+    "holder": "M. Okafor"
+   }
+  ],
+  "outcome": "scored"
+ }
+]

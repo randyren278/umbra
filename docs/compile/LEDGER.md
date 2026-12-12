@@ -458,3 +458,18 @@ Not unit-tested (Swift in the daemon); noted.
 All pass: compiler 48/48, runner 16/16, test_compile (secret scan), goldens, MCP conformance, make
 check; harness P 6/6, idiot index 1.31, both heals. **Fourth site 3/5 → 5/5. All four blind sites:
 20/20**, 0 silent wrong at any point. First contact across them: 8/20.
+
+### T23: a fifth blind site, its patterns chosen by Qwen (572 s, 28 turns): first contact 5/5
+
+WordPress `admin-ajax.php` (`action` dispatch, `X-Requested-With` required), GitHub REST (vendor
+`Accept`, 406/415), Rails nested bracket params with a named submit that decides the write and a 303,
+`application/merge-patch+json` (unknown keys refused), and a seat hold → book bound to the session.
+`test_site.py` and `check.py` pass under a throwaway profile; `check.py` refuses the default one.
+
+First contact, compiler unchanged since T22: **5/5 scored**, 0.12–0.24 s each, 0 silent wrong.
+
+First contact across the five blind sites, in order: **3, 2, 0, 3, 5** (13/25). The first three sites'
+patterns were mine and grew harder on purpose; the last two were Qwen's choice, told only what was
+covered. The rise on the last two says the fixes generalized to patterns nobody wrote them for. It
+does not say the next site will be 5/5: five sites is a small sample, and every site so far is a fixture
+on 127.0.0.1.
