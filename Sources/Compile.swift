@@ -179,7 +179,8 @@ function summarize(result) {
       else walk(s.body.value, 'body', fields);
     }
     return { id: s.id, kind: s.kind, method: s.method,
-             path: '/' + s.url.path.map(p => typeof p === 'string' ? p : '{}').join('/'), fields };
+             path: '/' + s.url.path.map(p => typeof p === 'string' ? p : '{}').join('/'),
+             ...(s.follow ? { follow: true } : {}), fields };
   }) };
 }
 """#

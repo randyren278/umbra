@@ -3,6 +3,23 @@
 let compileJS = #"""
 function compileProgram(capture) {
   const events = capture.events;
+  // A form post lands on its document: the browser posted, followed the redirect and showed the page, so
+  // the next document event (no other form or document between them) is the form's answer, not a GET of
+  // the action URL. A `from` pointing at that document points at the form step instead.
+  const landings = new Map();  // document event index → form event index
+  const landedForms = new Map();  // form event index → its landing document event index
+  for (let i = 0; i < events.length; i++) {
+    const e = events[i];
+    if (e.kind !== 'request') continue;
+    if (e.via === 'form') {
+      for (let j = i + 1; j < events.length; j++) {
+        const n = events[j];
+        if (n.kind !== 'request') continue;
+        if (n.via === 'document') { landings.set(j, i); landedForms.set(i, j); break; }
+        if (n.via === 'form') break;
+      }
+    }
+  }
   const params = [];
   const paramSeen = new Set();
   const errors = [];
@@ -164,11 +181,13 @@ function compileProgram(capture) {
     }
   }
 
-  function findFromKeyed(name, value, idx) {
+  // `url` narrows the search to that answer: a JSON Patch value comes from the resource it patches.
+  function findFromKeyed(name, value, idx, url) {
     if (name == null) return null;
     for (let i = idx - 1; i >= 0; i--) {
       const e = events[i];
       if (e.kind !== 'request' || e.response == null) continue;
+      if (url != null && urlPath(e.url) !== urlPath(url)) continue;
       let parsed = null;
       try { parsed = JSON.parse(e.response); } catch (err) {}
       if (parsed === null || typeof parsed !== 'object') continue;
@@ -261,7 +280,7 @@ function compileProgram(capture) {
     return { const: value };
   }
 
-  function bind(value, name, ev, idx) {
+  function bind(value, name, ev, idx, url) {
     if (value !== null && typeof value === 'object' && !Array.isArray(value) && '$cookie' in value)
       return { cookie: value['$cookie'] };
     if (typeof value !== 'boolean') {
@@ -290,7 +309,7 @@ function compileProgram(capture) {
           }
         }
       } else {
-        const f = findFromKeyed(name, value, idx);
+        const f = findFromKeyed(name, value, idx, url);
         if (f) return f;
       }
     }
@@ -310,11 +329,14 @@ function compileProgram(capture) {
     return { const: value };
   }
 
-  function bindStep(value, name, ev, idx) {
-    const b = bind(value, name, ev, idx);
+  function bindStep(value, name, ev, idx, url) {
+    const b = bind(value, name, ev, idx, url);
     if (b && b.from != null) {
       const j = idToIdx.get(b.from);
-      if (j !== undefined) buildStep(j);
+      if (j !== undefined) {
+        if (landings.has(j)) b.from = events[landings.get(j)].id;
+        else buildStep(j);
+      }
     }
     return b;
   }
@@ -325,8 +347,16 @@ function compileProgram(capture) {
       const keys = Object.keys(v);
       // A cookie marker is exactly one key: a body object holding a key named $cookie is data.
       if (keys.length === 1 && keys[0] === '$cookie' && typeof v[keys[0]] === 'string') return bindStep(v, name, ev, idx);
+      // A JSON Patch (RFC 6902) value is keyed by its path's last segment, unescaped: /version finds
+      // the leaf named version, and only from the resource the patch is sent to.
+      const leaf = v.value === null || typeof v.value !== 'object';
+      const patchKey = typeof v.op === 'string' && typeof v.path === 'string' && 'value' in v && leaf
+        ? v.path.split('/').pop().replace(/~1/g, '/').replace(/~0/g, '~') : null;
       const out = {};
-      for (const k of Object.keys(v)) out[k] = bindTree(v[k], k, ev, idx);
+      for (const k of Object.keys(v)) {
+        if (k === 'value' && patchKey !== null) out[k] = bindStep(v[k], patchKey, ev, idx, ev.url);
+        else out[k] = bindTree(v[k], k, ev, idx);
+      }
       return out;
     }
     return bindStep(v, name, ev, idx);
@@ -394,6 +424,7 @@ function compileProgram(capture) {
       body: null,
       expect: expectOf(ev)
     };
+    if (landedForms.has(idx)) st.follow = true;
     steps.set(idx, st);
     const segs = urlPath(ev.url).split('/');
     for (let i = 0; i < segs.length; i++) {

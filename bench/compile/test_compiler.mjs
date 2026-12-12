@@ -431,6 +431,87 @@ test('a file part fails the compile for that field and is never dropped', () => 
   assert.ok(r.errors.some(e => e.field === 'avatar' && e.reason === 'a file part is not compiled'), JSON.stringify(r.errors));
 });
 
+test('a form post with no following document stays a step without follow', () => {
+  const save = req('r1', 'POST', '/api/save', { via: 'form', body: { type: 'form', pairs: [['a', 'b']] }, response: '{"ok": true}' });
+  const s = step(compiled({ site: 's', origin: O, events: [save] }), 'POST', 'api/save');
+  assert.ok(!('follow' in s), JSON.stringify(s));
+});
+
+const C_STATE = 'st_7f3a9c1e';
+const p9 = { site: 'shop', origin: O, events: [
+  doc('r1', '/k2/connect', '<html><form method="post" action="/k2/connect"><input name="service" value="k2"></form></html>'),
+  input('service', 'k2'),
+  req('r2', 'POST', '/k2/connect', { via: 'form', status: 303,
+    body: { type: 'form', pairs: [['service', 'k2']] } }),
+  doc('r3', `/k2/authorize?state=${C_STATE}&service=k2`, `<html><form method="post" action="/k2/authorize"><input type="hidden" name="state" value="${C_STATE}"><button>Allow</button></form></html>`),
+  input('state', C_STATE),
+  req('r4', 'POST', '/k2/authorize', { via: 'form', body: { type: 'form', pairs: [['state', C_STATE]] }, response: '<html>connected</html>' }),
+] };
+test('a form landing on a document is the form\'s answer: follow, and the state comes from it', () => {
+  const events = structuredClone(p9.events).filter(e => e.kind !== 'input');
+  events.forEach((e, i) => { e.t = i * 400; });  // a real capture orders by time; the fixtures here would not
+  const p = compiled({ site: 'shop', origin: O, events });
+  const [connect, authorize] = p.steps;
+  assert.equal(connect.id, 'r2');
+  assert.equal(connect.follow, true);
+  assert.equal(authorize.follow, undefined);
+  assert.deepEqual(leaf(authorize.body, 'state'), { from: connect.id, html: { tag: 'input', name: 'state' } });
+  assert.ok(!p.steps.some(s => s.id === 'r3'), 'the landing document is a step of its own');
+  clean(p, C_STATE);
+});
+
+test('a form post that lands on a page and that nothing reads from is still a write', () => {
+  const p = compiled({ site: 'shop', origin: O, events: [
+    doc('r1', '/contact', '<html><form method="post" action="/contact"><input name="subject"></form></html>'),
+    input('subject', 'Wrong label'),
+    req('r2', 'POST', '/contact', { via: 'form', status: 302, body: { type: 'form', pairs: [['subject', 'Wrong label']] } }),
+    doc('r3', '/contact?sent=1', '<html><p>Message sent</p></html>'),
+  ] });
+  const post = p.steps.find(s => s.id === 'r2');
+  assert.ok(post, 'the form post is gone from the program');
+  assert.equal(post.kind, 'write');
+  assert.equal(post.follow, true);
+});
+
+test('a JSON Patch value that is an object is walked, so a typed value inside stays a param', () => {
+  const p = compiled({ site: 'shop', origin: O, events: [
+    input('title', 'Bridges of Ghent'),
+    req('w1', 'PATCH', '/api/doc', { headers: { 'Content-Type': 'application/json-patch+json' },
+      body: json([{ op: 'add', path: '/meta', value: { title: 'Bridges of Ghent', lang: 'nl' } }]), response: '{"ok": true}' }),
+  ] });
+  const w = p.steps.find(s => s.id === 'w1');
+  assert.deepEqual(w.body.value[0].value.title, { param: 'title' });
+});
+
+const PATCH = { op: 'test', path: '/version', value: 3 };
+// A fixture t is only far from capture time when a test needs it, else the value binds as now.
+const then = t => t - 4000;
+test('a JSON Patch value is keyed by its path\'s last segment', () => {
+  const profile = { ...req('r1', 'GET', '/api/profile', { response: '{"bio":"hi","version":3}' }), t: then() };
+  const patch = req('w1', 'POST', '/api/profile', { headers: { 'Content-Type': 'application/json' },
+    body: { type: 'text', value: JSON.stringify([PATCH, { op: 'replace', path: '/bio', value: 'new bio' }]) }, response: '{"ok": true}' });
+  const body = step(compiled({ site: 's', origin: O, events: [profile, patch] }), 'POST', 'api/profile').body;
+  assert.deepEqual(body.value[0].value, { from: 'r1', json: ['version'] });
+  assert.deepEqual(body.value[0].path, { const: '/version' }, 'the patch itself is not rewritten');
+  assert.deepEqual(body.value[1].value, { const: 'new bio' });
+});
+
+test('a JSON Patch value typed by the person stays a param', () => {
+  const profile = { ...req('r1', 'GET', '/api/profile', { response: '{"bio":"hi","version":3}' }), t: then() };
+  const patch = req('w1', 'POST', '/api/profile', { headers: { 'Content-Type': 'application/json' },
+    body: { type: 'text', value: JSON.stringify([PATCH, { op: 'replace', path: '/bio', value: 'new bio' }]) }, response: '{"ok": true}' });
+  const body = step(compiled({ site: 's', origin: O, events: [profile, input('bio', 'new bio'), patch] }), 'POST', 'api/profile').body;
+  assert.deepEqual(body.value[1].value, { param: 'bio' });
+});
+
+test('a JSON Patch value whose path names no key stays what it is now', () => {
+  const other = { ...req('r1', 'GET', '/api/other', { response: '{"version":3}' }), t: then() };
+  const patch = req('w1', 'POST', '/api/profile', { headers: { 'Content-Type': 'application/json' },
+    body: { type: 'text', value: JSON.stringify([PATCH]) }, response: '{"ok": true}' });
+  const body = step(compiled({ site: 's', origin: O, events: [other, patch] }), 'POST', 'api/profile').body;
+  assert.deepEqual(body.value[0].value, { const: 3 });
+});
+
 // What the runner's fromValue would get from an answer, for asserting a binding reproduces its value.
 const applies = (answer, b) => {
   if ('const' in b) return b.const;

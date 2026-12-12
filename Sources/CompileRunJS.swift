@@ -94,6 +94,15 @@ async function runProgram(program, params, commit) {
     return resolve(value);
   }
 
+  // A page a form landed on holds the next form's hidden token: only what a person would read leaves the tab.
+  function visibleText(text) {
+    if (!/<[a-z!]/i.test(text)) return text;
+    if (typeof DOMParser !== 'function') return '';
+    const doc = new DOMParser().parseFromString(text, 'text/html');
+    doc.querySelectorAll('script, style, template, input, select, textarea, meta').forEach(e => e.remove());
+    return (doc.body ? doc.body.textContent : '').replace(/\s+/g, ' ').trim();
+  }
+
   async function scriptKey(k) {
     const script = await fetch(program.origin + k.script, {credentials: 'include'});
     const text = await script.text();
@@ -157,7 +166,8 @@ async function runProgram(program, params, commit) {
   async function send(step) {
     const request = await build(step);
     if (step.kind === 'write') wrote = true;
-    const init = {method: request.method, headers: request.headers, credentials: 'include', redirect: 'manual'};
+    const init = {method: request.method, headers: request.headers, credentials: 'include',
+                redirect: step.follow ? 'follow' : 'manual'};
     if (request.body !== null) init.body = request.body;
     const response = await fetch(request.url, init);
     const status = response.type === 'opaqueredirect' ? 302 : response.status;
@@ -171,7 +181,7 @@ async function runProgram(program, params, commit) {
     }
     answers.set(step.id, {status, text, json, headers});
     const [lo, hi] = step.expect && step.expect.status ? step.expect.status : [200, 299];
-    const passed = step.via === 'form' ? status >= 200 && status <= 399 : status >= lo && status <= hi;
+    const passed = step.via === 'form' || step.follow ? status >= 200 && status <= 399 : status >= lo && status <= hi;
     if (!passed) throw new Error('step ' + step.id + ' (' + step.method + ' ' + request.path + '): HTTP ' + status + ', expected ' + lo + '–' + hi);
     if (json !== null && typeof json === 'object' && !Array.isArray(json))
       for (const key of (step.expect && step.expect.keys) || []) if (!(key in json))
@@ -224,6 +234,6 @@ async function runProgram(program, params, commit) {
   if (!commit) return {ok: true, sent: false, wrote, steps};
   const writes = program.steps.filter(s => s.kind === 'write');
   const last = answers.get(writes[writes.length - 1].id);
-  return {ok: true, sent: true, wrote, steps, result: last.json !== null ? last.json : last.text.slice(0, 2000)};
+  return {ok: true, sent: true, wrote, steps, result: last.json !== null ? last.json : visibleText(last.text).slice(0, 2000)};
 }
 """#

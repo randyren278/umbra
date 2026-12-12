@@ -57,99 +57,91 @@
     "compiled": true,
     "scored": true,
     "exit": 0,
-    "wall_s": 0.438,
+    "wall_s": 0.493,
     "error": null
    },
    "p2": {
     "compiled": true,
     "scored": true,
     "exit": 0,
-    "wall_s": 0.117,
+    "wall_s": 0.116,
     "error": null
    },
    "p3": {
     "compiled": true,
     "scored": true,
     "exit": 0,
-    "wall_s": 0.115,
+    "wall_s": 0.114,
     "error": null
    },
    "p4": {
     "compiled": true,
     "scored": true,
     "exit": 0,
-    "wall_s": 0.202,
+    "wall_s": 0.176,
     "error": null
    },
    "p5": {
     "compiled": true,
     "scored": true,
     "exit": 0,
-    "wall_s": 0.15,
+    "wall_s": 0.149,
     "error": null
    },
    "p6": {
     "compiled": true,
     "scored": true,
     "exit": 0,
-    "wall_s": 0.203,
+    "wall_s": 0.233,
     "error": null
    },
    "e1": {
     "compiled": true,
     "scored": true,
     "exit": 0,
-    "wall_s": 0.318,
+    "wall_s": 0.335,
     "error": null
    }
   },
   "timing": {
-   "repeats": 3,
+   "repeats": 1,
    "browser_walls": [
-    1.0613705829018727,
-    1.0845976669806987,
-    1.060920333955437
+    1.0744623750215396
    ],
    "compiled_walls": [
-    0.3422097919974476,
-    0.324672415968962,
-    0.33006837498396635
+    0.3392097919713706
    ],
    "browser_ledger_ok": [
-    true,
-    true,
     true
    ],
    "compiled_ledger_ok": [
-    true,
-    true,
     true
    ],
    "commands": 15,
    "nonce_samples": [
-    0.057111166999675333,
-    0.06099491601344198,
-    0.05670266703236848,
-    0.05637454194948077,
-    0.053878458915278316
+    0.057262040907517076,
+    0.06093370891176164,
+    0.05382783303502947,
+    0.05393066699616611,
+    0.05831495893653482
    ],
-   "nonce_median_s": 0.05670266703236848
+   "nonce_median_s": 0.057262040907517076
   },
   "heal": {
    "p1": {
     "healed": true,
-    "heal_wall_s": 0.398,
+    "heal_wall_s": 0.386,
     "heal_scored": true,
-    "second_wall_s": 0.177,
+    "second_wall_s": 0.243,
     "second_scored": true,
     "second_pages": 0,
     "error": null
    },
    "p5": {
     "healed": true,
-    "heal_wall_s": 0.387,
+    "heal_wall_s": 0.41,
     "heal_scored": true,
-    "second_wall_s": 0.154,
+    "second_wall_s": 0.156,
     "second_scored": true,
     "second_pages": 0,
     "error": null
@@ -157,16 +149,16 @@
   }
  },
  "summary": {
-  "floor_s": 0.2567026670323685,
-  "browser_median_s": 1.0613705829018727,
-  "compiled_median_s": 0.33006837498396635,
-  "idiot_index": 1.2858003339028299,
-  "browser_over_floor": 4.134630135214143,
+  "floor_s": 0.2572620409075171,
+  "browser_median_s": 1.0744623750215396,
+  "compiled_median_s": 0.3392097919713706,
+  "idiot_index": 1.3185380586066051,
+  "browser_over_floor": 4.176529002223835,
   "agent_model": {
    "per_command_s": 3.5,
    "commands": 15,
    "model_s": 52.5,
-   "browser_plus_model_s": 53.56137058290187,
+   "browser_plus_model_s": 53.57446237502154,
    "note": "model, not a measurement (opus-skill arm of docs/evaluation/regression/RESULTS.md)"
   },
   "p_score": 6,
@@ -236,8 +228,8 @@
   }
  },
  "machine": {
-  "commit": "61c8982",
-  "date": "2026-12-12T03:23:02",
+  "commit": "c4b4f93",
+  "date": "2026-12-12T03:55:45",
   "macos": "27.2.1",
   "model": "Mac17,13"
  }

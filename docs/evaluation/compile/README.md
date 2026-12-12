@@ -1,6 +1,6 @@
 # Compile the web: decision run
 
-2026-12-12T03:23:02, 27.2.1 on Mac17,13, Umbra 61c8982, 3 timing repeats.
+2026-12-12T03:55:45, 27.2.1 on Mac17,13, Umbra c4b4f93, 1 timing repeats.
 
 ## Method
 
@@ -21,22 +21,22 @@ One throwaway profile (Lane), the fixture shop answering every request 50 ms lat
 
 | Errand | compiled | scored | exit | wall (s) | error |
 |---|---|---|---|---|---|
-| p1 | True | True | 0 | 0.438 |  |
-| p2 | True | True | 0 | 0.117 |  |
-| p3 | True | True | 0 | 0.115 |  |
-| p4 | True | True | 0 | 0.202 |  |
-| p5 | True | True | 0 | 0.15 |  |
-| p6 | True | True | 0 | 0.203 |  |
-| e1 | True | True | 0 | 0.318 |  |
+| p1 | True | True | 0 | 0.493 |  |
+| p2 | True | True | 0 | 0.116 |  |
+| p3 | True | True | 0 | 0.114 |  |
+| p4 | True | True | 0 | 0.176 |  |
+| p5 | True | True | 0 | 0.149 |  |
+| p6 | True | True | 0 | 0.233 |  |
+| e1 | True | True | 0 | 0.335 |  |
 
 ## Timing (E1)
 
 | Arm | median wall (s) | / floor |
 |---|---|---|
-| browser | 1.06 | 4.13 |
-| compiled | 0.33 | 1.29 |
+| browser | 1.07 | 4.18 |
+| compiled | 0.34 | 1.32 |
 | floor | 0.26 | 1 |
-| agent_model_s (modeled) | 53.56 | 208.65 |
+| agent_model_s (modeled) | 53.57 | 208.25 |
 
 Browser arm issued 15 Umbra commands; 52 s of them are modeled model time.
 
@@ -46,8 +46,8 @@ Same profile and programs, after the runs above: the site redeploys in place (`/
 
 | Errand | healed | heal wall (s) | heal scored | second wall (s) | second scored | second pages | error |
 |---|---|---|---|---|---|---|---|
-| p1 | True | 0.398 | True | 0.177 | True | 0 |  |
-| p5 | True | 0.387 | True | 0.154 | True | 0 |  |
+| p1 | True | 0.386 | True | 0.243 | True | 0 |  |
+| p5 | True | 0.41 | True | 0.156 | True | 0 |  |
 
 ## A real model as the agent
 
@@ -61,7 +61,7 @@ Not run here: a summary of `agent_arm.json` and `agent_arm_learn.json`, written 
 
 ## Decision
 
-P-score 6/6, idiot index 1.29 (limit 10).
+P-score 6/6, idiot index 1.32 (limit 10).
 
 **Decision: Build it for real: deopt, auto-recompile, MCP tools per program.**
 

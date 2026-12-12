@@ -94,6 +94,28 @@ const tests = {
     assert.equal(sent.at(-1).body, 'who=alice');
     assert.equal(sent.at(-1).headers['Content-Type'], 'application/x-www-form-urlencoded');
   },
+  'a follow step is fetched with redirect follow and its answer is the final page': async () => {
+    sent.length = 0;
+    const program = { origin: 'http://127.0.0.1:1', params: [], steps: [
+      { id: 'f', kind: 'write', method: 'POST', follow: true, url: { path: ['k2', 'connect'], query: [] }, headers: [],
+        body: { type: 'form', pairs: [['service', 'k2']] }, expect: { status: [300, 399] } },
+      { id: 'w', kind: 'write', method: 'POST', url: { path: ['k2', 'authorize'], query: [] }, headers: [],
+        body: { type: 'form', pairs: [['state', { from: 'f', around: { before: 'value="', after: '"' } }]] }, expect: { status: [200, 299] } }] };
+    globalThis.fetch = async (url, init) => {
+      sent.push({ url, ...init });
+      // A followed redirect answers with the page it lands on.
+      return url.endsWith('/k2/connect') && init.redirect === 'follow'
+        ? { type: 'basic', status: 200, headers: new Headers(), text: async () => '<html><input name="state" value="st_9f8e7d6c5b4a"></html>' }
+        : url.endsWith('/k2/connect')
+          ? { type: 'opaqueredirect', status: 0, headers: new Headers(), text: async () => '' }
+          : { type: 'basic', status: 200, headers: new Headers(), text: async () => '<html>connected</html>' };
+    };
+    const out = await runProgram(program, {}, true);
+    assert.equal(out.ok, true, out.error);
+    assert.equal(sent[0].redirect, 'follow');
+    assert.equal(sent[1].redirect, 'manual');
+    assert.equal(sent[1].body, 'state=st_9f8e7d6c5b4a');
+  },
   'a signature signs with a key resolved from an earlier step\'s answer': async () => {
     const { createHmac } = await import('node:crypto');
     sent.length = 0;

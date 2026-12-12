@@ -21,24 +21,32 @@ tool time is time in the tools it ran (builds, tests).
 | T10-a1 | pass | 3.0 min | 1.9 min | 1.0 min | 16 | 18 (1) | 15,627 (13,033) | 50,402 | 94.1% | 177.1 | 2614 |
 | T9-a1 | pass | 1.4 min | 1.2 min | 0.2 min | 17 | 20 (0) | 11,189 (6,271) | 33,623 | 95.5% | 175.7 | 2442 |
 | T11-a1 | pass | 1.8 min | 0.8 min | 1.0 min | 13 | 14 (1) | 6,522 (3,906) | 21,152 | 94.1% | 162.6 | 2625 |
+| T12-a1 | pass | 11.2 min | 9.3 min | 1.9 min | 78 | 84 (5) | 84,181 (49,506) | 124,695 | 99.5% | 173.1 | 2198 |
+| T13-a1 | pass | 2.3 min | 1.2 min | 1.1 min | 17 | 22 (1) | 10,384 (5,548) | 42,746 | 94.9% | 182.5 | 2308 |
+| T14-a1 | n/a | 5.2 min | 3.6 min | 1.6 min | 46 | 47 (0) | 36,973 (13,074) | 59,187 | 99.1% | 188.8 | 2270 |
+| T15-a1 | fail | 4.1 min | 4.0 min | 0.0 min | 12 | 20 (1) | 34,147 (32,959) | 82,941 | 89.1% | 230.2 | 2416 |
+| T15-a2 | pass | 4.5 min | 3.1 min | 1.3 min | 31 | 32 (3) | 30,080 (19,702) | 86,671 | 99.7% | 166.6 | 1953 |
+| T16-a1 | pass | 1.8 min | 0.7 min | 1.1 min | 25 | 26 (1) | 5,931 (54) | 36,747 | 96.1% | 230.0 | 2489 |
+| T17-a1 | n/a | 6.9 min | 5.3 min | 1.6 min | 57 | 58 (7) | 48,468 (28,451) | 70,150 | 99.4% | 165.5 | 2287 |
+| T18-a1 | pass | 1.7 min | 0.6 min | 1.1 min | 20 | 28 (1) | 5,410 (65) | 39,716 | 95.2% | 217.9 | 2569 |
 
 ## Totals
 
-- Tasks: 11; passed: 11; passed on the first attempt: 10.
-- Wall time 96.0 min, of which model 34.1 min and tools 61.8 min.
-- Output tokens 293,610 (thinking 199,665); fresh input 421,471; read from cache 26,770,848.
-- Orchestrator lines written into product code: 60.
+- Tasks: 18; passed: 16; passed on the first attempt: 14.
+- Wall time 133.6 min, of which model 61.9 min and tools 71.6 min.
+- Output tokens 549,184 (thinking 349,024); fresh input 677,797; read from cache 42,577,568.
+- Orchestrator lines written into product code: 74.
 
-## Speed against context (394 model requests)
+## Speed against context (669 model requests)
 
 Decode counts requests with at least 64 output tokens; prefill counts requests with at least 512 fresh (uncached) input tokens.
 
 | Context (input tokens) | Requests | Decode tok/s, median | Prefill tok/s, median | TTFT median |
 |---|---|---|---|---|
-| 0K–16K | 26 | 171.6 | 2748 | 1.10 s |
-| 16K–32K | 42 | 174.3 | 2590 | 0.30 s |
-| 32K–64K | 130 | 164.2 | 2246 | 0.20 s |
-| 64K–128K | 172 | 176.1 | 2041 | 0.10 s |
+| 0K–16K | 47 | 182.9 | 2692 | 1.00 s |
+| 16K–32K | 66 | 181.2 | 2585 | 0.30 s |
+| 32K–64K | 257 | 174.4 | 2246 | 0.20 s |
+| 64K–128K | 275 | 175.6 | 2057 | 0.10 s |
 | 128K–256K | 24 | 151.3 | 2170 | 0.10 s |
 
 ## How it worked
@@ -60,3 +68,11 @@ debug scripts). Thinking share is reasoning tokens over all output tokens. "Bega
 | T10-a1 | 1.7 min | 8 | 1 | 5 | 4 | 83% | 977 |
 | T9-a1 | 0.6 min | 13 | 3 | 2 | 2 | 56% | 658 |
 | T11-a1 | 0.1 min | 6 | 3 | 3 | 2 | 60% | 502 |
+| T12-a1 | 2.1 min | 8 | 20 | 19 | 37 | 59% | 1079 |
+| T13-a1 | 0.5 min | 4 | 5 | 9 | 4 | 53% | 611 |
+| T14-a1 | 0.2 min | 2 | 12 | 15 | 18 | 35% | 804 |
+| T15-a1 | - | 9 | 0 | 6 | 5 | 97% | 2846 |
+| T15-a2 | 5.0 min | 1 | 8 | 12 | 11 | 65% | 970 |
+| T16-a1 | 0.2 min | 7 | 5 | 7 | 7 | 1% | 237 |
+| T17-a1 | 0.8 min | 3 | 18 | 13 | 24 | 59% | 850 |
+| T18-a1 | 0.2 min | 6 | 6 | 10 | 6 | 1% | 270 |

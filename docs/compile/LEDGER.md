@@ -381,3 +381,31 @@ The guard refused two of Qwen's commands, both worth knowing: `cmp` of the hidde
 another route; the main checkout has no such file, so nothing leaked), and `sudo -n true` (probing for
 privileges). Neither was needed for the task. The sandbox and guard did their jobs; a model under test
 will look around the fence.
+
+### T19: a form's landing page is its answer; JSON Patch values keyed by their path
+
+**Attempt 1 (Qwen, 173 turns, reasoning tokens: 0) failed and was stopped.** It implemented the landing
+rule with a bug (`follow` set by testing a form's index in a map keyed by document indexes), then spent
+~100 tool calls dumping that one line with `od -c` without seeing it; just before I stopped it, it found
+the bug (a second map) but also made the write loop skip every form that lands on a page, which would
+drop a Django-style form post from its own program. It never reached part 2. The server reported
+`thinking on, effort medium` for every request; the model simply stopped emitting reasoning (T16: 54
+tokens, T18: 65, T19: 0, against 50–99% of output in earlier tasks). Long sessions without thinking
+debug by brute force. I reverted the write-loop line (1 line) and added a test that fails with it.
+
+**T19b, a fresh session with part 2 only** (447 s, 47 turns, 16.5K reasoning tokens: thinking came
+back): `bindTree` keys a JSON Patch `value` by its path's last segment, and (its own addition) only
+from the resource the patch is sent to. Review: an object or array `value` was bound whole, so a typed
+value inside it lost its param; restricted to primitives, with a test that fails without it (2 lines).
+
+**The full suite caught a leak the new rule caused.** With `follow`, a form step's answer is the page it
+lands on, and `run` returned that page's HTML as its `result`: P1's next CSRF token reached the agent
+(`test_compile.py`'s secret scan, 2 failures). Fixed in the runner: an HTML result is reduced to its
+visible text (scripts, styles, inputs, selects, textareas, meta removed); JSON results are unchanged.
+Also, a `follow` step's status check is the form range 200–399 (the final page is 200, not the 303 seen
+at capture), and Qwen's runner test stubbed a followed fetch as an opaque redirect, which a real
+`redirect: 'follow'` never returns; corrected. ~12 orchestrator lines.
+
+All pass: compiler 42/42, runner 9/9, test_compile (secret scan included), goldens, MCP conformance,
+make check; harness P 6/6, both heals. Third site **2/5 → 4/5** (K2 state through the landing, K3 version
+from the profile answer). Other shops 5/5, 5/5. K1 (select by label) is T20.
