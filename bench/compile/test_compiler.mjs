@@ -154,6 +154,35 @@ test('P4: a key found in no script fails the compile for that field', () => {
   assert.ok(r.errors.some(e => /X-Sig/i.test(e.field) && /key/i.test(e.reason)), JSON.stringify(r.errors));
 });
 
+const AKEY = 'ak_9c8d7e6f5a4b3c2d', AID = 'kid_1f2e3d4c', ATS = String(Math.floor((clock + 4000) / 1000));
+const A_BODY = '{"to":"savings","amount":10}', ASIG = 'badc0ffe'.repeat(7);
+const pa = { site: 'shop', origin: O, events: [
+  doc('r1', '/pa/transfer', '<html><script src="/static/app.js"></script><input id="to"><input id="amount"><button>Send</button></html>'),
+  req('r2', 'GET', '/api/key', { response: `{"key_id":"${AID}","secret":"${AKEY}"}` }),
+  { kind: 'crypto', op: 'importKey', key: 'k1', bytes: AKEY, t: t() },
+  { kind: 'crypto', op: 'sign', key: 'k1', algorithm: 'HMAC-SHA-256', data: `${ATS}.${A_BODY}`, signature: ASIG, t: t() },
+  req('r3', 'POST', '/api/pa/transfer', { headers: { 'Content-Type': 'application/json', 'X-Timestamp': ATS, 'X-Key-Id': AID, 'X-Signature': ASIG },
+    body: { type: 'text', value: A_BODY }, response: '{"ok":true}' }),
+] };
+test('P4: a key the site fetched from an answer binds as a from binding, and its step is kept', () => {
+  const p = compiled(pa);
+  const src = step(p, 'GET', 'api/key'), w = step(p, 'POST', 'pa/transfer');
+  assert.deepEqual(header(w, 'X-Signature'), { sign: {
+    algorithm: 'HMAC-SHA-256', encoding: 'hex', key: { from: src.id, json: ['secret'] },
+    data: [{ ref: 'header', name: 'X-Timestamp' }, { text: '.' }, { ref: 'body' }] } });
+  assert.deepEqual(header(w, 'X-Key-Id'), { from: src.id, json: ['key_id'] });
+  assert.deepEqual(header(w, 'X-Timestamp'), { now: 's' });
+  assert.deepEqual(p.steps.map(s => s.id), ['r2', 'r3']);
+  clean(p, AKEY, AID, ASIG, AKEY.slice(2));
+});
+test('P4: a key found in no script and no answer fails the compile for that field', () => {
+  const bad = structuredClone(pa);
+  bad.events[1].response = '{"key_id":"other"}';
+  const r = compileProgram(bad);
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.errors.filter(e => e.field === 'X-Signature').map(e => e.reason), ["signing key not found in any of the site's scripts"]);
+});
+
 const NONCE = 'n_9b1c2d3e4f5a6b7c';
 const p5 = { site: 'shop', origin: O, events: [
   doc('r1', '/p5/vote', '<html><input type="radio" name="choice" value="a"><button>Vote</button></html>'),

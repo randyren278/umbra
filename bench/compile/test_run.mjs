@@ -73,6 +73,28 @@ const tests = {
     assert.equal(sent.length, 0);
     assert.deepEqual(out.steps[0].fields, { 'body.from': 'param who = alice', 'body.deep.0': 'const', 'body.deep.1': 'uuid' });
   },
+  'a signature signs with a key resolved from an earlier step\'s answer': async () => {
+    const { createHmac } = await import('node:crypto');
+    sent.length = 0;
+    const KEY = 'ak_1234567890abcdef';
+    const program = { origin: 'http://127.0.0.1:1', params: [], steps: [
+      { id: 'r', kind: 'source', method: 'GET', url: { path: ['api', 'key'], query: [] }, headers: [], body: null },
+      { id: 'w', kind: 'write', method: 'POST', url: { path: ['api', 'pay'], query: [] },
+        headers: [['X-Timestamp', { now: 's' }], ['X-Signature', { sign: {
+          algorithm: 'HMAC-SHA-256', encoding: 'hex', key: { from: 'r', json: ['secret'] },
+          data: [{ ref: 'header', name: 'X-Timestamp' }, { text: '.' }, { ref: 'body' }] } }]],
+        body: { type: 'text', value: { const: '{"to":"bob"}' } } }] };
+    globalThis.fetch = async (url, init) => {
+      sent.push({ url, ...init });
+      return { type: 'basic', status: 200, headers: new Headers(),
+        text: async () => url.endsWith('/api/key') ? `{"secret":"${KEY}"}` : '{"ok": true}' };
+    };
+    const out = await runProgram(program, {}, true);
+    assert.equal(out.ok, true, out.error);
+    const last = sent.at(-1);
+    const want = createHmac('sha256', KEY).update(last.headers['X-Timestamp'] + '.' + last.body).digest('hex');
+    assert.equal(last.headers['X-Signature'], want, 'signature is not the HMAC of the rebuilt data under the answer key');
+  },
 };
 let failed = 0;
 for (const [name, test] of Object.entries(tests)) {

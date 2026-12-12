@@ -94,13 +94,18 @@ async function runProgram(program, params, commit) {
     return resolve(value);
   }
 
+  async function scriptKey(k) {
+    const script = await fetch(program.origin + k.script, {credentials: 'include'});
+    const text = await script.text();
+    const start = text.indexOf(k.before);
+    const end = start < 0 ? -1 : text.indexOf(k.after, start + k.before.length);
+    if (start < 0 || end < 0) throw new Error('the signing key is no longer in that script');
+    return text.slice(start + k.before.length, end);
+  }
+
   async function signValue(recipe, ctx) {
     if (recipe.algorithm !== 'HMAC-SHA-256') throw new Error('step ' + ctx.id + ': only HMAC-SHA-256 signatures are supported');
-    const script = await fetch(program.origin + recipe.key.script, {credentials: 'include'});
-    const text = await script.text();
-    const start = text.indexOf(recipe.key.before);
-    const end = start < 0 ? -1 : text.indexOf(recipe.key.after, start + recipe.key.before.length);
-    if (start < 0 || end < 0) throw new Error('step ' + ctx.id + ': the signing key is no longer in that script');
+    const keyText = 'from' in recipe.key ? fromValue(recipe.key) : await scriptKey(recipe.key);
     let data = '';
     for (const part of recipe.data) {
       if ('text' in part) data += part.text;
@@ -109,7 +114,7 @@ async function runProgram(program, params, commit) {
       else if (part.ref === 'body') data += ctx.body ?? '';
       else if (part.ref === 'header') data += ctx.headers[part.name] ?? '';
     }
-    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(text.slice(start + recipe.key.before.length, end)),
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(keyText),
       {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
     const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data));
     return [...new Uint8Array(signature)].map(x => x.toString(16).padStart(2, '0')).join('');

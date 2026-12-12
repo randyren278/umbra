@@ -9,7 +9,7 @@
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.124,
+  "run_s": 0.125,
   "exit": 0,
   "error": null,
   "healed": false,
@@ -32,7 +32,7 @@
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.182,
+  "run_s": 0.18,
   "exit": 0,
   "error": null,
   "healed": false,
@@ -56,7 +56,7 @@
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.242,
+  "run_s": 0.241,
   "exit": 0,
   "error": null,
   "healed": false,
@@ -80,7 +80,7 @@
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.186,
+  "run_s": 0.175,
   "exit": 0,
   "error": null,
   "healed": false,
@@ -95,7 +95,27 @@
  },
  {
   "errand": "g5",
-  "outcome": "refused",
-  "why": "{\"error\":{\"code\":4,\"errors\":[{\"field\":\"X-Signature\",\"reason\":\"signing key not found in any of the site's scripts\",\"step\":\"2i9fo4kba4iq3\"}],\"message\":\"compile failed:\\n2i9fo4kba4iq3 X-Signature: signing key not found in any of the site's scripts\"}}"
+  "params": [
+   "amount",
+   "to"
+  ],
+  "steps": [
+   "GET /api/g5/key ",
+   "POST /api/g5/transfers body.amount=param body.to=param header.Content-Type=const header.X-Key-Id=from header.X-Signature=sign header.X-Timestamp=now"
+  ],
+  "dry_exit": 0,
+  "dry_wrote": false,
+  "run_s": 0.178,
+  "exit": 0,
+  "error": null,
+  "healed": false,
+  "ledger": [
+   {
+    "kind": "g5",
+    "to": "hopper",
+    "amount": 42
+   }
+  ],
+  "outcome": "scored"
  }
 ]

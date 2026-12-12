@@ -332,3 +332,17 @@ refused for its empty `UMBRA_PROFILE`.)
 
 Second shop after T15: **4/5 scored** (G2 `If-Match` from the GET's `etag` header; G3 `operationName`
 now a reproducing binding, `board` from the `Me` answer); G5 still refused (T16). First shop: 5/5.
+
+### T16: a signing key that arrives in an answer (Qwen, 107 s, 25 turns)
+
+`signBinding` looks for the key in earlier answers when no script holds it; the key becomes a `from`
+binding and its step is kept; `signValue` resolves it. Review: Qwen's fallback called the general
+`bind()` on the key bytes under the field name `X-Signature`, so a key found nowhere also ran the
+credential audit (a second, misleading error) and could have bound the key as `uuid` or `now`.
+Replaced with `findFrom` plus keeping the step (6 lines); the key-nowhere test now asserts exactly one
+error and fails on Qwen's version. Compiler tests 32/32, runner 6/6, all suites, make check pass.
+
+**Second shop after T16: 5/5** (G5: `X-Signature` signed with the key `from` `/api/g5/key`'s `secret`,
+`X-Key-Id` `from` the same answer, `X-Timestamp` `now`; 0.18 s). First shop: 5/5.
+Held-out record across both shops, first contact: 5/10 scored, 2 refused at compile, 3 failed after
+the server refused the write, 0 silent wrong. After T13, T15 and T16: 10/10.

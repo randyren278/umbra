@@ -232,23 +232,33 @@ function compileProgram(capture) {
       const e = events[i];
       if (e.kind === 'crypto' && e.op === 'importKey' && e.key === sig.key) { imp = e; break; }
     }
-    const fail = { step: ev.id, field: name, reason: "signing key not found in any of the site's scripts" };
-    if (!imp || typeof imp.bytes !== 'string' || imp.bytes.length === 0) { errors.push(fail); return { const: value }; }
-    let script = null;
-    for (const e of events)
-      if (e.kind === 'script' && typeof e.text === 'string' && e.text.includes(imp.bytes)) { script = e; break; }
-    if (!script) { errors.push(fail); return { const: value }; }
-    const at = script.text.indexOf(imp.bytes);
-    return { sign: {
-      algorithm: sig.algorithm,
-      encoding: 'hex',
-      key: {
-        script: urlPath(script.url),
-        before: script.text.slice(Math.max(0, at - 24), at),
-        after: script.text.slice(at + imp.bytes.length, at + imp.bytes.length + 8)
-      },
-      data: signData(sig.data, ev, name)
-    } };
+    if (imp && typeof imp.bytes === 'string' && imp.bytes.length > 0) {
+      let script = null;
+      for (const e of events)
+        if (e.kind === 'script' && typeof e.text === 'string' && e.text.includes(imp.bytes)) { script = e; break; }
+      if (script) {
+        const at = script.text.indexOf(imp.bytes);
+        return { sign: {
+          algorithm: sig.algorithm,
+          encoding: 'hex',
+          key: {
+            script: urlPath(script.url),
+            before: script.text.slice(Math.max(0, at - 24), at),
+            after: script.text.slice(at + imp.bytes.length, at + imp.bytes.length + 8)
+          },
+          data: signData(sig.data, ev, name)
+        } };
+      }
+    }
+    // The site fetches the key itself (GET /api/key): the key comes from that answer, and its step stays.
+    const f = imp && typeof imp.bytes === 'string' && imp.bytes.length >= 4 ? findFrom(imp.bytes, idx) : null;
+    if (f) {
+      const j = idToIdx.get(f.from);
+      if (j !== undefined) buildStep(j);
+      return { sign: { algorithm: sig.algorithm, encoding: 'hex', key: f, data: signData(sig.data, ev, name) } };
+    }
+    errors.push({ step: ev.id, field: name, reason: "signing key not found in any of the site's scripts" });
+    return { const: value };
   }
 
   function bind(value, name, ev, idx) {
