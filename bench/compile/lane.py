@@ -15,13 +15,13 @@ class Failed(Exception):
 
 
 class Lane:
-    def __init__(self, delay_ms=50):
+    def __init__(self, delay_ms=50, site=HERE / 'site.py'):
         self.profile = 'compile-' + secrets.token_hex(4)
         self.agents = tempfile.mkdtemp(prefix='umbra-agents-')
         self.env = {**os.environ, 'UMBRA_PROFILE': self.profile, 'UMBRA_AGENTS': self.agents, 'UMBRA_IDLE': '60',
                     'UMBRA_CHECK': '1', 'UMBRA_NOTIFY': 'log', 'UMBRA_UPDATES': 'off', 'UMBRA_WELCOME': '0',
                     'UMBRA_SITES': str(Path(self.agents) / 'no-sites.json')}
-        self.site = subprocess.Popen([sys.executable, str(HERE / 'site.py')], stdout=subprocess.PIPE, text=True,
+        self.site = subprocess.Popen([sys.executable, str(site)], stdout=subprocess.PIPE, text=True,
                                      env={**os.environ, 'COMPILE_DELAY_MS': str(delay_ms)})  # COMPILE_BULK passes through
         self.base = self.site.stdout.readline().strip()
 

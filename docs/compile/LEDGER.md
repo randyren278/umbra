@@ -239,3 +239,17 @@ grows with every snapshot. On padded pages the compiled agent is ~10× faster in
 - Learn arm on padded pages (`--arms learn --bulk`): 3/3 agent sessions (16–24 turns, 30–39 s, ~450
   links a page) compiled to the same five clean steps with all four params; 3/3 programs scored in a
   fresh daemon with new values, 0.62–0.65 s each, no page loaded.
+
+### Incident: the orchestrator ran on the default profile (02:54)
+
+Reviewing T12, I ran `bench/compile_heldout/check.py` from my own shell. Its docstring says it uses
+"the shell's profile"; Qwen's sandboxed shell sets one, mine does not, so it ran on the owner's
+**default profile**. 02:54:28–02:54:32: a daemon started on it, opened only
+`http://127.0.0.1:59348` pages (the held-out shop) in tab `w`, then `umbra stop` stopped it. Effects: the
+default WebKit store (6f1c7a52) was written at 02:54, most likely adding the shop's localhost cookies
+(a session cookie and `csrftoken`); `activity.jsonl` and `usage.jsonl` gained lines for those visits;
+`converted-cookies.json` was rewritten at the same minute. No public site was visited and no cookie
+value was read or printed. No default daemon was running before it (last default activity 12-11
+12:43), so no live job lost its daemon. I did not touch the default profile again to undo it: that is
+the owner's call. Fix: `check.py` now refuses to run unless `UMBRA_PROFILE` names a throwaway profile
+(3 orchestrator lines); I run every Umbra-driving script with an explicit throwaway profile.
