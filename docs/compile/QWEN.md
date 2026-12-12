@@ -23,30 +23,36 @@ tool time is time in the tools it ran (builds, tests).
 | T11-a1 | pass | 1.8 min | 0.8 min | 1.0 min | 13 | 14 (1) | 6,522 (3,906) | 21,152 | 94.1% | 162.6 | 2625 |
 | T12-a1 | pass | 11.2 min | 9.3 min | 1.9 min | 78 | 84 (5) | 84,181 (49,506) | 124,695 | 99.5% | 173.1 | 2198 |
 | T13-a1 | pass | 2.3 min | 1.2 min | 1.1 min | 17 | 22 (1) | 10,384 (5,548) | 42,746 | 94.9% | 182.5 | 2308 |
-| T14-a1 | n/a | 5.2 min | 3.6 min | 1.6 min | 46 | 47 (0) | 36,973 (13,074) | 59,187 | 99.1% | 188.8 | 2270 |
+| T14-a1 | pass | 5.2 min | 3.6 min | 1.6 min | 46 | 47 (0) | 36,973 (13,074) | 59,187 | 99.1% | 188.8 | 2270 |
 | T15-a1 | fail | 4.1 min | 4.0 min | 0.0 min | 12 | 20 (1) | 34,147 (32,959) | 82,941 | 89.1% | 230.2 | 2416 |
 | T15-a2 | pass | 4.5 min | 3.1 min | 1.3 min | 31 | 32 (3) | 30,080 (19,702) | 86,671 | 99.7% | 166.6 | 1953 |
 | T16-a1 | pass | 1.8 min | 0.7 min | 1.1 min | 25 | 26 (1) | 5,931 (54) | 36,747 | 96.1% | 230.0 | 2489 |
-| T17-a1 | n/a | 6.9 min | 5.3 min | 1.6 min | 57 | 58 (7) | 48,468 (28,451) | 70,150 | 99.4% | 165.5 | 2287 |
+| T17-a1 | pass | 6.9 min | 5.3 min | 1.6 min | 57 | 58 (7) | 48,468 (28,451) | 70,150 | 99.4% | 165.5 | 2287 |
 | T18-a1 | pass | 1.7 min | 0.6 min | 1.1 min | 20 | 28 (1) | 5,410 (65) | 39,716 | 95.2% | 217.9 | 2569 |
+| T19-a1 | fail | 2.8 min | 2.8 min | 0.1 min | 173 | 174 (7) | 36,931 (0) | 97,162 | 99.5% | 267.8 | 2157 |
+| T19b-a1 | pass | 7.4 min | 2.7 min | 4.7 min | 47 | 50 (6) | 24,411 (16,490) | 48,374 | 98.7% | 158.7 | 2265 |
+| T20-a1 | pass | 3.0 min | 1.2 min | 1.8 min | 58 | 63 (3) | 11,868 (0) | 47,616 | 98.5% | 223.7 | 2545 |
+| T21-a1 | pass | 11.9 min | 10.1 min | 1.8 min | 52 | 53 (1) | 89,006 (62,916) | 113,980 | 99.5% | 192.1 | 2190 |
+| T22-a1 | pass | 9.7 min | 4.3 min | 5.4 min | 43 | 48 (3) | 33,087 (24,265) | 105,120 | 98.0% | 165.8 | 2136 |
+| T23-a1 | pass | 9.5 min | 8.9 min | 0.6 min | 28 | 34 (0) | 72,158 (52,850) | 94,924 | 99.3% | 167.8 | 2004 |
 
 ## Totals
 
-- Tasks: 18; passed: 16; passed on the first attempt: 14.
-- Wall time 133.6 min, of which model 61.9 min and tools 71.6 min.
-- Output tokens 549,184 (thinking 349,024); fresh input 677,797; read from cache 42,577,568.
-- Orchestrator lines written into product code: 74.
+- Tasks: 24; passed: 23; passed on the first attempt: 21.
+- Wall time 178.0 min, of which model 91.9 min and tools 86.0 min.
+- Output tokens 816,645 (thinking 505,545); fresh input 969,252; read from cache 67,702,848.
+- Orchestrator lines written into product code: 97.
 
-## Speed against context (669 model requests)
+## Speed against context (1058 model requests)
 
 Decode counts requests with at least 64 output tokens; prefill counts requests with at least 512 fresh (uncached) input tokens.
 
 | Context (input tokens) | Requests | Decode tok/s, median | Prefill tok/s, median | TTFT median |
 |---|---|---|---|---|
-| 0K–16K | 47 | 182.9 | 2692 | 1.00 s |
-| 16K–32K | 66 | 181.2 | 2585 | 0.30 s |
-| 32K–64K | 257 | 174.4 | 2246 | 0.20 s |
-| 64K–128K | 275 | 175.6 | 2057 | 0.10 s |
+| 0K–16K | 65 | 182.4 | 2686 | 0.80 s |
+| 16K–32K | 101 | 182.0 | 2572 | 0.20 s |
+| 32K–64K | 381 | 190.2 | 2229 | 0.10 s |
+| 64K–128K | 487 | 187.6 | 2058 | 0.10 s |
 | 128K–256K | 24 | 151.3 | 2170 | 0.10 s |
 
 ## How it worked
@@ -76,3 +82,9 @@ debug scripts). Thinking share is reasoning tokens over all output tokens. "Bega
 | T16-a1 | 0.2 min | 7 | 5 | 7 | 7 | 1% | 237 |
 | T17-a1 | 0.8 min | 3 | 18 | 13 | 24 | 59% | 850 |
 | T18-a1 | 0.2 min | 6 | 6 | 10 | 6 | 1% | 270 |
+| T19-a1 | 0.3 min | 7 | 51 | 57 | 59 | 0% | 213 |
+| T19b-a1 | 0.1 min | 9 | 3 | 25 | 13 | 68% | 519 |
+| T20-a1 | 0.2 min | 12 | 19 | 21 | 11 | 0% | 205 |
+| T21-a1 | 0.1 min | 5 | 19 | 13 | 16 | 71% | 1712 |
+| T22-a1 | 1.8 min | 8 | 10 | 16 | 14 | 73% | 769 |
+| T23-a1 | 6.3 min | 3 | 9 | 7 | 15 | 73% | 2577 |

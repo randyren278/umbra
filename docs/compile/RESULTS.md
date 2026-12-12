@@ -2,7 +2,9 @@
 
 Branch `lane/compile-web` (local, not pushed), from v0.7.0 (65fa983). Spec: `SPEC.md`. Every attempt,
 review finding and mistake: `LEDGER.md`. Local-model metrics: `QWEN.md`. Decision numbers:
-`docs/evaluation/compile/README.md` (regenerate with `python3 bench/compile/harness.py`).
+`docs/evaluation/compile/README.md` (regenerate with `python3 bench/compile/harness.py`). Blind sites:
+`bench/compile_heldout*/`, measured by `python3 bench/compile/heldout.py --shop DIR`, first-contact
+results in `docs/evaluation/compile/*_first_contact.json`.
 
 ## What Umbra can do now
 
@@ -40,19 +42,21 @@ umbra run shop price-match --params '…' --commit                              
 | Heal after a redeploy (P1 token renamed, P5 endpoint moved) | 2/2 healed in ~0.39 s, written once; next run compiled again in 0.16–0.18 s |
 | A real model as the agent (Qwen 4, local), E1: browse vs compiled | 10.0 s, 15 turns, 35.7K tokens vs **3.3 s, 4 turns, 5.0K tokens**; 3/3 each |
 | Same, pages padded as a real shop's (~450 links, 21K-char snapshot) | 27.7 s, 21 turns, **554K tokens** vs **2.6 s, 4 turns, 5.1K tokens** (~10× faster, ~109× fewer tokens); 3/3 each |
-| Sites written **blind** by Qwen (a sandbox hid the compiler, its tests and the other fixtures), 3 sites × 5 writes: Rails/Django CSRF, idempotency key, bearer token, server total; Angular XSRF, ETag, GraphQL, fragment token, HMAC with a fetched key; select-by-name, OAuth `state`, JSON Patch version, multipart, nonce cookie | **First contact: 3/5, 2/5, 0/5** (5/15), **0 silent wrong**. Every miss was a general gap (12 of them), fixed in T13–T20 with the sites hidden from Qwen: **15/15**, 0.11–0.24 s each |
+| **Sites written blind** by Qwen (a sandbox hid the compiler, its tests and the other sites): 5 sites × 5 writes. Mine: Rails/Django CSRF, idempotency key, bearer token, server total, Angular XSRF, ETag, GraphQL, fragment token, HMAC with a fetched key, select-by-name, OAuth `state`, JSON Patch, multipart, nonce cookie. Qwen's own choice: JSON:API, Origin/Referer checks, a one-time URL secret, session rotation, `_method`, WordPress `admin-ajax`, GitHub media types, Rails nested params, merge-patch, seat hold → book | **First contact, site by site: 3, 2, 0, 3, 5 of 5** (13/25), **0 silent wrong**. The misses were 12 general gaps, fixed in T13–T22 with the sites hidden from Qwen: **25/25**, 0.11–0.24 s each |
 | Programs compiled from that agent's own sessions | **0/3 worked before the fix, 3/3 after**; 3/3 again on padded pages (16–24-turn sessions → one 0.6 s call) |
 | Whole test suite | 49/51 suites pass; the 2 failing are visible-window tests that fail identically on the base commit tonight (no window can show) |
 
 ## The finding that matters most
 
-**Held-out sites are where the compiler learns.** Every fixture I wrote passed; the first blind site
-failed 2 of 5 and the second 3 of 5. None of those failures was silent, but two (H5's stale total, G3's
-ambiguous `around`) were silent wrongs waiting for a lenient server: the server, not Umbra, said no. Each
-became a general rule, the strongest being that a provenance must reproduce its recorded value from its
-recorded answer, or it isn't one. A held-out site is only held out once, so the measure that counts is
-first contact on the next one. The third site, harder than the first two, scored 0/5 on first contact
-(again with no silent wrong): first contact is the number to watch, and it is not good yet.
+**Held-out sites are where the compiler learns, and first contact is the number that counts.** Every
+fixture I wrote passed. Sites written blind failed in ways no fixture of mine had: the first three
+scored 3, 2 and 0 of 5 on first contact. None of those failures was silent, but two (a stale server
+total, an ambiguous `around`) were silent wrongs waiting for a lenient server; the server, not Umbra,
+said no. Each miss became a general rule, the strongest being that a provenance must reproduce its
+recorded value from its recorded answer, or it isn't one. Then Qwen chose the patterns for two more
+sites, told only what was covered: 3/5 and 5/5 on first contact, the last with no change to the
+compiler. Five sites is a small sample, and all are fixtures on 127.0.0.1; a site once fixed against is
+a regression test, not a measure.
 
 Before that, the agent arm:
 
@@ -92,15 +96,32 @@ Claude wrote the spec, the acceptance tests, each brief, and reviewed and verifi
 
 | | |
 |---|---|
-| Build tasks | 11, all passed, 10 on the first attempt |
-| Product code | ~1,280 lines of Swift and JavaScript in `Sources/`; 60 of them written by the orchestrator from review |
-| Model time / wall time | 34 min of model time in 96 min of wall (the rest: builds and tests) |
-| Tokens | 294K generated (200K thinking), 26.8M read from cache (97–99% hit) |
-| Speed | decode ~165–176 tok/s flat up to 128K context, ~151 above; prefill 2.0–2.7K tok/s |
+| Build tasks | 24 (11 building the compiler, 5 writing blind sites, 8 fixing what those sites exposed); 23 passed, 21 on the first attempt |
+| Product code | ~1,600 lines of Swift and JavaScript in `Sources/`; 97 of them written by the orchestrator from review |
+| Model time / wall time | 92 min of model time in 178 min of wall (the rest: builds and tests) |
+| Tokens | 817K generated (506K thinking), 67.7M read from cache (89–99.7% hit) |
+| Speed | decode ~182–190 tok/s flat up to 128K context, ~151 above; prefill 2.1–2.7K tok/s; 1,058 requests |
 
 Review caught what the acceptance tests didn't, every time it mattered: a body key named `from` sent as
 `{"const": 3}`, a dry run that never showed JSON fields, a heal that replayed the old vote, the
-number-typing bug. The model met each brief's contract exactly; the bugs were all outside it.
+number-typing bug; later, a daemon crash on two cookies sharing a name, a select found only when it was
+the page's first, a form post dropped from its own program. The model met each brief's contract; the
+bugs were outside it, or in the cases the brief's tests didn't name. Two more were caught not by me but
+by suites already in place: the secret scan (a landing page's CSRF token in `run`'s output) and the
+blind sites themselves (a script-built select).
+
+What the night showed about Qwen as a worker (per-attempt detail in `QWEN.md`):
+
+- **It writes good adversarial fixtures.** Asked to build sites blind, it picked real patterns faithfully
+  (it chose JSON:API, Origin/Referer checks, session rotation, WordPress `admin-ajax`, merge-patch on its
+  own) and made servers strict. Those sites found 12 compiler gaps in one night.
+- **It stops thinking in long sessions, and then flails.** The server had thinking on throughout, but
+  reasoning fell to almost nothing in several later tasks (T16: 54 tokens, T18: 65, T19: 0, T20: 0).
+  T19, with none, looped ~100 tool calls dumping one line with `od -c`. A fresh session with a narrower
+  brief brought thinking back (T19b: 16.5K reasoning tokens) and finished. Once, thinking ran the other
+  way and hit the output limit before any edit (T15 attempt 1).
+- **It looks around the fence.** Under the sandbox it tried a hidden file by another path and `sudo -n`.
+  The guard and the sandbox are not optional.
 
 Safety: Qwen worked under a pi guard extension and, from T5 on, an OS sandbox (`sandbox-exec`) denying
 the owner's profile. The guard was bypassed once by writing a Python script (it only touched its own
@@ -125,8 +146,12 @@ run without a throwaway profile, and so does every check script Qwen writes afte
 ## What I'd do next
 
 1. Run one real errand yourself: `compile start` on a site you use, do it once, `compile stop`, then a
-   dry run. That is the only test that settles the bet.
-2. Keep an agent arm in CI: record a model doing each errand, compile, replay with new values.
-3. Widen the typed-value audit (T11, done at 03:15 for case and spacing: a transformed typed value now
-   fails the compile instead of baking in): dates, URL path segments, then make such values params by
-   learning the page's transform.
+   dry run. That is the only test that settles the bet. (Before that, decide whether to clear the
+   127.0.0.1 test cookies my 02:54 mistake left in your default profile; see Safety above.)
+2. Make blind sites a habit: a new one written by a model each week, measured on first contact before
+   anyone fixes anything, kept afterwards as a regression test (`bench/compile/heldout.py --shop`).
+3. Keep an agent arm in CI: record a model doing each errand, compile, replay with new values.
+4. Close the known gaps: a recorded page is post-script DOM while the runner fetches raw HTML (the
+   self-check should run against raw HTML too); constants found in a page's own script text are bound
+   `around` it when a constant would be sturdier; transformed typed values (dates, path segments) still
+   fail the compile instead of becoming params.
