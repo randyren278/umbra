@@ -1503,7 +1503,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             showList()
             let to = place(picked)
             field.glide(to: to.center, size: to.size, calm: to.calm, hush: to.hush, over: 0.7)
-            rise((column?.arrangedSubviews ?? []).map { [$0] }, step: 0.045, over: 0.35)
+            rise((self.column?.arrangedSubviews ?? []).map { [$0] }, step: 0.045, over: 0.35)
         }
 
         var page: [NSView] = []
