@@ -70,8 +70,8 @@ class CompileCase(base.UmbraCase):
     def data(self, *args, code=0):
         r = self.umbra(*args, '--json')
         self.assertExit(r, code)
-        self.assertNoSecrets(r.out + r.err)
-        return json.loads(r.out) if code == 0 else r
+        self.assertNoSecrets(r.text + r.err)
+        return json.loads(r.text) if code == 0 else r
 
     def assertNoSecrets(self, text):
         self.assertNotIn(CANARY, text, 'a cookie value')

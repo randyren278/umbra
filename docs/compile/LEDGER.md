@@ -46,3 +46,19 @@ all seven errands left exactly the expected ledger entry. Scripted, with no mode
 14, `swiftc -parse` clean. Review: generic throughout (it finds values by shape and provenance, never
 by name, except the credential check the brief specified); a failed signing-key lookup records an
 error, so no partial program with a captured signature is ever returned.
+
+### T3: capture and `compile start|stop`
+
+- Mid-attempt, Qwen found a bug in the orchestrator's test: `r.out` is bytes in `test_umbra.Result`, so
+  `r.out + r.err` raised. It investigated instead of editing the test, as briefed; the orchestrator fixed
+  the test (`r.text`) while the attempt ran.
+- Passed on the first attempt: 13.6 minutes, 111 turns, 115 tool calls (90 bash), 8 tool errors (compile
+  errors it fixed), 1 guard block (it tried to `ls` the owner's Umbra support folder; refused). Peak
+  context 149K tokens; decode fell from ~180 tok/s at 20–40K context to ~120 tok/s at 140K; cache hit
+  99.4% (11.3M tokens read from cache, 75K fresh).
+- It found and fixed two real capture bugs by dumping the event stream to a temporary file: typed values
+  stamped a millisecond after the request they feed (so the compiler, which looks backwards, lost the
+  params), and radios posting `checked` instead of their value. It added an `UMBRA_DUMP_EVENTS` debug
+  hook to do so, and removed it before finishing. It also noticed T2 had committed `CompileJS.swift`
+  without its `deps.txt` line and added it, and regenerated the goldens only after reading their diff.
+- The orchestrator deleted its five debug files from /tmp (one held a captured event stream).

@@ -95,6 +95,8 @@ Session (a daemon keeps tabs alive between commands):
   query      Read Umbra's local database (rows stored by `sync`) with one SQL SELECT; `tables` lists the views SITE_ROUTE and their columns
   changes    What `sync` found added, changed or removed in Umbra's local database, newest first: for every site, one SITE, or SITE/ROUTE
   tables     The views `query` can read in Umbra's local database, one per synced route (SITE_ROUTE): columns, row count and last sync time
+  compile    Record what a tab does and compile it into a program of the site's own requests
+  programs   The programs `compile stop` saved, for one site or all, as `site name (params: a, b) N steps`
 
 Also:
   mcp        Serve every command as an MCP tool over stdio
@@ -1252,6 +1254,33 @@ usage: umbra tables
 
 The views `query` can read in Umbra's local database, one per synced route (SITE_ROUTE): columns, row count and last sync time.
 
+  --timeout     Seconds before the command gives up
+  --agent       Agent owning the task and any tab lease
+  --task        Task owning the request and any tab lease
+  --request     Caller-chosen request ID for status and cancellation
+  --deadline    Absolute UNIX time after which the request must not start
+
+$ umbra help compile
+usage: umbra compile <action> [<name>]
+
+Record what a tab does and compile it into a program of the site's own requests. `compile start SITE` starts recording the tab: its own requests (fetch, XHR and form submits, the documents and scripts it loads), the values typed into it and its crypto calls are captured while the errand runs with ordinary commands. `compile stop NAME` compiles the recording into a program named NAME and saves it (`programs` lists them); the program binds every value to its source (a param, a cookie, a constant, an earlier response, the time, a signature) and holds no token, nonce, signature or cookie value. Starting again replaces the recording; stop exits 4 when the recording saw no write.
+
+  action        start or stop
+  name          Site name for start; program name for stop
+  --tab         Tab to act on (default: the current tab)
+  --timeout     Seconds before the command gives up
+  --agent       Agent owning the task and any tab lease
+  --task        Task owning the request and any tab lease
+  --request     Caller-chosen request ID for status and cancellation
+  --deadline    Absolute UNIX time after which the request must not start
+
+$ umbra help programs
+usage: umbra programs [<site>] [--forget]
+
+The programs `compile stop` saved, for one site or all, as `site name (params: a, b) N steps`. --forget deletes the site's programs.
+
+  site          Only this site
+  --forget      Delete the site's programs
   --timeout     Seconds before the command gives up
   --agent       Agent owning the task and any tab lease
   --task        Task owning the request and any tab lease

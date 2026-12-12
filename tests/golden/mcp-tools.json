@@ -3864,5 +3864,98 @@
    "type": "object"
   },
   "name": "tables"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "openWorldHint": true,
+   "readOnlyHint": false
+  },
+  "description": "Record what a tab does and compile it into a program of the site's own requests. `compile start SITE` starts recording the tab: its own requests (fetch, XHR and form submits, the documents and scripts it loads), the values typed into it and its crypto calls are captured while the errand runs with ordinary commands. `compile stop NAME` compiles the recording into a program named NAME and saves it (`programs` lists them); the program binds every value to its source (a param, a cookie, a constant, an earlier response, the time, a signature) and holds no token, nonce, signature or cookie value. Starting again replaces the recording; stop exits 4 when the recording saw no write.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "action": {
+     "description": "start or stop",
+     "type": "string"
+    },
+    "agent": {
+     "description": "Agent owning the task and any tab lease",
+     "type": "string"
+    },
+    "deadline": {
+     "description": "Absolute UNIX time after which the request must not start",
+     "type": "number"
+    },
+    "name": {
+     "description": "Site name for start; program name for stop",
+     "type": "string"
+    },
+    "request": {
+     "description": "Caller-chosen request ID for status and cancellation",
+     "type": "string"
+    },
+    "tab": {
+     "description": "Tab to act on (default: the current tab)",
+     "type": "string"
+    },
+    "task": {
+     "description": "Task owning the request and any tab lease",
+     "type": "string"
+    },
+    "timeout": {
+     "description": "Seconds before the command gives up",
+     "type": "number"
+    }
+   },
+   "required": [
+    "action"
+   ],
+   "type": "object"
+  },
+  "name": "compile"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "openWorldHint": true,
+   "readOnlyHint": false
+  },
+  "description": "The programs `compile stop` saved, for one site or all, as `site name (params: a, b) N steps`. --forget deletes the site's programs.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "agent": {
+     "description": "Agent owning the task and any tab lease",
+     "type": "string"
+    },
+    "deadline": {
+     "description": "Absolute UNIX time after which the request must not start",
+     "type": "number"
+    },
+    "forget": {
+     "description": "Delete the site's programs",
+     "type": "boolean"
+    },
+    "request": {
+     "description": "Caller-chosen request ID for status and cancellation",
+     "type": "string"
+    },
+    "site": {
+     "description": "Only this site",
+     "type": "string"
+    },
+    "task": {
+     "description": "Task owning the request and any tab lease",
+     "type": "string"
+    },
+    "timeout": {
+     "description": "Seconds before the command gives up",
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "name": "programs"
  }
 ]

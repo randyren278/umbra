@@ -9,6 +9,9 @@ BrowserView: Credentials, Server
 Capture: CaptureObserve, CaptureText, Engine, Registry, Runtime, Store
 CaptureObserve: Capture, Engine, Events, Registry, Runtime
 CaptureText: Capture, Engine, Registry
+Compile: Capture, CompileCapture, CompileJS, Engine, Registry, Store
+CompileCapture:
+CompileJS:
 CoreCommands: Capture, Engine, Gate, LoginPage, OneShot, Registry, Runtime, Server, SignIn, Store
 Credentials: Server
 DaemonReply:
@@ -47,7 +50,7 @@ Store:
 Triggers: Database, KeepSignedIn, Records, Registry, Routes, Store
 Update: Registry, Store
 Welcome: Home, Server, SignIn, Store, Update
-main: API, Capture, CoreCommands, Database, Events, Execution, Explore, Forms, Frames, Habits, Inspector, Interact, KeepSignedIn, MCP, Observe, OneShot, ProcessMetrics, Recording, Registry, Resources, Routes, Runtime, Semantic, Server, SignIn, Store, Triggers, Update
+main: API, Capture, Compile, CoreCommands, Database, Events, Execution, Explore, Forms, Frames, Habits, Inspector, Interact, KeepSignedIn, MCP, Observe, OneShot, ProcessMetrics, Recording, Registry, Resources, Routes, Runtime, Semantic, Server, SignIn, Store, Triggers, Update
 
 # Allowed for now: the back-edges from the core into the lanes. Delete each once its edge is gone.
 Engine -> Interact

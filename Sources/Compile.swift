@@ -1,0 +1,217 @@
+// Compile the web (docs/compile/SPEC.md): `compile start SITE` records a tab's own requests,
+// `compile stop NAME` compiles what was recorded with compileProgram (CompileJS.swift) and saves the
+// program, and `programs` lists or forgets saved ones. The recording lives in daemon memory only and
+// dies with the tab or `compile stop`; the store holds programs, bindings without values, never a
+// cookie value, token, nonce, signature or key.
+import WebKit
+
+/// A tab's recording while it is under `compile start`: the site and every event the page has posted.
+final class CompileRecording {
+    let site: String
+    var events: [[String: Any]] = []
+    init(site: String) { self.site = site }
+}
+
+/// Files what the page posts under the recording of the tab whose web view sent it; the map holds the
+/// tabs weakly, as Observer does.
+final class CompileHandler: NSObject, WKScriptMessageHandler {
+    static let shared = CompileHandler()
+    let tabs = NSMapTable<WKWebView, Tab>.weakToWeakObjects()
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let web = message.webView, let tab = tabs.object(forKey: web),
+              let recording = tab.extras["compile"] as? CompileRecording,
+              let body = message.body as? [String: Any] else { return }
+        recording.events.append(body)
+    }
+}
+
+let programsFile = supportDir.appendingPathComponent(profileFile("programs", "json"))
+
+/// site → name → program; programs are free-form JSON, and hold bindings, never values.
+typealias Programs = [String: [String: [String: Any]]]
+
+func readPrograms() throws -> Programs {
+    guard FileManager.default.fileExists(atPath: programsFile.path) else { return [:] }
+    guard let data = try? Data(contentsOf: programsFile),
+          let programs = (try? JSONSerialization.jsonObject(with: data)) as? Programs else {
+        throw UmbraError(78, "could not read \(programsFile.path): fix or delete it")
+    }
+    return programs
+}
+
+func readFailure(_ error: Error) -> UmbraError {
+    error as? UmbraError ?? UmbraError(78, "could not read \(programsFile.path): fix or delete it")
+}
+
+func writePrograms(_ programs: Programs) throws {
+    let data = try JSONSerialization.data(withJSONObject: programs, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+    try data.write(to: programsFile, options: .atomic)
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: programsFile.path)
+}
+
+func validName(_ name: String) -> Bool {
+    name.range(of: "^[a-z0-9][a-z0-9-]{0,31}\\z", options: .regularExpression) != nil
+}
+
+let createdStamp: ISO8601DateFormatter = {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime]
+    return formatter
+}()
+
+/// Runs in umbraWorld next to compileJS, with `result`: the compiler's answer. A step's summary keeps
+/// the binding kinds and field paths only, never a value: `compile stop` replies with this, not the capture.
+let summaryJS = #"""
+const BIND = new Set(['param', 'const', 'cookie', 'from', 'now', 'uuid', 'sign']);
+function summarize(result) {
+  if (!result.ok) return null;
+  const isBinding = b => b !== null && typeof b === 'object' && !Array.isArray(b)
+    && (Object.keys(b).length === 1 ? BIND.has(Object.keys(b)[0])
+        : Object.keys(b)[0] === 'from' && ['json', 'html', 'around'].includes(Object.keys(b)[1]));
+  const kindOf = b => Object.keys(b)[0];
+  const walk = (node, prefix, fields) => {
+    if (Array.isArray(node)) { for (let i = 0; i < node.length; i++) walk(node[i], prefix + '.' + i, fields); return; }
+    if (isBinding(node)) { fields[prefix] = kindOf(node); return; }
+    if (node !== null && typeof node === 'object') for (const k of Object.keys(node)) walk(node[k], prefix + '.' + k, fields);
+  };
+  return { params: result.program.params, steps: result.program.steps.map(s => {
+    const fields = {};
+    for (const [name, b] of s.url.query) fields['query.' + name] = kindOf(b);
+    for (const [name, b] of s.headers) fields['header.' + name] = kindOf(b);
+    s.url.path.forEach((part, i) => { if (typeof part !== 'string') fields['path.' + i] = kindOf(part); });
+    if (s.body) {
+      if (s.body.type === 'form') { for (const [name, b] of s.body.pairs) fields['body.' + name] = kindOf(b); }
+      else walk(s.body.value, 'body', fields);
+    }
+    return { id: s.id, kind: s.kind, method: s.method,
+             path: '/' + s.url.path.map(p => typeof p === 'string' ? p : '{}').join('/'), fields };
+  }) };
+}
+"""#
+
+/// The scheme, host and port of the first request event's URL: the site a program runs against.
+func originOf(_ events: [[String: Any]]) -> String? {
+    guard let url = events.first(where: { $0["kind"] as? String == "request" })?["url"] as? String,
+          let parts = URLComponents(string: url) else { return nil }
+    var origin = "\(parts.scheme ?? "http")://\(parts.host ?? "")"
+    if let port = parts.port { origin += ":\(port)" }
+    return origin
+}
+
+func startRecording(_ tab: Tab, _ site: String, _ reply: Reply) {
+    let controller = tab.web.configuration.userContentController
+    if !controller.userScripts.contains(where: { $0.source == captureJS }) {
+        controller.addUserScript(WKUserScript(source: captureJS, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+    CompileHandler.shared.tabs.setObject(tab, forKey: tab.web)
+    controller.removeScriptMessageHandler(forName: "umbraCompile", contentWorld: .page)  // lint:allow page-world capture instruments the page's own requests
+    controller.add(CompileHandler.shared, contentWorld: .page, name: "umbraCompile")  // lint:allow page-world capture instruments the page's own requests
+    tab.extras["compile"] = CompileRecording(site: site)  // starting again replaces the recording
+    tab.web.evaluateJavaScript(captureJS) { _, _ in }  // the open page is recorded too; the script keeps its guards
+    reply(.success(["recording": true, "site": site,
+                    "text": "recording \(site) in tab \(tab.name); run compile stop NAME when the errand is done"]))
+}
+
+func stopRecording(_ tab: Tab, _ name: String, _ reply: @escaping Reply) {
+    guard let recording = tab.extras["compile"] as? CompileRecording else {
+        return reply(.failure(UmbraError(64, "tab \(tab.name) is not recording; run `compile start SITE` first")))
+    }
+    tab.extras["compile"] = nil
+    tab.web.configuration.userContentController.removeScriptMessageHandler(forName: "umbraCompile", contentWorld: .page)  // lint:allow page-world capture instruments the page's own requests
+    let events = recording.events.sorted { ($0["t"] as? NSNumber)?.doubleValue ?? 0 < ($1["t"] as? NSNumber)?.doubleValue ?? 0 }
+    guard events.contains(where: { $0["kind"] as? String == "request" && ($0["method"] as? String ?? "GET") != "GET" }) else {
+        return reply(.failure(UmbraError(4, "no write was recorded: \(events.count) events were seen and none is a request that is not a GET")))
+    }
+    guard let origin = originOf(events) else {
+        return reply(.failure(UmbraError(4, "the recording's requests have no URL to take the site's origin from")))
+    }
+    tab.run(compileJS + summaryJS + "\nconst result = compileProgram(capture);\nreturn JSON.stringify({result, summary: summarize(result)});",
+            ["capture": ["site": recording.site, "origin": origin, "events": events]], in: umbraWorld) { result in
+        guard case .success(let value) = result else {
+            if case .failure(let error) = result { reply(.failure(error)) }
+            return
+        }
+        let text = value as? String ?? ""
+        guard let parsed = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any],
+              let outcome = parsed["result"] as? [String: Any] else {
+            return reply(.failure(UmbraError(2, "the compiler answered nothing")))
+        }
+        guard outcome["ok"] as? Bool == true else {
+            let errors = outcome["errors"] as? [[String: Any]] ?? []
+            let listed = errors.map { "\($0["step"] ?? "") \($0["field"] ?? ""): \($0["reason"] ?? "")" }.joined(separator: "\n")
+            return reply(.failure(UmbraError(4, "compile failed:\n" + listed, details: ["errors": errors])))
+        }
+        var program = outcome["program"] as? [String: Any] ?? [:]
+        program["name"] = name
+        program["created"] = createdStamp.string(from: Date())
+        var all: Programs
+        do { all = try readPrograms() } catch { return reply(.failure(readFailure(error))) }
+        var saved = all[recording.site] ?? [:]
+        saved[name] = program
+        all[recording.site] = saved
+        do { try writePrograms(all) } catch {
+            return reply(.failure(UmbraError(1, "could not save \(programsFile.path): \(error.localizedDescription)")))
+        }
+        let summary = parsed["summary"] as? [String: Any] ?? [:]
+        let params = summary["params"] as? [[String: Any]] ?? []
+        let steps = summary["steps"] as? [[String: Any]] ?? []
+        let writes = steps.filter { $0["kind"] as? String == "write" }.count
+        reply(.success(["ok": true, "site": recording.site, "name": name, "params": params, "steps": steps,
+                        "text": "compiled \(name): \(steps.count) steps (\(writes) writes); params: \(params.map { $0["name"] as? String ?? "" }.joined(separator: ", "))"]))
+    }
+}
+
+func compileCommands() -> [Command] {
+    [
+        Command(name: "compile",
+                help: "Record what a tab does and compile it into a program of the site's own requests. `compile start SITE` starts recording the tab: its own requests (fetch, XHR and form submits, the documents and scripts it loads), the values typed into it and its crypto calls are captured while the errand runs with ordinary commands. `compile stop NAME` compiles the recording into a program named NAME and saves it (`programs` lists them); the program binds every value to its source (a param, a cookie, a constant, an earlier response, the time, a signature) and holds no token, nonce, signature or cookie value. Starting again replaces the recording; stop exits 4 when the recording saw no write.",
+                params: [Param(name: "action", kind: .string, help: "start or stop", required: true, positional: true),
+                         Param(name: "name", kind: .string, help: "Site name for start; program name for stop", positional: true)],
+                timeout: 60) { args, engine, reply in
+            let action = args.string("action") ?? ""
+            guard action == "start" || action == "stop" else {
+                return reply(.failure(UmbraError(64, "compile takes start or stop")))
+            }
+            let name = args.string("name") ?? ""
+            guard validName(name) else {
+                let want = action == "start" ? "site" : "program"
+                return reply(.failure(UmbraError(64, "compile \(action) needs a \(want) name: lowercase letters, digits and -, at most 32")))
+            }
+            guard let tab = pick(args, engine, reply) else { return }
+            if action == "start" { return startRecording(tab, name, reply) }
+            stopRecording(tab, name, reply)
+        },
+        Command(name: "programs",
+                help: "The programs `compile stop` saved, for one site or all, as `site name (params: a, b) N steps`. --forget deletes the site's programs.",
+                params: [Param(name: "site", kind: .string, help: "Only this site", positional: true),
+                         Param(name: "forget", kind: .boolean, help: "Delete the site's programs")],
+                usesTab: false) { args, _, reply in
+            var all: Programs
+            do { all = try readPrograms() } catch { return reply(.failure(readFailure(error))) }
+            let site = args.string("site")
+            if let site, all[site]?.isEmpty != false { return reply(.failure(UmbraError(64, "no programs saved for \(site)"))) }
+            if args.bool("forget") {
+                guard let site else { return reply(.failure(UmbraError(64, "--forget needs a site"))) }
+                all[site] = nil
+                do { try writePrograms(all) } catch {
+                    return reply(.failure(UmbraError(1, "could not save \(programsFile.path): \(error.localizedDescription)")))
+                }
+                return reply(.success(["site": site, "text": "forgot \(site)'s programs"]))
+            }
+            let chosen = all.filter { site == nil || $0.key == site }.sorted { $0.key < $1.key }
+            var lines: [String] = []
+            let listed: [[String: Any]] = chosen.flatMap { site, programs in
+                programs.sorted { $0.key < $1.key }.map { name, program in
+                    let names = (program["params"] as? [[String: Any]])?.map { $0["name"] as? String ?? "" } ?? []
+                    let count = (program["steps"] as? [Any])?.count ?? 0
+                    lines.append("\(site) \(name) (params: \(names.joined(separator: ", "))) \(count) steps")
+                    return ["site": site, "name": name, "params": program["params"] ?? [], "steps": program["steps"] ?? []]
+                }
+            }
+            reply(.success(["programs": listed,
+                            "text": lines.isEmpty ? "no programs saved; run `compile start SITE`, do the errand, then `compile stop NAME`"
+                                : lines.joined(separator: "\n")]))
+        },
+    ]
+}
