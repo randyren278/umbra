@@ -127,8 +127,8 @@ class UpdateTests(unittest.TestCase):
 
     @unittest.skipUnless(base.window_server(), 'no window server (not in an Aqua session): skipping the sign-in window')
     def test_check_for_updates_in_the_accounts_window_asks_now(self):
-        # Asked a minute ago, so opening the window doesn't ask; the button asks anyway.
-        for route, after in [('/latest-same', ('AXButton', f'Umbra {version(BUILD)} is up to date')),
+        # Asked a minute ago, so opening the window doesn't ask; Settings' button asks anyway.
+        for route, after in [('/latest-same', ('AXStaticText', f'Umbra {version(BUILD)} is up to date')),
                              ('/latest', ('AXStaticText', f'Umbra {NEXT} is available'))]:
             with self.subTest(route=route):
                 self.state.write_text(json.dumps({'latest': version(BUILD), 'checked': time.time() - 60}))
@@ -137,7 +137,10 @@ class UpdateTests(unittest.TestCase):
                 [pid] = daemon_pids(self.profile)
                 if texts(pid) is None:
                     self.skipTest('native controls need Accessibility permission')
-                self.assertTrue(wait_for(lambda: ('AXButton', 'Check for Updates') in texts(pid), 10))
+                self.assertTrue(wait_for(lambda: ('AXButton', 'Settings') in texts(pid), 10), texts(pid))
+                self.assertNotIn(('AXButton', 'Check for Updates'), texts(pid))  # on the Settings page, not Home
+                self.assertTrue(press(pid, 'Settings'))
+                self.assertTrue(wait_for(lambda: ('AXButton', 'Check for Updates') in texts(pid), 10), texts(pid))
                 asked = len(self.srv.requests(route))
                 self.assertTrue(press(pid, 'Check for Updates'))
                 self.srv.wait_for(route, count=asked + 1, timeout=10)

@@ -561,7 +561,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     private var verifiedAt = Date.distantPast
     private var refreshed = Date.distantPast
     private var baseline: Set<String>?         // their domain's cookie names once the login page loaded
-    private var rows: [String: (mark: NSTextField, label: NSTextField, detail: NSView, why: NSTextField, column: NSView, button: Pill)] = [:]
+    private var rows: [String: (mark: NSTextField, label: NSTextField, detail: NSView, why: NSTextField, column: NSView, button: Pill, kept: Bool)] = [:]
     private var summary: NSTextField?
     static weak var engine: Engine?            // the daemon's, for Home, Now and Activity
     private var section = Section.home
@@ -569,7 +569,32 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     private var activityMark = ""              // what the Activity page last showed
     private var nowHolder: NSStackView?
     private var sidebar: Sidebar?
-    private var hero: (flow: Flow, title: NSTextField, line: NSTextField)?
+    private var hero: (title: NSTextField, line: NSTextField)?
+    private var column: NSStackView?
+    private var seenRows: Set<String>?  // the accounts the list has shown, so a new one arrives dot by dot
+    private var counted = (tabs: -1, signed: -1)  // what Home's line last said, so a change counts to the new value
+    /// The welcome's field, behind every list page: one instance, so its motion carries across rebuilds.
+    let field: Flow = {
+        let flow = Flow()
+        flow.idleRate = 12
+        return flow
+    }()
+
+    /// Where each page keeps the eclipse: large beside Home's words, small in the corner of the others'
+    /// headers, where their cards don't cover it. The quiet sits under each page's words. Heights are in
+    /// points from the top, since the headers are, so a taller window (full screen) keeps the same picture.
+    private func place(_ section: Section) -> (center: CGPoint, size: CGFloat, calm: CGPoint, hush: CGFloat) {
+        let h = max(window.frame.height, 1)  // the field runs under the title bar too
+        if page != nil { return (CGPoint(x: 1.08, y: -0.08), 0.06, CGPoint(x: 1.1, y: 0), 0.6) }  // a site's page: the eclipse steps off, the field frames the pane
+        return section == .home ? (CGPoint(x: 0.75, y: 128 / h), 76 / h, CGPoint(x: 0.7, y: 150 / h), 0.88)
+                                : (CGPoint(x: 0.9, y: (titlebar + 30) / h), 24 / h, CGPoint(x: 0.8, y: (titlebar + 40) / h), 0.88)
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        guard notification.object as? NSWindow === window, field.superview === window.contentView, field.superview != nil else { return }
+        (field.center, field.size, field.calm, field.hush) = place(section)
+        field.needsDisplay = true
+    }
 
     // MARK: Requests
 
@@ -602,7 +627,9 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             sign.pinned = true
             var result = ["text": "Umbra's sign-in window is open"]
             if let welcome {
-                Welcome.show(welcome) { [weak sign] in sign?.present() }
+                Welcome.show(welcome, in: sign.centered()) { [weak sign] in
+                    sign.map { Welcome.Handoff(window: $0.present(under: true), field: $0.field, reveal: $0.reveal) }
+                }
                 result["welcome"] = welcome.rawValue
             } else if !opensApp || !Welcome.isShowing {
                 sign.present()
@@ -1052,21 +1079,66 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
 
     // MARK: Window
 
-    func present() {
-        Welcome.close()
+    /// The window's frame once centered on the screen: where the welcome plays, so it becomes this window in place.
+    func centered() -> NSRect {
+        window.center()
+        return window.frame
+    }
+
+    /// The welcome's last beat: the page comes in over the field it just became, a part at a time.
+    func reveal() {
+        let lights = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+        let page: [NSView] = column?.arrangedSubviews ?? []
+        let chrome: [NSView] = (sidebar.map { [$0] } ?? []) + lights
+        let groups: [[NSView]] = page.prefix(1).map { [$0] } + [chrome] + page.dropFirst().map { [$0] }
+        rise(groups, step: 0.09, over: 0.6)
+    }
+
+    /// Each group fades in rising a few points, the next one `step` later; the field behind never moves,
+    /// so a new page reads as the same place, not a new window.
+    private func rise(_ groups: [[NSView]], step: Double, over duration: Double) {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        groups.joined().forEach { $0.alphaValue = 0 }
+        for (i, group) in groups.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + step * Double(i)) {
+                for view in group {
+                    view.wantsLayer = true
+                    let rise = CABasicAnimation(keyPath: "transform.translation.y")
+                    rise.fromValue = view.superview?.isFlipped == true ? 10 : -10
+                    rise.toValue = 0
+                    rise.duration = duration + 0.1
+                    rise.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0, 0, 1)
+                    view.layer?.add(rise, forKey: "rise")
+                }
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = duration
+                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0, 0, 1)
+                    group.forEach { $0.animator().alphaValue = 1 }
+                }
+            }
+        }
+    }
+
+    /// `under` the welcome: it is dissolving into this window, which comes up transparent for it.
+    @discardableResult
+    func present(under welcome: Bool = false) -> NSWindow {
+        if !welcome { Welcome.close() }
         // Someone opening the window sees an answer at most an hour old, not the daemon's daily one.
         Updates.checkIfDue(every: 3600) { [weak self] in if let self, self.page == nil, Updates.available != nil { self.showList() } }
         if unseen {
             window.alphaValue = 0
             window.ignoresMouseEvents = true
             window.collectionBehavior = [.canJoinAllSpaces]
-            return window.orderFrontRegardless()
+            window.orderFrontRegardless()
+            return window
         }
         NSApp.setActivationPolicy(.regular)  // a Dock icon and a menu bar while the window is up
         installMenus()
+        window.alphaValue = welcome ? 0 : 1
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
+        return window
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -1236,33 +1308,30 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         }
     }
 
-    /// Asks GitHub now, whenever it last asked. A newer release shows the Update banner on Home;
-    /// otherwise the button says this one is current.
+    /// Asks GitHub now, whenever it last asked; the Updates card then shows what it found.
     @objc private func checkForUpdates(_ sender: NSButton) {
         guard let source = releasesURL(asked: false) else { return }
         sender.isEnabled = false
         sender.title = "Checking…"
         Updates.check(source) { result in
             DispatchQueue.main.async {
-                sender.isEnabled = true
-                switch result {
-                case .success(let release) where isNewer(release.version, than: thisVersion):
-                    self.section = .home
-                    if self.page == nil { self.showList() }
-                case .success:
-                    sender.title = "Umbra \(thisVersion) is up to date"
-                case .failure(let error):
-                    sender.title = "Check for Updates"
-                    let problem = NSAlert()
-                    problem.messageText = "Couldn't check for updates"
-                    problem.informativeText = error.message
-                    problem.beginSheetModal(for: self.window)
+                guard self.page == nil else { return }
+                self.showList()
+                if case .failure(let error) = result, let note = self.updateNote {
+                    crossfade(note)
+                    note.stringValue = "Couldn't check: \(error.message)"
                 }
             }
         }
     }
 
-    @objc private func toggleAuto(_ sender: NSButton) {
+    @objc private func pickTheme(_ sender: NSSegmentedControl) {
+        Theme.chosen = Theme.allCases[max(0, sender.selectedSegment)]
+        if let root = window.contentView { crossfade(root) }
+        window.appearance = Theme.chosen.appearance
+    }
+
+    @objc private func toggleAuto(_ sender: NSSwitch) {
         Updates.setAuto(sender.state == .on)
     }
 
@@ -1370,6 +1439,49 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         if let site = site(sender) { check(site) }
     }
 
+    // MARK: Settings
+
+    /// The Updates card's quiet line, so a failed check can say so in place.
+    private var updateNote: NSTextField?
+
+    /// Settings, a card per subject; more cards join as Umbra grows.
+    private func settingsPage() -> [NSView] {
+        let updatable = releasesURL(asked: false) != nil && installable
+        let checked = Updates.state()["checked"] as? Double
+        let (title, note): (String, String) =
+            !updatable ? ("Umbra \(thisVersion)", "Built from source: update it with git pull && make install.")
+            : Updates.available.map { ("Umbra \($0) is available", "You have \(thisVersion). Sign-ins stay.") }
+            ?? (checked.map { ("Umbra \(thisVersion) is up to date", Date().timeIntervalSince1970 - $0 < 60 ? "Checked just now" : "Checked \(ago(Date().timeIntervalSince1970 - $0)) ago") }
+                ?? ("Umbra \(thisVersion)", "Not checked yet"))
+        var controls: [NSView] = []
+        if updatable {
+            controls.append(Pill("Check for Updates", target: self, action: #selector(checkForUpdates(_:))))
+            if Updates.available != nil {
+                let update = Pill("Update", target: self, action: #selector(installUpdate(_:)))
+                update.prominent = true
+                controls.append(update)
+            }
+        }
+        let line = NSTextField(labelWithString: note)
+        updateNote = line
+        var rows = [setting(NSTextField(labelWithString: title), line, controls)]
+        if updatable {
+            let auto = NSSwitch()
+            auto.state = Updates.auto ? .on : .off
+            auto.target = self
+            auto.action = #selector(toggleAuto(_:))
+            auto.setAccessibilityLabel("Install updates automatically")
+            rows.append(setting(NSTextField(labelWithString: "Install updates automatically"),
+                                NSTextField(labelWithString: "Umbra installs a new release by itself once agents have left it idle."), [auto]))
+        }
+        let theme = NSSegmentedControl(labels: Theme.allCases.map(\.title), trackingMode: .selectOne, target: self, action: #selector(pickTheme(_:)))
+        theme.selectedSegment = Theme.allCases.firstIndex(of: Theme.chosen) ?? 0
+        theme.setAccessibilityLabel("Appearance")
+        theme.selectedSegmentBezelColor = ink
+        let look = setting(NSTextField(labelWithString: "Theme"), NSTextField(labelWithString: "Umbra's stage at night, or on paper. Match System follows your Mac."), [theme])
+        return [settings("Appearance", [look]), settings("Updates", rows)]
+    }
+
     // MARK: Layout
 
     private let width: CGFloat = 640
@@ -1385,45 +1497,35 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         window.subtitle = ""
         let engine = SignInWindow.engine
 
-        let updates: NSView? = releasesURL(asked: false) != nil && installable ? {
-            let box = NSButton(checkboxWithTitle: "Install updates automatically", target: self, action: #selector(toggleAuto(_:)))
-            box.state = Updates.auto ? .on : .off
-            box.font = .systemFont(ofSize: 11)
-            box.toolTip = "Umbra installs a new release by itself once agents have left it idle"
-            let check = Pill("Check for Updates", target: self, action: #selector(checkForUpdates(_:)))
-            let both = NSStackView(views: [check, box])
-            both.orientation = .vertical
-            both.alignment = .leading
-            both.spacing = 8
-            return both
-        }() : nil
         let counts: [Section: Int] = [.activity: Activity.count]
-        let side = Sidebar(selected: section, counts: counts, status: liveStatus(engine), extra: updates)
-        side.pick = { [weak self] picked in self?.section = picked; self?.showList() }
+        field.live = !working(engine).isEmpty
+        let side = Sidebar(selected: section, counts: counts, status: liveStatus(engine))
+        side.pick = { [weak self] picked in
+            guard let self, picked != section else { return }
+            section = picked
+            showList()
+            let to = place(picked)
+            field.glide(to: to.center, size: to.size, calm: to.calm, hush: to.hush, over: 0.7)
+            rise((self.column?.arrangedSubviews ?? []).map { [$0] }, step: 0.045, over: 0.35)
+        }
 
         var page: [NSView] = []
         let heading: NSView
         switch section {
         case .home:
-            let flow = Flow()
-            flow.live = !working(engine).isEmpty
             let title = NSTextField(labelWithString: "")
             title.font = .systemFont(ofSize: 30, weight: .semibold)
             let line = NSTextField(labelWithString: "")
             line.font = .systemFont(ofSize: 13)
-            line.textColor = .secondaryLabelColor
-            hero = (flow, title, line)
+            line.textColor = muted
+            hero = (title, line)
             let words = NSStackView(views: [title, line])
             words.orientation = .vertical
             words.alignment = .leading
             words.spacing = 4
-            for view in [flow, words] {
-                view.translatesAutoresizingMaskIntoConstraints = false
-            }
+            words.translatesAutoresizingMaskIntoConstraints = false
             let band = NSView()
-            band.addSubview(flow)
             band.addSubview(words)
-            pin(flow, to: band)
             NSLayoutConstraint.activate([band.heightAnchor.constraint(equalToConstant: 240),
                                          words.leadingAnchor.constraint(equalTo: band.leadingAnchor, constant: 28),
                                          words.bottomAnchor.constraint(equalTo: band.bottomAnchor, constant: -22)])
@@ -1435,11 +1537,12 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             now.addArrangedSubview(nowStrip(engine))
             page.append(card("Now", trailing: NSTextField(labelWithAttributedString: NSAttributedString(string: "live", attributes: [.foregroundColor: NSColor.tertiaryLabelColor, .font: NSFont.monospacedSystemFont(ofSize: 10.5, weight: .regular)])), now))
             page.append(accounts())
-        case .habits, .activity:
+        case .habits, .activity, .settings:
             let title = NSTextField(labelWithString: section.rawValue)
             title.font = .systemFont(ofSize: 24, weight: .semibold)
             let note = NSTextField(labelWithString: section == .habits ? "Which sites this profile opens and when, so Umbra can have them ready."
-                                                                       : "Every command agents sent, kept 30 days: what ran and how it ended, never what was typed.")
+                                                  : section == .activity ? "Every command agents sent, kept 30 days: what ran and how it ended, never what was typed."
+                                                  : "How Umbra runs on this Mac.")
             note.font = .systemFont(ofSize: 12.5)
             note.textColor = .secondaryLabelColor
             note.lineBreakMode = .byWordWrapping
@@ -1450,7 +1553,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             words.spacing = 4
             words.edgeInsets = NSEdgeInsets(top: titlebar + 18, left: 28, bottom: 6, right: 28)
             heading = words
-            page += section == .habits ? habitsPage() : activityPage(engine)
+            page += section == .habits ? habitsPage() : section == .activity ? activityPage(engine) : settingsPage()
         }
         if let version = Updates.available, installable, section == .home {
             let dot = Fill(amber, radius: 3)
@@ -1471,6 +1574,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         }
 
         let column = NSStackView(views: [heading] + page)
+        self.column = column
         column.orientation = .vertical
         column.alignment = .leading
         column.spacing = 14
@@ -1482,7 +1586,11 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         let document = Flipped()
         document.addSubview(column)
         column.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([column.leadingAnchor.constraint(equalTo: document.leadingAnchor), column.trailingAnchor.constraint(equalTo: document.trailingAnchor),
+        let fill = column.widthAnchor.constraint(equalTo: document.widthAnchor)
+        fill.priority = .defaultHigh  // up to a reading width: on a full screen the rows stay a row, centered
+        NSLayoutConstraint.activate([column.centerXAnchor.constraint(equalTo: document.centerXAnchor), fill,
+                                     column.widthAnchor.constraint(lessThanOrEqualTo: document.widthAnchor),
+                                     column.widthAnchor.constraint(lessThanOrEqualToConstant: 1180),
                                      column.topAnchor.constraint(equalTo: document.topAnchor), column.bottomAnchor.constraint(equalTo: document.bottomAnchor)])
         let scroll = NSScrollView()
         scroll.drawsBackground = false
@@ -1495,20 +1603,31 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
                                      document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor)])
 
         let root = NSView()
-        for view in [side, scroll] as [NSView] {
+        if field.superview == nil { (field.center, field.size, field.calm, field.hush) = place(section) }
+        let listed = sidebar.map { $0.superview != nil && $0.superview === window.contentView } ?? false  // a rebuild keeps the person's size
+        field.removeFromSuperview()
+        for view in [field, side, scroll] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
+        pin(field, to: root)
         NSLayoutConstraint.activate([side.leadingAnchor.constraint(equalTo: root.leadingAnchor), side.topAnchor.constraint(equalTo: root.topAnchor),
                                      side.bottomAnchor.constraint(equalTo: root.bottomAnchor),
                                      scroll.leadingAnchor.constraint(equalTo: side.trailingAnchor), scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-                                     scroll.topAnchor.constraint(equalTo: root.topAnchor), scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-                                     root.widthAnchor.constraint(equalToConstant: 1000), root.heightAnchor.constraint(equalToConstant: 680)])
+                                     scroll.topAnchor.constraint(equalTo: root.topAnchor), scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor)])
         sidebar = side
+        window.appearance = Theme.chosen.appearance
+        window.backgroundColor = night
         window.title = "Umbra"
-        window.styleMask.remove(.resizable)
+        window.styleMask.insert(.resizable)
+        if !unseen { window.collectionBehavior.insert(.fullScreenPrimary) }  // the green button goes full screen
+        window.contentMinSize = NSSize(width: 1000, height: 680)
         window.contentView = root
-        resize(to: NSSize(width: 1000, height: 680))
+        if !listed {
+            resize(to: NSSize(width: 1000, height: 680))
+            let to = place(section)  // back from a site's page: the eclipse returns to its place
+            if field.center != to.center { field.glide(to: to.center, size: to.size, calm: to.calm, hush: to.hush, over: 0.7) }
+        }
         for site in sites { paint(site) }
         count()
         // Now, the hero and the record follow the agents while the window is up.
@@ -1532,8 +1651,11 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         for (index, site) in sites.enumerated() {
             if index > 0 { list.addArrangedSubview(hairline(inset: 54)) }
             let saved = savedFiles[site.name].flatMap { listed[$0]?.first(where: site.matches) }
-            list.addArrangedSubview(row(site, kept: saved.map { $0.keepSignedIn == true }))
+            let line = row(site, kept: saved.map { $0.keepSignedIn == true })
+            list.addArrangedSubview(line)
+            if let seen = seenRows, !seen.contains(site.name) { Veil.reveal(line) }  // an account added just now
         }
+        seenRows = Set(sites.map(\.name))
         if sites.isEmpty {
             let none = NSTextField(labelWithString: "No accounts yet")
             none.font = .systemFont(ofSize: 13, weight: .medium)
@@ -1550,6 +1672,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         path.font = .monospacedSystemFont(ofSize: 10.5, weight: .regular)
         path.textColor = .tertiaryLabelColor
         path.lineBreakMode = .byTruncatingMiddle
+        path.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)  // a long path truncates, never widens the window
         path.toolTip = "Umbra reads your sites from this file"
         let foot = NSStackView(views: [path])
         foot.edgeInsets = NSEdgeInsets(top: 8, left: 14, bottom: 6, right: 14)
@@ -1567,15 +1690,26 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         guard let hero else { return }
         let engine = SignInWindow.engine, jobs = working(engine), tabs = engine?.tabs.count ?? 0
         let signed = sites.filter { states[$0.name] == .yes }.count
-        hero.flow.live = !jobs.isEmpty
-        hero.title.stringValue = jobs.isEmpty ? "Ready when your agents are" : jobs.count == 1 ? "Working on 1 command" : "Working on \(jobs.count) commands"
-        hero.line.stringValue = ["\(tabs) invisible tab\(tabs == 1 ? "" : "s") open",
-                                 sites.isEmpty ? "no accounts yet" : "\(signed) of \(sites.count) accounts signed in"].joined(separator: "  ·  ")
+        field.live = !jobs.isEmpty
+        let title = jobs.isEmpty ? "Ready when your agents are" : jobs.count == 1 ? "Working on 1 command" : "Working on \(jobs.count) commands"
+        let total = sites.count
+        let say = { (tabs: Int, signed: Int) in
+            ["\(tabs) invisible tab\(tabs == 1 ? "" : "s") open", total == 0 ? "no accounts yet" : "\(signed) of \(total) accounts signed in"].joined(separator: "  ·  ")
+        }
+        if hero.title.stringValue != title { crossfade(hero.title) }
+        hero.title.stringValue = title
+        let from = counted.tabs < 0 || hero.line.stringValue.isEmpty ? (tabs: tabs, signed: signed) : counted
+        counted = (tabs, signed)
+        guard from != counted else { return hero.line.stringValue = say(tabs, signed) }
+        let mix = { (a: Int, b: Int, p: Double) in a + Int((Double(b - a) * p).rounded()) }
+        ease { [weak line = hero.line] p in line?.stringValue = say(mix(from.tabs, tabs, p), mix(from.signed, signed, p)) }
     }
 
     /// Every two seconds while the window lists: the hero's words, Now, the sidebar's status and the record.
     private func follow() {
         guard page == nil, window.isVisible else { return }
+        field.live = !working(SignInWindow.engine).isEmpty
+        sidebar?.show(liveStatus(SignInWindow.engine))
         switch section {
         case .home:
             narrate()
@@ -1685,7 +1819,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         row.addSubview(line)
         pin(line, to: row)
         row.heightAnchor.constraint(equalToConstant: 50).isActive = true
-        rows[site.name] = (mark, label, detail, why, column, button)
+        rows[site.name] = (mark, label, detail, why, column, button, kept == true)
         return row
     }
 
@@ -1725,6 +1859,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             (text, mark, color) = ("Couldn't check", "!", .systemOrange)
             tip = "The site didn't answer as expected" + (Check.why[site.name].map { ": \($0)" } ?? "") + ". Check Again in the … menu tries now."
         }
+        if row.label.stringValue != text, !row.label.stringValue.isEmpty, let line = row.button.superview { crossfade(line) }
         row.mark.stringValue = mark
         row.mark.textColor = color
         let pulsing = row.mark.layer?.animation(forKey: "pulse") != nil
@@ -1747,7 +1882,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         row.why.isHidden = state != .unknown
         row.detail.isHidden = state == .unknown
         row.button.isHidden = state == .yes || state == .checking
-        row.button.prominent = state == .no
+        row.button.prominent = state == .no && row.kept  // Umbra was to keep it signed in: that one needs the person
     }
 
     /// The header's summary: how many sites are in each state, the ones that need the person first.
@@ -1770,9 +1905,10 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
 
     private func showPage(_ site: Site, _ web: WKWebView) {
         tick?.invalidate()
-        window.styleMask.remove(.fullSizeContentView)
+        field.live = false  // nothing follows the agents here, so the path would never stop
         window.styleMask.insert(.resizable)
-        window.titlebarAppearsTransparent = false
+        window.contentMinSize = .zero  // the list's minimum is for its layout; a site's page may be any size
+        window.titlebarAppearsTransparent = true
         window.titleVisibility = .visible
         window.title = "Sign in to \(site.name)"
         window.subtitle = site.checkable ? "This page closes as soon as you're signed in."
@@ -1781,8 +1917,34 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         let leave = toolbar(NSToolbar(identifier: "page"), itemForItemIdentifier: SignInWindow.leave, willBeInsertedIntoToolbar: true)
         let browser = BrowserView(web, leading: leave)
         self.browser = browser
+        window.appearance = Theme.chosen.appearance
+        window.backgroundColor = night
         browser.present(in: window)
+        // The site's page as a pane over the field, under the toolbar, in Umbra's frame.
+        let stage = NSView()
+        window.contentView = stage
+        field.removeFromSuperview()
+        for view in [field, browser] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            stage.addSubview(view)
+        }
+        pin(field, to: stage)
+        browser.wantsLayer = true
+        browser.layer?.cornerRadius = 10
+        browser.layer?.cornerCurve = .continuous
+        browser.layer?.masksToBounds = true
+        browser.layer?.borderWidth = 1 / (window.backingScaleFactor)
+        window.effectiveAppearance.performAsCurrentDrawingAppearance { browser.layer?.borderColor = NSColor.separatorColor.cgColor }  // the theme's, not the system's
+        let top = (window.contentLayoutGuide as? NSLayoutGuide)?.topAnchor ?? stage.topAnchor
+        NSLayoutConstraint.activate([browser.topAnchor.constraint(equalTo: top, constant: 2),
+                                     browser.leadingAnchor.constraint(equalTo: stage.leadingAnchor, constant: 10),
+                                     browser.trailingAnchor.constraint(equalTo: stage.trailingAnchor, constant: -10),
+                                     browser.bottomAnchor.constraint(equalTo: stage.bottomAnchor, constant: -10)])
+        window.makeFirstResponder(web)
         resize(to: NSSize(width: 1040, height: 780))
+        let to = place(section)
+        field.glide(to: to.center, size: to.size, calm: to.calm, hush: to.hush, over: 0.7)
+        rise([[browser]], step: 0, over: 0.45)
     }
 
     /// One grouped card on the content layer: a plain surface with a hairline edge (glass is for controls).
@@ -1829,6 +1991,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
 
     /// Keeps the window's center where it was, and on screen.
     private func resize(to size: NSSize) {
+        guard !window.styleMask.contains(.fullScreen) else { return }  // full screen keeps the screen's size
         let old = window.frame
         var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
         frame.origin = NSPoint(x: old.midX - frame.width / 2, y: old.maxY - frame.height)
@@ -1871,7 +2034,26 @@ func tone(_ light: UInt32, _ dark: UInt32, alpha: CGFloat = 1) -> NSColor {
     }
 }
 let amber = tone(0xd9700f, 0xff9f43)
-let surface = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .white.withAlphaComponent(0.04) : .white }
+/// The person's choice in Settings: follow the Mac, or always light or dark. Kept per profile, so a
+/// throwaway profile's choice never changes the person's.
+enum Theme: String, CaseIterable {
+    case system, light, dark
+    var title: String { ["Match System", "Light", "Dark"][Self.allCases.firstIndex(of: self) ?? 0] }
+    var appearance: NSAppearance? { self == .system ? nil : NSAppearance(named: self == .light ? .aqua : .darkAqua) }
+    static let file = supportDir.appendingPathComponent(profileFile("appearance", "txt"))
+    static var chosen: Theme {
+        get { (try? String(contentsOf: file, encoding: .utf8)).flatMap { Theme(rawValue: $0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? .system }
+        set { try? Data(newValue.rawValue.utf8).write(to: file, options: .atomic) }
+    }
+}
+
+let surface = tone(0xffffff, 0x0d0c12, alpha: 0.9)
+/// The stage behind the field: the welcome's black, or paper in the light theme.
+let night = tone(0xf4f3f8, 0x050507)
+/// Quiet text: grey with a little of the field's violet.
+let muted = tone(0x6b6977, 0x8f8c9e)
+/// The field's violet as ink, for the one thing on a page that needs the person.
+let ink = tone(0x5a4fc0, 0x8178dc)
 
 /// A capsule button: ink on the page when it is the thing to do next, a quiet outline otherwise.
 final class Pill: NSButton {
@@ -1888,8 +2070,8 @@ final class Pill: NSButton {
 
     private func style() {
         attributedTitle = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium),
-            .foregroundColor: prominent ? NSColor.windowBackgroundColor : NSColor.labelColor])
-        contentTintColor = prominent ? .windowBackgroundColor : .labelColor
+            .foregroundColor: prominent ? NSColor.white : NSColor.labelColor])
+        contentTintColor = prominent ? .white : .labelColor
         needsDisplay = true
     }
 
@@ -1897,7 +2079,7 @@ final class Pill: NSButton {
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
         layer?.cornerRadius = bounds.height / 2
-        let fill = prominent ? NSColor.labelColor : NSColor.labelColor.withAlphaComponent(0.06)
+        let fill = prominent ? ink : NSColor.labelColor.withAlphaComponent(0.06)
         layer?.backgroundColor = (isHighlighted ? fill.withAlphaComponent(prominent ? 0.75 : 0.12) : fill).cgColor
         layer?.borderWidth = prominent ? 0 : 1 / (window?.backingScaleFactor ?? 2)
         layer?.borderColor = NSColor.separatorColor.cgColor
@@ -2020,7 +2202,7 @@ extension SignInWindow: NSToolbarDelegate {
         if let site = current, !site.checkable {  // nothing to check: the person says when they're done
             item.title = "Done"
             item.label = "Done"
-            if #available(macOS 26, *) { item.style = .prominent }
+            if #available(macOS 26, *) { item.style = .prominent; item.backgroundTintColor = ink }
         } else {
             item.image = NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: "Sites")
             item.label = "Sites"
