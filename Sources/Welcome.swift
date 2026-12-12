@@ -8,7 +8,7 @@ enum Welcome {
     enum Kind: String { case first, update }
 
     /// What changed, in one line, for the update copy.
-    static let news = "Page habits and a new look."
+    static let news = "Settings, a light theme and full screen."
 
     static var marker: URL {
         environment["UMBRA_WELCOME_FILE"].map { URL(fileURLWithPath: $0) } ?? supportDir.appendingPathComponent("welcomed")
