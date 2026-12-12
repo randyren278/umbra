@@ -104,7 +104,8 @@ def task(name, brief, resume=None, minutes=60):
     agents = tempfile.mkdtemp(prefix='umbra-agents-')
     env_lines = '\n'.join(f'export {k}={v}' for k, v in {
         'UMBRA_PROFILE': profile, 'UMBRA_AGENTS': agents, 'UMBRA_IDLE': '60', 'UMBRA_CHECK': '1',
-        'UMBRA_NOTIFY': 'log', 'UMBRA_UPDATES': 'off', 'UMBRA_WELCOME': '0'}.items())
+        'UMBRA_NOTIFY': 'log', 'UMBRA_UPDATES': 'off', 'UMBRA_WELCOME': '0',
+        'PATH': f'{HERE / "bin"}:$PATH'}.items())  # the ps shim: the sandbox can't exec setuid /bin/ps
     message = Path(brief).read_text()
     session_dir = RUNS / 'sessions'
     args = SANDBOX + [str(PI), '-p', '--model', 'local/qwen4', '--mode', 'json', '--no-extensions', '-e', str(HERE / 'guard.ts'),
