@@ -11,7 +11,7 @@
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.179,
+  "run_s": 0.189,
   "exit": 0,
   "error": null,
   "healed": false,
@@ -31,11 +31,12 @@
    "subject"
   ],
   "steps": [
+   "GET /z2 ",
    "POST /z2/apply body.message=param body.subject=param"
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.12,
+  "run_s": 0.183,
   "exit": 0,
   "error": null,
   "healed": false,
@@ -60,7 +61,7 @@
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.185,
+  "run_s": 0.181,
   "exit": 0,
   "error": null,
   "healed": false,
@@ -84,7 +85,7 @@
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.183,
+  "run_s": 0.18,
   "exit": 0,
   "error": null,
   "healed": false,
@@ -102,11 +103,12 @@
    "text"
   ],
   "steps": [
+   "GET /z5 ",
    "POST /z5/notes body._method=const body.text=param"
   ],
   "dry_exit": 0,
   "dry_wrote": false,
-  "run_s": 0.113,
+  "run_s": 0.173,
   "exit": 0,
   "error": null,
   "healed": false,

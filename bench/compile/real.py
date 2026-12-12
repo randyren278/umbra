@@ -597,8 +597,11 @@ def one(lane, key):
     out['steps'] = [f"{st['method']} {st['path']}" for st in got['steps']]
     out['as_expected'] = e.get('expect') != 'refused' and ('writes' not in e or
                                                            sum(st['kind'] == 'write' for st in got['steps']) == e['writes'])
+    sent_params = [e.get('wrong', {})]
+
     def attempt(when):
         p = e['params'](ctx)
+        sent_params.append(p)
         e['before'](s, ctx)
         dry = umbra('run', site, name, '--params', json.dumps(p), '--json')
         t = time.monotonic()
@@ -636,6 +639,9 @@ def one(lane, key):
     held = s.eval("const v = document.cookie.split(';').map(p => p.slice(p.indexOf('=') + 1).trim()); "
                   "for (let i = 0; i < localStorage.length; i++) v.push(localStorage.getItem(localStorage.key(i))); "
                   "return v.filter(x => x && x.length >= 8)") or []
+    # A value the caller passed (a username the site also keeps as a cookie) is the caller's to see.
+    passed = {str(v) for p in sent_params for v in p.values()}
+    held = [v for v in held if v not in passed]
     out['secrets_checked'] = len(held)
     out['leaks'] = sum(1 for v in held if v in program or any(v in t for t in said))
     if 'signout' in e:  # signed out, a program that needs the session must not report success

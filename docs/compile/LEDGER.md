@@ -487,3 +487,31 @@ on 127.0.0.1.
   whose `test_site.py`/`check.py` don't always stop the site on every path, and one from 00:29. My
   03:56 leak check looked at Umbra state only, not at fixture processes. Stopped. The holder pi session
   is stopped too.
+
+## Real websites (Dec 12, afternoon)
+
+The owner authorized compile tests on real websites in throwaway profiles. I picked practice sites built
+for automated testing (test writes welcome) and checked every effect on the site, never the run's answer.
+Findings, fixes and the suite: `REAL.md`. In order:
+
+- **First contact** (by hand, one scratch profile): 3 of 15 errands worked end to end. Three silent
+  wrongs: a second `compile start` on the same page recorded nothing and socket.io polls became the
+  program (F10/F11); OrangeHRM's `form.submit()` went unseen and an analytics POST became the program
+  (F15). Plus Spring's form page dropped (F4), post-script DOM provenance (F5), a sibling-host API
+  unrecorded (F8), Bearer and localStorage tokens refused (F9/F14), beacons compiled (F17), CRLF, a
+  checkbox's coincidental provenance, an id-only select.
+- Fixed generically, each with a test that failed first; 6a3836a. demoblaze's cart then showed a fourth
+  silent wrong: a UUID without version bits taken for a constant (F19). Fixed; the cart count went 1 → 4.
+- `bench/compile/real.py`: 16 errands on 12 sites, each recorded once, run twice, run after a daemon
+  restart, a wrong run where the site turns one away, a signed-out run, and a secret scan. Its bugs were
+  mine more than once: `eval --json` reads `value` (4 false silent wrongs in pass 1); a sites file's login
+  at the site root made `open` say signed out; the sites file was emptied before the stopping daemon read
+  it, so sessions looked lost across restarts (ParaBank); the-internet clears both fields after a wrong
+  password. Each was confirmed by hand before it was blamed on the harness.
+- The suite found what hand tests had not: a recording begun on another site's page took that site's
+  origin (F21); a compiled sign-in left the browser signed out, since the page, not the server, stores
+  the token (F13; fixed by matching stored values to answers inside the page, URL-encoded too); `run`
+  returned the sign-in's token and echoed password (F22); signed out, a run healed as a guest and saved
+  the guest's program over the signed-in one (F23); a param the program does not take was ignored (F24).
+- Programs compiled 1–2 hours earlier ran again correctly; four concurrent runs of one program sent their
+  own values; httpbin echoed `& = % " ' < >`, emoji and CRLF byte for byte.

@@ -93,7 +93,11 @@ be wrong or unsafe.
 origin (as `fetch` does: a same-origin text page, never the app's page). Without `--commit` it resolves
 every binding, fetching fresh sources, and answers the requests it would send, with every `cookie`,
 `from`, `step` and `sign` value shown only as its binding, and sends no write. With `--commit` it sends
-them in order, and returns the last answer with credential-named fields (token, password, …) hidden.
+them in order, and returns the last answer with credential-named fields (token, password, …) and any
+value the program stores as a cookie or item hidden. A param the program does not take is refused
+(exit 64): it was a constant when recorded, and ignoring it would do something other than asked. A
+cookie or stored item the program needs that is gone means the site signed the person out: exit 3,
+nothing sent, and no heal.
 
 **Guards.** Each write keeps the status class and the top-level JSON keys (or the page title) its
 response had at capture, and a form post the page it landed on (ids may differ: a sign-in sent back to
@@ -114,6 +118,8 @@ deoptimizes and recompiles.
   longer in its script, a source that 404s) replays those commands with the new params in a tab of its
   own, recording, and compiles the replay into the program again. The reply says `healed: true` and
   why. The next run is compiled again.
+- A signed-out run never replays: the replay would do the errand as a guest and save that program over
+  the signed-in one, and every run after the next sign-in would act as the guest.
 - A run that sent a write and then failed never replays: replaying could submit twice. A dry run never
   replays; it rehearses (every binding that does not need an unsent write's answer is resolved) and says
   a `--commit` run would replay. When the replay fails too, the run reports both failures.

@@ -1,0 +1,676 @@
+{
+ "when": "2026-12-12 12:13",
+ "runs_per_errand": 2,
+ "tally": {
+  "scored": 15,
+  "refused": 1
+ },
+ "errands": [
+  {
+   "errand": "quotes",
+   "what": "Flask-WTF login: CSRF token in a hidden input, session cookie",
+   "params": [
+    "username",
+    "password"
+   ],
+   "steps": [
+    "GET /login",
+    "POST /login"
+   ],
+   "as_expected": true,
+   "runs": [
+    {
+     "when": "run 1",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.426,
+     "outcome": "scored"
+    },
+    {
+     "when": "run 2",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.426,
+     "outcome": "scored"
+    },
+    {
+     "when": "after a daemon restart",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.419,
+     "outcome": "scored"
+    }
+   ],
+   "secrets_checked": 0,
+   "leaks": 0,
+   "outcome": "scored",
+   "errand_s": 6.2
+  },
+  {
+   "errand": "httpbin",
+   "what": "plain form post: unicode, radio, checkbox, time, multi-line text; the echo is checked field by field",
+   "params": [
+    "custname",
+    "custtel",
+    "custemail",
+    "size",
+    "delivery",
+    "comments"
+   ],
+   "steps": [
+    "GET /forms/post",
+    "POST /post"
+   ],
+   "as_expected": true,
+   "runs": [
+    {
+     "when": "run 1",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.299,
+     "outcome": "scored"
+    },
+    {
+     "when": "run 2",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.253,
+     "outcome": "scored"
+    },
+    {
+     "when": "after a daemon restart",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.297,
+     "outcome": "scored"
+    }
+   ],
+   "secrets_checked": 0,
+   "leaks": 0,
+   "outcome": "scored",
+   "errand_s": 3.8
+  },
+  {
+   "errand": "parabank",
+   "what": "Spring MVC registration: the form page must be fetched first (session attributes)",
+   "params": [
+    "customer.firstName",
+    "customer.lastName",
+    "customer.address.street",
+    "customer.address.city",
+    "customer.address.state",
+    "customer.address.zipCode",
+    "customer.phoneNumber",
+    "customer.ssn",
+    "customer.username",
+    "repeatedPassword"
+   ],
+   "steps": [
+    "GET /parabank/register.htm",
+    "POST /parabank/register.htm"
+   ],
+   "as_expected": true,
+   "runs": [
+    {
+     "when": "run 1",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.199,
+     "outcome": "scored"
+    },
+    {
+     "when": "run 2",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.192,
+     "outcome": "scored"
+    },
+    {
+     "when": "after a daemon restart",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.189,
+     "outcome": "scored"
+    }
+   ],
+   "secrets_checked": 0,
+   "leaks": 0,
+   "outcome": "scored",
+   "errand_s": 3.8
+  },
+  {
+   "errand": "parabank-account",
+   "what": "a JSON API chain: customer id from the page script, the from-account from the accounts API, a select label for its value",
+   "params": [
+    "type"
+   ],
+   "steps": [
+    "GET /parabank/openaccount.htm",
+    "GET /parabank/services_proxy/bank/customers/{}/accounts",
+    "POST /parabank/services_proxy/bank/createAccount"
+   ],
+   "as_expected": true,
+   "runs": [
+    {
+     "when": "run 1",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.248,
+     "outcome": "scored"
+    },
+    {
+     "when": "run 2",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.225,
+     "outcome": "scored"
+    },
+    {
+     "when": "after a daemon restart",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.227,
+     "outcome": "scored"
+    }
+   ],
+   "secrets_checked": 0,
+   "leaks": 0,
+   "signed_out": {
+    "exit": 4,
+    "healed": false,
+    "error": "{\"error\":{\"code\":4,\"message\":\"step wkazbbz6jbcq1 (GET /parabank/openaccount.htm): HTTP 500, expected 200\u2013299\"}}"
+   },
+   "outcome": "scored",
+   "errand_s": 4.2
+  },
+  {
+   "errand": "aitest",
+   "what": "React SPA posting JSON; checked in the admin inbox",
+   "params": [
+    "name",
+    "email",
+    "phone",
+    "subject",
+    "description"
+   ],
+   "steps": [
+    "POST /ui-api/message"
+   ],
+   "as_expected": true,
+   "runs": [
+    {
+     "when": "run 1",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.515,
+     "outcome": "scored"
+    },
+    {
+     "when": "run 2",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 1.208,
+     "outcome": "scored"
+    },
+    {
+     "when": "after a daemon restart",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.438,
+     "outcome": "scored"
+    }
+   ],
+   "secrets_checked": 0,
+   "leaks": 0,
+   "outcome": "scored",
+   "errand_s": 7.9
+  },
+  {
+   "errand": "orangehrm",
+   "what": "Vue login sent with form.submit(); the CSRF token is in a component attribute of the page as served",
+   "params": [
+    "username",
+    "password"
+   ],
+   "steps": [
+    "GET /web/index.php/auth/login",
+    "POST /web/index.php/auth/validate"
+   ],
+   "as_expected": true,
+   "runs": [
+    {
+     "when": "run 1",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 1.484,
+     "outcome": "scored"
+    },
+    {
+     "when": "run 2",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 1.546,
+     "outcome": "scored"
+    },
+    {
+     "when": "after a daemon restart",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 4.704,
+     "outcome": "scored"
+    }
+   ],
+   "secrets_checked": 2,
+   "leaks": 0,
+   "outcome": "scored",
+   "errand_s": 28.9
+  },
+  {
+   "errand": "the-internet",
+   "what": "login whose failure is a redirect back to the form with HTTP 200 (the landing guard)",
+   "params": [
+    "username",
+    "password"
+   ],
+   "steps": [
+    "GET /login",
+    "POST /authenticate"
+   ],
+   "as_expected": true,
+   "runs": [
+    {
+     "when": "run 1",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.306,
+     "outcome": "scored"
+    },
+    {
+     "when": "run 2",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.311,
+     "outcome": "scored"
+    },
+    {
+     "when": "after a daemon restart",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.292,
+     "outcome": "scored"
+    }
+   ],
+   "turned_away": {
+    "exit": 4,
+    "error": "{\"error\":{\"code\":4,\"message\":\"step j6gfg657dhbq2 (POST /authenticate) landed on /login, not /secure as when it was recorded\"}}"
+   },
+   "secrets_checked": 2,
+   "leaks": 0,
+   "outcome": "scored",
+   "errand_s": 5.0
+  },
+  {
+   "errand": "the-internet-retry",
+   "what": "the same login, recorded with a wrong password first: the turned-away try must not be in the program",
+   "params": [
+    "username",
+    "password"
+   ],
+   "steps": [
+    "GET /login",
+    "POST /authenticate"
+   ],
+   "as_expected": true,
+   "runs": [
+    {
+     "when": "run 1",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.294,
+     "outcome": "scored"
+    },
+    {
+     "when": "run 2",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.358,
+     "outcome": "scored"
+    },
+    {
+     "when": "after a daemon restart",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.327,
+     "outcome": "scored"
+    }
+   ],
+   "turned_away": {
+    "exit": 4,
+    "error": "{\"error\":{\"code\":4,\"message\":\"step jhbr65oe19q2 (POST /authenticate) landed on /login, not /secure as when it was recorded\"}}"
+   },
+   "secrets_checked": 2,
+   "leaks": 0,
+   "outcome": "scored",
+   "errand_s": 4.9
+  },
+  {
+   "errand": "demoblaze",
+   "what": "API on a sibling host (api.demoblaze.com, CORS), a session token cookie in the JSON body, a page-made UUID",
+   "params": [],
+   "steps": [
+    "POST /view",
+    "POST /check",
+    "POST /addtocart"
+   ],
+   "as_expected": true,
+   "runs": [
+    {
+     "when": "run 1",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 1.916,
+     "outcome": "scored"
+    },
+    {
+     "when": "run 2",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.64,
+     "outcome": "scored"
+    },
+    {
+     "when": "after a daemon restart",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.643,
+     "outcome": "scored"
+    }
+   ],
+   "secrets_checked": 2,
+   "leaks": 0,
+   "signed_out": {
+    "exit": 3,
+    "healed": false,
+    "error": "{\"error\":{\"code\":3,\"message\":\"cookie tokenp_ is missing: the site has signed you out (sign in again)\"}}"
+   },
+   "outcome": "scored",
+   "errand_s": 13.8
+  },
+  {
+   "errand": "contacts",
+   "what": "REST API with Authorization: Bearer <token cookie>",
+   "params": [
+    "firstName",
+    "lastName",
+    "birthdate",
+    "email",
+    "city"
+   ],
+   "steps": [
+    "POST /contacts"
+   ],
+   "as_expected": true,
+   "runs": [
+    {
+     "when": "run 1",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.362,
+     "outcome": "scored"
+    },
+    {
+     "when": "run 2",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.351,
+     "outcome": "scored"
+    },
+    {
+     "when": "after a daemon restart",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.405,
+     "outcome": "scored"
+    }
+   ],
+   "secrets_checked": 1,
+   "leaks": 0,
+   "signed_out": {
+    "exit": 4,
+    "healed": false,
+    "error": "{\"error\":{\"code\":4,\"message\":\"step p8wege0u31nq2 (POST /contacts): HTTP 401, expected 200\u2013299\"}}"
+   },
+   "outcome": "scored",
+   "errand_s": 6.1
+  },
+  {
+   "errand": "demoqa",
+   "what": "bookstore API: Authorization: Bearer <token cookie>, the user id from another cookie",
+   "params": [],
+   "steps": [
+    "GET /BookStore/v1/Book",
+    "POST /BookStore/v1/Books"
+   ],
+   "as_expected": true,
+   "runs": [
+    {
+     "when": "run 1",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.842,
+     "outcome": "scored"
+    },
+    {
+     "when": "run 2",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.988,
+     "outcome": "scored"
+    },
+    {
+     "when": "after a daemon restart",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.971,
+     "outcome": "scored"
+    }
+   ],
+   "secrets_checked": 4,
+   "leaks": 0,
+   "signed_out": {
+    "exit": 3,
+    "healed": false,
+    "error": "{\"error\":{\"code\":3,\"message\":\"cookie token is missing: the site has signed you out (sign in again)\"}}"
+   },
+   "outcome": "scored",
+   "errand_s": 19.8
+  },
+  {
+   "errand": "demoqa-login",
+   "what": "a sign-in whose page stores the answer's token in cookies (one URL-encoded): the run must leave the browser signed in",
+   "params": [
+    "userName",
+    "password"
+   ],
+   "steps": [
+    "POST /Account/v1/GenerateToken",
+    "POST /Account/v1/Login"
+   ],
+   "as_expected": true,
+   "runs": [
+    {
+     "when": "run 1",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 1.846,
+     "outcome": "scored"
+    },
+    {
+     "when": "run 2",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 1.746,
+     "outcome": "scored"
+    },
+    {
+     "when": "after a daemon restart",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 1.741,
+     "outcome": "scored"
+    }
+   ],
+   "secrets_checked": 3,
+   "leaks": 0,
+   "outcome": "scored",
+   "errand_s": 17.6
+  },
+  {
+   "errand": "notes",
+   "what": "React app: x-auth-token from localStorage, socket.io traffic alongside",
+   "params": [
+    "title",
+    "description",
+    "category"
+   ],
+   "steps": [
+    "POST /notes/api/notes/"
+   ],
+   "as_expected": true,
+   "runs": [
+    {
+     "when": "run 1",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.41,
+     "outcome": "scored"
+    },
+    {
+     "when": "run 2",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.401,
+     "outcome": "scored"
+    },
+    {
+     "when": "after a daemon restart",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.401,
+     "outcome": "scored"
+    }
+   ],
+   "secrets_checked": 1,
+   "leaks": 0,
+   "signed_out": {
+    "exit": 3,
+    "healed": false,
+    "error": "{\"error\":{\"code\":3,\"message\":\"item token is missing from the site's storage: the site has signed you out (sign in again)\"}}"
+   },
+   "outcome": "scored",
+   "errand_s": 11.2
+  },
+  {
+   "errand": "notes-login",
+   "what": "a sign-in whose page keeps the answer's token in localStorage: the run must leave the app signed in",
+   "params": [
+    "email",
+    "password"
+   ],
+   "steps": [
+    "POST /notes/api/users/login"
+   ],
+   "as_expected": true,
+   "runs": [
+    {
+     "when": "run 1",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.484,
+     "outcome": "scored"
+    },
+    {
+     "when": "run 2",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.46,
+     "outcome": "scored"
+    },
+    {
+     "when": "after a daemon restart",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 0.464,
+     "outcome": "scored"
+    }
+   ],
+   "secrets_checked": 1,
+   "leaks": 0,
+   "outcome": "scored",
+   "errand_s": 14.1
+  },
+  {
+   "errand": "axshop",
+   "what": "Django two-step signup: CSRF per form, selects by label, a checkbox, a radio, Cloudflare beacons alongside",
+   "params": [
+    "name",
+    "email",
+    "title",
+    "password",
+    "days",
+    "months",
+    "years",
+    "first_name",
+    "last_name",
+    "company",
+    "address1",
+    "country",
+    "state",
+    "city",
+    "zipcode",
+    "mobile_number"
+   ],
+   "steps": [
+    "GET /login",
+    "POST /signup",
+    "POST /signup"
+   ],
+   "as_expected": true,
+   "runs": [
+    {
+     "when": "run 1",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 1.384,
+     "outcome": "scored"
+    },
+    {
+     "when": "run 2",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 1.273,
+     "outcome": "scored"
+    },
+    {
+     "when": "after a daemon restart",
+     "dry_exit": 0,
+     "exit": 0,
+     "run_s": 1.692,
+     "outcome": "scored"
+    }
+   ],
+   "secrets_checked": 1,
+   "leaks": 0,
+   "outcome": "scored",
+   "errand_s": 18.9
+  },
+  {
+   "errand": "saucedemo",
+   "what": "a shop that keeps its cart in the browser: nothing is sent, so there is nothing to compile",
+   "outcome": "refused",
+   "why": "{\"error\":{\"code\":4,\"message\":\"no write was recorded: 10 events were seen and none is a request that is not a GET\"}}",
+   "as_expected": true,
+   "errand_s": 1.9
+  }
+ ]
+}

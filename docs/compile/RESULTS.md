@@ -75,10 +75,11 @@ the loop, not just fixtures.
   fixture path, field or header, and a test enforces it). To get closer, Qwen wrote sites blind, in a
   sandbox that hid the compiler, its tests and the other fixtures. Once fixed against, a site is no
   longer held out: the 15/15 is a regression suite now, and first contact (5/15) is the honest measure
-  of generality. A recorded page is its post-script DOM while the runner fetches raw HTML; the
-  provenance self-check verifies against the recorded one (G4 showed the gap). No real site has been compiled: AGENTS.md forbids
-  touching the owner's profile, and tests visit only 127.0.0.1. The next proof is one real errand, run by
-  you, on a site you're signed in to.
+  of generality. Since then: **real websites** (`REAL.md`). On 12 practice sites, in a throwaway
+  profile, first contact found four silent wrongs and a dozen safe failures. All are fixed generically,
+  and `bench/compile/real.py` now scores 15 of 15 compilable errands, run after run and across a daemon
+  restart, with no leak. Practice sites are still not the owner's sites: the next proof is one errand
+  on a site you're signed in to.
 - **Page size decides the gap.** On the bare fixture a fast local model browses E1 in 10 s and the
   compiled arm is 3× faster. With pages padded to a modest real-shop size, browsing takes 27.7 s and
   554K tokens while the compiled arm stays at 2.6 s and 5K. The padding is synthetic; real pages and a
