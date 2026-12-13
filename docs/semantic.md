@@ -8,7 +8,7 @@ Use declared API reads when a supported endpoint provides the required state. Th
     umbra dom find --tab notes --query deadline
     umbra dom links --tab notes --selector nav --json
 
-API sessions/contracts are described in [the API guide](api.md). Read accepts only declared GET/HEAD routes, rejects request data, and rejects HEAD response captures before dispatch. It reuses authorization, origin, cookie isolation, redaction, freshness and cancellation handling. A GET/HEAD restriction does not certify that a server endpoint has no side effects. Authentication and mutations still require an explicit supported call; no mutation is retried or moved to the browser automatically.
+API sessions/contracts are described in `umbra help`. Read accepts only declared GET/HEAD routes, rejects request data, and rejects HEAD response captures before dispatch. It reuses authorization, origin, cookie isolation, redaction, freshness and cancellation handling. A GET/HEAD restriction does not certify that a server endpoint has no side effects. Authentication and mutations still require an explicit supported call; no mutation is retried or moved to the browser automatically.
 
 ## DOM contract
 
