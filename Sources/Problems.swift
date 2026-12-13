@@ -167,11 +167,13 @@ func redact(_ line: String) -> String {
     for i in words.indices where words[i].lowercased() == "bearer" && i + 1 < words.count { words[i + 1] = "<redacted>" }
     for i in words.indices {
         if let eq = words[i].range(of: "=") {
-            let key = words[i][words[i].startIndex..<eq.lowerBound]
+            // A key may open after punctuation, as in a log's "(token=x)" or "[sid=x]".
+            let head = words[i][words[i].startIndex..<eq.lowerBound]
+            let key = head.drop { !($0.isLetter || $0.isNumber) }
             if !key.isEmpty, key.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }) {
                 let tail = words[i][eq.upperBound...]
-                let stop = tail.firstIndex { $0 == ";" || $0 == "," } ?? tail.endIndex
-                words[i] = String(key) + "=<redacted>" + String(tail[stop...])
+                let stop = tail.firstIndex { ";,)]".contains($0) } ?? tail.endIndex
+                words[i] = String(head.prefix(head.count - key.count)) + String(key) + "=<redacted>" + String(tail[stop...])
             }
         } else if words[i].hasSuffix(":"), secret.contains(where: { words[i].dropLast().lowercased().contains($0) }), i + 1 < words.count {
             words[i + 1] = "<redacted>"

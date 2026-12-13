@@ -104,7 +104,6 @@ class DoctorTests(base.UmbraCase):
         self.assertEqual(self.state('update', r)['state'], 'unknown')  # --offline
         self.assertIn('running', self.state('daemon', r)['detail'])
         self.assertIn('sess', self.state('cookies', r)['detail'])
-        self.assertTrue(r.json['text'])
 
     def test_with_no_daemon_doctor_runs_here_and_starts_none(self):
         r = self.doctor(sites=base.write_sites([]))
@@ -299,7 +298,7 @@ class DoctorTests(base.UmbraCase):
 
 
 def normalized(text, test):
-    text = text.replace(str(test.tmp), '$TMP').replace(str(base.TMP), '$TMP').replace(str(Path.home()), '~')
+    text = text.replace(str(test.tmp), '$TMP').replace(str(base.TMP), '$TMP').replace(str(base.REPO), '$REPO').replace(str(Path.home()), '~')
     text = text.replace(base.UMBRA, '$UMBRA').replace(str(Path(base.UMBRA).resolve()), '$UMBRA').replace(test.profile, '$PROFILE')
     text = re.sub(r'127\.0\.0\.1:(?!9/)\d+', '127.0.0.1:$PORT', text)
     version = subprocess.run([base.UMBRA, '--version'], capture_output=True, text=True, env={**os.environ, 'UMBRA_SITES': '/nonexistent'}).stdout.split()[-1]

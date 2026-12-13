@@ -581,7 +581,7 @@ func doctorRedacts() {
     }
     check(redact("https://shop.test/a/b?x=1") == "https://shop.test/a/b", "a URL keeps its path", redact("https://shop.test/a/b?x=1"))
     for (line, want) in [("id=SECRETd, next", "id=<redacted>, next"), ("a=SECRETe; b=SECRETf", "a=<redacted>; b=<redacted>"),
-                         ("x-token=SECRETg", "x-token=<redacted>"), ("trailing Bearer", "trailing Bearer"), ("ends with password:", "ends with password:"),
+                         ("x-token=SECRETg", "x-token=<redacted>"), ("couldn't check (token=SECRETh)", "couldn't check (token=<redacted>)"), ("[sid=SECRETi]", "[sid=<redacted>]"), ("trailing Bearer", "trailing Bearer"), ("ends with password:", "ends with password:"),
                          ("two  spaces stay", "two  spaces stay")] {
         check(redact(line) == want, "redact replaces only the secret", "\(line) -> \(redact(line))")
     }
