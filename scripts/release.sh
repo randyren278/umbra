@@ -1,6 +1,7 @@
 #!/bin/zsh
-# Releases Umbra VERSION: sets it in Info.plist, commits "Release vVERSION", tags vVERSION and pushes
-# main and the tag. CI then tests the tag, builds the universal zip and attaches it to a GitHub Release.
+# Releases Umbra VERSION: sets it in Info.plist, commits "Release vVERSION", tags vVERSION with the
+# subjects of the commits since the last tag as its notes, and pushes main and the tag. CI then tests
+# the tag, builds the universal zip and attaches it to a GitHub Release whose notes are the tag's.
 # Usage: scripts/release.sh [--dry-run] VERSION. --dry-run checks everything and changes nothing.
 set -eu
 cd ${0:A:h:h}
@@ -34,15 +35,17 @@ git fetch --quiet origin main
 [[ $(git rev-parse HEAD) == $(git rev-parse origin/main) ]] || fail "main is not the same as origin/main; pull or push first"
 git rev-parse -q --verify refs/tags/v$version >/dev/null && fail "tag v$version already exists"
 [[ -z $(git ls-remote --tags origin refs/tags/v$version) ]] || fail "tag v$version already exists on origin"
-grep -q "^## $version " CHANGELOG.md || print -u2 "release: note: CHANGELOG.md has no '## $version' section"
+last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
+notes=$(git log --no-merges --format='- %s' ${last:+$last..}HEAD)
+[[ -n $notes ]] || fail "no commits since ${last:-the start}"
 
-print "Releasing Umbra $current -> $version"
+print "Releasing Umbra $current -> $version\n\n$notes\n"
 run /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" Info.plist
 if build=$(plist 'Print :CFBundleVersion' 2>/dev/null); then
     [[ $build == <-> ]] && build=$((build + 1)) || build=$version
     run /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build" Info.plist
 fi
 run git commit --quiet -m "Release v$version" Info.plist
-run git tag -a v$version -m "Umbra $version"
+run git tag -a v$version -m "Umbra $version" -m "$notes"
 run git push --atomic origin main v$version
 (( dry )) && print "Dry run: nothing changed." || print "Pushed v$version. CI attaches the zip to the release: gh run watch"
