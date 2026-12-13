@@ -15,6 +15,7 @@ UMBRA_TEST_GUI=1 shows them for real, taking focus, and checks what only a real 
 """
 import atexit
 import datetime
+import getpass
 import hashlib
 import json
 import os
@@ -1094,11 +1095,12 @@ class LockTests(UmbraCase):
 
 
 def window_server():
+    # Over ssh the session is Background, yet the windows of the user at the screen are reachable.
     try:
-        return subprocess.run(['launchctl', 'managername'], capture_output=True, text=True,
-                              timeout=5).stdout.strip() == 'Aqua'
+        session = subprocess.run(['launchctl', 'managername'], capture_output=True, text=True, timeout=5).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return False
+    return session == 'Aqua' or session == 'Background' and Path('/dev/console').owner() == getpass.getuser()
 
 
 class SignInTests(UmbraCase):

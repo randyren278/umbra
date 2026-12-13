@@ -132,7 +132,8 @@ class Guarded:
 
     def tearDown(self):
         # Stopped in the background: the next test has its own profile, and cleanup waits for all.
-        base.spawn('stop', profile=self.profile)
+        # Draining it closes its pipes, which the open-file limit (256 over ssh) would otherwise run out of.
+        threading.Thread(target=base.spawn('stop', profile=self.profile).communicate, daemon=True).start()
         super().tearDown()
 
     def umbra(self, *args, guard=True, settle=0, **kwargs):
