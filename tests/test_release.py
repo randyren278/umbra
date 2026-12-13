@@ -83,6 +83,15 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertEqual(run.returncode, 1)
         self.assertIn('no commits since v0.2.0', run.stderr)
 
+    def test_the_release_assets_are_named_as_the_updaters_expect(self):
+        version = subprocess.run(['/usr/libexec/PlistBuddy', '-c', 'Print :CFBundleShortVersionString', 'Info.plist'],
+                                 cwd=REPO, capture_output=True, text=True, check=True).stdout.strip()
+        made = subprocess.run(['make', '-n', 'release'], cwd=REPO, capture_output=True, text=True).stdout
+        self.assertIn(f'dist/Umbra-{version}.zip.sha256', made)
+        self.assertIn('"Umbra-\\(version).zip"', (REPO / 'Sources/Update.swift').read_text())
+        self.assertIn('"Umbra-\\(version).zip.sha256"', (REPO / 'Sources/Update.swift').read_text())
+        self.assertIn("grep '/Umbra-[^/]*\\.zip$'", (REPO / 'install.sh').read_text())
+
     def test_ci_publishes_the_tags_notes(self):
         ci = (REPO / '.github/workflows/ci.yml').read_text()
         self.assertIn('--notes-from-tag', ci)
