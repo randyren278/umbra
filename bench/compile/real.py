@@ -24,7 +24,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from lane import Lane, REPO, SUPPORT  # noqa: E402
+from lane import Lane, REPO, SUPPORT
 
 RUNS = 2
 TAB = ('--tab', 'w')

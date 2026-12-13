@@ -16,7 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from lane import Lane, REPO  # noqa: E402
+from lane import Lane, REPO
 
 SHOP = REPO / (sys.argv[sys.argv.index('--shop') + 1] if '--shop' in sys.argv else 'bench/compile_heldout')
 spec = importlib.util.spec_from_file_location('heldout_errands', SHOP / 'errands.py')

@@ -22,8 +22,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / 'tests'))
-import test_umbra as base  # noqa: E402
-from server import Server  # noqa: E402
+import test_umbra as base
+from server import Server
 
 PAGE = ('<title>Real page</title><h1>Orders</h1>' + ''.join(
     f'<p><a href="/o{i}">Order {i}</a> <button>Refund {i}</button> <input name="n{i}"></p>' for i in range(60)))
@@ -67,7 +67,7 @@ def main():
                 values.append(ms)
         rows[name] = values
 
-    stop = lambda: base.umbra('stop', profile=profile)  # noqa: E731
+    stop = lambda: base.umbra('stop', profile=profile)
     try:
         sample('oneshot read', lambda: timed(profile, 'read', url, input='return document.title'), setup=stop)
         sample('cold open', lambda: timed(profile, 'open', url), setup=stop, after=stop)

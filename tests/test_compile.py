@@ -19,7 +19,7 @@ from server import CANARY
 
 BENCH = Path(__file__).resolve().parents[1] / 'bench/compile'
 sys.path.insert(0, str(BENCH))
-from errands import ERRANDS, RERUN  # noqa: E402
+from errands import ERRANDS, RERUN
 
 # For each errand: field -> binding kind the compiler must find, by the field paths `compile stop`
 # reports (body.KEY.KEY, header.NAME, query.NAME). Every errand's writes must compile.

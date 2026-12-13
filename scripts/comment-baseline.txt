@@ -1,57 +1,20 @@
 # scripts/lint.py --prose comment findings that predate their rules, as path<TAB>rule<TAB>comment with spaces collapsed.
 # Fix one, then run python3 scripts/lint.py --prose --update-baseline: the list only shrinks.
 Makefile	doc-reference	# The agent skill ships inside the app, so an install or update brings the matching SKILL.md.
-assets/build.py	suppression	# noqa: E731
-assets/build.py	suppression	# noqa: E731
 bench/cli_vs_socket.py	doc-reference	Local page on 127.0.0.1, throwaway profile, no real sites. Writes DIR/latency.json and DIR/latency.md.
-bench/compile/agent_arm.py	suppression	# noqa: E402
-bench/compile/agent_arm.py	suppression	# noqa: E402
-bench/compile/agent_arm.py	suppression	# noqa: E402
-bench/compile/harness.py	suppression	# noqa: E402
-bench/compile/harness.py	suppression	# noqa: E402
-bench/compile/heldout.py	suppression	# noqa: E402
 bench/compile/lane.py	doc-reference	deleted on exit (AGENTS.md rule 1). `with Lane() as lane: lane.umbra('open', lane.base + '/p1/profile')`.
 bench/compile/real.py	doc-reference	# program or in anything compile and run said (AGENTS.md rule 6).
-bench/compile/real.py	suppression	# noqa: E402
-bench/compile_heldout/check.py	suppression	# noqa: E402
 bench/compile_heldout2/check.py	doc-reference	then runs each again with other values. Refuses to start on the default profile (AGENTS.md rule 1).
-bench/compile_heldout3/test_site.py	suppression	# noqa: E402
-bench/compile_heldout5/site.py	suppression	# noqa: E402
 bench/eval/eval.py	doc-reference	(model, skills, AGENTS.md) except where isolation needs otherwise: `umbra` on PATH is the
-bench/grade.py	suppression	# noqa: E402
-bench/latency_real.py	suppression	# noqa: E402
-bench/latency_real.py	suppression	# noqa: E402
-bench/latency_real.py	suppression	# noqa: E731
 bench/observe_tasks.py	doc-reference	Results go to DIR/results-LABEL.json; DIR/README.md tables every results-*.json beside it.
 bench/pw.js	stale-comment	// Cold start, every run (no warm-up): launch, a fresh context (its own temporary profile), a page, the first load.
 bench/site/server.py	commented-code	# ---------------------------------------------------------------- images (PNG, generated in memory)
 scripts/deps.py	stale-comment	({file: allowed}, {(file, used)} allowed for now) from DEPS.
 scripts/deps.py	stale-comment	the "Allowed for now" section for the back-edges that still occur.
 tests/server.py	doc-reference	cookie value from anything else (AGENTS.md safety rule 6). Request.cookies strips it again, so a route
-tests/test_activity.py	suppression	# noqa: E402
-tests/test_compile.py	suppression	# noqa: E402
 tests/test_daemon.py	doc-reference	Black-box: only the CLI, the files AGENTS.md documents, the process list and the window server.
-tests/test_daemon.py	suppression	# noqa: E402
-tests/test_daemon.py	suppression	# noqa: E402
 tests/test_habits.py	stale-comment	warming launch agents (written to a temporary UMBRA_AGENTS) and the usage log.
-tests/test_habits.py	suppression	# noqa: E402
-tests/test_habits.py	suppression	# noqa: E402
-tests/test_install.py	suppression	# noqa: E402
-tests/test_install.py	suppression	# noqa: E402
-tests/test_keepalive.py	suppression	# noqa: E402
-tests/test_keepalive.py	suppression	# noqa: E402
-tests/test_login_page.py	suppression	# noqa: E402
-tests/test_login_page.py	suppression	# noqa: E402
-tests/test_models.py	suppression	# noqa: E402
-tests/test_models.py	suppression	# noqa: E402
-tests/test_models.py	suppression	# noqa: E402
 tests/test_prose.py	stale-comment	a workaround, cites a doc, holds dead code or suppresses a rule without its reason.
-tests/test_qwen_lane.py	suppression	# noqa: E402
 tests/test_transport_pressure.py	stale-comment	A temporarily full UNIX listener must not be replaced by an auto-spawned daemon.
 tests/test_umbra.py	stale-comment	Agents are written to a temporary UMBRA_AGENTS under this profile's own label, and booted out
-tests/test_umbra.py	suppression	# noqa: E402
 tests/test_update.py	stale-comment	Each test installs a copy of the build in a temporary folder and updates that copy, never the
-tests/test_update.py	suppression	# noqa: E402
-tests/test_update.py	suppression	# noqa: E402
-tests/test_update.py	suppression	# noqa: E402
-tests/test_welcome.py	suppression	# noqa: E402

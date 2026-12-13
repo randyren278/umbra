@@ -13,8 +13,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from lane import Lane, REPO  # noqa: E402
-from errands import ERRANDS, RERUN  # noqa: E402
+from lane import Lane, REPO
+from errands import ERRANDS, RERUN
 
 DELAY = 0.05  # the fixture answers every request 50 ms late
 MODEL_S = 3.5  # opus-skill: 28 s median wall over 8 median tool calls

@@ -33,7 +33,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ in tests/
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from server import CANARY, Server, free_port  # noqa: E402
+from server import CANARY, Server, free_port
 
 REPO = Path(__file__).resolve().parent.parent
 UMBRA = os.environ.get('UMBRA') or str(REPO / 'build/Umbra.app/Contents/MacOS/umbra')

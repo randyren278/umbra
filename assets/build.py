@@ -158,7 +158,7 @@ def ring(small):
     a thin lit crescent, one amber bead, and (full size only, so 16 and 32 pixels stay clean) a halftone
     corona spilling off the crescent."""
     x0, size = 100, 824
-    at = lambda v: f"{x0 + v * size:.1f}"  # noqa: E731
+    at = lambda v: f"{x0 + v * size:.1f}"
     dots = []
     if not small:
         pitch, toward = 1 / 34, math.pi * 0.75
@@ -186,7 +186,7 @@ def ring(small):
 def layers():
     """The ring as Icon Composer layers on the full 1024 canvas (the system masks and lights them), for
     the macOS 26 icon in light, dark and tinted. Same parts in every appearance; the tint is derived."""
-    at = lambda v: f"{v * 1024:.1f}"  # noqa: E731
+    at = lambda v: f"{v * 1024:.1f}"
     pitch, toward, dots = 1 / 34, math.pi * 0.75, []
     for row in range(34):
         for col in range(34):

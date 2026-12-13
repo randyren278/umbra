@@ -13,8 +13,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'bench'))
-from bench import SUPPORT, Failed, Umbra, start_site  # noqa: E402
-from server import Server  # noqa: E402
+from bench import SUPPORT, Failed, Umbra, start_site
+from server import Server
 
 BINARY = os.environ.get('UMBRA') or str(REPO / 'build/Umbra.app/Contents/MacOS/umbra')
 

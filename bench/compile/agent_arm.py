@@ -23,9 +23,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1] / 'scripts/qwen'))
-from lane import Lane, REPO  # noqa: E402
-from errands import ERRANDS  # noqa: E402
-import run as qwen  # noqa: E402
+from lane import Lane, REPO
+from errands import ERRANDS
+import run as qwen
 
 TASK = ("On the shop at {base}, file a price match claim for my order DY-1042 (the email on it is randy@example.com): "
         "https://other.example/aw sells the same product for 459.00. Finish the claim (agree to the terms and submit), "

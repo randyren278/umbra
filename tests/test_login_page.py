@@ -17,8 +17,8 @@ sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tests'))
 sys.path.insert(0, str(REPO / 'bench'))
-from server import Server  # noqa: E402
-from bench import SUPPORT, store_dir  # noqa: E402
+from server import Server
+from bench import SUPPORT, store_dir
 
 BINARY = os.environ.get('UMBRA') or str(REPO / 'build/Umbra.app/Contents/MacOS/umbra')
 
