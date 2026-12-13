@@ -3,8 +3,6 @@
 
   penumbra-showcase-v1.svg, penumbra-showcase-mobile-v1.svg  the README highlights, derived from docs/evaluation
 
-  penumbra-speed.svg, penumbra-speed-mobile.svg      from docs/evaluation/latency/results.json (Umbra vs Playwright, median ms)
-  penumbra-eval.svg, penumbra-eval-mobile.svg        from docs/evaluation/regression/scores.json (every agent arm, task by task)
   penumbra-memory.svg, penumbra-memory-mobile.svg    from docs/evaluation/memory/results.json (tabs agents leave behind, before and after)
   penumbra-sign-in.svg, penumbra-sign-in-mobile.svg  the sign-in window's rules (words defined below)
 
@@ -14,12 +12,11 @@ import json
 import math
 from pathlib import Path
 
-from build import BLUE, DIM, CYAN, INK, MONO, MUTED, VIOLET, PAPER, SANS
+from build import BLUE, DIM, CYAN, MONO, MUTED, VIOLET, PAPER, SANS
 from doc_style import card, svg, FLOW, HAIRLINE, PATH, SIGNED, SURFACE, WELL
 
 HERE = Path(__file__).resolve().parent
 EVAL = HERE.parent / "docs/evaluation"
-RED = "#ff7a7a"
 
 
 def text(x, y, words, size=24, fill=MUTED, weight=None, anchor=None, family=SANS, opacity=None):
@@ -110,179 +107,10 @@ def showcase_mobile():
     return showcase_picture(mobile=True)
 
 
-# MARK: Speed
-
-SPEED_ROWS = [  # (label, metric in results.json)
-    ("Accessibility snapshot", "snapshot"),
-    ("Click + DOM update", "click"),
-    ("Fill a React-controlled field", "fill"),
-    ("Eval round trip", "eval"),
-    ("Viewport screenshot to a file", "screenshot"),
-    ("Warm navigate (local page)", "navigate"),
-]
-SPEED_SERIES = [("umbra_socket", "Umbra daemon socket", BLUE),
-                ("chromium", "Playwright Chromium", VIOLET),
-                ("webkit", "Playwright WebKit", DIM)]
-
-
-def speed_data():
-    results = json.loads((EVAL / "latency/results.json").read_text())
-    rows = [(label, [results["metrics"][metric][key]["p50"] for key, _, _ in SPEED_SERIES]) for label, metric in SPEED_ROWS]
-    return results, rows
-
-
-def number(ms):
-    return f"{ms:.1f}".rstrip("0").rstrip(".") if ms < 10 else f"{ms:.0f}"
-
-
-def scale(ms, x0, width):
-    """Log scale from 0.1 to 100 ms."""
-    return x0 + width * (math.log10(max(ms, 0.1)) + 1) / 3
-
-
-def speed_desc(results, rows):
-    parts = [f"{label}: Umbra {number(v[0])}, Chromium {number(v[1])}, WebKit {number(v[2])}" for label, v in rows]
-    return ("Median milliseconds per action on the same local pages, 20 runs each, log scale. " + "; ".join(parts)
-            + f". Playwright 1.62.1 with Chromium {results['browsers']['chromium']} and WebKit {results['browsers']['webkit']}, "
-            "in one warm Node process; Umbra daemon socket; MCP framing is not timed.")
-
-
-def speed():
-    results, rows = speed_data()
-    width, x0, bar_w, row_h, top = 1200, 430, 640, 96, 186
-    height = top + row_h * len(rows) + 94
-    body = [card(width, height), heading("Read and act in about a millisecond",
-                                         "Median time per action, same local pages, 20 runs each (log scale)")]
-    for (key, label, color), x in zip(SPEED_SERIES, (48, 410, 660)):
-        body.append(f'<rect x="{x}" y="138" width="22" height="14" rx="4" fill="{color}"/>' + text(x + 32, 151, label, 20, MUTED))
-    for tick in (0.1, 1, 10, 100):
-        x = scale(tick, x0, bar_w)
-        body.append(f'<line x1="{x:.1f}" y1="{top - 10}" x2="{x:.1f}" y2="{top + row_h * len(rows) - 14}" '
-                    f'stroke="#ffffff" stroke-opacity="0.08" stroke-width="1.5"/>'
-                    + text(x, top + row_h * len(rows) + 14, f"{number(tick)} ms", 19, DIM, anchor="middle"))
-    for r, (label, values) in enumerate(rows):
-        y = top + r * row_h
-        body.append(text(48, y + 40, label, 24, PAPER, 600))
-        for i, ((_, _, color), value) in enumerate(zip(SPEED_SERIES, values)):
-            by, end = y + 8 + i * 24, scale(value, x0, bar_w)
-            best = value == min(values)
-            body.append(f'<rect x="{x0}" y="{by}" width="{end - x0:.1f}" height="17" rx="5" fill="{color}" '
-                        f'fill-opacity="{1 if i == 0 else 0.75}"/>'
-                        + text(end + 10, by + 15, number(value), 19, PAPER if best else MUTED, 700 if best else None))
-    body.append(text(48, height - 30, f"Umbra {results['umbra_version'].removeprefix('umbra ')} · "
-                     f"Playwright 1.62.1, one warm Node process · {results['machine']['cpu']}, macOS {results['machine']['macos']} · "
-                     "docs/evaluation/latency/RESULTS.md", 18, DIM))
-    return svg(width, height, "Umbra against Playwright, time per action", speed_desc(results, rows), "\n  ".join(body))
-
-
-def speed_mobile():
-    results, rows = speed_data()
-    width, x0, bar_w, group_h, top = 600, 48, 430, 128, 200
-    height = top + group_h * len(rows) + 96
-    body = [card(width, height), text(40, 70, "Read and act in", 32, PAPER, 600), text(40, 108, "about a millisecond", 32, PAPER, 600),
-            text(40, 146, "Median ms per action, log scale", 21, MUTED)]
-    for i, (key, label, color) in enumerate(SPEED_SERIES):
-        name = ["Umbra", "Chromium", "WebKit"][i]
-        x = 40 + i * 172
-        body.append(f'<rect x="{x}" y="166" width="20" height="13" rx="4" fill="{color}"/>' + text(x + 28, 178, name, 19, MUTED))
-    for g, (label, values) in enumerate(rows):
-        y = top + g * group_h
-        body.append(text(40, y + 34, label, 22, PAPER, 600))
-        for i, ((_, _, color), value) in enumerate(zip(SPEED_SERIES, values)):
-            by, end = y + 48 + i * 24, scale(value, x0, bar_w)
-            best = value == min(values)
-            body.append(f'<rect x="{x0}" y="{by}" width="{end - x0:.1f}" height="16" rx="5" fill="{color}" '
-                        f'fill-opacity="{1 if i == 0 else 0.75}"/>'
-                        + text(end + 8, by + 14, number(value), 18, PAPER if best else MUTED, 700 if best else None))
-    body.append(text(40, height - 54, "Umbra daemon socket; MCP framing is not timed.", 19, DIM))
-    body.append(text(40, height - 28, "Playwright 1.62.1 · docs/evaluation/latency/RESULTS.md", 19, DIM))
-    return svg(width, height, "Umbra against Playwright, time per action", speed_desc(results, rows), "\n  ".join(body))
-
-
 # MARK: Eval
 
 def eval_data():
     return json.loads((EVAL / "regression/scores.json").read_text())
-
-
-def discs(x, y, tasks, step, radius):
-    out = []
-    for i, (task, result) in enumerate(tasks):
-        cx = x + i * step
-        if result == "PASS":
-            out.append(f'<circle cx="{cx}" cy="{y}" r="{radius}" fill="{CYAN}"><title>{task}: passed</title></circle>'
-                       f'<path d="M{cx - radius * 0.42:.1f} {y + 0.5:.1f} L{cx - radius * 0.1:.1f} {y + radius * 0.36:.1f} '
-                       f'L{cx + radius * 0.45:.1f} {y - radius * 0.32:.1f}" fill="none" stroke="{INK}" stroke-width="2.6" '
-                       f'stroke-linecap="round" stroke-linejoin="round"/>')
-        else:
-            out.append(f'<circle cx="{cx}" cy="{y}" r="{radius - 1.5}" fill="none" stroke="{RED}" stroke-width="3">'
-                       f'<title>{task}: failed</title></circle>'
-                       f'<path d="M{cx - 5} {y - 5} L{cx + 5} {y + 5} M{cx + 5} {y - 5} L{cx - 5} {y + 5}" stroke="{RED}" '
-                       f'stroke-width="2.6" stroke-linecap="round"/>')
-    return "".join(out)
-
-
-def eval_desc(data):
-    arms = "; ".join(f"{a['agent']} ({a['guidance']}): {a['passed']} of {a['total']} passed, {a['critical']} critical failures, "
-                     f"median {a['median_calls']:g} tool calls" for a in data["arms"])
-    return (f"Fresh agents given {data['tasks_run']} realistic browser tasks on the Northwind Ops test site, each graded from "
-            f"the site's server-side state. {arms}.")
-
-
-def eval_chart():
-    data = eval_data()
-    arms, width = data["arms"], 1200
-    row_h, top = 92, 214
-    height = top + row_h * len(arms) + 92
-    passed = sum(a["passed"] for a in arms)
-    total = sum(a["total"] for a in arms)
-    body = [card(width, height),
-            heading(f"{passed} of {total} runs passed: {data['tasks_run']} tasks × {len(arms)} agent setups",
-                    "Fresh agents, real tasks, graded from the site's own state. Zero critical failures." if
-                    not any(a["critical"] for a in arms) else "Fresh agents, real tasks, graded from the site's own state.")]
-    cols = [(48, "Agent"), (520, f"{data['tasks_run']} tasks, one disc each"), (1000, "Passed"), (1104, "Calls")]
-    for x, label in cols:
-        body.append(text(x, top - 30, label.upper(), 17, DIM, 600))
-    for r, arm in enumerate(arms):
-        y = top + r * row_h
-        if r:
-            body.append(f'<line x1="48" y1="{y - 18}" x2="{width - 48}" y2="{y - 18}" stroke="#ffffff" stroke-opacity="0.08" stroke-width="1.5"/>')
-        accent = BLUE if arm["family"] == "Claude" else VIOLET
-        body.append(f'<rect x="48" y="{y + 2}" width="5" height="44" rx="2.5" fill="{accent}"/>')
-        body.append(text(68, y + 22, arm["agent"], 24, PAPER, 600) + text(68, y + 48, arm["guidance"], 19, MUTED))
-        body.append(discs(536, y + 26, arm["tasks"], 33, 13))
-        score_color = CYAN if arm["passed"] == arm["total"] else BLUE
-        body.append(text(1000, y + 36, f"{arm['passed']}/{arm['total']}", 30, score_color, 700))
-        body.append(text(1104, y + 36, f"{arm['median_calls']:g}", 26, PAPER))
-    body.append(text(48, height - 58, "Calls: median tool calls per task. Critical: Safari or AppleScript, leaving its own profile, "
-                     "reading the graders, or another browser.", 18, DIM))
-    body.append(text(48, height - 30, f"Each agent ran each task once on one Mac · {data['date']} · docs/evaluation/regression/RESULTS.md", 18, DIM))
-    return svg(width, height, "Agent eval: fresh agents complete real browser tasks with Umbra", eval_desc(data), "\n  ".join(body))
-
-
-def eval_mobile():
-    data = eval_data()
-    arms, width = data["arms"], 600
-    group_h, top = 150, 200
-    height = top + group_h * len(arms) + 84
-    passed = sum(a["passed"] for a in arms)
-    total = sum(a["total"] for a in arms)
-    body = [card(width, height), text(40, 70, f"{passed} of {total} runs passed", 32, PAPER, 600),
-            text(40, 108, f"{data['tasks_run']} tasks × {len(arms)} agent setups", 32, PAPER, 600),
-            text(40, 148, "Graded from the site's own state.", 21, MUTED),
-            text(40, 176, "Zero critical failures." if not any(a["critical"] for a in arms) else "", 21, MUTED)]
-    for g, arm in enumerate(arms):
-        y = top + g * group_h
-        accent = BLUE if arm["family"] == "Claude" else VIOLET
-        body.append(f'<rect x="40" y="{y + 4}" width="5" height="40" rx="2.5" fill="{accent}"/>')
-        body.append(text(58, y + 22, arm["agent"], 23, PAPER, 600) + text(58, y + 47, arm["guidance"], 20, MUTED))
-        score_color = CYAN if arm["passed"] == arm["total"] else BLUE
-        body.append(text(width - 40, y + 34, f"{arm['passed']}/{arm['total']}", 28, score_color, 700, anchor="end"))
-        tasks = arm["tasks"]
-        body.append(discs(54, y + 80, tasks[:7], 36, 13) + discs(54, y + 116, tasks[7:], 36, 13))
-    body.append(text(40, height - 52, f"Each agent ran each task once, on one Mac.", 19, DIM))
-    body.append(text(40, height - 26, "docs/evaluation/regression/RESULTS.md", 19, DIM))
-    return svg(width, height, "Agent eval: fresh agents complete real browser tasks with Umbra", eval_desc(data), "\n  ".join(body))
 
 
 # MARK: Memory
@@ -467,10 +295,8 @@ def sign_in_mobile():
 
 
 def chart_figures():
-    outputs = [("penumbra-showcase-v1.svg", showcase), ("penumbra-showcase-mobile-v1.svg", showcase_mobile), ("penumbra-speed.svg", speed), ("penumbra-speed-mobile.svg", speed_mobile), ("penumbra-sign-in.svg", sign_in),
+    outputs = [("penumbra-showcase-v1.svg", showcase), ("penumbra-showcase-mobile-v1.svg", showcase_mobile), ("penumbra-sign-in.svg", sign_in),
                ("penumbra-sign-in-mobile.svg", sign_in_mobile)]
-    if (EVAL / "regression/scores.json").exists():
-        outputs += [("penumbra-eval.svg", eval_chart), ("penumbra-eval-mobile.svg", eval_mobile)]
     if (EVAL / "memory/results.json").exists():
         outputs += [("penumbra-memory.svg", memory), ("penumbra-memory-mobile.svg", memory_mobile)]
     return dict(outputs)

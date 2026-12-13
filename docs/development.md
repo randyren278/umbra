@@ -52,7 +52,7 @@ The suite never takes your focus, so you can keep working while it runs. It sets
 
 `UMBRA_SHARD=i/N tests/run.sh` runs share `i` (from 0) of `N`: every Nth test of `test_umbra` and `test_daemon`, and whole smaller suites dealt out by their time on a CI runner. CI runs four shares on four runners at once. `python3 tests/test_daemon.py --durations 20` lists a suite's slowest tests.
 
-[`bench/`](../bench/README.md) adds the proving-ground app behind the [agent eval](evaluation/README.md) and the [benchmarks](evaluation/latency/README.md).
+[`bench/`](../bench/README.md) adds the proving-ground app.
 
 
 ## Development
@@ -72,7 +72,7 @@ python3 assets/verify_doc_figures.py  # check text bounds in real WebKit, using 
 
 The loop, WebKit, handoff and profile diagrams are hand-drawn SVGs in the same style; edit them directly.
 
-[AGENTS.md](../AGENTS.md) explains the architecture and the safety rules for working on Umbra, including never touching the default profile. [CHANGELOG.md](../CHANGELOG.md) has release notes, and [releasing.md](releasing.md) how to publish one.
+[AGENTS.md](../AGENTS.md) explains the architecture and the safety rules for working on Umbra, including never touching the default profile.
 
 ## Checks
 
@@ -110,7 +110,7 @@ Use `python3 assets/doc_figures.py --import` when introducing new Markdown table
 <details>
 <summary>Read the text, values and source links</summary>
 
-The latest recorded final-build run covered **418 tests across 22 suites**, with **one expected skip and 17 smoke checks**. See the [complete release receipt](evaluation/runtime/verification/full-v7/README.md).
+The latest recorded final-build run covered **418 tests across 22 suites**, with **one expected skip and 17 smoke checks**.
 
 </details>
 <!-- /umbra-figure -->

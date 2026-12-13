@@ -1,4 +1,4 @@
-"""Compiled writes (docs/compile/SPEC.md): `compile start` records a tab, `compile stop NAME` turns what
+"""Compiled writes: `compile start` records a tab, `compile stop NAME` turns what
 it saw into a program of the site's own requests, and `run SITE NAME` repeats them without the page.
 Against the fixture shop of bench/compile/site.py, whose server refuses any write whose protection
 (CSRF token, double-submit cookie, persisted query, signature, nonce, wizard chain) is not satisfied.
@@ -254,7 +254,7 @@ class RunTests(CompileCase):
 
 
 class HealTests(CompileCase):
-    """Deopt (docs/compile/SPEC.md, "Heal"): the site redeploys and P1's hidden token is renamed while its
+    """Deopt: the site redeploys and P1's hidden token is renamed while its
     page looks the same. A --commit run that fails before any write is sent replays the browser commands
     it was recorded from, with the new params, in a tab of its own; that replay is recorded and compiled
     again, so the next run is compiled and fast."""
@@ -345,7 +345,7 @@ class HealTests(CompileCase):
 
 
 class McpProgramTests(CompileCase):
-    """Every compiled program is an MCP tool (docs/compile/SPEC.md, "MCP tools per program"): named
+    """Every compiled program is an MCP tool: named
     SITE_NAME, typed params plus commit, and a tools/call of it is `run` with those arguments."""
 
     def session(self):
@@ -392,7 +392,7 @@ class McpProgramTests(CompileCase):
 
 
 class LearnTests(CompileCase):
-    """An agent's own session, as the agent arm recorded one (docs/compile/LEDGER.md, "The learn arm"):
+    """An agent's own session, as the agent arm recorded one:
     a detour and a refused first try, then the errand, with the price typed as 459.00. The program must
     take the price as a param and leave the refused try out."""
 

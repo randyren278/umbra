@@ -8,7 +8,7 @@ Once, turn the workflow on:
 gh workflow enable CI
 ```
 
-For each release, add the version's section to [CHANGELOG.md](../CHANGELOG.md), push it, then from a clean `main` that matches `origin/main`:
+For each release, from a clean `main` that matches `origin/main`:
 
 ```sh
 scripts/release.sh --dry-run 0.4.0   # runs the checks and prints the steps, changes nothing

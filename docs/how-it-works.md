@@ -1,6 +1,6 @@
 # How Umbra works
 
-Umbra is a Swift program, in [Sources/](../Sources/), compiled into a small macOS app bundle. This page covers the daemon and socket, bounded scheduling, tabs, input, the cookie store and profiles. [Runtime usage](runtime/README.md) explains ownership, observations, workflows, resource presets and inspection. [AGENTS.md](../AGENTS.md) has the same architecture from a contributor's side.
+Umbra is a Swift program, in [Sources/](../Sources/), compiled into a small macOS app bundle. This page covers the daemon and socket, bounded scheduling, tabs, input, the cookie store and profiles. [AGENTS.md](../AGENTS.md) has the same architecture from a contributor's side.
 
 <picture>
   <source media="(max-width: 600px)" srcset="../assets/penumbra-how-it-works-mobile.svg">
@@ -87,7 +87,7 @@ Commands are declared once in a registry: name, help, parameters, aliases, wheth
 
 `agent` and `task` are cooperating labels, not credentials. A profile’s macOS user can choose those labels or another profile. Leases live only in the daemon’s memory and end with it; workflow checkpoints persist separately on disk. Cancellation ends request scheduling/continuations but cannot undo already-dispatched page JavaScript or side effects.
 
-Memory pressure reduces admission capacity and reclaims clean abandoned tabs. Queued work, leases, handoffs, downloads and tracked dirty input protect a tab. The runtime’s memory counter is the daemon’s own footprint, excluding WebKit helpers; whole-browser measurements require separate process accounting. [Limits and environment variables](runtime/README.md#capacity-and-memory-pressure).
+Memory pressure reduces admission capacity and reclaims clean abandoned tabs. Queued work, leases, handoffs, downloads and tracked dirty input protect a tab. The runtime’s memory counter is the daemon’s own footprint, excluding WebKit helpers; whole-browser measurements require separate process accounting.
 
 ## Tabs
 
