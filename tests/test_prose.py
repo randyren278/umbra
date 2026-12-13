@@ -181,6 +181,7 @@ class CommentTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('xcrun'), 'needs xcrun swiftc')
     def test_one_comment_never_hides_another(self):
         swift = '''\
+            // Sources/*.swift minus main.swift by tests/test_units.py; SEED (a number) picks the inputs
             // "texts PID" prints {"trusted": …, "items": [[role, text], …]}: the
             // A form's PIN is a credential; a query's pin (?pin=true) is a page option.
             // name → (credential, secret, otp) where they differ.
@@ -188,7 +189,7 @@ class CommentTests(unittest.TestCase):
             // the queue (a list) is empty
             '''
         code, found, out = self.lint({'Sources/A.swift': swift})
-        self.assertEqual({(f, l) for f, l, r in found if r == 'commented-code'}, {('Sources/A.swift', 4)}, out)
+        self.assertEqual({(f, l) for f, l, r in found if r == 'commented-code'}, {('Sources/A.swift', 5)}, out)
 
     def test_suppressions_need_a_reason(self):
         files = {'Sources/A.swift': '''
