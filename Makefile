@@ -22,7 +22,7 @@ JOBS ?= $(shell sysctl -n hw.ncpu)
 OPT ?= -O
 RELEASE := build-release
 
-.PHONY: build dev install uninstall test check icon release clean help
+.PHONY: build dev install uninstall test check mutate icon release clean help
 
 build: $(SIGNED)
 
@@ -122,6 +122,10 @@ check:
 test: build
 	UMBRA=$(abspath $(BIN)) tests/run.sh
 
+# Each mutant of each file in tests/mutants.json against that file's tests; slow, a build per mutant.
+mutate:
+	python3 tests/mutate.py --gate tests/mutants.json
+
 icon:
 	python3 assets/build.py
 
@@ -152,6 +156,7 @@ help:
 	@echo 'make dev        the same unoptimized into build-dev/, in seconds, for trying a change'
 	@echo 'make check      the static gate before tests: warnings, lint and dependency rules, SDKs, Python, shell'
 	@echo 'make test       run tests/run.sh against $(APP)'
+	@echo 'make mutate     the mutation gate: no test-surviving mutant of tests/mutants.json files goes unlisted'
 	@echo 'make install    copy the app to $(APPDIR) and link umbra into $(BINDIR)'
 	@echo 'make uninstall  remove that app and link (cookie stores are kept)'
 	@echo 'make release    build $(RELEASE)/Umbra.app universal and write $(ZIP) and $(ZIP).sha256'
