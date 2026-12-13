@@ -117,6 +117,7 @@ check:
 		&& printf '%-36s %5.1fs\n' 'sdk/typescript syntax' $$SECONDS
 	@typeset -F SECONDS; python3 scripts/pycheck.py && printf '%-36s %5.1fs\n' 'scripts/pycheck.py' $$SECONDS
 	@typeset -F SECONDS; python3 scripts/dead.py && printf '%-36s %5.1fs\n' 'scripts/dead.py' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/verify.py && printf '%-36s %5.1fs\n' 'scripts/verify.py' $$SECONDS
 	@typeset -F SECONDS; for f in tests/*.sh scripts/*.sh; do zsh -n $$f || exit 1; done && sh -n install.sh && printf '%-36s %5.1fs\n' 'zsh -n, sh -n' $$SECONDS
 
 # Tests the build output, never the installed app.

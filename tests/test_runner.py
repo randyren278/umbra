@@ -1,6 +1,7 @@
 """tests/run.sh itself: a suite that fails is reported FAILED and fails the run, in every mode.
 Runs a copy of run.sh in a scratch repo layout, so no real suite or build is involved. And the
-mutation gate's CI workflow runs when any file it gates, or any test that pins one, changes.
+mutation gate's CI workflow runs when any file it gates, or any test that pins one, changes. And the
+feature map (scripts/verify.py) gives every command one feature and every suite a feature.
 
     python3 tests/test_runner.py [-v]
 """
@@ -9,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -53,6 +55,36 @@ class MutationWorkflowTests(unittest.TestCase):
         for file, entry in json.loads((HERE / 'mutants.json').read_text()).items():
             needed |= {file} | set(re.findall(r'tests/\w+\.py', entry['test']))
         self.assertEqual(needed - paths, set(), 'add these to the pull_request paths of .github/workflows/mutate.yml')
+
+
+
+class FeatureMapTests(unittest.TestCase):
+    def setUp(self):
+        sys.path.insert(0, str(HERE.parent / 'scripts'))
+        import verify
+        self.verify = verify
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        (self.root / 'tests/golden').mkdir(parents=True)
+        (self.root / 'tests/golden/schema.json').write_text(json.dumps({'commands': [{'name': 'open'}, {'name': 'click'}]}))
+        for name in ('test_daemon', 'test_surface'):
+            (self.root / f'tests/{name}.py').write_text('')
+
+    def problems(self, features):
+        return self.verify.problems(self.root, features)
+
+    def test_the_real_map_holds(self):
+        self.assertEqual(self.verify.problems(HERE.parent, json.loads((HERE.parent / 'tests/features.json').read_text())), [])
+
+    def test_each_gap_is_named(self):
+        whole = ['mcp_conformance', 'smoke', 'test_daemon', 'test_surface']
+        self.assertEqual(self.problems({'a': {'commands': ['open', 'click'], 'tests': whole}}), [])
+        self.assertEqual(self.problems({'a': {'commands': ['open'], 'tests': whole}}), ['click: no feature owns it'])
+        self.assertEqual(self.problems({'a': {'commands': ['open', 'click'], 'tests': whole}, 'b': {'commands': ['click'], 'tests': []}}),
+                         ['click: owned by a, b; one feature only'])
+        self.assertEqual(self.problems({'a': {'commands': ['open', 'click', 'tap'], 'tests': whole}}), ['tap: not a command'])
+        self.assertEqual(self.problems({'a': {'commands': ['open', 'click'], 'tests': whole + ['test_gone']}}), ['a: test_gone is not a suite'])
+        self.assertEqual(self.problems({'a': {'commands': ['open', 'click'], 'tests': whole[1:]}}), ['mcp_conformance: no feature lists this suite'])
 
 
 if __name__ == '__main__':

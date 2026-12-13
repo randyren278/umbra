@@ -1,0 +1,82 @@
+{
+  "navigation": {
+    "commands": ["open", "back", "forward", "reload", "tabs", "tab", "info", "viewport", "block"],
+    "tests": ["smoke", "test_daemon", "test_surface", "test_popup_ownership", "test_recovery"]
+  },
+  "page scripts": {
+    "commands": ["eval", "wait"],
+    "tests": ["test_condition_wait", "test_daemon"]
+  },
+  "reading the page": {
+    "commands": ["snapshot", "get", "text", "markdown", "html", "links", "observe", "extract", "watch", "frames", "frame"],
+    "tests": ["test_observation", "test_observe", "test_observation_efficiency", "test_bench_observation", "test_frames", "test_watch_cleanup", "test_surface"]
+  },
+  "native input": {
+    "commands": ["click", "fill", "type", "press", "select", "check", "uncheck", "hover", "scroll", "drag", "upload", "dialog", "focus", "pointer"],
+    "tests": ["test_surface", "test_frames", "test_observation", "test_events", "test_speed"]
+  },
+  "capture": {
+    "commands": ["screenshot", "pdf"],
+    "tests": ["test_capture_cancel", "test_surface"]
+  },
+  "page logs": {
+    "commands": ["console", "network", "events"],
+    "tests": ["test_events", "test_surface"]
+  },
+  "one-shot reads and downloads": {
+    "commands": ["read", "fetch", "download", "downloads"],
+    "tests": ["test_umbra", "test_daemon", "test_transport_pressure", "test_resource_cleanup"]
+  },
+  "accounts": {
+    "commands": ["sign-in", "sign-out", "cookies", "handoff", "keep-signed-in"],
+    "tests": ["test_umbra", "test_login_page", "test_keepalive", "test_signed_out", "test_welcome", "test_request_identity"]
+  },
+  "daemon runtime": {
+    "commands": ["status", "stop", "runtime", "tasks", "cancel", "lease", "capabilities", "http", "resources", "processes"],
+    "tests": ["test_runtime", "test_mcp_runtime", "test_idle_cancel", "test_headroom", "test_process_metrics", "test_gate", "test_tla", "test_units"]
+  },
+  "batches and diagnostics": {
+    "commands": ["batch", "workflow", "record", "inspector", "diagnose"],
+    "tests": ["test_execution", "test_failure_bundle"]
+  },
+  "habits": {
+    "commands": ["at-login", "habits"],
+    "tests": ["test_habits", "test_activity"]
+  },
+  "low-memory sessions": {
+    "commands": ["api", "dom", "render"],
+    "tests": ["test_low_memory", "test_semantic", "test_benchmark_cleanup"]
+  },
+  "learned site APIs": {
+    "commands": ["learn", "routes", "call", "explore"],
+    "tests": ["test_routes", "test_records", "test_explore"]
+  },
+  "learned forms": {
+    "commands": ["learn-forms", "forms", "act"],
+    "tests": ["test_forms"]
+  },
+  "site data as SQL": {
+    "commands": ["sync", "query", "changes", "tables"],
+    "tests": ["test_database"]
+  },
+  "triggers": {
+    "commands": ["trigger"],
+    "tests": ["test_triggers"]
+  },
+  "compiled errands": {
+    "commands": ["compile", "programs", "run"],
+    "tests": ["test_compile"]
+  },
+  "agent clients": {
+    "commands": [],
+    "tests": ["mcp_conformance", "test_sdk", "test_golden"]
+  },
+  "install and update": {
+    "commands": [],
+    "tests": ["test_install", "test_update", "test_release"]
+  },
+  "the repo's own gates": {
+    "commands": [],
+    "tests": ["test_lint", "test_prose", "test_safety", "test_runner", "test_qwen_lane", "test_models"]
+  }
+}
