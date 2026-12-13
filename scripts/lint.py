@@ -2,6 +2,7 @@
 """Umbra's own rules over Sources/*.swift, each one a bug this codebase has had (make check runs it).
   scripts/lint.py [--ast FILE] [--update-baseline]    the rules; cookie-value needs the AST of make check
   scripts/lint.py --format [--update-baseline]        the swift-format ratchet (force unwrap, try!, T!)
+  scripts/lint.py --prose [--update-baseline]         the prose allowlist, scripts/prose-allow.txt
 Prints `file:line: rule: message` for each finding that is not in scripts/lint-baseline.txt, and each
 baseline entry that no longer occurs, so the baseline only shrinks. Exits 1 if there are any.
 A line opts out with `// lint:allow RULE WHY`; sites kept on purpose for good are in ALLOW below."""
@@ -288,6 +289,35 @@ def lint(args):
     return problems, len(keyed)
 
 
+CONFIG = ('scripts/prose-allow.txt', 'scripts/comment-baseline.txt', 'scripts/lint-baseline.txt',
+          'scripts/format-baseline.txt', 'scripts/deps.txt', 'bench/external/requirements.txt')
+PROSE = ('.md', '.mdx', '.txt')
+ALLOWLIST = 'scripts/prose-allow.txt'
+
+
+def prose(args):
+    """Every prose file the tree has, minus the tool config and the goldens; only the allowlist may hold one."""
+    root = Path(args.root)
+    run = subprocess.run(['git', '-C', str(root), 'ls-files', '--cached', '--others', '--exclude-standard'],
+                         cwd=root, capture_output=True, text=True)
+    found = sorted(p for p in run.stdout.split('\n')
+                   if p and Path(p).suffix.lower() in PROSE and p not in CONFIG and not p.startswith('tests/golden/') and (root / p).is_file())
+    path = root / ALLOWLIST
+    allow = {line for line in path.read_text().split('\n') if line} if path.exists() else set()
+    problems = 0
+    for name in found:
+        if name not in allow:
+            print(f'{name}:1: prose: new prose file; write a check, a type or a test, or one line in AGENTS.md')
+            problems += 1
+    if args.update_baseline:
+        path.write_text(''.join(a + '\n' for a in sorted(allow & set(found))))
+        return problems, len(found)
+    for name in sorted(allow - set(found)):
+        print(f'{ALLOWLIST}: {name} no longer exists; delete its line')
+        problems += 1
+    return problems, len(found)
+
+
 FORMAT_RULES = ('NeverForceUnwrap', 'NeverUseForceTry', 'NeverUseImplicitlyUnwrappedOptionals')
 
 
@@ -335,11 +365,12 @@ def main():
     parser.add_argument('--baseline', default=str(ROOT / 'scripts/lint-baseline.txt'))
     parser.add_argument('--format', action='store_true', help='run the swift-format ratchet instead of the rules')
     parser.add_argument('--format-baseline', default=str(ROOT / 'scripts/format-baseline.txt'))
+    parser.add_argument('--prose', action='store_true', help='check prose files against scripts/prose-allow.txt instead of the rules')
     parser.add_argument('--update-baseline', action='store_true', help='rewrite the baseline with what is found now')
     args = parser.parse_args()
     started = time.monotonic()
-    problems, total = (format_ratchet if args.format else lint)(args)
-    kind = 'swift-format findings' if args.format else 'findings'
+    problems, total = (prose if args.prose else format_ratchet if args.format else lint)(args)
+    kind = 'prose files' if args.prose else 'swift-format findings' if args.format else 'findings'
     print(f'lint: {total} {kind}, {problems} problem{"" if problems == 1 else "s"} ({time.monotonic() - started:.1f} s)', file=sys.stderr)
     sys.exit(1 if problems else 0)
 

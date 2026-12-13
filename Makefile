@@ -100,6 +100,7 @@ check:
 		$(wildcard Sources/*.swift) >$(BUILD)/check/ast.txt 2>&1 \
 		|| { grep -E -A4 '^[^ (].*\.swift:[0-9]+:[0-9]+: (error|warning)' $(BUILD)/check/ast.txt; exit 1 } && printf '%-36s %5.1fs\n' 'swiftc -warnings-as-errors' $$SECONDS
 	@typeset -F SECONDS; python3 scripts/lint.py --ast $(BUILD)/check/ast.txt && printf '%-36s %5.1fs\n' 'scripts/lint.py' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/lint.py --prose && printf '%-36s %5.1fs\n' 'scripts/lint.py --prose' $$SECONDS
 	@typeset -F SECONDS; python3 scripts/deps.py $(BUILD)/check/ast.txt scripts/deps.txt && printf '%-36s %5.1fs\n' 'scripts/deps.py' $$SECONDS
 	@typeset -F SECONDS; python3 scripts/lint.py --format && printf '%-36s %5.1fs\n' 'swift-format ratchet' $$SECONDS
 	@typeset -F SECONDS; xcrun swiftc -typecheck -swift-version 5 -warnings-as-errors -target $(shell uname -m)-apple-macos$(MINOS) sdk/swift/Umbra.swift \
