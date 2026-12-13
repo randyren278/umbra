@@ -453,15 +453,15 @@ func loginLinksClean() {
 func doctorFindings() {
     let good = Site(name: "Shop", domain: "shop.test", login: "https://shop.test/login", cookie: "sess")
     let soon = Date().addingTimeInterval(86_400)
-    func healthy() -> Seen {
-        var seen = Seen(sitesPath: "/x/sites.json", sites: [good])
+    func healthy() -> Checkup {
+        var seen = Checkup(sitesPath: "/x/sites.json", sites: [good])
         seen.copies = [Copy(path: "/bin/a/umbra", target: "/Apps/Umbra.app/Contents/MacOS/umbra")]
         seen.apps = ["/Apps/Umbra.app"]
-        seen.cookies = ["Shop": [SeenCookie(name: "sess", expires: soon)]]
-        seen.page = SeenPage(url: "https://example.com/", status: 200)
+        seen.cookies = ["Shop": [CheckupCookie(name: "sess", expires: soon)]]
+        seen.page = CheckupPage(url: "https://example.com/", status: 200)
         return seen
     }
-    func codes(_ seen: Seen) -> [String] { findings(seen).map(\.problem.rawValue) }
+    func codes(_ seen: Checkup) -> [String] { findings(seen).map(\.problem.rawValue) }
     check(findings(healthy()).isEmpty && exitCode(findings(healthy())) == 0, "a healthy install has no finding and exits 0", "\(codes(healthy()))")
 
     var seen = healthy(); seen.sitesError = "key 'login' not found"; seen.sites = []; seen.cookies = [:]
@@ -508,7 +508,7 @@ func doctorFindings() {
                                  (NSURLErrorUnsupportedURL, nil, "bad-link"), (nil, 404, "bad-link"), (nil, 410, "bad-link"),
                                  (nil, 399, ""), (nil, 200, ""), (nil, 500, "page-network"), (nil, 503, "page-network")] as [(Int?, Int?, String)] {
         var seen = healthy()
-        seen.page = SeenPage(url: "http://127.0.0.1:9/", error: code.map { NSError(domain: NSURLErrorDomain, code: $0) }, status: status)
+        seen.page = CheckupPage(url: "http://127.0.0.1:9/", error: code.map { NSError(domain: NSURLErrorDomain, code: $0) }, status: status)
         check(codes(seen) == (want.isEmpty ? [] : [want]), "a page load is judged by how it failed", "\(String(describing: code)) \(String(describing: status)): \(codes(seen))")
         if !want.isEmpty { check(exitCode(findings(seen)) == 4, "a page that couldn't load exits 4", want) }
     }
@@ -522,7 +522,7 @@ func doctorFindings() {
     seen.keepLog = ["Shop": "2026-12-13T07:00:00Z Shop: signed in"]
     check(codes(seen).isEmpty, "a signed-in last visit is no finding", "\(codes(seen))")
 
-    seen = healthy(); seen.cookies = ["Shop": [SeenCookie(name: "sess", expires: nil)]]
+    seen = healthy(); seen.cookies = ["Shop": [CheckupCookie(name: "sess", expires: nil)]]
     check(codes(seen) == ["session-expiry"] && exitCode(findings(seen)) == 3, "a session-only sign-in cookie is session-expiry, exit 3", "\(codes(seen))")
     check(findings(seen).first?.fix.contains { $0.contains("\"keepSession\": true") } == true, "its fix is keepSession", "\(findings(seen))")
     for keep in [Site(name: "Shop", domain: "shop.test", login: "https://shop.test/login", cookie: "sess", keepSession: true),
@@ -530,7 +530,7 @@ func doctorFindings() {
         seen.sites = [keep]
         check(codes(seen).isEmpty, "keepSession, or keepSignedIn which implies it, keeps a session cookie", "\(keep)")
     }
-    seen = healthy(); seen.cookies = ["Shop": [SeenCookie(name: "other", expires: nil)]]
+    seen = healthy(); seen.cookies = ["Shop": [CheckupCookie(name: "other", expires: nil)]]
     check(codes(seen) == ["idle-sign-out"] && exitCode(findings(seen)) == 3, "a site whose sign-in cookie is gone is idle-sign-out, exit 3", "\(codes(seen))")
     check(findings(seen).first?.fix == ["umbra sign-in 'Shop'", "umbra keep-signed-in 'Shop'"], "it signs in again, then keeps signed in", "\(findings(seen))")
     seen.sites = [Site(name: "Shop", domain: "shop.test", login: "https://shop.test/login", cookie: "sess", keepSignedIn: true)]
@@ -550,9 +550,9 @@ func doctorFindings() {
     check(findings(seen).first?.fix.first?.contains("git pull && make install") == true, "a source build pulls", "\(findings(seen))")
 
     // The most severe finding decides the exit code, whatever order the evidence came in.
-    seen = healthy(); seen.latest = "99.0.0"; seen.cookies = ["Shop": [SeenCookie(name: "sess", expires: nil)]]
+    seen = healthy(); seen.latest = "99.0.0"; seen.cookies = ["Shop": [CheckupCookie(name: "sess", expires: nil)]]
     seen.copies.append(Copy(path: "/bin/b/umbra", target: nil))
-    seen.page = SeenPage(url: "http://127.0.0.1:9/", status: 404)
+    seen.page = CheckupPage(url: "http://127.0.0.1:9/", status: 404)
     check(codes(seen) == ["wrong-copy", "bad-link", "session-expiry", "old-version"] && exitCode(findings(seen)) == 1,
           "findings come most severe first", "\(codes(seen))")
     check(Problem.allCases.allSatisfy { [1, 3, 4, 78].contains($0.exit) }, "every problem exits with a code from the table", "\(Problem.allCases.map(\.exit))")

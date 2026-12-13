@@ -993,6 +993,11 @@ class SignInWindowTests(SessionCase):
         srv.page('/do-auth-brief', 'ok', headers=[('Set-Cookie', 'app_session=yes; Path=/; HttpOnly'),
                                                   ('Set-Cookie', 'csrftoken=t; Path=/; Max-Age=3600')])
         srv.page('/home-plain', '<title>Welcome</title>')
+        # A sign-in that doesn't stick: the site forgets the session, so its home page goes back to the login.
+        srv.page('/login-nostick', '<title>Log in</title><script>setTimeout(() => fetch("/do-auth-nostick").then(() => location = "/home-nostick"), 300)</script>')
+        srv.page('/do-auth-nostick', 'ok', headers=[('Set-Cookie', 'nostick_session=x; Path=/; Max-Age=3600')])
+        homes = []
+        srv.route('/home-nostick')(lambda h: homes.append(1) or (h.reply(200, '<title>Home</title>') if len(homes) == 1 else h.redirect('/login-nostick')))
 
     @classmethod
     def tearDownClass(cls):
@@ -1158,23 +1163,37 @@ class SignInWindowTests(SessionCase):
         self.assertEqual(checks[-1].cookies.get('verified'), 'on')
         self.assertInvisible(self.profile, 'script-checked sign-in done', settle=3)
 
-    def test_an_added_account_learns_its_sign_in_cookie(self):
-        self.sites = base.write_sites([{'name': 'Xhr', 'domain': '127.0.0.1', 'login': self.srv.url('/login-xhr'), 'cookie': 'sess'}])
-        r = self.run_umbra('sign-in', self.srv.url('/login-learn', 'localhost'), '--save', 'Xhr')
-        self.assertExit(r, 64)  # a name already taken
-        welcomed = len(self.srv.requests('/welcome'))  # the server is the class's: earlier tests opened /welcome too
-        proc = base.spawn('sign-in', self.srv.url('/login-learn', 'localhost'), '--save', 'Learnt',
-                          profile=self.profile, sites=self.sites)
-        self.srv.wait_for('/welcome', count=welcomed + 1)
+    def save(self, link, name, landing, *flags):
+        """`sign-in LINK --save NAME` as a person does it: the window opens the login page, the page signs
+        in by script and moves on to LANDING, and the person clicks Done. Returns (exit, stdout, stderr)."""
+        landed = len(self.srv.requests(landing))  # the server is the class's: earlier tests may have opened it too
+        proc = base.spawn('sign-in', link, '--save', name, *flags, profile=self.profile, sites=self.sites)
+        self.addCleanup(lambda: proc.poll() is None and proc.kill())
+        self.srv.wait_for(landing, count=landed + 1)
         time.sleep(0.5)
         [pid] = daemon_pids(self.profile)
         pressed = press(pid, 'Done')
         if pressed is None:
-            proc.kill()
             self.skipTest('pressing Done needs the Accessibility permission for this terminal')
         self.assertTrue(pressed, 'no Done button')
-        out, err = proc.communicate(timeout=30)
-        self.assertEqual((proc.returncode, out.decode()), (0, 'Learnt: signed in\n'), err)
+        out, err = proc.communicate(timeout=60)
+        return proc.returncode, out.decode(), err.decode()
+
+    def golden(self, name, text):
+        text = text.replace(f':{self.srv.port}', ':$PORT').replace(str(self.sites), '$SITES')
+        path = base.REPO / 'tests/golden' / name
+        if os.environ.get('UMBRA_UPDATE_GOLDEN') == '1':
+            path.write_text(text)
+        self.assertEqual(text, path.read_text(), f'UMBRA_UPDATE_GOLDEN=1 rewrites tests/golden/{name}')
+
+    def test_an_added_account_learns_its_sign_in_cookie(self):
+        self.sites = base.write_sites([{'name': 'Xhr', 'domain': '127.0.0.1', 'login': self.srv.url('/login-xhr'), 'cookie': 'sess'}])
+        r = self.run_umbra('sign-in', self.srv.url('/login-learn', 'localhost'), '--save', 'Xhr')
+        self.assertExit(r, 64)  # a name already taken
+        self.assertSays(r, 'Xhr')
+        code, out, err = self.save(self.srv.url('/login-learn', 'localhost'), 'Learnt', '/welcome')
+        self.assertEqual(code, 0, err)
+        self.golden('sign-in-save.txt', out)
         saved = json.loads(self.sites.read_text())
         self.assertEqual(saved[1], {'name': 'Learnt', 'domain': 'localhost', 'login': self.srv.url('/login-learn', 'localhost'),
                                     'cookie': 'app_session'})
@@ -1185,6 +1204,44 @@ class SignInWindowTests(SessionCase):
         self.assertExit(r, 0)
         self.assertEqual(r.text, 'Learnt: signed in\n')
         self.assertEqual(self.logins(), ['/login-learn'])
+
+    def test_a_save_reports_what_it_saved_and_that_the_sign_in_stuck(self):
+        self.sites = base.write_sites([])
+        code, out, err = self.save(self.srv.url('/login-learn', 'localhost'), 'Learnt', '/welcome', '--json')
+        self.assertEqual(code, 0, err)
+        value = json.loads(out)
+        self.assertEqual(value['saved'], {'name': 'Learnt', 'domain': 'localhost', 'login': self.srv.url('/login-learn', 'localhost'),
+                                          'cookie': 'app_session'})
+        self.assertEqual((value['sessionOnly'], value['keepSession']), (False, False))
+        self.assertEqual(value['page'], {'host': 'localhost', 'path': '/welcome', 'onSite': True, 'offLogin': True,
+                                         'passwordField': False, 'signedIn': True})
+        self.assertNotIn('Welcome', json.dumps(value['page']), 'host, path and booleans only: never the page text')
+
+    def test_a_session_only_cookie_is_saved_with_keep_session(self):
+        self.sites = base.write_sites([])
+        code, out, err = self.save(self.srv.url('/login-plain'), 'Plain', '/home-plain', '--json')
+        self.assertEqual(code, 0, err)
+        value = json.loads(out)
+        self.assertEqual((value['sessionOnly'], value['keepSession']), (True, True))
+        self.assertIn('keepSession', value['text'])
+        self.assertEqual(json.loads(self.sites.read_text())[0].get('keepSession'), True)
+
+    def test_a_sign_in_that_didnt_stick_says_to_sign_in_again(self):
+        self.sites = base.write_sites([])
+        code, out, err = self.save(self.srv.url('/login-nostick'), 'Nostick', '/home-nostick')
+        self.assertEqual(code, 3, out)
+        self.golden('sign-in-save-stuck.txt', err)
+        self.assertIn("umbra sign-in 'Nostick'", err)
+        [saved] = json.loads(self.sites.read_text())
+        self.assertEqual(saved['name'], 'Nostick', 'the site stays in the sites file')
+
+    def test_a_mangled_paste_is_saved_as_its_clean_link(self):
+        self.sites = base.write_sites([])
+        paste = '[log in](https://https://' + self.srv.url('/login-learn', 'localhost').removeprefix('http://') + '?utm_source=mail&utm_medium=x)'
+        code, out, err = self.save(paste.replace('https://https://', 'http://http://'), 'Pasted', '/welcome', '--json')
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)['saved']['login'], self.srv.url('/login-learn', 'localhost'))
+        self.assertEqual(json.loads(self.sites.read_text())[0]['login'], self.srv.url('/login-learn', 'localhost'))
 
     def test_done_shows_the_sites_at_once_while_the_check_runs(self):
         # With no cookie learned, the check watches the login page for seconds; the window must not
