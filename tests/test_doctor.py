@@ -117,6 +117,13 @@ class DoctorTests(base.UmbraCase):
         self.assertExit(r, 3)  # never signed in: idle-sign-out
         for word in ['system', 'path', 'version', 'sites', 'daemon', 'cookies', 'page', 'idle-sign-out', "umbra sign-in 'Shop'"]:
             self.assertIn(word, r.text)
+        self.assertNotIn('Umbra bug report', r.text)
+
+    def test_the_text_ends_with_the_report_when_asked(self):
+        r = self.umbra('doctor', '--offline', '--report', '--page', self.srv.url('/ok'), sites=self.sites(), env={'PATH': f'{self.bin}:/usr/bin:/bin'})
+        self.assertExit(r, 3)
+        self.assertIn('idle-sign-out', r.text)
+        self.assertIn('\nUmbra bug report\nProblem: ', r.text)
 
     # One case per known problem
 

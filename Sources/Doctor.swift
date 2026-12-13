@@ -172,6 +172,7 @@ private final class Doctor {
                 "Log lines: \(detail("log"))",
                 "Findings: \(found.map { "\($0.problem.rawValue)\($0.site.map { " \($0)" } ?? ""): \($0.evidence)" }.joined(separator: "; "))",
             ].map(redact).joined(separator: "\n")
+            value["text"] = text + "\n" + (value["report"] as? String ?? "")
         }
         reply(.success(value))
     }
