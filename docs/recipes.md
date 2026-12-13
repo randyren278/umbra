@@ -203,7 +203,7 @@ umbra batch '[
 ]' --agent writer --task settings --json
 ```
 
-This stops on failure without rollback or automatic retry. For reusable variable binding and disk checkpoints, follow the [workflow recipe](runtime/README.md#batch-known-steps-and-checkpoint-a-workflow). A pending checkpoint records an uncertain outcome; inspect state and explicitly resolve it. Optional SDK model callbacks propose replacement args after fresh observation and never execute the proposal themselves.
+This stops on failure without rollback or automatic retry. A pending checkpoint records an uncertain outcome; inspect state and explicitly resolve it. Optional SDK model callbacks propose replacement args after fresh observation and never execute the proposal themselves.
 
 ## Exit codes in practice
 

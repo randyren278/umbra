@@ -67,7 +67,7 @@ clicked link "Orders →" (e1) → Orders · Northwind Ops · http://127.0.0.1:8
 </picture>
 <!-- /runtime-panel -->
 
-[Speed benchmarks](docs/evaluation/latency/README.md) · [Token benchmark, method and raw results](docs/evaluation/observation-tokens/README.md) · [CLI against socket latency](docs/evaluation/observation-tasks/latency.md)
+[Speed benchmarks](docs/evaluation/latency/results.json) · [Token benchmark, method and raw results](docs/evaluation/observation-tokens/results.json) · [CLI against socket latency](docs/evaluation/observation-tasks/latency.json)
 
 The speed figures are local pages measured over the daemon socket. A CLI call costs more, and a real site adds its own load time.
 
@@ -78,7 +78,7 @@ The speed figures are local pages measured over the daemon socket. A CLI call co
 </picture>
 <!-- /runtime-panel -->
 
-The hybrid keeps three supported API views and one live WebKit fallback. Measurements use the same signed-in-like local tasks on an M1 Pro, with new isolated profiles and all views retained. Physical footprint includes daemon and WebKit helpers; it is not summed RSS or globally deduplicated RAM. [Results, methodology and reproduction](docs/evaluation/low-memory/README.md).
+The hybrid keeps three supported API views and one live WebKit fallback. Measurements use the same signed-in-like local tasks on an M1 Pro, with new isolated profiles and all views retained. Physical footprint includes daemon and WebKit helpers; it is not summed RSS or globally deduplicated RAM. [Raw results](docs/evaluation/low-memory/results.json).
 
 ## Runtime and clients
 
@@ -89,7 +89,7 @@ The hybrid keeps three supported API views and one live WebKit fallback. Measure
 </picture>
 <!-- /runtime-panel -->
 
-[Shared runtime](docs/runtime/README.md) · [Persistent clients](sdk/README.md) · [Accounts and handoff](docs/sessions.md)
+[Persistent clients](sdk/README.md) · [Accounts and handoff](docs/sessions.md)
 
 ## Opt-in low-memory sessions
 
@@ -111,10 +111,10 @@ The tab retains its WebKit view and JavaScript state. Native input and capture p
 </picture>
 <!-- /runtime-panel -->
 
-`api read` uses declared GET/HEAD routes. `dom read/find/links` reads bounded main-document structure without style, geometry or input; CSS-hidden text may be included. Native input, geometry and pixels need the full browser. These explicit contracts expand no-render task coverage; they do not demonstrate a further RAM reduction over efficient C3 reads. [Read scope and fallback](docs/semantic.md) · [Benchmark limits](docs/evaluation/low-memory/README.md).
+`api read` uses declared GET/HEAD routes. `dom read/find/links` reads bounded main-document structure without style, geometry or input; CSS-hidden text may be included. Native input, geometry and pixels need the full browser. These explicit contracts expand no-render task coverage; they do not demonstrate a further RAM reduction over efficient C3 reads. [Read scope and fallback](docs/semantic.md).
 
 ## Go deeper
 
-[Explicit no-render reads](docs/semantic.md) · [Learned site APIs and triggers](docs/routes.md) · [Explore a site](docs/explore.md) · [Site data as SQL](docs/database.md) · [Learned forms](docs/forms.md) · [Runtime guide](docs/runtime/README.md) · [Workflow examples](docs/recipes.md) · [Accounts and handoff](docs/sessions.md) · [Architecture](docs/how-it-works.md) · [Security and limitations](docs/security.md) · [Testing and development](docs/development.md) · [FAQ](docs/faq.md)
+[Explicit no-render reads](docs/semantic.md) · [Learned site APIs and triggers](docs/routes.md) · [Explore a site](docs/explore.md) · [Site data as SQL](docs/database.md) · [Learned forms](docs/forms.md) · [Workflow examples](docs/recipes.md) · [Accounts and handoff](docs/sessions.md) · [Architecture](docs/how-it-works.md) · [Security and limitations](docs/security.md) · [Testing and development](docs/development.md) · [FAQ](docs/faq.md)
 
 [MIT](LICENSE) © 2026 Randy Ren

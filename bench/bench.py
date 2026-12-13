@@ -387,7 +387,7 @@ def write_results(data):
     for key, label, _ in METRICS:
         row = data['metrics'].get(key, {})
         lines.append(f'| {label} | ' + ' | '.join(summary(row.get(col, {})) for col, _ in COLUMNS) + ' |')
-    lines += ['', '## ROADMAP speed targets', '', 'p50 against the target; p95 in parentheses.', '',
+    lines += ['', '## Speed targets', '', 'p50 against the target; p95 in parentheses.', '',
               '| Target | Umbra CLI | Umbra socket |', '|---|---:|---:|']
     for key, label, _ in METRICS:
         if key in TARGETS:

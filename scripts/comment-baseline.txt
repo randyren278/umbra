@@ -29,10 +29,6 @@ scripts/deps.py	stale-comment	({file: allowed}, {(file, used)} allowed for now) 
 scripts/deps.py	stale-comment	the "Allowed for now" section for the back-edges that still occur.
 tests/server.py	doc-reference	cookie value from anything else (AGENTS.md safety rule 6). Request.cookies strips it again, so a route
 tests/test_activity.py	suppression	# noqa: E402
-tests/test_compile.py	doc-reference	An agent's own session, as the agent arm recorded one (docs/compile/LEDGER.md, "The learn arm"):
-tests/test_compile.py	doc-reference	Compiled writes (docs/compile/SPEC.md): `compile start` records a tab, `compile stop NAME` turns what
-tests/test_compile.py	doc-reference	Deopt (docs/compile/SPEC.md, "Heal"): the site redeploys and P1's hidden token is renamed while its
-tests/test_compile.py	doc-reference	Every compiled program is an MCP tool (docs/compile/SPEC.md, "MCP tools per program"): named
 tests/test_compile.py	suppression	# noqa: E402
 tests/test_daemon.py	doc-reference	Black-box: only the CLI, the files AGENTS.md documents, the process list and the window server.
 tests/test_daemon.py	suppression	# noqa: E402

@@ -91,7 +91,7 @@ ln -s ~/Applications/Umbra.app/Contents/Resources/skill ~/.codex/skills/umbra   
 <details>
 <summary>Read the text, values and source links</summary>
 
-In the [agent eval](evaluation/README.md), with nothing about the skill in the task prompt (only the standing `AGENTS.md` rule that names it), Codex read the installed skill in all 14 runs.
+With nothing about the skill in the task prompt (only the standing `AGENTS.md` rule that names it), Codex read the installed skill in all 14 runs.
 
 </details>
 <!-- /umbra-figure -->

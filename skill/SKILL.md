@@ -55,7 +55,7 @@ Targets are a ref from the latest snapshot (`e12`), `text=Visible text`, or a CS
 | Learned forms | `learn-forms SITE --tab NAME`, `forms`, `act SITE ACTION --values JSON [--params JSON]` (preview), add `--submit` to send |
 | React to changes | `trigger add NAME --url URL [--select CSS] --wake claude\|codex --prompt TEXT` (or `--route SITE/ROUTE --params JSON`, `--run CMD`) |
 
-Every command has `umbra help <command>`. `umbra schema` is the parameter source; page commands accept `--tab`, all daemon commands accept agent/task/request/deadline metadata. `deadline` is absolute Unix seconds. [Runtime guide](../docs/runtime/README.md) and [persistent SDKs](../sdk/README.md) cover the details. Add `--json` for structured output. `umbra mcp` serves the same commands as MCP tools.
+Every command has `umbra help <command>`. `umbra schema` is the parameter source; page commands accept `--tab`, all daemon commands accept agent/task/request/deadline metadata. `deadline` is absolute Unix seconds. [Persistent SDKs](../sdk/README.md) cover the details. Add `--json` for structured output. `umbra mcp` serves the same commands as MCP tools.
 
 ## Parallel work and recovery
 
