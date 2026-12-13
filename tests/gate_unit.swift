@@ -178,6 +178,8 @@ func directed() {
     precondition(kept?.held == false)
     kept?.release()
 
+    invariant(true, "a contract that holds")
+    precondition(invariantViolations == 0, "a contract that holds was counted as broken")
     var replies: [Int] = []
     let once = Once("fixture replied twice") { replies.append($0) }
     once.call(1)
