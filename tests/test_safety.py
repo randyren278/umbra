@@ -56,6 +56,11 @@ class DefaultProfileTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(run.stdout, b'')
 
+    def test_the_bundle_carries_no_fonts(self):
+        # Text is SF Pro and data SF Mono, the system's own; a bundled font would drift from them.
+        fonts = [p.name for p in Path(UMBRA).parents[2].rglob('*') if p.suffix.lower() in ('.ttf', '.otf', '.ttc', '.woff', '.woff2')]
+        self.assertEqual(fonts, [])
+
     def test_check_mode_needs_a_profile_anywhere(self):
         run = schema(self.copy, UMBRA_CHECK='1')
         self.assertEqual(run.returncode, 1, run.stdout[:200])

@@ -20,6 +20,7 @@ RULES = {
     'cookie-value': "reads a cookie's value; never print, log or return one (only the comparisons in ALLOW may read it)",
     'lookup-literal': 'names no registered command, so the ! crashes the daemon',
     'background-hop': 'leaves the main thread, where handlers run; allowlist it in ALLOW with the reason',
+    'shout': 'user-visible text never shouts: no exclamation mark ends a sentence, and no emoji',
 }
 
 # Sites kept on purpose: (rule, file, text the line contains, why). Each entry covers one line; an entry
@@ -163,6 +164,26 @@ COOKIE = re.compile(r'decl="Foundation\.\(file\)\.HTTPCookie\.value@')
 WHERE = re.compile(r'(?:location=|range=\[)([^\s:\]]+\.swift):(\d+):')
 
 
+SHOUT = re.compile(r'[A-Za-z0-9)]!(?=\s|$)|[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]')
+
+
+def literals(raw, code):
+    """(offset, text) of each string literal's contents: what strip blanked outside a comment."""
+    comments = []
+    strip(raw, comments)
+    inside = [False] * len(raw)
+    for a, b in comments:
+        inside[a:b] = [True] * (b - a)
+    start = None
+    for i, (r, c) in enumerate(zip(raw + '\0', code + '\0')):
+        blanked = r != c and not inside[i] if i < len(raw) else False
+        if blanked or (start is not None and r in ' \t'):
+            start = i if start is None else start
+        elif start is not None:
+            yield start, raw[start:i]
+            start = None
+
+
 def source_findings(files):
     """(file, line, rule) for every rule that reads the source text."""
     found = []
@@ -193,6 +214,7 @@ def source_findings(files):
             if code[m.start():m.start() + 7] == 'lookup(' and m.group(1) not in commands:
                 found.append((name, line_of(raw, m.start()), 'lookup-literal'))
         found += [(name, line, 'bare-return-in-run') for line in bare_returns(code)]
+        found += [(name, line_of(raw, at), 'shout') for at, text in literals(raw, code) if SHOUT.search(text)]
     return found
 
 

@@ -174,6 +174,21 @@ class LintTests(unittest.TestCase):
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { work() }
             ''')
 
+    def test_shout(self):
+        self.check('shout', '''
+            let a = "Signed in!"  // BAD
+            let b = Command(name: "x", help: "Done! Now go")  // BAD
+            let c = "Ready \N{PARTY POPPER}"  // BAD
+            let d = "a" + "b \\(n)!"  // BAD
+            ''', '''
+            let a = "Signed in"
+            let b = x != y ? "a" : "b"
+            let c = "if (!ok) return; a !== b"
+            let d = value as! [String]
+            let e = "\N{CIRCLE WITH LEFT HALF BLACK} working"
+            let f = x! + "y"  // Done!
+            ''')
+
     def test_an_allowed_site_covers_one_line(self):
         tree = Tree({'Update.swift': 'DispatchQueue.global().async { stage() }\nDispatchQueue.global().async { other() }\n'})
         try:
