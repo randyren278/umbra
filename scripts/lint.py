@@ -406,6 +406,31 @@ def note(keep, keyed, name, rule, text, line):
     keyed.append(('\t'.join((name, rule, norm(text))), name, line, rule, text))
 
 
+LINK = re.compile(r'\]\(([^)\s#?]+)[^)]*\)')
+
+
+def dead_references(root, names):
+    """A deleted file takes its references with it: Markdown links, and repo paths quoted in shipped code
+    and text (tests build their own fixture paths; .gitignore and .jsonl name outputs, not files)."""
+    tops = sorted({n.split('/')[0] for n in names if '/' in n})
+    quoted = re.compile(r'(?<![\w./~$-])((?:' + '|'.join(map(re.escape, tops)) + r')/[\w./-]*\w\.(?:md|txt|svg|png|json))')
+    for name in names:
+        path = root / name
+        markdown = path.suffix.lower() == '.md'
+        if not markdown and (name.startswith('tests/') or path.name == '.gitignore' or path.suffix in ('.json', '.jsonl')):
+            continue
+        try:
+            text = path.read_text()
+        except UnicodeDecodeError:
+            continue
+        for i, line in enumerate(text.split('\n'), 1):
+            for target in (LINK if markdown else quoted).findall(line):
+                if re.match(r'[a-z]+:', target) or target.startswith(('/', '~', '$')):
+                    continue
+                if not (path.parent / target).exists() and not (root / target).exists():
+                    yield name, i, target
+
+
 def prose(args):
     """Every prose file the tree has, minus the tool config and the goldens; only the allowlist may hold one.
     Every comment that marks a deferred fix or cites a doc is ratcheted against scripts/comment-baseline.txt."""
@@ -429,6 +454,9 @@ def prose(args):
         for name in sorted(allow - set(found)):
             print(f'{ALLOWLIST}: {name} no longer exists; delete its line')
             problems += 1
+    for name, line, target in dead_references(root, names):
+        print(f'{name}:{line}: dead-reference: {target} does not exist; point at what replaced it or drop the reference')
+        problems += 1
     keep = collections.Counter((rule, file, text) for rule, file, text, _ in COMMENT_KEEP)
     keyed = []
     swift = []

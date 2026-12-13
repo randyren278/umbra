@@ -55,6 +55,29 @@ def marked(files):
     return {(name, i + 1) for name, text in files.items() for i, line in enumerate(textwrap.dedent(text).split('\n')) if 'BAD' in line}
 
 
+class DeadReferenceTests(unittest.TestCase):
+    """A file that is deleted takes its links with it: a Markdown link or a quoted repo path to a file
+    that isn't there fails."""
+
+    def test_links_and_paths_to_missing_files(self):
+        files = {
+            'README.md': '# Umbra\n[guide](docs/guide.md) [gone](docs/gone.md) BAD\n[site](https://example.com) [top](#top)\n',
+            'docs/guide.md': '# Guide\n[back](../README.md) [sibling](missing.md) BAD\n',
+            'Sources/MCP.swift': 'let a = "see docs/guide.md"\nlet b = "see docs/mcp.md"  // BAD\nlet c = "answer.txt"\n',
+            'tests/test_x.py': "path = 'docs/fixture-only.md'\n",
+            '.gitignore': 'docs/out.json\n',
+        }
+        repo = Repo(files, allow=['README.md', 'docs/guide.md'])
+        self.addCleanup(repo.close)
+        code, out = repo.lint()
+        self.assertEqual(code, 1, out)
+        self.assertEqual({(n, i) for n, i, r in flags(out) if r == 'dead-reference'}, marked(files), out)
+
+    def test_the_tree_has_none(self):
+        run = subprocess.run([sys.executable, str(LINT), '--prose'], capture_output=True, text=True, cwd=REPO)
+        self.assertNotIn('dead-reference', run.stdout)
+
+
 class AllowlistTests(unittest.TestCase):
     def test_a_new_prose_file_fails_and_names_the_replacement(self):
         repo = Repo({'README.md': '# Umbra\n', 'AGENTS.md': 'one line\n', 'docs/new.md': '# New\n'}, allow=['AGENTS.md', 'README.md'])
