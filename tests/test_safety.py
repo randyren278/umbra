@@ -49,6 +49,13 @@ class DefaultProfileTests(unittest.TestCase):
         run = schema(self.copy)
         self.assertEqual(run.returncode, 0, run.stderr)
 
+    def test_the_ad_hoc_build_carries_no_entitlements(self):
+        # The browser credential entitlement is restricted: only a build signed by Apple's browser program may hold it.
+        run = subprocess.run(['codesign', '-d', '--entitlements', '-', '--xml', str(Path(UMBRA).parents[2])],
+                             capture_output=True, timeout=60)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, b'')
+
     def test_check_mode_needs_a_profile_anywhere(self):
         run = schema(self.copy, UMBRA_CHECK='1')
         self.assertEqual(run.returncode, 1, run.stdout[:200])
