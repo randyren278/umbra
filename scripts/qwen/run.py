@@ -60,6 +60,10 @@ def pattern(p):
     return f'^{out}(/.*)?$' if p.endswith('/') else f'^{out}$'
 
 
+def owned(entry, lane):
+    return any(entry == o or (o.endswith('/') and entry.startswith(o)) or re.match(pattern(o), str(ROOT / entry.rstrip('/'))) for o in lane)
+
+
 def fence(attempt, write, hide):
     """lane.sb, plus: nothing under the checkouts is writable but the task's paths and build output; hidden paths unreadable."""
     trees = re.findall(r'^worktree (.+)$', subprocess.run(['git', 'worktree', 'list', '--porcelain'], cwd=ROOT, capture_output=True, text=True).stdout, re.M)
@@ -177,8 +181,9 @@ def task(name, brief, write, minutes, hide, resume):
     if not lane:
         sys.exit(f'run.py: {ROOT} owns no paths; make the lane with scripts/lane.sh NAME COMMIT --owns PATHS')
     write = write or lane
-    if set(write) - set(lane):
-        sys.exit(f'run.py: --write {sorted(set(write) - set(lane))} is outside what the lane owns ({lane})')
+    outside = [w for w in write if not owned(w, lane)]
+    if outside:
+        sys.exit(f'run.py: --write {outside} is outside what the lane owns ({lane})')
     rows = [json.loads(l) for l in LEDGER.open()] if LEDGER.exists() else []
     if resume and any(r.get('session') == resume and r.get('killed') for r in rows):
         sys.exit('run.py: that session was killed; start a fresh one with a narrower brief')

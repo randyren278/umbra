@@ -79,6 +79,15 @@ class FenceTests(unittest.TestCase):
         self.assertTrue(self.matches('docs/', 'docs'))
         self.assertFalse(self.matches('docs/', 'docs2/a.md'))
 
+    def test_a_task_may_narrow_but_not_widen_its_lane(self):
+        lane = ['claims/', 'scripts/lint.py', 'Sources/*.swift']
+        self.assertTrue(run.owned('claims/AGENTS.md.json', lane))
+        self.assertTrue(run.owned('claims/docs/', lane))
+        self.assertTrue(run.owned('Sources/Gate.swift', lane))
+        self.assertFalse(run.owned('scripts/lint-baseline.txt', lane))
+        self.assertFalse(run.owned('claims2/x.json', lane))
+        self.assertFalse(run.owned('Sources/', lane))
+
     def test_a_star_is_one_segment(self):
         self.assertTrue(self.matches('Sources/*.swift', 'Sources/Gate.swift'))
         self.assertFalse(self.matches('Sources/*.swift', 'Sources/x/Gate.swift'))
