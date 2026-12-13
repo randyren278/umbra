@@ -17,7 +17,7 @@ from pathlib import Path
 BENCH = Path(__file__).resolve().parent.parent
 REPO = BENCH.parent
 ROOT = Path(os.environ.get('EVAL_ROOT', '/private/tmp/umbra-eval'))
-UMBRA = os.environ.get('UMBRA', str(Path.home() / '.local/bin/umbra'))
+UMBRA = os.environ.get('UMBRA', str(REPO / 'build/Umbra.app/Contents/MacOS/umbra'))
 SKILL = REPO / 'skill' / 'SKILL.md'
 UNATTENDED = {'captcha-handoff'}  # needs a person at the screen
 

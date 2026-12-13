@@ -1,12 +1,14 @@
 """The safety rules that can be checks: a build inside a checkout never opens the owner's default
-profile, and an agent's shell can't run make install. `umbra schema` touches no store, so these run
-safely even against a build without the refusal.
+profile, an agent's shell can't run make install, and no code drives AppleScript or the installed
+umbra (scripts/lint.py --safety). `umbra schema` touches no store, so these run safely even against a
+build without the refusal.
 
     python3 tests/test_safety.py [-v]
 """
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -72,6 +74,51 @@ class InstallTests(unittest.TestCase):
     def test_the_owner_can(self):
         run = self.install()
         self.assertEqual(run.returncode, 0, run.stderr)
+
+
+class LintTests(unittest.TestCase):
+    def lint(self, files):
+        root = Path(tempfile.mkdtemp(prefix='umbra-safety-lint-'))
+        self.addCleanup(shutil.rmtree, root)
+        for name, text in files.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text)
+        subprocess.run(['git', 'init', '-q', str(root)], check=True)
+        subprocess.run(['git', '-C', str(root), 'add', '-A'], check=True)
+        run = subprocess.run([sys.executable, str(REPO / 'scripts/lint.py'), '--safety', '--root', str(root)],
+                             capture_output=True, text=True)
+        return run.returncode, {tuple(l.split(': ')[:2]) for l in run.stdout.split('\n') if ': ' in l}
+
+    def test_applescript_and_safari_automation_fail_anywhere_in_code(self):
+        code, found = self.lint({
+            'Sources/A.swift': 'let s = NSAppleScript(source: "x")\n',
+            'scripts/b.sh': 'osascript -e "tell application \\"Finder\\""\n',
+            'tests/c.py': "subprocess.run(['open', '-a', 'Safari', url])\n",
+            'bench/d.mjs': "execFile('/usr/bin/osascript', [])\n",
+        })
+        self.assertEqual(code, 1)
+        self.assertEqual(found, {('Sources/A.swift:1', 'apple-script'), ('scripts/b.sh:1', 'apple-script'),
+                                 ('tests/c.py:1', 'apple-script'), ('bench/d.mjs:1', 'apple-script')})
+
+    def test_tests_and_benchmarks_never_run_the_installed_umbra(self):
+        code, found = self.lint({
+            'tests/a.py': "UMBRA = str(Path.home() / '.local/bin/umbra')\n",
+            'bench/b.py': "APP = '/Users/x/Applications/Umbra.app/Contents/MacOS/umbra'\n",
+            'tests/ok.py': "UMBRA = str(REPO / 'build/Umbra.app/Contents/MacOS/umbra')\n",
+        })
+        self.assertEqual(code, 1)
+        self.assertEqual(found, {('tests/a.py:1', 'installed-umbra'), ('bench/b.py:1', 'installed-umbra')})
+
+    def test_prose_and_comments_may_name_them(self):
+        code, found = self.lint({
+            'README.md': 'Never use osascript or ~/.local/bin/umbra in tests.\n',
+            'tests/a.py': '# never osascript\nx = 1\n',
+        })
+        self.assertEqual((code, found), (0, set()))
+
+    def test_the_tree_passes(self):
+        run = subprocess.run([sys.executable, str(REPO / 'scripts/lint.py'), '--safety'], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout)
 
 
 if __name__ == '__main__':

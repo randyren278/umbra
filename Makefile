@@ -70,6 +70,12 @@ $(SIGNED): $(BIN) $(APP)/Contents/Info.plist $(APP)/Contents/Resources/AppIcon.i
 
 # Copies beside the installed app, then swaps it in by rename so a running job never sees half an app.
 # The old app stops its daemon just before the swap, so the next command starts one from the new build.
+# Live jobs run the installed app, so an agent's shell (Claude Code, Codex, a Qwen lane) never replaces it.
+ifneq ($(filter install uninstall,$(MAKECMDGOALS)),)
+ifneq ($(QWEN_LANE_ROOT)$(CLAUDECODE)$(AI_AGENT),)
+$(error make $(filter install uninstall,$(MAKECMDGOALS)) is the owner's; an agent runs make build and build/Umbra.app/Contents/MacOS/umbra)
+endif
+endif
 install: build
 	mkdir -p "$(APPDIR)" "$(BINDIR)"
 	rm -rf "$(INSTALLED).new" "$(INSTALLED).old"
@@ -101,6 +107,7 @@ check:
 		|| { grep -E -A4 '^[^ (].*\.swift:[0-9]+:[0-9]+: (error|warning)' $(BUILD)/check/ast.txt; exit 1 } && printf '%-36s %5.1fs\n' 'swiftc -warnings-as-errors' $$SECONDS
 	@typeset -F SECONDS; python3 scripts/lint.py --ast $(BUILD)/check/ast.txt && printf '%-36s %5.1fs\n' 'scripts/lint.py' $$SECONDS
 	@typeset -F SECONDS; python3 scripts/lint.py --prose && printf '%-36s %5.1fs\n' 'scripts/lint.py --prose' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/lint.py --safety && printf '%-36s %5.1fs\n' 'scripts/lint.py --safety' $$SECONDS
 	@typeset -F SECONDS; python3 scripts/deps.py $(BUILD)/check/ast.txt scripts/deps.txt && printf '%-36s %5.1fs\n' 'scripts/deps.py' $$SECONDS
 	@typeset -F SECONDS; python3 scripts/lint.py --format && printf '%-36s %5.1fs\n' 'swift-format ratchet' $$SECONDS
 	@typeset -F SECONDS; xcrun swiftc -typecheck -swift-version 5 -warnings-as-errors -target $(shell uname -m)-apple-macos$(MINOS) sdk/swift/Umbra.swift \

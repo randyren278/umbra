@@ -32,6 +32,18 @@ func duration(_ seconds: Double) -> String {
 let environment = ProcessInfo.processInfo.environment
 let profile = environment["UMBRA_PROFILE"].flatMap { $0.isEmpty ? nil : $0 }
 
+// The default profile is the owner's signed-in store, which scheduled jobs use. A build inside a
+// git checkout is a developer's or an agent's, so it gets a throwaway profile or nothing;
+// installed copies live outside any checkout and keep the default.
+func refuseDefaultProfile() {
+    guard profile == nil else { return }
+    let checkout = sequence(first: Bundle.main.bundleURL) { $0.pathComponents.count > 1 ? $0.deletingLastPathComponent() : nil }
+        .contains { FileManager.default.fileExists(atPath: $0.appendingPathComponent(".git").path) }
+    if checkout || environment["UMBRA_CHECK"] == "1" {
+        fail(1, "umbra: set UMBRA_PROFILE=<name> (a throwaway profile); a build in a checkout never opens the default profile")
+    }
+}
+
 func uuid(named name: String) -> UUID {
     let hex = Array(SHA256.hash(data: Data(name.utf8)).map { String(format: "%02X", $0) }.joined())
     return UUID(uuidString: [0..<8, 8..<12, 12..<16, 16..<20, 20..<32].map { String(hex[$0]) }.joined(separator: "-"))!

@@ -17,6 +17,7 @@ if let index = args.firstIndex(of: "--profile"), index + 1 < args.count {
     setenv("UMBRA_PROFILE", args[index + 1], 1)
     args.removeSubrange(index...index + 1)
 }
+refuseDefaultProfile()
 
 registry = coreCommands() + interactCommands() + captureCommands() + signInCommands() + keepSignedInCommands()
 registry += runtimeCommands() + observeCommands() + executionCommands() + habitCommands() + resourceCommands() + inspectorCommands()

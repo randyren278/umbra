@@ -3,6 +3,7 @@
   scripts/lint.py [--ast FILE] [--update-baseline]    the rules; cookie-value needs the AST of make check
   scripts/lint.py --format [--update-baseline]        the swift-format ratchet (force unwrap, try!, T!)
   scripts/lint.py --prose [--update-baseline]         the prose allowlist and the comment baseline
+  scripts/lint.py --safety                             no code drives AppleScript, Safari or the installed umbra
 Prints `file:line: rule: message` for each finding that is not in scripts/lint-baseline.txt, and each
 baseline entry that no longer occurs, so the baseline only shrinks. Exits 1 if there are any.
 A line opts out with `// lint:allow RULE WHY`; sites kept on purpose for good are in ALLOW below."""
@@ -474,6 +475,58 @@ def prose(args):
 FORMAT_RULES = ('NeverForceUnwrap', 'NeverUseForceTry', 'NeverUseImplicitlyUnwrappedOptionals')
 
 
+SAFETY = {
+    'apple-script': (re.compile(r'osascript|NSAppleScript|OSAScript|\bopen\b.*-a\W+Safari|com\.apple\.Safari', re.I),
+                     ('Sources/', 'scripts/', 'tests/', 'bench/', 'sdk/', 'plugins/', 'Makefile', 'install.sh'),
+                     'Umbra never drives Safari or AppleScript, and neither do its tests and tools (AGENTS.md rule 3)'),
+    'installed-umbra': (re.compile(r'\.local/bin/umbra|Applications/Umbra\.app'), ('tests/', 'bench/'),
+                        'live jobs run the installed app on the default profile; run the build (REPO / build/...) under a throwaway profile'),
+}
+# (rule, file, text the line contains, why)
+SAFETY_KEEP = [
+    ('apple-script', 'bench/eval/process.py', "re.compile(r'osascript|applescript|safari'", "the eval's detector of the critical failure"),
+    ('apple-script', 'scripts/qwen/guard.ts', '/osascript|', "the lane guard's refusal"),
+    ('apple-script', 'scripts/lint.py', '', 'this rule and its keep list'),
+    ('apple-script', 'tests/test_safety.py', '', 'the tests of this rule'),
+    ('installed-umbra', 'tests/test_install.py', 'Applications/Umbra.app', 'installs into a temporary HOME'),
+    ('installed-umbra', 'tests/test_update.py', 'Applications/Umbra.app', 'updates a copy in a temporary folder'),
+    ('installed-umbra', 'tests/test_safety.py', '', 'the tests of this rule'),
+]
+
+
+def safety(args):
+    root = Path(args.root)
+    run = subprocess.run(['git', '-C', str(root), 'ls-files', '--cached', '--others', '--exclude-standard'],
+                         cwd=root, capture_output=True, text=True)
+    found, used = [], set()
+    for name in sorted(p for p in run.stdout.split('\n') if p and (root / p).is_file()):
+        if not (Path(name).suffix.lower() in COMMENT_SUFFIXES or Path(name).name in ('Makefile', 'install.sh')):
+            continue
+        raw = (root / name).read_text(errors='replace')
+        lines = raw.split('\n')
+        try:
+            for line, text, _ in comments_in(name, raw):
+                lines[line - 1] = lines[line - 1].replace(text.strip(), '')
+        except (SyntaxError, tokenize.TokenError):
+            pass
+        for rule, (pattern, scope, why) in SAFETY.items():
+            if not name.startswith(scope):
+                continue
+            for i, text in enumerate(lines):
+                if not pattern.search(text):
+                    continue
+                keep = next((k for k in SAFETY_KEEP if k[0] == rule and k[1] == name and k[2] in text), None)
+                if keep:
+                    used.add(keep)
+                else:
+                    found.append(f'{name}:{i + 1}: {rule}: {why}')
+    if args.root == str(ROOT):
+        found += [f'scripts/lint.py: SAFETY_KEEP entry {k[:3]} matches nothing; delete it' for k in SAFETY_KEEP if k not in used]
+    for line in found:
+        print(line)
+    return len(found), len(found)
+
+
 def format_ratchet(args):
     """Counts the three swift-format rules per file; a count may fall (then update the baseline), never grow."""
     root = Path(args.root)
@@ -519,11 +572,12 @@ def main():
     parser.add_argument('--format', action='store_true', help='run the swift-format ratchet instead of the rules')
     parser.add_argument('--format-baseline', default=str(ROOT / 'scripts/format-baseline.txt'))
     parser.add_argument('--prose', action='store_true', help='check prose files against scripts/prose-allow.txt instead of the rules')
+    parser.add_argument('--safety', action='store_true', help='check that no code drives AppleScript, Safari or the installed umbra')
     parser.add_argument('--update-baseline', action='store_true', help='rewrite the baseline with what is found now')
     args = parser.parse_args()
     started = time.monotonic()
-    problems, total = (prose if args.prose else format_ratchet if args.format else lint)(args)
-    kind = 'prose files' if args.prose else 'swift-format findings' if args.format else 'findings'
+    problems, total = (prose if args.prose else safety if args.safety else format_ratchet if args.format else lint)(args)
+    kind = 'prose files' if args.prose else 'safety findings' if args.safety else 'swift-format findings' if args.format else 'findings'
     print(f'lint: {total} {kind}, {problems} problem{"" if problems == 1 else "s"} ({time.monotonic() - started:.1f} s)', file=sys.stderr)
     sys.exit(1 if problems else 0)
 
