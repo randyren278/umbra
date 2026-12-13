@@ -342,5 +342,54 @@ class DepsTests(unittest.TestCase):
             tree.close()
 
 
+
+class DeadTests(unittest.TestCase):
+    def test_a_name_used_nowhere_else_is_dead(self):
+        sys.path.insert(0, str(REPO / 'scripts'))
+        import dead
+        files = {
+            'Sources/A.swift': textwrap.dedent("""\
+                func used() -> Int { 1 }
+                func unused() -> Int { used() }  // BAD
+                final class Window: NSObject, NSWindowDelegate {
+                    func windowWillClose(_ notification: Notification) {}
+                    @objc func clicked() {}
+                    override func viewDidLoad() {}
+                }
+                enum Mode { case on, off }
+                enum Left { case gone }  // BAD
+                func pick(_ m: Mode) -> Int { switch m { case .on: return used(); case off: return 0 } }
+                @main
+                struct Entry { static func main() { _ = pick(.on); _ = Window() } }
+                """),
+            'tools/b.py': textwrap.dedent("""\
+                import unittest
+                LIMIT = 3
+                STALE = 4  # BAD
+                def helper():
+                    return LIMIT
+                def orphan():  # BAD
+                    pass
+                @route('/x')
+                def page(h):
+                    pass
+                class Shape:  # BAD
+                    def area(self):  # BAD
+                        return helper()
+                class Cases(unittest.TestCase):
+                    def test_it(self):
+                        pass
+                class More(Cases):
+                    pass
+                """),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text in files.items():
+                (Path(tmp) / name).parent.mkdir(parents=True, exist_ok=True)
+                (Path(tmp) / name).write_text(text)
+            found = {(f, line) for f, line, _ in dead.dead(Path(tmp), list(files))}
+        self.assertEqual(found, {(f, i + 1) for f, text in files.items() for i, line in enumerate(text.split('\n')) if 'BAD' in line})
+
+
 if __name__ == '__main__':
     unittest.main()

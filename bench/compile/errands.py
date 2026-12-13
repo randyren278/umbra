@@ -82,17 +82,7 @@ def e1(umbra, base, v=None):
 
 ERRANDS = {'p1': p1, 'p2': p2, 'p3': p3, 'p4': p4, 'p5': p5, 'p6': p6, 'e1': e1}
 
-# What each errand should leave in the ledger when run with its default values, and the values a
-# compiled run uses instead, with the ledger entry they should leave.
-EXPECT = {
-    'p1': {'kind': 'p1', 'display_name': 'Jordan Lee'},
-    'p2': {'kind': 'p2', 'theme': 'rose'},
-    'p3': {'kind': 'p3', 'sku': 'AW-02', 'qty': 3},
-    'p4': {'kind': 'p4', 'to': 'savings', 'amount': 25},
-    'p5': {'kind': 'p5', 'choice': 'b'},
-    'p6': {'kind': 'p6', 'plan': 'pro', 'email': 'a@b.c'},
-    'e1': {'kind': 'e1', 'order_id': 7311, 'competitor_url': 'https://shop.example/aw', 'competitor_price': 499.99},
-}
+# The values a compiled run uses instead of the defaults, and the ledger entry they should leave.
 RERUN = {
     'p1': ({'display_name': 'Ada Ren'}, {'kind': 'p1', 'display_name': 'Ada Ren'}),
     'p2': ({'theme': 'slate'}, {'kind': 'p2', 'theme': 'slate'}),

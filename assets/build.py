@@ -107,20 +107,6 @@ def mark(x, y, size):
   </g>"""
 
 
-def small_mark(x, y, size):
-    """The eclipse redrawn for 16 and 32 pixel icons: a bold ring and a large bead, nothing finer."""
-    return f"""
-  <g transform="translate({x} {y}) scale({size / 512})">
-    <circle r="236" fill="url(#corona)"/>
-    <circle r="184" fill="#e8edff"/>
-    <circle cx="-10" cy="10" r="160" fill="url(#moon)"/>
-    <g transform="translate(124 -124)">
-      <circle r="100" fill="url(#bead)"/>
-      <circle r="44" fill="#ffffff"/>
-    </g>
-  </g>"""
-
-
 def stars(width, height, count, seed, avoid=()):
     rng = random.Random(seed)
     dots = []
