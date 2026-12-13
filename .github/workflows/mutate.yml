@@ -1,0 +1,43 @@
+name: Mutation gate
+
+# make mutate builds and tests once per mutant, so it runs when a gated file or the tests that pin it
+# change, and weekly for drift in the code those tests rely on.
+on:
+  pull_request:
+    paths:
+      - Sources/Gate.swift
+      - Sources/Records.swift
+      - tests/mutants.json
+      - tests/mutate.py
+      - tests/gate_unit.swift
+      - tests/test_gate.py
+      - tests/unit/**
+      - tests/test_units.py
+      - tests/test_records.py
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  XCODE: /Applications/Xcode_26.3.app
+
+jobs:
+  mutate:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Select Xcode
+        run: sudo xcode-select -s "$XCODE"
+
+      - run: make mutate
+        env:
+          UMBRA_IDLE: 60

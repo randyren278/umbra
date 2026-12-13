@@ -1,9 +1,12 @@
 """tests/run.sh itself: a suite that fails is reported FAILED and fails the run, in every mode.
-Runs a copy of run.sh in a scratch repo layout, so no real suite or build is involved.
+Runs a copy of run.sh in a scratch repo layout, so no real suite or build is involved. And the
+mutation gate's CI workflow runs when any file it gates, or any test that pins one, changes.
 
     python3 tests/test_runner.py [-v]
 """
+import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -40,6 +43,16 @@ class RunnerTests(unittest.TestCase):
     def test_passing_suites_pass_the_run(self):
         r = self.run_sh('--only', 'test_good')
         self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
+
+
+class MutationWorkflowTests(unittest.TestCase):
+    def test_the_workflow_runs_when_a_gated_file_or_its_tests_change(self):
+        workflow = (HERE.parent / '.github/workflows/mutate.yml').read_text()
+        paths = set(re.findall(r'^      - (\S+)$', workflow, re.M))
+        needed = {'tests/mutants.json', 'tests/mutate.py'}
+        for file, entry in json.loads((HERE / 'mutants.json').read_text()).items():
+            needed |= {file} | set(re.findall(r'tests/\w+\.py', entry['test']))
+        self.assertEqual(needed - paths, set(), 'add these to the pull_request paths of .github/workflows/mutate.yml')
 
 
 if __name__ == '__main__':
