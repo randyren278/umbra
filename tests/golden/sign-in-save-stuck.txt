@@ -1,0 +1,4 @@
+Saved Nostick: 127.0.0.1, http://127.0.0.1:$PORT/login-nostick, cookie nostick_session
+The sign-in didn't stick: 127.0.0.1/login-nostick is a sign-in page
+Sign in again: umbra sign-in 'Nostick'
+For a site that signs you out when idle: umbra keep-signed-in 'Nostick'

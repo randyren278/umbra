@@ -529,6 +529,7 @@ final class Arrival: NSObject, WKNavigationDelegate {
 
 final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKHTTPCookieStoreObserver {
     static var shown: SignInWindow?
+    static var landed: [String: URL] = [:]  // where Done left each page: --save checks it after the page closes
     /// Whether a handoff window is up; set by the daemon, which owns the tabs.
     static var handingOff: () -> Bool = { false }
 
@@ -1167,6 +1168,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     }
 
     @objc private func back(_ sender: Any?) {
+        if let site = current { SignInWindow.landed[site.name] = page?.url }  // where the person landed, before the page closes
         if let site = current, !site.checkable {  // a URL or an added account: Done ends it
             pending.removeAll { $0 == site.name }
             finished.insert(site.name)
@@ -2384,6 +2386,103 @@ func removeCookies(of site: Site, done: @escaping (Int) -> Void) {
     }
 }
 
+/// The landing page a save left behind, loaded once in a hidden view with the profile's cookies —
+/// never in a window, never a tab — and its host, path and password field read at the first
+/// didFinish. Nil when it never answers: a timeout or a failed load is not a sign-in.
+private final class SaveProbe: NSObject, WKNavigationDelegate {
+    private static var running: Set<SaveProbe> = []  // the view holds its delegate weakly: kept until it answers
+    private let web = WKWebView(frame: .zero, configuration: configuration())
+    private let done: ([String: Any]?) -> Void
+    private let asked = Race()
+    private let settled = Race()
+
+    private init(_ url: URL, _ done: @escaping ([String: Any]?) -> Void) {
+        self.done = done
+        super.init()
+        web.navigationDelegate = self
+        web.load(URLRequest(url: url))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.finish(nil) }
+    }
+
+    /// Loads the landing page once, in a hidden view kept until it answers.
+    static func run(_ url: URL, done: @escaping ([String: Any]?) -> Void) {
+        running.insert(SaveProbe(url, done))
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard asked.win() else { return }  // the first didFinish reads the page: a redirect's later ones would read too late
+        webView.evaluateJavaScript("({host: location.hostname, path: location.pathname, passwordField: !!document.querySelector(\"input[type=password]\")})") { [weak self] value, _ in
+            self?.finish(value as? [String: Any])
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish(nil) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finish(nil) }
+
+    private func finish(_ page: [String: Any]?) {
+        guard settled.win() else { return }  // the first answer wins, whatever it was: timeout, failure or the page
+        SaveProbe.running.remove(self)
+        web.stopLoading()
+        web.navigationDelegate = nil
+        done(page)
+    }
+}
+
+/// What --save saved, checked before answering: the entry, whether its cookie is session-only, and
+/// whether the page the person landed on is still signed in — on the site, off any sign-in page,
+/// with no password field. Only its host, path and booleans: never the page's text or title.
+func verifySave(_ name: String, file: URL, reply: @escaping Reply) {
+    guard let entry = (try? readSites(file))?.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
+        return reply(.failure(UmbraError(1, "could not read \(name) saved in \(file.path)")))
+    }
+    withCookiesLoaded {
+        store.httpCookieStore.getAllCookies { cookies in
+            // keepSession has already given a session cookie an expiry by now; Converted remembers which.
+            let converted = Converted.load()
+            let sessionOnly = entry.cookie.map { cookie in
+                cookies.contains { $0.name == cookie && $0.within(entry.domain) && ($0.isSessionOnly || converted[Converted.key($0)] != nil) }
+            } ?? false
+            guard let landing = SignInWindow.landed[name] ?? URL(string: entry.login) else {
+                return settle(entry, file, nil, sessionOnly, reply: reply)
+            }
+            SaveProbe.run(landing) { settle(entry, file, $0, sessionOnly, reply: reply) }
+        }
+    }
+}
+
+/// Answers a --save: what it saved, and whether the sign-in stuck.
+private func settle(_ entry: Site, _ file: URL, _ page: [String: Any]?, _ sessionOnly: Bool, reply: @escaping Reply) {
+    let host = page?["host"] as? String ?? ""
+    let path = page?["path"] as? String ?? ""
+    let onSite = host == entry.domain || host.hasSuffix("." + entry.domain)
+    let offLogin = path.firstMatch(of: #/login|log-in|signin|sign-in|sso|auth|saml/#.ignoresCase()) == nil
+    let passwordField = page?["passwordField"] as? Bool ?? false
+    let signedIn = onSite && offLogin && !passwordField
+    var saved: [String: Any] = ["name": entry.name, "domain": entry.domain, "login": entry.login]
+    if let cookie = entry.cookie { saved["cookie"] = cookie }
+    if let probe = entry.probe { saved["probe"] = probe }
+    let values: [String: Any] = ["saved": saved, "sessionOnly": sessionOnly, "keepSession": entry.keepSession == true,
+                                 "page": ["host": host, "path": path, "onSite": onSite, "offLogin": offLogin,
+                                          "passwordField": passwordField, "signedIn": signedIn]]
+    var lines = signedIn ? ["\(entry.name): signed in"] : []
+    lines.append("Saved \(entry.name): \(entry.domain), \(entry.login), " + (entry.cookie.map { "cookie \($0)" } ?? "no cookie learned"))
+    if signedIn {
+        lines.append("Signed in: \(host)\(path) stayed on the site, off any sign-in page, with no password field")
+    } else {
+        lines.append("The sign-in didn't stick: \(host)\(path) is a sign-in page")
+        lines.append("Sign in again: umbra sign-in '\(entry.name)'")
+    }
+    if sessionOnly, let cookie = entry.cookie {
+        lines.append("\(cookie) is session-only: keepSession is on for \(entry.name) in \(file.path), so the sign-in outlives Umbra quitting")
+    }
+    lines.append("For a site that signs you out when idle: umbra keep-signed-in '\(entry.name)'")
+    let text = lines.joined(separator: "\n")
+    guard signedIn else { return reply(.failure(UmbraError(3, text, details: values))) }
+    var answer = values
+    answer["text"] = text
+    reply(.success(answer))
+}
+
 func signInCommands() -> [Command] {
     [
         Command(name: "sign-in", help: "Show the person Umbra's sign-in window. With site names or login URLs, it opens each one still signed out and answers once all are signed in (exit 3 if the window is closed first); a site already signed in answers at once and is never shown. With no sites, the window lists every site.",
@@ -2400,6 +2499,11 @@ func signInCommands() -> [Command] {
             requestSitesFiles.insert(file)  // its keepSession sites are kept too
             guard let operation = args.operation else { return }
             let active = { engine.runtime.isActive(operation) }
+            // --save answers with what it saved and whether the sign-in stuck: its success goes through the check.
+            let answer: Reply = { result in
+                if case .success = result, let save = args.string("save") { return verifySave(save, file: file, reply: reply) }
+                reply(result)
+            }
             let go = { (names: [String], site: String?) in
                 guard active() else { return }
                 switch resolveSites(names, file: file) {
@@ -2410,7 +2514,7 @@ func signInCommands() -> [Command] {
                                          opensApp: args.bool("_opensApp"), timeout: args.number("timeout") ?? 900,
                                          active: active, onWaiter: { id in
                         engine.runtime.onCancel(operation) { SignInWindow.cancel(id) }
-                    }, reply: reply)
+                    }, reply: answer)
                 }
             }
             // An account being added may be named by its address or a well-known name: find its login page first.

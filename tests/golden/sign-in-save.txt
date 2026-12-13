@@ -1,0 +1,4 @@
+Learnt: signed in
+Saved Learnt: localhost, http://localhost:$PORT/login-learn, cookie app_session
+Signed in: localhost/welcome stayed on the site, off any sign-in page, with no password field
+For a site that signs you out when idle: umbra keep-signed-in 'Learnt'

@@ -1219,11 +1219,9 @@ class SignInWindowTests(SessionCase):
 
     def test_a_session_only_cookie_is_saved_with_keep_session(self):
         self.sites = base.write_sites([])
-        code, out, err = self.save(self.srv.url('/login-plain'), 'Plain', '/home-plain', '--json')
+        code, out, err = self.save(self.srv.url('/login-plain'), 'Plain', '/home-plain')
         self.assertEqual(code, 0, err)
-        value = json.loads(out)
-        self.assertEqual((value['sessionOnly'], value['keepSession']), (True, True))
-        self.assertIn('keepSession', value['text'])
+        self.assertRegex(out, r'is session-only: keepSession is on for Plain in .*, so the sign-in outlives Umbra quitting')
         self.assertEqual(json.loads(self.sites.read_text())[0].get('keepSession'), True)
 
     def test_a_sign_in_that_didnt_stick_says_to_sign_in_again(self):
