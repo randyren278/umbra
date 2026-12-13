@@ -19,6 +19,14 @@ if let index = args.firstIndex(of: "--profile"), index + 1 < args.count {
 }
 refuseDefaultProfile()
 
+// launchd starts apps with a soft limit of 256 open files; umbra mcp holds a daemon connection for
+// each of up to 256 calls, and the daemon one for each of theirs. macOS refuses a soft limit above OPEN_MAX.
+var files = rlimit()
+if getrlimit(RLIMIT_NOFILE, &files) == 0, files.rlim_cur < 10240 {
+    files.rlim_cur = min(files.rlim_max, 10240)
+    setrlimit(RLIMIT_NOFILE, &files)
+}
+
 registry = coreCommands() + interactCommands() + captureCommands() + signInCommands() + keepSignedInCommands()
 registry += runtimeCommands() + observeCommands() + executionCommands() + habitCommands() + resourceCommands() + inspectorCommands()
 registry += recordingCommands()

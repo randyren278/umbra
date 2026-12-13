@@ -1,6 +1,7 @@
 """MCP cancellation, typed IDs and daemon ownership through real stdio clients."""
 import json
 import queue
+import resource
 import socket
 import subprocess
 import sys
@@ -150,7 +151,13 @@ class MCPWorkerBudgetTests(unittest.TestCase):
 
         thread = threading.Thread(target=accept, daemon=True)
         thread.start()
-        process = base.spawn('mcp', profile=profile, stdin=subprocess.PIPE)
+        # This process holds the 256 connections too. umbra mcp starts with launchd's default soft limit
+        # of 256 open files, as an agent app it starts would have, so it has to raise its own.
+        limit = resource.getrlimit(resource.RLIMIT_NOFILE)
+        resource.setrlimit(resource.RLIMIT_NOFILE, (max(limit[0], min(limit[1], 10240)), limit[1]))
+        self.addCleanup(resource.setrlimit, resource.RLIMIT_NOFILE, limit)
+        process = base.spawn('-c', 'ulimit -Sn 256 && exec "$0" mcp', base.UMBRA, profile=profile, stdin=subprocess.PIPE,
+                             binary='/bin/sh')
 
         def write(value):
             process.stdin.write((json.dumps(value) + '\n').encode()); process.stdin.flush()
