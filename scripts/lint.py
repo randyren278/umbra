@@ -345,6 +345,10 @@ CONFIG = ('scripts/prose-allow.txt', 'scripts/comment-baseline.txt', 'scripts/li
           'scripts/format-baseline.txt', 'scripts/deps.txt', 'bench/external/requirements.txt')
 PROSE = ('.md', '.mdx', '.txt')
 ALLOWLIST = 'scripts/prose-allow.txt'
+# The Claude Code plugin's two agents were English pretending to be programs; spelled in pieces so
+# this file never names them itself.
+PLUGIN = re.compile('|'.join(('umbra-' + 'doctor', 'umbra-' + 'site-setup', '@agent-' + 'umbra')))
+PLUGIN_GONE = 'the plugin was replaced by umbra doctor and sign-in --save; add a doctor finding or a sign-in check instead'
 COMMENT_BASELINE = 'scripts/comment-baseline.txt'
 COMMENT_SUFFIXES = ('.swift', '.py', '.sh', '.js', '.mjs', '.ts', '.yml', '.yaml')
 STALE = re.compile(r'\bTODO\b|\bFIXME\b|\bXXX\b|\bIMPORTANT\b')
@@ -501,6 +505,19 @@ def prose(args):
         for name in sorted(allow - set(found)):
             print(f'{ALLOWLIST}: {name} no longer exists; delete its line')
             problems += 1
+    for name in names:
+        if name.startswith(('plugins/', '.claude-plugin/')) or '/.claude-plugin/' in name:
+            print(f'{name}:1: plugin: {PLUGIN_GONE}')
+            problems += 1
+            continue
+        try:
+            text = (root / name).read_text()
+        except UnicodeDecodeError:
+            continue
+        for i, line in enumerate(text.split('\n'), 1):
+            if PLUGIN.search(line):
+                print(f'{name}:{i}: plugin: {PLUGIN_GONE}')
+                problems += 1
     for name, line, target in dead_references(root, names):
         print(f'{name}:{line}: dead-reference: {target} does not exist; point at what replaced it or drop the reference')
         problems += 1
@@ -552,7 +569,7 @@ FORMAT_RULES = ('NeverForceUnwrap', 'NeverUseForceTry', 'NeverUseImplicitlyUnwra
 
 SAFETY = {
     'apple-script': (re.compile(r'osascript|NSAppleScript|OSAScript|\bopen\b.*-a\W+Safari|com\.apple\.Safari', re.I),
-                     ('Sources/', 'scripts/', 'tests/', 'bench/', 'sdk/', 'plugins/', 'Makefile', 'install.sh'),
+                     ('Sources/', 'scripts/', 'tests/', 'bench/', 'sdk/', 'Makefile', 'install.sh'),
                      'Umbra never drives Safari or AppleScript, and neither do its tests and tools: they would act in the owner\'s own browser'),
     'installed-umbra': (re.compile(r'\.local/bin/umbra|Applications/Umbra\.app'), ('tests/', 'bench/'),
                         'live jobs run the installed app on the default profile; run the build (REPO / build/...) under a throwaway profile'),

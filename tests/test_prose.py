@@ -151,6 +151,36 @@ class DeadReferenceTests(unittest.TestCase):
         self.assertNotIn('dead-reference', run.stdout)
 
 
+AGENT = 'umbra-' + 'doctor'  # spelled in two, so this file never names the plugin's agents itself
+
+
+class PluginTests(unittest.TestCase):
+    """The Claude Code plugin is gone: umbra doctor and sign-in --save replaced its two agents."""
+
+    def lint(self, files):
+        repo = Repo({'README.md': '# Umbra\n', **files}, allow=['README.md'])
+        self.addCleanup(repo.close)
+        return repo.lint()
+
+    def test_a_plugin_folder_fails_and_names_the_replacement(self):
+        for name in ('plugins/x.json', '.claude-plugin/marketplace.json', 'plugins/umbra/.claude-plugin/plugin.json'):
+            with self.subTest(name):
+                code, out = self.lint({name: '{}\n'})
+                self.assertEqual(code, 1, out)
+                self.assertEqual(flags(out), {(name, 1, 'plugin')}, out)
+                self.assertIn('the plugin was replaced by umbra doctor and sign-in --save; add a doctor finding or a sign-in check instead', out)
+
+    def test_naming_an_agent_fails(self):
+        for text in (AGENT, 'umbra-' + 'site-setup', '@agent-' + 'umbra'):
+            with self.subTest(text):
+                code, out = self.lint({'scripts/x.py': f'# fine\nprint("{text}")\n'})
+                self.assertEqual(code, 1, out)
+                self.assertEqual(flags(out), {('scripts/x.py', 2, 'plugin')}, out)
+
+    def test_doctor_alone_is_fine(self):
+        self.assertEqual(self.lint({'scripts/x.py': 'print("umbra doctor --report")\n'}), (0, ''))
+
+
 class AllowlistTests(unittest.TestCase):
     def test_a_new_prose_file_fails_and_names_the_replacement(self):
         repo = Repo({'README.md': '# Umbra\n', 'AGENTS.md': 'one line\n', 'docs/new.md': '# New\n'}, allow=['AGENTS.md', 'README.md'])

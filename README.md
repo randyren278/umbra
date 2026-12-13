@@ -17,7 +17,7 @@ curl -fsSL https://raw.githubusercontent.com/randyren278/umbra/main/install.sh |
 
 A fresh install puts Umbra in `~/Applications` and links `umbra` in `~/.local/bin`. Add that directory to your PATH if needed. The installer links the agent skill for Claude Code and Codex when it finds them. Use `umbra update` to upgrade an existing installation.
 
-A Claude Code plugin adds two help agents: umbra-doctor diagnoses a problem and writes a bug report without cookie values, and umbra-site-setup adds a site and checks that its sign-in sticks. Install it with `/plugin marketplace add randyren278/umbra`, then `/plugin install umbra@umbra`.
+`umbra doctor` checks the install and your sites and names the fix for each problem it finds; `umbra doctor --report` adds a bug report without cookie values.
 
 ## Start browsing
 
