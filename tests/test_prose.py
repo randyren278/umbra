@@ -59,6 +59,24 @@ def marked(files):
 
 
 class ReadmeNumberTests(unittest.TestCase):
+    def test_the_low_memory_results_hold_nothing_local(self):
+        # Published with the README's panel: no home path, user name, profile name, cookie or PID.
+        data = json.loads((REPO / 'docs/evaluation/low-memory/results.json').read_text())
+        found = []
+        def walk(x, at):
+            if isinstance(x, dict):
+                for k, v in x.items():
+                    if re.fullmatch(r'(?i)pid|.*_pid|profile|cookies?', k):
+                        found.append(f'{at}.{k}')
+                    walk(v, f'{at}.{k}')
+            elif isinstance(x, list):
+                for i, v in enumerate(x):
+                    walk(v, f'{at}[{i}]')
+            elif isinstance(x, str) and re.search(r'/Users/|/home/|CANARY', x):
+                found.append(at)
+        walk(data, '')
+        self.assertEqual(found, [], 'low-memory/results.json holds local details')
+
     def test_every_panel_is_what_its_data_draws(self):
         sys.path.insert(0, str(REPO / 'assets'))
         import doc_figures
