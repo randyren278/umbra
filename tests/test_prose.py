@@ -1,0 +1,212 @@
+"""scripts/lint.py --prose: no prose file outside scripts/prose-allow.txt, and no comment that explains
+a workaround, cites a doc, holds dead code or suppresses a rule without its reason.
+
+    python3 tests/test_prose.py [-v]
+"""
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+LINT = REPO / 'scripts/lint.py'
+
+
+class Repo:
+    """A throwaway git repo of these files (path -> text), all added to its index."""
+
+    def __init__(self, files, allow=(), baseline=''):
+        self.root = Path(tempfile.mkdtemp(prefix='umbra-prose-'))
+        for name, text in files.items():
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text(textwrap.dedent(text))
+        self.allow = self.root / 'scripts/prose-allow.txt'
+        self.allow.parent.mkdir(exist_ok=True)
+        self.allow.write_text(''.join(a + '\n' for a in allow))
+        self.baseline = self.root / 'scripts/comment-baseline.txt'
+        self.baseline.write_text(baseline)
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        subprocess.run(['git', '-C', str(self.root), 'add', '-A'], check=True)
+
+    def lint(self, *extra):
+        run = subprocess.run([sys.executable, str(LINT), '--prose', '--root', str(self.root), *extra], capture_output=True, text=True)
+        return run.returncode, run.stdout
+
+    def close(self):
+        shutil.rmtree(self.root)
+
+
+def flags(out):
+    """{(path, line, rule)} from `path:line: rule: message` lines."""
+    found = set()
+    for line in out.split('\n'):
+        m = re.match(r'^(\S+?):(\d+): ([a-z-]+): ', line)
+        if m:
+            found.add((m.group(1), int(m.group(2)), m.group(3)))
+    return found
+
+
+def marked(files):
+    """(path, line) of every line marked BAD."""
+    return {(name, i + 1) for name, text in files.items() for i, line in enumerate(textwrap.dedent(text).split('\n')) if 'BAD' in line}
+
+
+class AllowlistTests(unittest.TestCase):
+    def test_a_new_prose_file_fails_and_names_the_replacement(self):
+        repo = Repo({'README.md': '# Umbra\n', 'AGENTS.md': 'one line\n', 'docs/new.md': '# New\n'}, allow=['AGENTS.md', 'README.md'])
+        try:
+            code, out = repo.lint()
+            self.assertEqual(code, 1, out)
+            self.assertEqual(flags(out), {('docs/new.md', 1, 'prose')}, out)
+            self.assertIn('write a check, a type or a test, or one line in AGENTS.md', out)
+        finally:
+            repo.close()
+
+    def test_untracked_files_and_every_prose_suffix_count(self):
+        repo = Repo({'README.md': '# Umbra\n'}, allow=['README.md'])
+        try:
+            for name in ('notes.txt', 'docs/a.mdx', 'llms.txt', 'x/NOTES.MD'):
+                (repo.root / name).parent.mkdir(parents=True, exist_ok=True)
+                (repo.root / name).write_text('words\n')
+            code, out = repo.lint()
+            self.assertEqual(code, 1, out)
+            self.assertEqual({f[0] for f in flags(out)}, {'notes.txt', 'docs/a.mdx', 'llms.txt', 'x/NOTES.MD'}, out)
+        finally:
+            repo.close()
+
+    def test_goldens_and_tool_config_are_not_prose(self):
+        repo = Repo({'README.md': '# Umbra\n', 'tests/golden/help.txt': 'usage\n', 'tests/golden/sub/x.md': 'x\n',
+                     'scripts/deps.txt': 'A:\n', 'scripts/lint-baseline.txt': '', 'scripts/format-baseline.txt': '',
+                     'bench/external/requirements.txt': 'playwright\n'}, allow=['README.md'])
+        try:
+            self.assertEqual(repo.lint(), (0, ''))
+        finally:
+            repo.close()
+
+    def test_the_allowlist_only_shrinks(self):
+        repo = Repo({'README.md': '# Umbra\n', 'AGENTS.md': 'x\n'}, allow=['AGENTS.md', 'README.md', 'docs/gone.md'])
+        try:
+            code, out = repo.lint()
+            self.assertEqual(code, 1, out)
+            self.assertIn('scripts/prose-allow.txt: docs/gone.md no longer exists; delete its line', out)
+            self.assertEqual(repo.lint('--update-baseline'), (0, ''))
+            self.assertEqual(repo.allow.read_text(), 'AGENTS.md\nREADME.md\n')
+            (repo.root / 'NEW.md').write_text('x\n')
+            self.assertEqual(repo.lint('--update-baseline')[0], 1, 'an update must never add a prose file')
+            self.assertNotIn('NEW.md', repo.allow.read_text())
+        finally:
+            repo.close()
+
+    def test_the_tree_passes(self):
+        run = subprocess.run([sys.executable, str(LINT), '--prose'], capture_output=True, text=True)
+        self.assertEqual((run.returncode, run.stdout), (0, ''))
+
+
+class CommentTests(unittest.TestCase):
+    def lint(self, files):
+        repo = Repo(files)
+        try:
+            code, out = repo.lint()
+            return code, flags(out), out
+        finally:
+            repo.close()
+
+    def test_words_that_explain_a_workaround(self):
+        files = {'Sources/A.swift': '''
+            // TODO: retry later  BAD
+            let a = 1  // a hack until the API settles  BAD
+            /* fine for now  BAD */
+            // Workaround for the cache  BAD
+            // IMPORTANT: do not remove  BAD
+            let s = "TODO for now hack"
+            let t = 2  // the queue is empty here
+            ''',
+                 'scripts/b.py': '''
+            # FIXME: flaky  BAD
+            x = 'FIXME temporary'
+            def f():
+                """Temporary until the server answers.  BAD"""
+            ''',
+                 'tests/c.sh': '''
+            # XXX this is too risky  BAD
+            echo 'XXX'
+            '''}
+        code, found, out = self.lint(files)
+        self.assertEqual(code, 1, out)
+        self.assertEqual({(f, l) for f, l, r in found if r == 'stale-comment'}, marked(files), out)
+        self.assertIn('fix the cause, or reshape the code so the comment is unnecessary; keep-list in scripts/lint.py', out)
+
+    def test_references_to_docs(self):
+        files = {'Sources/A.swift': '''
+            // The capture of docs/compile/SPEC.md  BAD
+            // see docs/ for more  BAD
+            /// Per AGENTS.md rule 6.  BAD
+            let path = "docs/a.md"
+            // the skill ships in the bundle
+            ''',
+                 'bench/b.py': '''
+            # ROADMAP.md's speed targets  BAD
+            y = 'README.md'
+            '''}
+        code, found, out = self.lint(files)
+        self.assertEqual({(f, l) for f, l, r in found if r == 'doc-reference'}, marked(files), out)
+
+    @unittest.skipUnless(shutil.which('xcrun'), 'needs xcrun swiftc')
+    def test_commented_out_code(self):
+        files = {'Sources/A.swift': '''
+            // let x = engine.tabs.first(where: { $0.name == name })  BAD
+            // tab.run(script, in: umbraWorld) { _ in }  BAD
+            // the queue (a list of waiters) is empty when this runs
+            // y is flipped: y = viewHeight - cssY
+            // e.g. open(url)
+            /// Returns the tab named `name`, or nil.
+            let z = 1
+            ''',
+                 'tests/t.py': '''
+            # print(result.stdout)  BAD
+            # self.assertEqual(code, 0)  BAD
+            # a list (of rows) keyed by id
+            # metric -> p50 limit in ms
+            z = 1
+            '''}
+        code, found, out = self.lint(files)
+        self.assertEqual({(f, l) for f, l, r in found if r == 'commented-code'}, marked(files), out)
+
+    def test_suppressions_need_a_reason(self):
+        files = {'Sources/A.swift': '''
+            tab.run(s, in: .page) { _ in }  // lint:allow page-world  BAD
+            tab.run(s, in: .page) { _ in }  // lint:allow page-world the user's own eval
+            ''',
+                 'tests/t.py': '''
+            import os  # noqa: F401  BAD
+            import sys  # noqa: E402 site.py runs in its own process
+            x = 1  # type: ignore  BAD
+            '''}
+        code, found, out = self.lint(files)
+        self.assertEqual({(f, l) for f, l, r in found if r == 'suppression'}, marked(files), out)
+
+    def test_the_comment_baseline_only_shrinks(self):
+        repo = Repo({'Sources/A.swift': '// TODO: one\nlet a = 1\n'})
+        try:
+            self.assertEqual(repo.lint()[0], 1)
+            self.assertEqual(repo.lint('--update-baseline'), (0, ''))
+            self.assertIn('Sources/A.swift\tstale-comment\t// TODO: one', repo.baseline.read_text())
+            (repo.root / 'Sources/A.swift').write_text('\n\nlet a = 1  // TODO: one\n')
+            self.assertEqual(repo.lint(), (0, ''), 'a moved comment keeps its baseline entry')
+            (repo.root / 'Sources/A.swift').write_text('let a = 1\n// TODO: one\n// TODO: two\n')
+            code, out = repo.lint()
+            self.assertEqual((code, flags(out)), (1, {('Sources/A.swift', 3, 'stale-comment')}), out)
+            (repo.root / 'Sources/A.swift').write_text('let a = 1\n')
+            code, out = repo.lint()
+            self.assertEqual(code, 1)
+            self.assertIn('no longer occurs', out)
+        finally:
+            repo.close()
+
+
+if __name__ == '__main__':
+    unittest.main()
