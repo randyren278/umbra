@@ -64,9 +64,10 @@ def fence(attempt, write, hide):
     """lane.sb, plus: nothing under the checkouts is writable but the task's paths and build output; hidden paths unreadable."""
     trees = re.findall(r'^worktree (.+)$', subprocess.run(['git', 'worktree', 'list', '--porcelain'], cwd=ROOT, capture_output=True, text=True).stdout, re.M)
     build = ' '.join(f'(subpath "{ROOT / d}")' for d in ('build', 'build-dev')) + f' (regex #"^{ROOT}/(.+/)?__pycache__(/.*)?$") (literal "{ROOT}/tests/.times")'
+    parents = {str(ROOT.joinpath(*Path(w.split('*')[0]).parts[:i])) for w in write for i in range(1, len(Path(w.split('*')[0]).parts))}
     rules = [(HERE / 'lane.sb').read_text(),
              '(deny file-write* ' + ' '.join(f'(subpath "{t}")' for t in trees) + ')',
-             f'(allow file-write* {build} ' + ' '.join(f'(regex #"{pattern(p)}")' for p in write) + ')',
+             f'(allow file-write* {build} ' + ' '.join(f'(regex #"{pattern(p)}")' for p in write) + ' '.join(f' (literal "{d}")' for d in sorted(parents)) + ')',
              f'(deny file-write* (literal "{LEDGER}"))']
     if hide:
         rules.append('(deny file-read-data ' + ' '.join(f'(regex #"{h[3:]}")' if h.startswith('re:') else '(literal "{0}") (subpath "{0}")'.format(ROOT / h) for h in hide) + ')')
