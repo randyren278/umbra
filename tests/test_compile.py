@@ -237,7 +237,7 @@ class RunTests(CompileCase):
 
     def test_a_run_that_wrote_is_never_sent_again(self):
         """A step fails after an earlier write was accepted: the run stops with exit 4, and neither a
-        retry nor a heal sends that write a second time (docs/compile/SPEC.md, Guards)."""
+        retry nor a heal sends that write a second time."""
         self.shop.get('/__reset', 'POST')
         self.record('e1')
         self.shop.get('/__reset', 'POST')
