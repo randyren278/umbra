@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """`umbra update` and the update notices, against releases served on 127.0.0.1.
 
-Each test installs a copy of the build in a temporary folder and updates that copy, never the
+Each test installs a copy of the build in a scratch folder and updates that copy, never the
 installed app; the release is the same build re-signed as version 9.9.9."""
 import hashlib
 import json

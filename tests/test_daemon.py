@@ -1,6 +1,6 @@
 """End-to-end tests for Umbra's daemon and session commands, against 127.0.0.1 servers.
 
-Black-box: only the CLI, the files AGENTS.md documents, the process list and the window server.
+Black-box: only the CLI, the files Umbra writes, the process list and the window server.
 Every daemon runs under a throwaway profile and is stopped when its test ends. After every
 session command the daemon's on-screen windows must be fully transparent and off every display,
 and the daemon must not have become the frontmost app. The one-shot suites (read, fetch,

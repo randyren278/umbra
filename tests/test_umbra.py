@@ -1193,7 +1193,7 @@ class SignInTests(UmbraCase):
 class KeepSignedInTests(UmbraCase):
     """`umbra keep-signed-in`: visits the sites marked keepSignedIn and reports whether each is still
     signed in; naming sites marks them and installs the launch agent that runs it every 10 minutes.
-    Agents are written to a temporary UMBRA_AGENTS under this profile's own label, and booted out
+    Agents are written to a scratch UMBRA_AGENTS under this profile's own label, and booted out
     after each test and again when the suite exits."""
 
     SIGNED_OUT = '{0}: signed out; `umbra sign-in {0}` signs in again'

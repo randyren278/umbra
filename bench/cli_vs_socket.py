@@ -4,7 +4,7 @@ sent straight to the daemon's unix socket, which is what the README's benchmark 
 
     UMBRA=path/to/umbra python3 bench/cli_vs_socket.py [--runs 20] [--out DIR]
 
-Local page on 127.0.0.1, throwaway profile, no real sites. Writes DIR/latency.json and DIR/latency.md.
+Local page on 127.0.0.1, throwaway profile, no real sites. Writes DIR/latency.json and a Markdown table beside it.
 """
 import argparse
 import json

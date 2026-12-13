@@ -1,5 +1,5 @@
 """Cheaper steps and habits on Northwind Ops: the spare tab, observe --since last, the at-login and
-warming launch agents (written to a temporary UMBRA_AGENTS) and the usage log."""
+warming launch agents (written to a scratch UMBRA_AGENTS) and the usage log."""
 import json
 import os
 import plistlib

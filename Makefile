@@ -55,7 +55,7 @@ $(APP)/Contents/Resources/Assets.car: assets/Assets.car
 	mkdir -p $(@D)
 	cp $< $@
 
-# The agent skill ships inside the app, so an install or update brings the matching SKILL.md.
+# The agent skill ships inside the app, so an install or update brings the matching skill.
 $(SKILL): $(shell find skill -type f)
 	rm -rf $@
 	ditto skill $@

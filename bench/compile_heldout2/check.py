@@ -1,5 +1,5 @@
 """Runs every errand through Umbra against the held-out site and checks what the ledger recorded,
-then runs each again with other values. Refuses to start on the default profile (AGENTS.md rule 1)."""
+then runs each again with other values. Refuses to start on the default profile, the owner's real store."""
 import json
 import os
 import subprocess

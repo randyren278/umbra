@@ -10,7 +10,7 @@ throwaway profile.
     UMBRA=path/to/umbra python3 bench/observe_tasks.py [--label base] [--tasks a,b] [--oracle] [--out DIR]
 
 --oracle drives the same pages with CSS selectors, to prove each page can be solved at all.
-Results go to DIR/results-LABEL.json; DIR/README.md tables every results-*.json beside it.
+Results go to DIR/results-LABEL.json; a Markdown table beside them covers every results-*.json.
 """
 import argparse
 import json

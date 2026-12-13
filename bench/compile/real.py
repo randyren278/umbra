@@ -626,7 +626,7 @@ def one(lane, key):
         r = umbra('run', site, name, '--params', json.dumps(e['wrong']), '--commit', '--json')
         out['turned_away'] = {'exit': r.returncode, 'error': r.stderr.strip()[-200:]}
     # The site's secrets, compared here and never printed: no cookie or stored value may appear in the
-    # program or in anything compile and run said (AGENTS.md rule 6).
+    # program or in anything compile and run said.
     s.open(program['origin'] + '/')
     program = (SUPPORT / f'programs-{lane.profile}.json').read_text()
     held = s.eval("const v = document.cookie.split(';').map(p => p.slice(p.indexOf('=') + 1).trim()); "
