@@ -519,7 +519,6 @@ func setting(_ title: NSTextField, _ note: NSTextField, _ controls: [NSView]) ->
     return row
 }
 
-/// A card of settings, with hairlines between them.
 func settings(_ title: String, _ items: [NSView]) -> NSView {
     card(title, rows(items, empty: ""))
 }

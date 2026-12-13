@@ -12,7 +12,7 @@ struct Trigger: Codable {
     var params: String?
     var contains: String?            // fire when this appears, instead of on any change
     var prompt: String?              // for --wake
-    var run: String                  // shell command
+    var run: String
     var cwd: String
     var path: String                 // PATH where it was added: launchd's has no claude, codex or node
     var hash: String?

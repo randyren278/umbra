@@ -17,6 +17,15 @@ if let index = args.firstIndex(of: "--profile"), index + 1 < args.count {
     setenv("UMBRA_PROFILE", args[index + 1], 1)
     args.removeSubrange(index...index + 1)
 }
+refuseDefaultProfile()
+
+// launchd starts apps with a soft limit of 256 open files; umbra mcp holds a daemon connection for
+// each of up to 256 calls, and the daemon one for each of theirs. macOS refuses a soft limit above OPEN_MAX.
+var files = rlimit()
+if getrlimit(RLIMIT_NOFILE, &files) == 0, files.rlim_cur < 10240 {
+    files.rlim_cur = min(files.rlim_max, 10240)
+    setrlimit(RLIMIT_NOFILE, &files)
+}
 
 registry = coreCommands() + interactCommands() + captureCommands() + signInCommands() + keepSignedInCommands()
 registry += runtimeCommands() + observeCommands() + executionCommands() + habitCommands() + resourceCommands() + inspectorCommands()
@@ -64,6 +73,7 @@ let overview = """
       mcp        Serve every command as an MCP tool over stdio
       schema     Every command and its parameters, as JSON
       serve      Run the daemon in the foreground
+      sites      The sites file: which sites you sign in to and how each is checked
 
     Options: --tab NAME, --timeout SECONDS, --agent NAME, --task NAME, --request ID,
              --deadline UNIX_SECONDS, --json, --profile NAME (a separate store).
@@ -152,11 +162,12 @@ if !["update", "mcp", "serve", "help", "-h", "--help", "version", "--version", "
 switch command {
 case "help", "-h", "--help":
     let special = [
-        "sign-in": "usage: umbra sign-in [site or URL ...] [--save NAME] [--timeout SECONDS]\n\nShows the person Umbra's sign-in window; opening Umbra.app does the same. With no sites it lists every site in ~/.config/umbra/sites.json (or $UMBRA_SITES: [{name, domain, login, cookie | probe, keepSession}]) and whether each is signed in, and returns at once. With site names or login URLs, it opens the login page of each one still signed out and returns once all are signed in (exit 0), or exits 3 if the window is closed first, 2 after --timeout (default 900). A signed-in site is never loaded: its page closes the moment the sign-in lands, so the window can't be used to browse. A URL has no check: the person clicks Done. An unknown site name exits 64. With --save NAME (refused, exit 64, if the name or domain is already listed), the one site named becomes a site in the sites file (as the window's Add Account does): a login URL as it is, or the site's address (github.com) or a well-known name (GitHub), whose login page Umbra finds: a known one, else the sign-in its home page links to, else the home page. A sign-in page many sites share (accounts.google.com, login.microsoftonline.com) is refused: name the site itself. Umbra learns the cookie its sign-in sets, so from then on it is checked like the others and agents can use it. The daemon shows the window, so other commands keep working meanwhile.",
+        "sign-in": "usage: umbra sign-in [site or URL ...] [--save NAME] [--timeout SECONDS]\n\nShows the person Umbra's sign-in window; opening Umbra.app does the same. With no sites it lists every site in ~/.config/umbra/sites.json (or $UMBRA_SITES; umbra help sites) and whether each is signed in, and returns at once. With site names or login URLs, it opens the login page of each one still signed out and returns once all are signed in (exit 0), or exits 3 if the window is closed first, 2 after --timeout (default 900). A signed-in site is never loaded: its page closes the moment the sign-in lands, so the window can't be used to browse. A URL has no check: the person clicks Done. An unknown site name exits 64. With --save NAME (refused, exit 64, if the name or domain is already listed), the one site named becomes a site in the sites file (as the window's Add Account does): a login URL as it is, or the site's address (github.com) or a well-known name (GitHub), whose login page Umbra finds: a known one, else the sign-in its home page links to, else the home page. A sign-in page many sites share (accounts.google.com, login.microsoftonline.com) is refused: name the site itself. Umbra learns the cookie its sign-in sets, so from then on it is checked like the others and agents can use it. The daemon shows the window, so other commands keep working meanwhile.",
         "mcp": "usage: umbra mcp [--print-config]\n\nServes every command as an MCP tool over stdio (JSON-RPC), sharing live tabs with the CLI through this profile's daemon. --print-config prints setup snippets for Claude Code, Codex, Claude Desktop and Cursor.",
         "schema": "usage: umbra schema\n\nEvery daemon command with its description, usage line and JSON Schema for its parameters, as JSON.",
         "update": "usage: umbra update [--check] [--auto on|off]\n\nInstalls the latest Umbra from GitHub Releases in place of this one (its daemons stop first; sign-ins and keep-signed-in jobs stay), after checking the download's sha256, signature and version. --check only says whether a newer release exists. --auto on lets an idle daemon install a new release by itself (the Accounts window's checkbox), --auto off stops that. A release build checks once a day and says so here, to agents over MCP and in the Accounts window; UMBRA_UPDATES=off turns all of it off. A build from source updates with git pull && make install.",
         "serve": "usage: umbra serve\n\nRuns this profile's daemon in the foreground. Normally it starts by itself on the first session command and exits after UMBRA_IDLE seconds (default 900) without commands.",
+        "sites": "usage: ~/.config/umbra/sites.json (or $UMBRA_SITES)\n\nThe sites you sign in to, as a JSON array of objects. Add Account and sign-in --save write it. A file that doesn't parse stops every command (exit 78); no file means no sites. name, domain and login are required, with cookie, probe or neither as the signed-in check.\n\n" + siteFields.map { "  " + $0.name.padding(toLength: 14, withPad: " ", startingAt: 0) + $0.help }.joined(separator: "\n"),
     ]
     if let name = args.first, let text = special[name] {
         print(text)

@@ -174,6 +174,56 @@ class LintTests(unittest.TestCase):
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { work() }
             ''')
 
+    def test_shout(self):
+        self.check('shout', '''
+            let a = "Signed in!"  // BAD
+            let b = Command(name: "x", help: "Done! Now go")  // BAD
+            let c = "Ready \N{PARTY POPPER}"  // BAD
+            let d = "a" + "b \\(n)!"  // BAD
+            ''', '''
+            let a = "Signed in"
+            let b = x != y ? "a" : "b"
+            let c = "if (!ok) return; a !== b"
+            let d = value as! [String]
+            let e = "\N{CIRCLE WITH LEFT HALF BLACK} working"
+            let f = x! + "y"  // Done!
+            ''')
+
+    def test_hand_rolled_race(self):
+        self.check('hand-rolled-race', '''
+            func a(_ done: @escaping () -> Void) {
+                var called = false
+                let once = { if !called { called = true; done() } }  // BAD
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: once)
+            }
+            final class T {
+                var finished = false
+                func finish() {
+                    guard !finished else { return }  // BAD
+                    finished = true
+                }
+            }
+            func b(_ t: T) { guard !t.finished else { return }; t.finished = true }  // BAD
+            ''', '''
+            func a(_ done: @escaping () -> Void) {
+                let race = Race()
+                let once = { if race.win() { done() } }
+            }
+            final class Busy {
+                var checking = false
+                func check() {
+                    guard !checking else { return }
+                    checking = true
+                    later { self.checking = false }
+                }
+            }
+            func c(_ load: (@escaping () -> Void) -> Void, _ done: @escaping () -> Void) {
+                var answered = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { guard !answered else { return }; stop() }
+                load { answered = true; done() }
+            }
+            ''')
+
     def test_an_allowed_site_covers_one_line(self):
         tree = Tree({'Update.swift': 'DispatchQueue.global().async { stage() }\nDispatchQueue.global().async { other() }\n'})
         try:
@@ -325,6 +375,55 @@ class DepsTests(unittest.TestCase):
             self.assertIn('Top -> Leaf no longer occurs', out)
         finally:
             tree.close()
+
+
+
+class DeadTests(unittest.TestCase):
+    def test_a_name_used_nowhere_else_is_dead(self):
+        sys.path.insert(0, str(REPO / 'scripts'))
+        import dead
+        files = {
+            'Sources/A.swift': textwrap.dedent("""\
+                func used() -> Int { 1 }
+                func unused() -> Int { used() }  // BAD
+                final class Window: NSObject, NSWindowDelegate {
+                    func windowWillClose(_ notification: Notification) {}
+                    @objc func clicked() {}
+                    override func viewDidLoad() {}
+                }
+                enum Mode { case on, off }
+                enum Left { case gone }  // BAD
+                func pick(_ m: Mode) -> Int { switch m { case .on: return used(); case off: return 0 } }
+                @main
+                struct Entry { static func main() { _ = pick(.on); _ = Window() } }
+                """),
+            'tools/b.py': textwrap.dedent("""\
+                import unittest
+                LIMIT = 3
+                STALE = 4  # BAD
+                def helper():
+                    return LIMIT
+                def orphan():  # BAD
+                    pass
+                @route('/x')
+                def page(h):
+                    pass
+                class Shape:  # BAD
+                    def area(self):  # BAD
+                        return helper()
+                class Cases(unittest.TestCase):
+                    def test_it(self):
+                        pass
+                class More(Cases):
+                    pass
+                """),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text in files.items():
+                (Path(tmp) / name).parent.mkdir(parents=True, exist_ok=True)
+                (Path(tmp) / name).write_text(text)
+            found = {(f, line) for f, line, _ in dead.dead(Path(tmp), list(files))}
+        self.assertEqual(found, {(f, i + 1) for f, text in files.items() for i, line in enumerate(text.split('\n')) if 'BAD' in line})
 
 
 if __name__ == '__main__':

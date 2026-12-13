@@ -17,7 +17,7 @@ from pathlib import Path
 BENCH = Path(__file__).resolve().parent.parent
 REPO = BENCH.parent
 ROOT = Path(os.environ.get('EVAL_ROOT', '/private/tmp/umbra-eval'))
-UMBRA = os.environ.get('UMBRA', str(Path.home() / '.local/bin/umbra'))
+UMBRA = os.environ.get('UMBRA', str(REPO / 'build/Umbra.app/Contents/MacOS/umbra'))
 SKILL = REPO / 'skill' / 'SKILL.md'
 UNATTENDED = {'captcha-handoff'}  # needs a person at the screen
 
@@ -103,7 +103,7 @@ def grade_all(run):
 
 def run_codex(run, jobs):
     """Each candidate is a fresh, ephemeral `codex exec` in its workdir, with the user's Codex setup
-    (model, skills, AGENTS.md) except where isolation needs otherwise: `umbra` on PATH is the
+    (model, skills, contributor instructions) except where isolation needs otherwise: `umbra` on PATH is the
     candidate's wrapper, the Umbra MCP server is pinned to the candidate's profile, Codex's own
     browser REPL is off (it would take over the screen), turn notifications are off,
     and HERA_OFF keeps the runs out of the Hera vault. The JSON event stream is the transcript."""

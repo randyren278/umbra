@@ -13,7 +13,17 @@ public struct UmbraError: Error, CustomStringConvertible {
     }
 }
 
-/// One serial command connection. Use another client for independent concurrent work.
+/// A persistent Unix-socket client for macOS 14+, one serial command connection: use another client for
+/// independent concurrent work. Compile this file with your sources.
+///
+///     let browser = try Umbra(profile: "agent-research", binary: URL(fileURLWithPath: "/absolute/path/to/umbra"))
+///     defer { browser.close() }
+///     try browser.start()
+///     try browser.call("open", ["url": "https://example.com"])
+///     print(try browser.call("snapshot", ["interactive": true])["text"] ?? "")
+///
+/// Calls block the calling thread, so a UI app calls from a background queue. A timeout doesn't prove a
+/// command was cancelled, and the client never sends one again.
 public final class Umbra {
     public let profile: String
     public let socketPath: String

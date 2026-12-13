@@ -17,8 +17,8 @@ sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tests'))
 sys.path.insert(0, str(REPO / 'bench'))
-from server import Server  # noqa: E402
-from bench import SUPPORT, store_dir  # noqa: E402
+from server import Server
+from bench import SUPPORT, store_dir
 
 BINARY = os.environ.get('UMBRA') or str(REPO / 'build/Umbra.app/Contents/MacOS/umbra')
 
@@ -107,11 +107,21 @@ class LoginPageTests(unittest.TestCase):
         self.assertEqual(saved, [{'name': 'Shop', 'domain': '127.0.0.1', 'login': self.srv.url('/members/sign_in')}])
 
     def test_e_a_sign_in_link_to_a_missing_page_starts_at_the_home_page(self):
-        self.srv.route('/')(lambda h: h.reply(200, '<title>Shop</title><a href="/gone/login">Sign in</a>'))
-        self.srv.route('/gone/login')(lambda h: h.reply(404, '<title>Not found</title>'))
-        _, saved = self.save(self.srv.url('/'))
-        self.assertEqual(saved, [{'name': 'Shop', 'domain': '127.0.0.1', 'login': self.srv.url('/')}])
-        self.assertEqual(len(self.srv.requests('/gone/login')), 1)
+        for status in (404, 400):
+            with self.subTest(status=status):
+                path = f'/gone{status}/login'
+                self.srv.route('/')(lambda h: h.reply(200, f'<title>Shop</title><a href="{path}">Sign in</a>'))
+                self.srv.route(path)(lambda h: h.reply(status, '<title>Not found</title>'))
+                _, saved = self.save(self.srv.url('/'))
+                self.assertEqual(saved, [{'name': 'Shop', 'domain': '127.0.0.1', 'login': self.srv.url('/')}])
+                self.assertEqual(len(self.srv.requests(path)), 1)
+
+    def test_f_a_link_with_a_path_is_kept_as_typed(self):
+        # Its page links to a sign-in that opens: a typed path is still where the sign-in starts.
+        self.srv.route('/members/start')(lambda h: h.reply(200, '<title>Shop</title><a href="/members/sign_in">Log in</a>'))
+        self.srv.route('/members/sign_in')(lambda h: h.reply(200, '<title>Log in</title><input type=password>'))
+        _, saved = self.save(self.srv.url('/members/start'))
+        self.assertEqual(saved, [{'name': 'Shop', 'domain': '127.0.0.1', 'login': self.srv.url('/members/start')}])
 
     def test_d_looking_at_a_home_page_keeps_none_of_its_cookies(self):
         self.srv.route('/')(lambda h: h.reply(200, '<title>Shop</title><a href="/login">Sign in</a>',

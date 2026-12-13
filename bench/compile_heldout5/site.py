@@ -30,7 +30,7 @@ import urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, '..', '..', 'tests')))
 
-from server import Handler, Server  # noqa: E402
+from server import Handler, Server
 
 DELAY = int(os.environ.get('COMPILE_DELAY_MS', '50')) / 1000
 HOLD_SECONDS = 60

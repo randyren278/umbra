@@ -13,7 +13,8 @@ private final class Recording {
     var frames: [[String: Any]] = []
     var bytes = 0
     var pending = false
-    var ended = false
+    private let race = Race()
+    var ended: Bool { race.won }
     var reason = "recording"
     var hold: Hold?
 
@@ -59,8 +60,8 @@ private final class Recording {
     }
 
     func stop(_ reason: String) {
-        guard !ended else { return }
-        ended = true; self.reason = reason
+        guard race.win() else { return }
+        self.reason = reason
         timer?.invalidate(); timer = nil
         deadline?.invalidate(); deadline = nil
         hold?.release()

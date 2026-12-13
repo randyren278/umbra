@@ -9,8 +9,8 @@ enum Notify {
         let at = ISO8601DateFormatter().string(from: Date())
         appendPrivate([at, kind, site, body].joined(separator: "\t"), to: privateFile("notifications", "log"))
         guard kind != "recovered", environment["UMBRA_NOTIFY"] != "log" else { return done() }
-        var finished = false
-        let finish = { if !finished { finished = true; done() } }
+        let race = Race()
+        let finish = { if race.win() { done() } }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: finish)  // a refused or slow center never holds a run
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in

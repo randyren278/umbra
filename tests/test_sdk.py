@@ -29,6 +29,7 @@ class Handler(socketserver.StreamRequestHandler):
             request = json.loads(line)
             name, args, rid = request['command'], request['args'], request['id']
             self.server.commands.append(name)
+            self.server.ids.append(rid)
             reply = {'id': rid, 'ok': True, 'result': {'connection': connection, 'args': args}}
             if name == 'error':
                 reply = {'id': rid, 'ok': False, 'error': {'code': 78, 'message': 'fixture failure', 'extra': 'retained'}}
@@ -71,6 +72,7 @@ class SDKTests(unittest.TestCase):
         cls.server = Server(cls.path, Handler)
         cls.server.connections, cls.server.pending, cls.server.commands = 0, {}, []
         cls.server.cancel_targets = []
+        cls.server.ids = []
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
 
@@ -112,6 +114,17 @@ class SDKTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
         self.assertLess(time.monotonic() - started, .3)
         self.assertIn('connection', client.call('echo'))
+
+    def test_python_never_sends_a_command_again(self):
+        # A timeout or a mismatched reply leaves the outcome unknown: sending it again could act twice.
+        client = self.client()
+        with self.assertRaises(sdk.UmbraError):
+            client.call('sleep', {'seconds': .3}, deadline=time.time() + .05, request_id='once-sleep')
+        with self.assertRaisesRegex(sdk.UmbraError, 'mismatched'):
+            client.call('wrong', request_id='once-wrong')
+        client.call('echo')
+        time.sleep(.4)
+        self.assertEqual([self.server.ids.count(i) for i in ('once-sleep', 'once-wrong')], [1, 1])
 
     def test_python_control_connection_cancels_busy_client(self):
         client, errors = self.client(), []

@@ -32,6 +32,18 @@ func duration(_ seconds: Double) -> String {
 let environment = ProcessInfo.processInfo.environment
 let profile = environment["UMBRA_PROFILE"].flatMap { $0.isEmpty ? nil : $0 }
 
+// The default profile is the owner's signed-in store, which scheduled jobs use. A build inside a
+// git checkout is a developer's or an agent's, so it gets a throwaway profile or nothing;
+// installed copies live outside any checkout and keep the default.
+func refuseDefaultProfile() {
+    guard profile == nil else { return }
+    let checkout = sequence(first: Bundle.main.bundleURL) { $0.pathComponents.count > 1 ? $0.deletingLastPathComponent() : nil }
+        .contains { FileManager.default.fileExists(atPath: $0.appendingPathComponent(".git").path) }
+    if checkout || environment["UMBRA_CHECK"] == "1" {
+        fail(1, "umbra: set UMBRA_PROFILE=<name> (a throwaway profile); a build in a checkout never opens the default profile")
+    }
+}
+
 func uuid(named name: String) -> UUID {
     let hex = Array(SHA256.hash(data: Data(name.utf8)).map { String(format: "%02X", $0) }.joined())
     return UUID(uuidString: [0..<8, 8..<12, 12..<16, 16..<20, 20..<32].map { String(hex[$0]) }.joined(separator: "-"))!
@@ -56,6 +68,19 @@ struct Site: Decodable {
     var keepSignedIn: Bool? = nil // visited every ten minutes so the session never idles out; implies keepSession
     var keepAlive: KeepAlive? = nil // ping, render, sso or remind; unset, Umbra learns which one this site needs
 }
+
+/// One help line per field of a sites file entry, in Site's order: `umbra help sites` prints them.
+let siteFields: [(name: String, help: String)] = [
+    ("name", "what the window shows and `umbra sign-in NAME` takes, in any case"),
+    ("domain", "the site's domain, such as linkedin.com; its subdomains count"),
+    ("login", "the login page the window opens"),
+    ("cookie", "a cookie set only while signed in, HttpOnly ones included; `umbra cookies DOMAIN` lists the names"),
+    ("probe", "a same-origin path that answers 2xx, without a redirect, only while signed in; with cookie too, both must pass, and with neither Umbra watches whether the login page moves you on"),
+    ("probeScript", "an async JavaScript body run in the rendered probe (or login) page, returning true only after it verifies the session; it overrides cookie and probe, so keep it and the site's URLs trusted, and never return credentials"),
+    ("keepSession", "true keeps the domain's session-only cookies on disk for 30 days, renewed on each use; anyone who can read your home folder could reuse them, so only for sites that need it, on a Mac you trust"),
+    ("keepSignedIn", "true visits the site every ten minutes so it never idles out, sending your cookies each time, and implies keepSession; only for sites that sign you out too soon, on a Mac you trust"),
+    ("keepAlive", "ping, render, sso or remind: what a keepSignedIn visit does; unset, Umbra learns which one the site needs"),
+]
 
 let sitesFile = environment["UMBRA_SITES"].map { URL(fileURLWithPath: $0) }
     ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/umbra/sites.json")
@@ -188,6 +213,22 @@ func profileFile(_ kind: String, _ ext: String) -> String {
         return "daemon-" + uuid(named: safe).uuidString.prefix(12).lowercased() + ".sock"
     }
     return "\(kind)-\(safe).\(ext)"
+}
+
+/// Runs a read-change-write of `file` while holding its lock, so writers in other processes (other
+/// profiles' daemons, the CLI) never erase each other's change.
+func withFileLock<T>(_ file: URL, _ edit: (URL) throws -> T) throws -> T {
+    let file = file.resolvingSymlinksInPath()
+    let directory = file.deletingLastPathComponent()
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let lock = directory.appendingPathComponent(".\(file.lastPathComponent).lock")
+    let fd = open(lock.path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
+    guard fd >= 0 else { throw UmbraError(1, "could not open the lock for \(file.path): \(String(cString: strerror(errno)))") }
+    defer { close(fd) }
+    while flock(fd, LOCK_EX) != 0 {
+        guard errno == EINTR else { throw UmbraError(1, "could not lock \(file.path): \(String(cString: strerror(errno)))") }
+    }
+    return try edit(file)
 }
 
 private var held: [String: Int32] = [:]

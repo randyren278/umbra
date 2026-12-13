@@ -13,7 +13,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'tests'))
-from server import CANARY  # noqa: E402
+from server import CANARY
 
 # the stdlib already imported its own site module, so load the fixture by path
 _spec = importlib.util.spec_from_file_location('heldout3_site', os.path.join(HERE, 'site.py'))

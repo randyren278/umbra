@@ -4,7 +4,7 @@ Each Server listens on a free port, maps paths to handlers and logs every reques
 monotonic timestamp, so tests can assert what Umbra sent and in what order.
 
 Every cookie value a Server sends starts with CANARY, so the harness can tell a printed or logged
-cookie value from anything else (AGENTS.md safety rule 6). Request.cookies strips it again, so a route
+cookie value from anything else: a cookie value must never leave Umbra. Request.cookies strips it again, so a route
 sees the values it set.
 """
 import http.server

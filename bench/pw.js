@@ -39,7 +39,7 @@ async function measure(name, step, check = async () => {}, skip = warmup) {
 function expect(ok, message) { if (!ok) throw new Error(message); }
 
 (async () => {
-  // Cold start, every run (no warm-up): launch, a fresh context (its own temporary profile), a page, the first load.
+  // Cold start, every run (no warm-up): launch, a fresh context (its own throwaway profile), a page, the first load.
   let cold;
   await measure('cold', async () => {
     cold = await type.launch({ headless: true });

@@ -82,7 +82,7 @@ class GoldenTests(unittest.TestCase):
         self.assertGolden('schema.json', json.dumps(schema(), indent=1, sort_keys=True, ensure_ascii=False) + '\n')
 
     def test_help(self):
-        names = [c['name'] for c in schema()['commands']] + ['mcp', 'schema', 'serve', 'update']
+        names = [c['name'] for c in schema()['commands']] + ['mcp', 'schema', 'serve', 'sites', 'update']
         pages = [f'$ umbra help\n{umbra("help")}'] + [f'$ umbra help {name}\n{umbra("help", name)}' for name in names]
         self.assertGolden('help.txt', '\n'.join(pages))
 

@@ -5,8 +5,8 @@
 
 Umbra is timed two ways: through the CLI, one process per command as an agent's shell runs it, and
 through one persistent connection to the daemon's socket. Playwright runs as one persistent Node
-process per browser (bench/pw.js), its best case. Results go to docs/evaluation/latency/RESULTS.md and
-docs/evaluation/latency/results.json. A metric whose Umbra command isn't built yet shows "n/a (not built)".
+process per browser (bench/pw.js), its best case. Results go to docs/evaluation/latency/results.json and
+the report is printed. A metric whose Umbra command isn't built yet shows "n/a (not built)".
 
 Uses a throwaway UMBRA_PROFILE=bench-<random> with UMBRA_IDLE=60, and stops its daemon and deletes
 the profile's store, socket, lock, log and downloads when it finishes.
@@ -49,7 +49,7 @@ METRICS = [
     ('heavy', '/heavy load, 200 images', ['open']),
     ('heavy_blocked', '/heavy load, images blocked', ['open', 'block']),
 ]
-# ROADMAP.md's speed targets: metric -> p50 limit in ms
+# Speed targets: metric -> p50 limit in ms
 TARGETS = {'snapshot': 25, 'click': 40, 'navigate': 120, 'cold': 700, 'read': 500}
 COLUMNS = [('umbra_cli', 'Umbra CLI'), ('umbra_socket', 'Umbra socket'),
            ('chromium', 'Playwright Chromium'), ('webkit', 'Playwright WebKit')]
@@ -387,7 +387,7 @@ def write_results(data):
     for key, label, _ in METRICS:
         row = data['metrics'].get(key, {})
         lines.append(f'| {label} | ' + ' | '.join(summary(row.get(col, {})) for col, _ in COLUMNS) + ' |')
-    lines += ['', '## ROADMAP speed targets', '', 'p50 against the target; p95 in parentheses.', '',
+    lines += ['', '## Speed targets', '', 'p50 against the target; p95 in parentheses.', '',
               '| Target | Umbra CLI | Umbra socket |', '|---|---:|---:|']
     for key, label, _ in METRICS:
         if key in TARGETS:
@@ -422,7 +422,7 @@ def write_results(data):
               '- "n/a (not built)" means the Umbra build lacks a command that metric needs; rerun once it lands.']
     if data.get('errors'):
         lines += ['', '## Errors', ''] + [f'- {k}: {v}' for k, v in data['errors'].items()]
-    (destination / 'RESULTS.md').write_text('\n'.join(lines) + '\n')
+    print('\n'.join(lines))
 
 
 def start_site():
@@ -466,7 +466,6 @@ def main():
         for cell in row.values():
             stats(cell)
     write_results(data)
-    print((BENCH / 'results.md').read_text())
 
 
 def run_all(options, only, umbra, base, tmp, data):

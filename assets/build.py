@@ -24,47 +24,6 @@ BLUE, VIOLET, CYAN = "#93b4ff", "#b5a1ff", "#87dced"
 TAGLINE = ["The headless browser built for agents.", "Native WebKit, invisible, signed in."]
 COMMANDS = "open · snapshot · click · fill · screenshot · mcp"  # keep it to commands that exist
 
-# The how-it-works diagram: cards on a grid of (row, column), optionally spanning (rows, columns),
-# and arrows between cards that share rows (drawn across) or columns (drawn down); "both" draws two
-# heads. A line starting with "✓ " gets a cyan check. Lines should stay under about 24 characters
-# per column a card spans. Row heights follow the cards that span one row.
-DIAGRAM = {
-    "title": "How Umbra works",
-    "desc": "The umbra CLI and the umbra mcp server are both clients of one daemon per profile, which they reach "
-            "over a unix socket and start on first use. The daemon owns the tabs: WebKit views in off-screen windows "
-            "that pages see as visible, driven with trusted native input. The tabs share Umbra's own cookie store on "
-            "disk, filled once by umbra sign-in; sign-in and handoff are the only windows, shown when the person is "
-            "needed. Safari and the screen are untouched: no focus taken, no shared cookies, and no Dock icon while it works.",
-    "cards": {
-        "cli": dict(at=(0, 0), heading="umbra CLI", mono=True, lines=["your shell or script", "text or --json out", "plus an exit code"]),
-        "mcp": dict(at=(1, 0), heading="umbra mcp", mono=True, lines=["Claude Code, Codex,", "Cursor, Claude Desktop", "every command a tool"]),
-        "daemon": dict(at=(0, 1), span=(2, 1), heading="Daemon", lines=["one per profile", "unix socket, JSON lines", "starts on first use",
-                                                                         "exits after 15 idle min", "", "snapshot, refs and", "actions in an isolated", "JavaScript world"]),
-        "tabs": dict(at=(0, 2), heading="Tabs", lines=["WebKit, off screen", "pages report visible", "trusted native input"]),
-        "store": dict(at=(1, 2), heading="Cookie store", accent=VIOLET, lines=["Umbra's own, on disk", "one per profile", "values never printed"]),
-        "screen": dict(at=(2, 0), span=(1, 2), heading="Safari and your screen, untouched", accent=DIM, dashed=True, icon="compass",
-                       lines=["no focus taken, no shared cookies", "no Safari tabs, no Dock icon while it works"]),
-        "signin": dict(at=(2, 2), heading="sign-in, handoff", mono=True, accent=CYAN, lines=["a window only when", "you're needed"]),
-    },
-    "arrows": [("cli", "daemon"), ("mcp", "daemon"), ("daemon", "tabs"), ("tabs", "store", "both"), ("signin", "store")],
-}
-
-# The same diagram in one column, for phone-width pages (the README's <picture> picks it).
-DIAGRAM_MOBILE = {
-    "column": 504,  # 600 wide in all, like the other phone layouts
-    "title": DIAGRAM["title"],
-    "desc": DIAGRAM["desc"],
-    "cards": {
-        "clients": dict(at=(0, 0), heading="umbra, umbra mcp", mono=True, lines=["your shell, or every command", "as a tool in Claude Code, Codex"]),
-        "daemon": dict(at=(1, 0), heading="Daemon", lines=["one per profile", "starts on first use", "exits after 15 idle min"]),
-        "tabs": dict(at=(2, 0), heading="Tabs", lines=["WebKit, off screen", "pages report visible", "trusted native input"]),
-        "store": dict(at=(3, 0), heading="Cookie store", accent=VIOLET, lines=["Umbra's own, on disk", "values never printed"]),
-        "signin": dict(at=(4, 0), heading="sign-in, handoff", mono=True, accent=CYAN, lines=["a window only when", "you're needed"]),
-        "screen": dict(at=(5, 0), heading="Your screen, untouched", accent=DIM, dashed=True, icon="compass",
-                       lines=["no focus taken, no shared cookies", "no Dock icon while it works"]),
-    },
-    "arrows": [("clients", "daemon"), ("daemon", "tabs"), ("tabs", "store", "both"), ("signin", "store")],
-}
 
 DEFS = """
   <radialGradient id="corona" cx="0" cy="0" r="230" gradientUnits="userSpaceOnUse">
@@ -148,20 +107,6 @@ def mark(x, y, size):
   </g>"""
 
 
-def small_mark(x, y, size):
-    """The eclipse redrawn for 16 and 32 pixel icons: a bold ring and a large bead, nothing finer."""
-    return f"""
-  <g transform="translate({x} {y}) scale({size / 512})">
-    <circle r="236" fill="url(#corona)"/>
-    <circle r="184" fill="#e8edff"/>
-    <circle cx="-10" cy="10" r="160" fill="url(#moon)"/>
-    <g transform="translate(124 -124)">
-      <circle r="100" fill="url(#bead)"/>
-      <circle r="44" fill="#ffffff"/>
-    </g>
-  </g>"""
-
-
 def stars(width, height, count, seed, avoid=()):
     rng = random.Random(seed)
     dots = []
@@ -213,7 +158,7 @@ def ring(small):
     a thin lit crescent, one amber bead, and (full size only, so 16 and 32 pixels stay clean) a halftone
     corona spilling off the crescent."""
     x0, size = 100, 824
-    at = lambda v: f"{x0 + v * size:.1f}"  # noqa: E731
+    at = lambda v: f"{x0 + v * size:.1f}"
     dots = []
     if not small:
         pitch, toward = 1 / 34, math.pi * 0.75
@@ -241,7 +186,7 @@ def ring(small):
 def layers():
     """The ring as Icon Composer layers on the full 1024 canvas (the system masks and lights them), for
     the macOS 26 icon in light, dark and tinted. Same parts in every appearance; the tint is derived."""
-    at = lambda v: f"{v * 1024:.1f}"  # noqa: E731
+    at = lambda v: f"{v * 1024:.1f}"
     pitch, toward, dots = 1 / 34, math.pi * 0.75, []
     for row in range(34):
         for col in range(34):
@@ -362,77 +307,6 @@ def social():
   <text x="566" y="470" font-family="{MONO}" font-size="22" fill="{BLUE}" fill-opacity="0.85">{COMMANDS}</text>""")
 
 
-def compass(x, y):
-    return f"""
-  <g transform="translate({x} {y})" opacity="0.7">
-    <circle r="20" fill="none" stroke="{MUTED}" stroke-width="2.5"/>
-    <g transform="rotate(45)"><path d="M0 -15 L4.5 0 L-4.5 0 Z" fill="#b5a1ff"/><path d="M0 15 L4.5 0 L-4.5 0 Z" fill="{MUTED}"/></g>
-  </g>"""
-
-
-def box(x, y, w, h, heading, lines, accent=BLUE, mono=False, dashed=False, icon=None):
-    rows = []
-    for i, line in enumerate(lines):
-        base, indent = y + 96 + i * 36, 0
-        if line.startswith("✓ "):
-            line, indent = line[2:], 34
-            rows.append(f'<g transform="translate({x + 40} {base - 8})"><circle r="12" fill="{CYAN}"/>'
-                        f'<path d="M-5.5 0.5 L-1.5 4.5 L6 -4" fill="none" stroke="{INK}" stroke-width="2.8" '
-                        f'stroke-linecap="round" stroke-linejoin="round"/></g>')
-        rows.append(f'<text x="{x + 28 + indent}" y="{base}" font-family="{SANS}" font-size="24" fill="{MUTED}">{line}</text>')
-    border = 'stroke-dasharray="7 7" stroke-opacity="0.22"' if dashed else 'stroke-opacity="0.16"'
-    fill = "0.02" if dashed else "0.05"
-    return f"""
-  <rect x="{x}" y="{y}" width="{w}" height="{h}" rx="18" fill="#ffffff" fill-opacity="{fill}" stroke="#ffffff" stroke-width="1.5" {border}/>
-  <rect x="{x}" y="{y + 26}" width="5" height="34" rx="2.5" fill="{accent}"/>
-  <text x="{x + 28}" y="{y + 54}" font-family="{MONO if mono else SANS}" font-size="{27 if mono else 28}" font-weight="600" fill="{PAPER}">{heading}</text>
-  {"".join(rows)}{compass(x + w - 40, y + h - 36) if icon == "compass" else ""}"""
-
-
-def arrow(x1, y1, x2, y2, both=False):
-    """A straight blue arrow; horizontal or vertical only."""
-    dx, dy = (x2 > x1) - (x2 < x1), (y2 > y1) - (y2 < y1)
-    head = lambda px, py, ux, uy: (f'<path d="M{px} {py} L{px - 16 * ux - 8 * uy} {py - 16 * uy - 8 * ux} '
-                                   f'L{px - 16 * ux + 8 * uy} {py - 16 * uy + 8 * ux} Z" fill="{BLUE}"/>')
-    sx, sy = (x1 + 14 * dx, y1 + 14 * dy) if both else (x1, y1)
-    return (f'<line x1="{sx}" y1="{sy}" x2="{x2 - 14 * dx}" y2="{y2 - 14 * dy}" stroke="{BLUE}" stroke-width="3"/>'
-            + head(x2, y2, dx, dy) + (head(x1, y1, -dx, -dy) if both else ""))
-
-
-def diagram(spec=DIAGRAM):
-    """Lays out DIAGRAM: 330-wide columns, each row as tall as its longest one-row card."""
-    cards, w, gap, top, row_gap = spec["cards"], spec.get("column", 330), 57, 108, 70
-    span = lambda c: c.get("span", (1, 1))
-    rows = max(c["at"][0] + span(c)[0] for c in cards.values())
-    columns = max(c["at"][1] + span(c)[1] for c in cards.values())
-    heights = [104 + 36 * max([len(c["lines"]) for c in cards.values() if c["at"][0] == r and span(c)[0] == 1] or [1])
-               for r in range(rows)]
-    ys = [top + sum(heights[:r]) + row_gap * r for r in range(rows)]
-    width, height = 96 + columns * w + (columns - 1) * gap, ys[-1] + heights[-1] + 42
-
-    def frame(name):
-        (row, column), (down, across) = cards[name]["at"], span(cards[name])
-        return (48 + column * (w + gap), ys[row], across * w + (across - 1) * gap,
-                sum(heights[row:row + down]) + row_gap * (down - 1))
-
-    body = [box(*frame(name), c["heading"], c["lines"], c.get("accent", BLUE), c.get("mono", False),
-                c.get("dashed", False), c.get("icon")) for name, c in cards.items()]
-    for start, end, *both in spec["arrows"]:
-        (ax, ay, aw, ah), (bx, by, bw, bh) = frame(start), frame(end)
-        top_, bottom = max(ay, by), min(ay + ah, by + bh)
-        if top_ < bottom:  # side by side: across, level with the rows they share
-            x1, x2 = (ax + aw + 6, bx - 6) if bx > ax else (ax - 6, bx + bw + 6)
-            body.append(arrow(x1, (top_ + bottom) / 2, x2, (top_ + bottom) / 2, bool(both)))
-        else:  # stacked: down, centred on the columns they share
-            x = (max(ax, bx) + min(ax + aw, bx + bw)) / 2
-            y1, y2 = (ay + ah + 6, by - 6) if by > ay else (ay - 6, by + bh + 6)
-            body.append(arrow(x, y1, x, y2, bool(both)))
-    return doc_svg(width, height, spec["title"], spec["desc"], f"""
-  {doc_card(width, height)}
-  <text x="48" y="74" font-family="{SANS}" font-size="32" font-weight="600" fill="{PAPER}">{spec["title"]}</text>
-  {"".join(body)}""")
-
-
 def render(svg_text, out, width, height=None):
     with tempfile.NamedTemporaryFile("w", suffix=".svg") as source:
         source.write(svg_text)
@@ -441,15 +315,8 @@ def render(svg_text, out, width, height=None):
         subprocess.run(["rsvg-convert", *size, "-o", str(out), source.name], check=True)
 
 
-def architecture_figures():
-    return {
-        "penumbra-how-it-works.svg": diagram,
-        "penumbra-how-it-works-mobile.svg": lambda: diagram(DIAGRAM_MOBILE),
-    }
-
-
 def main():
-    assets = {"logo.svg": logo, "mark.svg": mark_svg, "icon.svg": icon, "banner.svg": banner, **architecture_figures()}
+    assets = {"logo.svg": logo, "mark.svg": mark_svg, "icon.svg": icon, "banner.svg": banner}
     for name, make in assets.items():
         (HERE / name).write_text(make())
     (HERE / "penumbra-header.svg").write_text(penumbra_header())

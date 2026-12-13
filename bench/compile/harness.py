@@ -1,9 +1,8 @@
-"""The decision harness for docs/compile/SPEC.md, "This week's experiment": one throwaway profile
+"""The decision harness: one throwaway profile
 records every fixture errand into a program, a fresh daemon replays each with `run --commit`
 (P-score), the E1 browser and compiled arms are timed against the network floor, the site redeploys
 in place and P1 and P5 must heal (deopt), the agent-arm files from bench/compile/agent_arm.py are
-summarized, and the decision table picks the verdict. Writes DIR/results.json and DIR/README.md and
-prints the README.
+summarized, and the decision table picks the verdict. Writes DIR/results.json and prints the report.
 
     python3 bench/compile/harness.py [--repeats N] [--out DIR]
 """
@@ -14,11 +13,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from lane import Lane, REPO  # noqa: E402
-from errands import ERRANDS, RERUN  # noqa: E402
+from lane import Lane, REPO
+from errands import ERRANDS, RERUN
 
 DELAY = 0.05  # the fixture answers every request 50 ms late
-MODEL_S = 3.5  # docs/evaluation/regression/RESULTS.md, opus-skill: 28 s median wall over 8 median tool calls
+MODEL_S = 3.5  # opus-skill: 28 s median wall over 8 median tool calls
 P_SCORE, IDIOT_MAX = 5, 10
 EXPECT_E1_BROWSER = {'kind': 'e1', 'order_id': 7311, 'competitor_url': 'https://shop.example/aw',
                      'competitor_price': 499.99}
@@ -109,8 +108,7 @@ def heal_run(lane, name):
 
 
 def heal(lane):
-    """SPEC.md, "4. Heal (deopt)": redeploy in place, run P1 and P5, then undo the redeploy even if
-    a run failed."""
+    """Redeploy in place, run P1 and P5, then undo the redeploy even if a run failed."""
     out = {}
     try:
         lane.harness('/__evolve?to=1', 'POST')
@@ -145,11 +143,6 @@ def decide(p, idiot):
     if p == 4:
         return 'Ship reads-plus-simple-writes only; report which protection blocks the rest'
     return 'The web can be driven, not compiled. Kill writes; keep routes'
-
-
-def honest_limits():
-    text = (REPO / 'docs/compile/SPEC.md').read_text()
-    return text.split('### Honest limits, known before starting')[1].split('## Build plan')[0].strip()
 
 
 def machine():
@@ -253,7 +246,7 @@ def summarize(m):
             'agent_model': {'per_command_s': MODEL_S, 'commands': m['timing']['commands'],
                             'model_s': m['timing']['commands'] * MODEL_S,
                             'browser_plus_model_s': (bw or 0) + m['timing']['commands'] * MODEL_S,
-                            'note': 'model, not a measurement (opus-skill arm of docs/evaluation/regression/RESULTS.md)'},
+                            'note': 'model, not a measurement (opus-skill arm)'},
             'p_score': p, 'decision': decide(p, (cw / floor) if cw and floor else float('inf'))}
 
 
@@ -297,7 +290,7 @@ def readme(m, s, meta, agent=None):
              f"  ({len(m['compiled']['e1']['steps'])} requests) x 50 ms plus one measured loopback GET minus its delay;",
              '  not timed as a whole. Idiot index = compiled median / floor.',
              '- agent_model_s is a model, not a measurement: browser command count x 3.5 s, the',
-             '  opus-skill arm of docs/evaluation/regression/RESULTS.md (28 s median wall, 8 median calls).',
+             '  opus-skill arm (28 s median wall, 8 median calls).',
              '', '## Compiles and P-score', '', '| Errand | compiled | scored | exit | wall (s) | error |',
              '|---|---|---|---|---|---|']
     for name in ERRANDS:
@@ -329,7 +322,7 @@ def readme(m, s, meta, agent=None):
         lines += agent_readme(agent)
     lines += ['', '## Decision', '',
               f"P-score {s['p_score']}/6, idiot index {fmt(s['idiot_index'])} (limit {IDIOT_MAX}).", '',
-              f"**Decision: {s['decision']}.**", '', '## Honest limits (from SPEC.md)', '', honest_limits(), '']
+              f"**Decision: {s['decision']}.**", '']
     return '\n'.join(lines)
 
 
@@ -348,7 +341,6 @@ def main():
     (out / 'results.json').write_text(json.dumps({'measurements': m, 'summary': s, 'agent_arms': agent,
                                                  'machine': meta}, indent=1) + '\n')
     text = readme(m, s, meta, agent)
-    (out / 'README.md').write_text(text)
     print(text)
 
 

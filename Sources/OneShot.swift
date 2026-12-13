@@ -3,12 +3,11 @@
 import AppKit
 import WebKit
 
-var leaving = false
+let leaving = Race()
 
 /// Ends a headless run once session cookies are kept.
 func leave(_ code: Int32, _ message: String = "") {
-    guard !leaving else { return }
-    leaving = true
+    guard leaving.win() else { return }
     if !message.isEmpty { say(message) }
     persist { exit(code) }
     DispatchQueue.main.asyncAfter(deadline: .now() + 5) { exit(code) }
@@ -19,7 +18,7 @@ final class Page: NSObject, WKNavigationDelegate {
     let wait: Double
     let until: String?
     let loaded: (WKWebView) -> Void
-    var started = false
+    let started = Race()
 
     init(_ url: URL, wait: Double = 0, until: String? = nil, loaded: @escaping (WKWebView) -> Void) {
         self.wait = wait
@@ -32,8 +31,7 @@ final class Page: NSObject, WKNavigationDelegate {
 
     // didFinish fires again on redirects and single-page apps: only the first one counts.
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard !started else { return }
-        started = true
+        guard started.win() else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.settle() }
     }
 
@@ -57,7 +55,7 @@ final class Page: NSObject, WKNavigationDelegate {
 
     // A script redirect cancels the navigation it replaces; only a failure before the page loads counts.
     func failed(_ error: Error) {
-        guard !started, (error as NSError).code != NSURLErrorCancelled else { return }
+        guard !started.won, (error as NSError).code != NSURLErrorCancelled else { return }
         leave(4, "page failed to load: \(error.localizedDescription)")
     }
 }
@@ -123,7 +121,7 @@ final class Download: NSObject, WKNavigationDelegate, WKDownloadDelegate {
     let part: URL
     let finished: (Int32, String) -> Void
     var transfer: WKDownload?
-    var done = false
+    let done = Race()
 
     init(_ url: URL, to file: URL, finished: @escaping (Int32, String) -> Void = { leave($0, $1) }) {
         self.file = file
@@ -156,14 +154,13 @@ final class Download: NSObject, WKNavigationDelegate, WKDownloadDelegate {
 
     /// Answers once; whatever WebKit reports afterwards is ignored.
     func end(_ code: Int32, _ message: String) {
-        guard !done else { return }
-        done = true
+        guard done.win() else { return }
         finished(code, message)
     }
 
     /// Stops the transfer for good: a timed-out download must never land later.
     func cancel(_ message: String) {
-        guard !done else { return }
+        guard !done.won else { return }
         transfer?.cancel { _ in }
         web.stopLoading()
         try? FileManager.default.removeItem(at: part)
@@ -183,13 +180,13 @@ final class Download: NSObject, WKNavigationDelegate, WKDownloadDelegate {
             completionHandler(nil)
             return end(5, "HTTP \(http.statusCode)")
         }
-        if done { return completionHandler(nil) }
+        if done.won { return completionHandler(nil) }
         try? FileManager.default.removeItem(at: part)
         completionHandler(part)
     }
 
     func downloadDidFinish(_ download: WKDownload) {
-        guard !done else { try? FileManager.default.removeItem(at: part); return }
+        guard !done.won else { try? FileManager.default.removeItem(at: part); return }
         guard rename(part.path, file.path) == 0 else {
             try? FileManager.default.removeItem(at: part)
             return end(4, "could not move the download to \(file.path)")

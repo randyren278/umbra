@@ -1,0 +1,86 @@
+{
+ "Sources/Gate.swift": {
+  "test": "python3 tests/test_gate.py && python3 tests/test_units.py",
+  "survivors": []
+ },
+ "Sources/Records.swift": {
+  "test": "python3 tests/test_units.py && python3 tests/test_records.py",
+  "survivors": [
+   {
+    "line": "found = candidates.max { rank($0) < rank($1) }.map { ($0.0, $0.1) }",
+    "mutant": "< -> <=",
+    "why": "max only differs on equal ranks, and two candidates never share a path"
+   },
+   {
+    "line": "for (name, value) in row.sorted(by: { $0.key < $1.key }) where fields.count < 64 || fields[name] != nil {",
+    "mutant": "< -> <=",
+    "why": "a dictionary's keys are distinct, so no two compare equal"
+   },
+   {
+    "line": "guard let rows = records(json, shape) else { return false }",
+    "mutant": "false -> true",
+    "why": "answerRows reads records(json, learned) again after fits, so a nil one still falls through"
+   }
+  ]
+ },
+ "Sources/LoginPage.swift": {
+  "test": "python3 tests/test_units.py && python3 tests/test_login_page.py",
+  "survivors": [
+   {
+    "line": "struct Found { var link: String, site: String? = nil, name: String? = nil, missed = false }",
+    "mutant": "false -> true",
+    "why": "untested: missed only changes the Add Account preview's words (SignIn.swift), which only a window test can read"
+   },
+   {
+    "line": "static func find(_ text: String, used: [String] = [], still: @escaping () -> Bool = { true }, done: @escaping (Found) -> Void) {",
+    "mutant": "true -> false",
+    "why": "untested: only the sign-in wall's lookup uses the default, and only a window test reaches it"
+   },
+   {
+    "line": "guard let seen else { return done(Found(link: url.absoluteString, site: host, missed: true)) }",
+    "mutant": "true -> false",
+    "why": "untested: missed only changes the Add Account preview's words (SignIn.swift), which only a window test can read"
+   },
+   {
+    "line": "guard let link = signIn(in: seen.links, base: seen.url, site) else { return done(Found(link: url.absoluteString, site: host, name: name, missed: true)) }",
+    "mutant": "true -> false",
+    "why": "untested: missed only changes the Add Account preview's words (SignIn.swift), which only a window test can read"
+   },
+   {
+    "line": "done(Found(link: (opens ? link : url).absoluteString, site: host, name: name, missed: !opens))",
+    "mutant": "! -> (dropped)",
+    "why": "untested: missed only changes the Add Account preview's words (SignIn.swift), which only a window test can read"
+   },
+   {
+    "line": "let main = labels.count > 2 ? labels.dropLast().last { $0.count > 3 } ?? first : first",
+    "mutant": "> -> >=",
+    "why": "with two labels the one before the suffix is the first, so >= 2 picks the same label"
+   },
+   {
+    "line": "private var reading = true",
+    "mutant": "true -> false",
+    "why": "at() sets reading before every load, so its initial value is never read"
+   },
+   {
+    "line": "at(url, reading: false) { done($0 != nil) }",
+    "mutant": "false -> true",
+    "why": "reading the page as well still answers non-nil, and opens only asks for nil"
+   },
+   {
+    "line": "reading ? read() : finish(Seen(url: url, links: \"\", password: false, title: \"\", siteName: \"\"))",
+    "mutant": "false -> true",
+    "why": "opens only asks whether a Seen came back, never what it holds"
+   },
+   {
+    "line": "let seen = Seen(url: url, links: page[\"links\"] as? String ?? \"\", password: page[\"password\"] as? Bool ?? false,",
+    "mutant": "false -> true",
+    "why": "the read script always returns password, so the fallback is never used"
+   },
+   {
+    "line": "if seen.password || page[\"signIn\"] as? Bool == true || Date().timeIntervalSince(loaded) > 3 { return finish(seen) }",
+    "mutant": "> -> >=",
+    "why": "a timing boundary: a page read at exactly 3 s is finished either way"
+   }
+  ]
+ }
+}

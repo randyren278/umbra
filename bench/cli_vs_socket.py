@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Real-path latency: a CLI call (process spawn, daemon round trip, print) against the same request
-sent straight to the daemon's unix socket, which is what the speed charts measure.
+sent straight to the daemon's unix socket, which is what the README's benchmark panel measures.
 
     UMBRA=path/to/umbra python3 bench/cli_vs_socket.py [--runs 20] [--out DIR]
 
-Local page on 127.0.0.1, throwaway profile, no real sites. Writes DIR/latency.json and DIR/latency.md.
+Local page on 127.0.0.1, throwaway profile, no real sites. Writes DIR/latency.json and a Markdown table beside it.
 """
 import argparse
 import json
@@ -111,7 +111,7 @@ def main():
     (out / 'latency.md').write_text(
         '# CLI latency against the socket\n\n'
         'The same request two ways on a local 127.0.0.1 page: `umbra <command>` as an agent runs it (process start, daemon round trip, '
-        'print) and the JSON line sent straight to the daemon socket, which the speed charts report. Interleaved runs, '
+        'print) and the JSON line sent straight to the daemon socket, which the README’s benchmark panel reports. Interleaved runs, '
         f'{meta["runs"]} per cell after one warm-up; cold is 3 runs against a stopped daemon. Build `{v}`, {meta["date"]}, {meta["machine"]}. '
         'One machine, not idle. A real site adds its own load time to every `open` and `read`, and an agent adds model time per step '
         '(seconds), so neither column is the time an agent waits. Run it with `python3 bench/cli_vs_socket.py`.\n\n' + rows)

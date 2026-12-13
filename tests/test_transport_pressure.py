@@ -1,4 +1,4 @@
-"""A temporarily full UNIX listener must not be replaced by an auto-spawned daemon."""
+"""A UNIX listener whose backlog fills for a moment must not be replaced by an auto-spawned daemon."""
 import errno
 import fcntl
 import json

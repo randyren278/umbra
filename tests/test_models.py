@@ -9,9 +9,9 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'models'))
-import cursor  # noqa: E402
-import lifecycle  # noqa: E402
-import sitelock  # noqa: E402
+import cursor
+import lifecycle
+import sitelock
 
 
 class Models(unittest.TestCase):

@@ -1,4 +1,4 @@
-"""Compiled writes (docs/compile/SPEC.md): `compile start` records a tab, `compile stop NAME` turns what
+"""Compiled writes: `compile start` records a tab, `compile stop NAME` turns what
 it saw into a program of the site's own requests, and `run SITE NAME` repeats them without the page.
 Against the fixture shop of bench/compile/site.py, whose server refuses any write whose protection
 (CSRF token, double-submit cookie, persisted query, signature, nonce, wizard chain) is not satisfied.
@@ -19,7 +19,7 @@ from server import CANARY
 
 BENCH = Path(__file__).resolve().parents[1] / 'bench/compile'
 sys.path.insert(0, str(BENCH))
-from errands import ERRANDS, RERUN  # noqa: E402
+from errands import ERRANDS, RERUN
 
 # For each errand: field -> binding kind the compiler must find, by the field paths `compile stop`
 # reports (body.KEY.KEY, header.NAME, query.NAME). Every errand's writes must compile.
@@ -235,12 +235,26 @@ class RunTests(CompileCase):
         self.assertEqual(self.shop.get('/__ledger'), [])
         self.assertEqual([e for e in self.shop.get('/__log') if e['method'] == 'POST'], [])
 
+    def test_a_run_that_wrote_is_never_sent_again(self):
+        """A step fails after an earlier write was accepted: the run stops with exit 4, and neither a
+        retry nor a heal sends that write a second time."""
+        self.shop.get('/__reset', 'POST')
+        self.record('e1')
+        self.shop.get('/__reset', 'POST')
+        self.shop.get('/__break?path=/api/claim/details', 'POST')
+        values, _ = RERUN['e1']
+        r = self.data('run', 'shop', 'e1', '--params', json.dumps(values), '--commit', code=4)
+        self.assertSays(r, 'details')
+        starts = [e for e in self.shop.get('/__log') if e['method'] == 'POST' and e['path'] == '/api/claim/start']
+        self.assertEqual(len(starts), 1, 'the accepted write was sent again')
+        self.assertEqual(self.shop.get('/__ledger'), [])
+
     def test_unknown(self):
         self.assertSays(self.data('run', 'shop', 'nope', code=64), 'nope')
 
 
 class HealTests(CompileCase):
-    """Deopt (docs/compile/SPEC.md, "Heal"): the site redeploys and P1's hidden token is renamed while its
+    """Deopt: the site redeploys and P1's hidden token is renamed while its
     page looks the same. A --commit run that fails before any write is sent replays the browser commands
     it was recorded from, with the new params, in a tab of its own; that replay is recorded and compiled
     again, so the next run is compiled and fast."""
@@ -331,7 +345,7 @@ class HealTests(CompileCase):
 
 
 class McpProgramTests(CompileCase):
-    """Every compiled program is an MCP tool (docs/compile/SPEC.md, "MCP tools per program"): named
+    """Every compiled program is an MCP tool: named
     SITE_NAME, typed params plus commit, and a tools/call of it is `run` with those arguments."""
 
     def session(self):
@@ -378,7 +392,7 @@ class McpProgramTests(CompileCase):
 
 
 class LearnTests(CompileCase):
-    """An agent's own session, as the agent arm recorded one (docs/compile/LEDGER.md, "The learn arm"):
+    """An agent's own session, as the agent arm recorded one:
     a detour and a refused first try, then the errand, with the price typed as 459.00. The program must
     take the price as a param and leave the refused try out."""
 

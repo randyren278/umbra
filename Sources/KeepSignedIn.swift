@@ -101,7 +101,7 @@ func keep(_ names: [String], _ on: Bool, file: URL) -> Result<[Site], UmbraError
                                    + "(`umbra sign-in <login URL> --save NAME` adds one)"))
     }
     do {
-        return try withSitesFileLock(file) { file in
+        return try withFileLock(file) { file in
             let named = try resolveSites(names, file: file).get()
             let before = try readSites(file).filter { site in named.contains(where: site.matches) }  // in file order, once each
             var chosen = before
@@ -212,10 +212,9 @@ func visitAll(_ chosen: [Site], scheduled: Bool = false, reply: @escaping Reply)
             continue
         }
         group.enter()
-        var finished = false
+        let race = Race()
         let end = { (result: Signed) in
-            guard !finished else { return }
-            finished = true
+            guard race.win() else { return }
             found[site.name] = result
             group.leave()
         }

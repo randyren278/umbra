@@ -36,7 +36,7 @@ private final class Inspector {
     var connections = 0
     var clients: [ObjectIdentifier: NWConnection] = [:]
     var timeouts: [ObjectIdentifier: DispatchSourceTimer] = [:]
-    var started = false
+    let started = Race()
 
     init(_ engine: Engine) throws {
         self.engine = engine
@@ -48,11 +48,10 @@ private final class Inspector {
     func start(_ reply: @escaping Reply) {
         listener.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
-            if case .ready = state, !self.started {
-                self.started = true
+            if case .ready = state, self.started.win() {
                 let url = "http://127.0.0.1:\(self.listener.port!.rawValue)/#\(self.token)"
                 reply(.success(["url": url, "text": url, "capture": "on demand", "loopback": true]))
-            } else if case .failed = state, !self.started { reply(.failure(UmbraError(1, "cannot start local inspector"))) }
+            } else if case .failed = state, !self.started.won { reply(.failure(UmbraError(1, "cannot start local inspector"))) }
         }
         listener.newConnectionHandler = { [weak self] connection in
             guard let self else { connection.cancel(); return }
@@ -60,10 +59,10 @@ private final class Inspector {
             self.connections += 1
             let id = ObjectIdentifier(connection)
             self.clients[id] = connection
-            var closed = false
+            let race = Race()
             connection.stateUpdateHandler = { [weak self, weak connection] state in
-                if case .cancelled = state, !closed {
-                    closed = true; self?.connections -= 1; self?.clients[id] = nil
+                if case .cancelled = state, race.win() {
+                    self?.connections -= 1; self?.clients[id] = nil
                     let timeout = self?.timeouts.removeValue(forKey: id)
                     timeout?.setEventHandler {}; timeout?.cancel()
                     connection?.stateUpdateHandler = nil

@@ -117,7 +117,6 @@ let observeJS = #"""
 })();
 """#
 
-/// What the capture lane keeps for each tab.
 final class Observed {
     var console: [[String: Any]] = []  // the current page's last 500 messages
     var network: [[String: Any]] = []  // the current page's last 1000 requests

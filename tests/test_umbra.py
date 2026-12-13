@@ -15,6 +15,7 @@ UMBRA_TEST_GUI=1 shows them for real, taking focus, and checks what only a real 
 """
 import atexit
 import datetime
+import getpass
 import hashlib
 import json
 import os
@@ -32,7 +33,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ in tests/
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from server import CANARY, Server, free_port  # noqa: E402
+from server import CANARY, Server, free_port
 
 REPO = Path(__file__).resolve().parent.parent
 UMBRA = os.environ.get('UMBRA') or str(REPO / 'build/Umbra.app/Contents/MacOS/umbra')
@@ -132,9 +133,13 @@ def owner():
 
 
 def scan(name, final=False):
-    """New lines of the profile's logs that show a crash, a broken invariant or a cookie value. Until
-    the final scan a daemon may be mid-line, so only whole lines are taken."""
+    """New lines of the profile's logs that show a crash, a broken invariant or a cookie value, and any
+    other file of the profile that holds a cookie value. Until the final scan a daemon may be mid-line,
+    so only whole log lines are taken."""
     found = []
+    for path in sorted(LOCKS.glob(f'*-{name}.*')):
+        if path.is_file() and path.suffix not in ('.log', '.lock', '.sock') and CANARY.encode() in path.read_bytes():
+            found.append(f'{path.name}: a cookie value was written')
     for log in sorted(LOCKS.glob(f'*-{name}.log')):
         if not log.is_file():  # a test may put a directory there to make the daemon's spawn fail
             continue
@@ -241,7 +246,7 @@ class Result:
         self.err = err.decode(errors='replace')
         self.elapsed = elapsed
         if CANARY.encode() in out or CANARY in self.err:
-            raise AssertionError('umbra printed a cookie value (AGENTS.md safety rule 6)')
+            raise AssertionError('umbra printed a cookie value')
 
     @property
     def text(self):
@@ -1090,11 +1095,12 @@ class LockTests(UmbraCase):
 
 
 def window_server():
+    # Over ssh the session is Background, yet the windows of the user at the screen are reachable.
     try:
-        return subprocess.run(['launchctl', 'managername'], capture_output=True, text=True,
-                              timeout=5).stdout.strip() == 'Aqua'
+        session = subprocess.run(['launchctl', 'managername'], capture_output=True, text=True, timeout=5).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return False
+    return session == 'Aqua' or session == 'Background' and Path('/dev/console').owner() == getpass.getuser()
 
 
 class SignInTests(UmbraCase):
@@ -1187,7 +1193,7 @@ class SignInTests(UmbraCase):
 class KeepSignedInTests(UmbraCase):
     """`umbra keep-signed-in`: visits the sites marked keepSignedIn and reports whether each is still
     signed in; naming sites marks them and installs the launch agent that runs it every 10 minutes.
-    Agents are written to a temporary UMBRA_AGENTS under this profile's own label, and booted out
+    Agents are written to a scratch UMBRA_AGENTS under this profile's own label, and booted out
     after each test and again when the suite exits."""
 
     SIGNED_OUT = '{0}: signed out; `umbra sign-in {0}` signs in again'

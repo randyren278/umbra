@@ -13,11 +13,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from errands import ERRANDS, EXPECTED, RERUN  # noqa: E402
+from errands import ERRANDS, EXPECTED, RERUN
 
 UMBRA = os.environ.get('UMBRA') or str(HERE.parents[1] / 'build/Umbra.app/Contents/MacOS/umbra')
 if os.environ.get('UMBRA_PROFILE', 'default') == 'default':
-    sys.exit('set UMBRA_PROFILE to a throwaway profile: the default one is the owner\'s (AGENTS.md rule 1)')
+    sys.exit('set UMBRA_PROFILE to a throwaway profile: the default one is the owner\'s real signed-in store')
 
 
 def start_site():

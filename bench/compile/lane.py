@@ -1,5 +1,5 @@
 """A throwaway Umbra profile and the fixture site, for the compile harness: everything they make is
-deleted on exit (AGENTS.md rule 1). `with Lane() as lane: lane.umbra('open', lane.base + '/p1/profile')`."""
+deleted on exit, so the owner's default profile is never touched. `with Lane() as lane: lane.umbra('open', lane.base + '/p1/profile')`."""
 import fcntl
 import hashlib, json, os, secrets, shutil, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path

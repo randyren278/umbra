@@ -261,6 +261,7 @@ def p4_api(h):
 
 
 NONCE = ['/api/nonce']  # /__evolve moves it, and the vote page's script with it
+BROKEN = set()  # /__break?path=P: P refuses every request until /__reset
 
 
 @add('/api/nonce')
@@ -480,6 +481,8 @@ def claim_details(h):
     if s is None:
         return
     body = body_json(h)
+    if '/api/claim/details' in BROKEN:
+        return refuse(h, 'broken by /__break')
     entry = wz_step(s, body.get('wizard'), 'cdetails')
     price = body.get('competitor_price')
     if entry is None or not isinstance(price, (int, float)) or isinstance(price, bool):
@@ -518,6 +521,13 @@ def log(h):
 def reset(h):
     LEDGER.clear()
     LOG.clear()
+    BROKEN.clear()
+    h.reply(200, '{"ok": true}', 'application/json')
+
+
+@add('/__break')
+def broken(h):
+    BROKEN.add(h.req.query.get('path', ''))
     h.reply(200, '{"ok": true}', 'application/json')
 
 

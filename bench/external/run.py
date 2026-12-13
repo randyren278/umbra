@@ -116,9 +116,6 @@ class UmbraPage:
         body = f'return ({script})();' if script.lstrip().startswith('() =>') else script
         return self.call('eval', script=body).get('value')
 
-    def wait_for_function(self, script):
-        self.call('wait', js=f'({script})()', timeout=5)
-
     @property
     def url(self):
         return self.call('info')['url']

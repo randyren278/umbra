@@ -23,7 +23,7 @@ sys.dont_write_bytecode = True
 BENCH = Path(__file__).resolve().parent
 REPO = BENCH.parent
 sys.path.insert(0, str(BENCH / 'site'))
-import server as site  # noqa: E402
+import server as site
 
 TASKS = {task['id']: task for task in json.loads((BENCH / 'tasks.json').read_text())['tasks']}
 WORDS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen ' \

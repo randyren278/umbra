@@ -54,7 +54,7 @@ DEFAULT_SETTINGS = {'display_name': 'Alex Rivera', 'bio': 'Operations lead at No
 EMAIL = re.compile(r'[^\s@]+@[^\s@]+\.[^\s@]{2,}')
 
 
-# ---------------------------------------------------------------- data (pure functions of the seed)
+# Data: pure functions of the seed
 
 def make_orders(seed=SEED):
     r = random.Random(seed)
@@ -117,7 +117,7 @@ def money(value):
     return '${:,.2f}'.format(value)
 
 
-# ---------------------------------------------------------------- images (PNG, generated in memory)
+# Images: PNG, generated in memory
 
 def png(width, height, rows, color_type):
     def chunk(kind, data):
@@ -169,7 +169,7 @@ def captcha_image(code):
     return png(width, height, [bytes(row) for row in canvas], 0)
 
 
-# ---------------------------------------------------------------- state
+# State
 
 class State:
     def __init__(self):
@@ -201,7 +201,7 @@ class State:
 STATE = State()
 
 
-# ---------------------------------------------------------------- page chrome
+# Page chrome
 
 CSS = """
 :root{--bg:#f5f6f8;--panel:#fff;--ink:#161a22;--muted:#5d6472;--line:#e3e6eb;--accent:#2563eb;--danger:#c42b2b;--radius:10px}
@@ -312,7 +312,7 @@ def app_page(path, title, content, script=''):
     return document(title, body, script, settings['theme_color'])
 
 
-# ---------------------------------------------------------------- pages
+# Pages
 
 LOGIN = """<div class="auth"><div class="auth-card">
 <div class="brand"><span class="mark">N</span>Northwind Ops</div>
@@ -692,7 +692,7 @@ HEAVY = """<header class="top"><span class="brand"><span class="mark">N</span>No
 <main><h1>Catalog</h1><p class="sub">200 products with photos.</p><div class="grid">{{figures}}</div></main>"""
 
 
-# ---------------------------------------------------------------- server
+# Server
 
 def session_cookie(name, value, max_age=None, http_only=True):
     parts = [f'{name}={value}', 'Path=/', 'SameSite=Lax']

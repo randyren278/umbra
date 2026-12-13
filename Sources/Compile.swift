@@ -1,4 +1,4 @@
-// Compile the web (docs/compile/SPEC.md): `compile start SITE` records a tab's own requests,
+// Compile the web: `compile start SITE` records a tab's own requests,
 // `compile stop NAME` compiles what was recorded with compileProgram (CompileJS.swift) and saves the
 // program, and `programs` lists or forgets saved ones. The recording lives in daemon memory only and
 // dies with the tab or `compile stop`; the store holds programs, bindings without values, never a
@@ -360,7 +360,7 @@ func replaySteps(_ engine: Engine, _ tab: Tab, _ steps: [[String: Any]], _ param
     }
 }
 
-/// Heal (docs/compile/SPEC.md): the compiled run failed before it sent a write, so the browser still knows
+/// Heal: the compiled run failed before it sent a write, so the browser still knows
 /// the errand. Its recording is replayed in a tab of its own, recorded again, and compiled under the same
 /// name; `finish` gets the new program's summary, or the replay's own failure.
 func heal(_ engine: Engine, _ site: String, _ name: String, _ replay: [[String: Any]], _ params: [String: Any],

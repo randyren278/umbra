@@ -178,12 +178,27 @@ func directed() {
     precondition(kept?.held == false)
     kept?.release()
 
+    invariant(true, "a contract that holds")
+    precondition(invariantViolations == 0, "a contract that holds was counted as broken")
     var replies: [Int] = []
     let once = Once("fixture replied twice") { replies.append($0) }
     once.call(1)
     precondition(invariantViolations == 0)
     once.call(2)
     precondition(replies == [1] && invariantViolations == 1, "\(replies) \(invariantViolations)")
+
+    // A Race's later calls are expected: the first wins, the rest lose without a report, even from inside the winner.
+    let race = Race()
+    precondition(!race.won)
+    var wins: [Int] = []
+    func finish(_ n: Int) {
+        guard race.win() else { return }
+        precondition(race.won)
+        wins.append(n)
+        finish(n + 1)
+    }
+    finish(1); finish(2)
+    precondition(wins == [1] && race.won && invariantViolations == 1, "\(wins) \(invariantViolations)")
 }
 
 @main

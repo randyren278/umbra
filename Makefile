@@ -22,7 +22,7 @@ JOBS ?= $(shell sysctl -n hw.ncpu)
 OPT ?= -O
 RELEASE := build-release
 
-.PHONY: build dev install uninstall test check icon release clean help
+.PHONY: build dev install uninstall test check mutate icon release clean help
 
 build: $(SIGNED)
 
@@ -55,7 +55,7 @@ $(APP)/Contents/Resources/Assets.car: assets/Assets.car
 	mkdir -p $(@D)
 	cp $< $@
 
-# The agent skill ships inside the app, so an install or update brings the matching SKILL.md.
+# The agent skill ships inside the app, so an install or update brings the matching skill.
 $(SKILL): $(shell find skill -type f)
 	rm -rf $@
 	ditto skill $@
@@ -70,6 +70,12 @@ $(SIGNED): $(BIN) $(APP)/Contents/Info.plist $(APP)/Contents/Resources/AppIcon.i
 
 # Copies beside the installed app, then swaps it in by rename so a running job never sees half an app.
 # The old app stops its daemon just before the swap, so the next command starts one from the new build.
+# Live jobs run the installed app, so an agent's shell (Claude Code, Codex, a Qwen lane) never replaces it.
+ifneq ($(filter install uninstall,$(MAKECMDGOALS)),)
+ifneq ($(QWEN_LANE_ROOT)$(CLAUDECODE)$(AI_AGENT),)
+$(error make $(filter install uninstall,$(MAKECMDGOALS)) is the owner's; an agent runs make build and build/Umbra.app/Contents/MacOS/umbra)
+endif
+endif
 install: build
 	mkdir -p "$(APPDIR)" "$(BINDIR)"
 	rm -rf "$(INSTALLED).new" "$(INSTALLED).old"
@@ -100,6 +106,8 @@ check:
 		$(wildcard Sources/*.swift) >$(BUILD)/check/ast.txt 2>&1 \
 		|| { grep -E -A4 '^[^ (].*\.swift:[0-9]+:[0-9]+: (error|warning)' $(BUILD)/check/ast.txt; exit 1 } && printf '%-36s %5.1fs\n' 'swiftc -warnings-as-errors' $$SECONDS
 	@typeset -F SECONDS; python3 scripts/lint.py --ast $(BUILD)/check/ast.txt && printf '%-36s %5.1fs\n' 'scripts/lint.py' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/lint.py --prose && printf '%-36s %5.1fs\n' 'scripts/lint.py --prose' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/lint.py --safety && printf '%-36s %5.1fs\n' 'scripts/lint.py --safety' $$SECONDS
 	@typeset -F SECONDS; python3 scripts/deps.py $(BUILD)/check/ast.txt scripts/deps.txt && printf '%-36s %5.1fs\n' 'scripts/deps.py' $$SECONDS
 	@typeset -F SECONDS; python3 scripts/lint.py --format && printf '%-36s %5.1fs\n' 'swift-format ratchet' $$SECONDS
 	@typeset -F SECONDS; xcrun swiftc -typecheck -swift-version 5 -warnings-as-errors -target $(shell uname -m)-apple-macos$(MINOS) sdk/swift/Umbra.swift \
@@ -108,11 +116,17 @@ check:
 	@typeset -F SECONDS; node --no-warnings -e "require('node:module').stripTypeScriptTypes(require('node:fs').readFileSync('sdk/typescript/umbra.ts', 'utf8'))" \
 		&& printf '%-36s %5.1fs\n' 'sdk/typescript syntax' $$SECONDS
 	@typeset -F SECONDS; python3 scripts/pycheck.py && printf '%-36s %5.1fs\n' 'scripts/pycheck.py' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/dead.py && printf '%-36s %5.1fs\n' 'scripts/dead.py' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/verify.py && printf '%-36s %5.1fs\n' 'scripts/verify.py' $$SECONDS
 	@typeset -F SECONDS; for f in tests/*.sh scripts/*.sh; do zsh -n $$f || exit 1; done && sh -n install.sh && printf '%-36s %5.1fs\n' 'zsh -n, sh -n' $$SECONDS
 
 # Tests the build output, never the installed app.
 test: build
 	UMBRA=$(abspath $(BIN)) tests/run.sh
+
+# Each mutant of each file in tests/mutants.json against that file's tests; slow, a build per mutant.
+mutate:
+	python3 tests/mutate.py --gate tests/mutants.json
 
 icon:
 	python3 assets/build.py
@@ -144,6 +158,7 @@ help:
 	@echo 'make dev        the same unoptimized into build-dev/, in seconds, for trying a change'
 	@echo 'make check      the static gate before tests: warnings, lint and dependency rules, SDKs, Python, shell'
 	@echo 'make test       run tests/run.sh against $(APP)'
+	@echo 'make mutate     the mutation gate: no test-surviving mutant of tests/mutants.json files goes unlisted'
 	@echo 'make install    copy the app to $(APPDIR) and link umbra into $(BINDIR)'
 	@echo 'make uninstall  remove that app and link (cookie stores are kept)'
 	@echo 'make release    build $(RELEASE)/Umbra.app universal and write $(ZIP) and $(ZIP).sha256'

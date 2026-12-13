@@ -8,7 +8,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / 'tests'))
-from server import CANARY  # noqa: E402  site.py runs in its own process, so it has its own CANARY
+from server import CANARY  # site.py runs in its own process, so it has its own CANARY
 
 site = None
 BASE = None

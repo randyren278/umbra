@@ -65,10 +65,12 @@ enum Updates {
     }
 
     static func save(_ change: (inout [String: Any]) -> Void) {
-        var value = state()
-        change(&value)
-        guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys]) else { return }
-        try? data.write(to: file, options: .atomic)
+        try? withFileLock(file) { file in
+            var value = state()
+            change(&value)
+            guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys]) else { return }
+            try data.write(to: file, options: .atomic)
+        }
     }
 
     static var auto: Bool { state()["auto"] as? Bool == true }

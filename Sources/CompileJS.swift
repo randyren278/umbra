@@ -1,4 +1,4 @@
-// The compiler of docs/compile/SPEC.md: capture in, program out. Pure JavaScript with no DOM, so the
+// The compiler: capture in, program out. Pure JavaScript with no DOM, so the
 // daemon runs it in the isolated world and bench/compile/test_compiler.mjs runs the same text in node.
 let compileJS = #"""
 function compileProgram(capture) {

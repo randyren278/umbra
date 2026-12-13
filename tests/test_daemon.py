@@ -1,6 +1,6 @@
 """End-to-end tests for Umbra's daemon and session commands, against 127.0.0.1 servers.
 
-Black-box: only the CLI, the files AGENTS.md documents, the process list and the window server.
+Black-box: only the CLI, the files Umbra writes, the process list and the window server.
 Every daemon runs under a throwaway profile and is stopped when its test ends. After every
 session command the daemon's on-screen windows must be fully transparent and off every display,
 and the daemon must not have become the frontmost app. The one-shot suites (read, fetch,
@@ -23,8 +23,8 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import test_umbra as base  # noqa: E402
-from server import Server  # noqa: E402
+import test_umbra as base
+from server import Server
 
 lister = None  # tests/windows.swift, compiled and started on first use
 
@@ -132,7 +132,8 @@ class Guarded:
 
     def tearDown(self):
         # Stopped in the background: the next test has its own profile, and cleanup waits for all.
-        base.spawn('stop', profile=self.profile)
+        # Draining it closes its pipes, which the open-file limit (256 over ssh) would otherwise run out of.
+        threading.Thread(target=base.spawn('stop', profile=self.profile).communicate, daemon=True).start()
         super().tearDown()
 
     def umbra(self, *args, guard=True, settle=0, **kwargs):
