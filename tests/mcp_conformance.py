@@ -168,7 +168,7 @@ def cleanup():
 
 def tearDownModule():
     left = cleanup()
-    assert not LEAKS, f'umbra mcp sent a cookie value on {sorted(set(LEAKS))} (AGENTS.md safety rule 6)'
+    assert not LEAKS, f'umbra mcp sent a cookie value on {sorted(set(LEAKS))}'
     assert not left, f'cleanup left {left}'
     assert not daemons(), 'a daemon for the suite\'s profiles is still alive'
 
@@ -437,7 +437,7 @@ class Calls(unittest.TestCase):
             if tool in self.tools:
                 self.server.call(tool, args)
         time.sleep(0.2)  # the reader thread takes the last answer's line
-        self.assertEqual(LEAKS, [], 'a tool sent a cookie value (AGENTS.md safety rule 6)')
+        self.assertEqual(LEAKS, [], 'a tool sent a cookie value')
 
     def test_open_then_eval_share_the_tab_with_the_cli(self):
         result = self.open_page()

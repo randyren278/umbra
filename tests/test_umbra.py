@@ -246,7 +246,7 @@ class Result:
         self.err = err.decode(errors='replace')
         self.elapsed = elapsed
         if CANARY.encode() in out or CANARY in self.err:
-            raise AssertionError('umbra printed a cookie value (AGENTS.md safety rule 6)')
+            raise AssertionError('umbra printed a cookie value')
 
     @property
     def text(self):

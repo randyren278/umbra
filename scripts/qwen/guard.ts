@@ -11,7 +11,7 @@ const HOME = homedir();
 const WRITE = (process.env.QWEN_LANE_WRITE ?? "").split("\n").filter(Boolean).map((p) => new RegExp(p));
 
 const refuse: [RegExp, string][] = [
-  [/\bmake\b[^\n;&|]*\binstall\b/, "never run make install (AGENTS.md rule 2)"],
+  [/\bmake\b[^\n;&|]*\binstall\b/, "never run make install: live jobs run the installed app"],
   [/osascript|\bSafari\b|AppleScript/i, "no Safari, AppleScript or osascript (rule 3)"],
   [/\bgit\s+(commit|push|reset|checkout|switch|stash|rebase|merge|branch|worktree|clean)\b/, "the orchestrator handles git; only git status, diff, log and show are yours"],
   [/\blaunchctl\b/, "no launchctl: the tests manage launch agents with UMBRA_AGENTS"],

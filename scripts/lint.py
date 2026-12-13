@@ -553,7 +553,7 @@ FORMAT_RULES = ('NeverForceUnwrap', 'NeverUseForceTry', 'NeverUseImplicitlyUnwra
 SAFETY = {
     'apple-script': (re.compile(r'osascript|NSAppleScript|OSAScript|\bopen\b.*-a\W+Safari|com\.apple\.Safari', re.I),
                      ('Sources/', 'scripts/', 'tests/', 'bench/', 'sdk/', 'plugins/', 'Makefile', 'install.sh'),
-                     'Umbra never drives Safari or AppleScript, and neither do its tests and tools (AGENTS.md rule 3)'),
+                     'Umbra never drives Safari or AppleScript, and neither do its tests and tools: they would act in the owner\'s own browser'),
     'installed-umbra': (re.compile(r'\.local/bin/umbra|Applications/Umbra\.app'), ('tests/', 'bench/'),
                         'live jobs run the installed app on the default profile; run the build (REPO / build/...) under a throwaway profile'),
 }
