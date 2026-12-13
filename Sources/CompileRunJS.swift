@@ -1,4 +1,4 @@
-// The runtime of docs/compile/SPEC.md: `run SITE NAME` executes a compiled program (CompileJS.swift's
+// The runtime: `run SITE NAME` executes a compiled program (CompileJS.swift's
 // output) in the isolated world of a scratch tab on the site's origin, so every fetch, cookie read,
 // DOM parse and crypto call is the page's own and stays same-origin. Plain JavaScript, like compileJS.
 let runJS = #"""

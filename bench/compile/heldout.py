@@ -1,7 +1,6 @@
 """The compiler against a shop it has never seen: `bench/compile_heldout/`, written by the local model
-blind (the sandbox hid the compiler, its tests, the other fixture and the git history; T12 in
-docs/compile/LEDGER.md). Each errand is recorded once, compiled, then run in a fresh daemon with other
-values, and classified:
+blind (the sandbox hid the compiler, its tests, the other fixture and the git history). Each errand is
+recorded once, compiled, then run in a fresh daemon with other values, and classified:
 
   scored        the ledger holds exactly the expected entry, and no page was loaded
   refused       compile stop declined it, saying why (safe)
