@@ -432,10 +432,12 @@ LINK = re.compile(r'\]\(([^)\s#?]+)[^)]*\)')
 
 
 def dead_references(root, names):
-    """A deleted file takes its references with it: Markdown links, and repo paths quoted in shipped code
-    and text (tests build their own fixture paths; .gitignore and .jsonl name outputs, not files)."""
+    """A deleted file takes its references with it: Markdown links, repo paths in shipped
+    code and text, and in prose an all-caps doc name no file has any more (tests build their own fixture paths; .gitignore and .jsonl name outputs, not files)."""
     tops = sorted({n.split('/')[0] for n in names if '/' in n})
     quoted = re.compile(r'(?<![\w./~$-])((?:' + '|'.join(map(re.escape, tops)) + r')/[\w./-]*\w\.(?:md|txt|svg|png|json))')
+    capital = re.compile(r'(?<![\w./~$-])([A-Z][A-Z0-9_-]*\.md)\b')
+    basenames = {Path(n).name for n in names}
     for name in names:
         path = root / name
         markdown = path.suffix.lower() == '.md'
@@ -446,7 +448,8 @@ def dead_references(root, names):
         except UnicodeDecodeError:
             continue
         for i, line in enumerate(text.split('\n'), 1):
-            for target in (LINK if markdown else quoted).findall(line):
+            bare = [t for t in capital.findall(line) if t not in basenames] if markdown else []
+            for target in (LINK.findall(line) if markdown else []) + quoted.findall(line) + bare:
                 if re.match(r'[a-z]+:', target) or target.startswith(('/', '~', '$')):
                     continue
                 if not (path.parent / target).exists() and not (root / target).exists():

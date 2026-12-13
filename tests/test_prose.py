@@ -110,18 +110,19 @@ class AssetTests(unittest.TestCase):
 
 
 class DeadReferenceTests(unittest.TestCase):
-    """A file that is deleted takes its links with it: a Markdown link or a quoted repo path to a file
-    that isn't there fails."""
+    """A file that is deleted takes its links with it: a Markdown link, a quoted repo path, or in prose
+    an all-caps doc name, to a file that isn't there fails."""
 
     def test_links_and_paths_to_missing_files(self):
         files = {
             'README.md': '# Umbra\n[guide](docs/guide.md) [gone](docs/gone.md) BAD\n[site](https://example.com) [top](#top)\n',
             'docs/guide.md': '# Guide\n[back](../README.md) [sibling](missing.md) BAD\n',
+            'docs/plan.md': 'Read ROADMAP.md first. BAD\nThe README.md and docs/guide.md say how.\nSee docs/gone.md too. BAD\n',
             'Sources/MCP.swift': 'let a = "see docs/guide.md"\nlet b = "see docs/mcp.md"  // BAD\nlet c = "answer.txt"\n',
             'tests/test_x.py': "path = 'docs/fixture-only.md'\n",
             '.gitignore': 'docs/out.json\n',
         }
-        repo = Repo(files, allow=['README.md', 'docs/guide.md'])
+        repo = Repo(files, allow=['README.md', 'docs/guide.md', 'docs/plan.md'])
         self.addCleanup(repo.close)
         code, out = repo.lint()
         self.assertEqual(code, 1, out)

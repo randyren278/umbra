@@ -1,7 +1,6 @@
 # Working on Umbra (for agents and people)
 
 Umbra is a headless browser built for agents: native WebKit on macOS, invisible, signed in.
-Read ROADMAP.md for the goal and the acceptance checks.
 
 ## Safety rules (never break these)
 
@@ -14,7 +13,7 @@ Read ROADMAP.md for the goal and the acceptance checks.
 2. **Never run `make install`**, and never touch `~/Applications/Umbra.app` or `~/.local/bin/umbra`; live jobs run them. Build with `make build` and run `build/Umbra.app/Contents/MacOS/umbra`.
 3. **Never use Safari, AppleScript or osascript.** Tests visit only 127.0.0.1 servers. A real public site is allowed only for a manual check (example.com).
 4. **Stop the daemons you start**: `UMBRA_PROFILE=… umbra stop`. An idle daemon exits after `UMBRA_IDLE` seconds (default 900); tests should set `UMBRA_IDLE=60`.
-5. Stay inside the files your lane owns (ROADMAP.md, Workstreams). Don't git commit or push; the lead integrates.
+5. Stay inside the files your lane owns (`scripts/lane.sh NAME COMMIT --owns PATHS`). Don't git commit or push; the lead integrates.
 6. Never print, log or return cookie values.
 
 ## Architecture in one screen
