@@ -505,7 +505,7 @@ func doctorFindings() {
     for (code, status, want) in [(NSURLErrorCannotFindHost, nil, "page-network"), (NSURLErrorCannotConnectToHost, nil, "page-network"),
                                  (NSURLErrorNotConnectedToInternet, nil, "page-network"), (NSURLErrorTimedOut, nil, "page-network"),
                                  (NSURLErrorSecureConnectionFailed, nil, "page-network"), (NSURLErrorBadURL, nil, "bad-link"),
-                                 (NSURLErrorUnsupportedURL, nil, "bad-link"), (nil, 404, "bad-link"), (nil, 410, "bad-link"),
+                                 (NSURLErrorUnsupportedURL, nil, "bad-link"), (nil, 400, "bad-link"), (nil, 404, "bad-link"), (nil, 410, "bad-link"), (nil, 499, "bad-link"),
                                  (nil, 399, ""), (nil, 200, ""), (nil, 500, "page-network"), (nil, 503, "page-network")] as [(Int?, Int?, String)] {
         var seen = healthy()
         seen.page = CheckupPage(url: "http://127.0.0.1:9/", error: code.map { NSError(domain: NSURLErrorDomain, code: $0) }, status: status)
@@ -580,6 +580,11 @@ func doctorRedacts() {
         check(redact(line) == line, "redact keeps a line with no secret", "\(line) -> \(redact(line))")
     }
     check(redact("https://shop.test/a/b?x=1") == "https://shop.test/a/b", "a URL keeps its path", redact("https://shop.test/a/b?x=1"))
+    for (line, want) in [("id=SECRETd, next", "id=<redacted>, next"), ("a=SECRETe; b=SECRETf", "a=<redacted>; b=<redacted>"),
+                         ("x-token=SECRETg", "x-token=<redacted>"), ("trailing Bearer", "trailing Bearer"), ("ends with password:", "ends with password:"),
+                         ("two  spaces stay", "two  spaces stay")] {
+        check(redact(line) == want, "redact replaces only the secret", "\(line) -> \(redact(line))")
+    }
 }
 
 let properties: [(String, () -> Void)] = [
