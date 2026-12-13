@@ -1,7 +1,8 @@
 name: Mutation gate
 
-# make mutate builds and tests once per mutant, so it runs when a gated file or the tests that pin it
-# change, and weekly for drift in the code those tests rely on.
+# Each mutant costs a build and a test run. A pull request that touches a gated file or the tests that
+# pin it mutates only the lines it changed; the whole gate runs weekly, for drift in the code those tests
+# rely on, and on demand, dealt over four machines.
 on:
   pull_request:
     paths:
@@ -9,6 +10,7 @@ on:
       - Sources/Records.swift
       - tests/mutants.json
       - tests/mutate.py
+      - tests/test_mutate.py
       - tests/gate_unit.swift
       - tests/test_gate.py
       - tests/unit/**
@@ -28,9 +30,35 @@ env:
   XCODE: /Applications/Xcode_26.3.app
 
 jobs:
-  mutate:
+  changed:
+    if: github.event_name == 'pull_request'
     runs-on: macos-15
     timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Select Xcode
+        run: sudo xcode-select -s "$XCODE"
+
+      - run: python3 tests/mutate.py --gate tests/mutants.json --since "origin/$GITHUB_BASE_REF"
+        env:
+          UMBRA_IDLE: 60
+
+  # Only the whole gate can tell a listed survivor that no longer survives.
+  full:
+    if: github.event_name != 'pull_request'
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v7
 
@@ -41,6 +69,6 @@ jobs:
       - name: Select Xcode
         run: sudo xcode-select -s "$XCODE"
 
-      - run: make mutate
+      - run: python3 tests/mutate.py --gate tests/mutants.json --shard ${{ matrix.share }}/4
         env:
           UMBRA_IDLE: 60

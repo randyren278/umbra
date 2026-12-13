@@ -1,10 +1,10 @@
 {
  "Sources/Gate.swift": {
-  "test": "python3 tests/test_gate.py && python3 tests/test_units.py",
+  "test": "python3 tests/test_gate.py && python3 tests/test_units.py", "build": ["units"],
   "survivors": []
  },
  "Sources/Records.swift": {
-  "test": "python3 tests/test_units.py && python3 tests/test_records.py",
+  "test": "python3 tests/test_units.py && python3 tests/test_records.py", "build": ["app", "units"],
   "survivors": [
    {
     "line": "found = candidates.max { rank($0) < rank($1) }.map { ($0.0, $0.1) }",
@@ -24,7 +24,7 @@
   ]
  },
  "Sources/LoginPage.swift": {
-  "test": "python3 tests/test_units.py && python3 tests/test_login_page.py",
+  "test": "python3 tests/test_units.py && python3 tests/test_login_page.py", "build": ["app", "units"],
   "survivors": [
    {
     "line": "struct Found { var link: String, site: String? = nil, name: String? = nil, missed = false }",
@@ -84,7 +84,7 @@
   ]
  },
  "Sources/Problems.swift": {
-  "test": "python3 tests/test_units.py",
+  "test": "python3 tests/test_units.py", "build": ["units"],
   "survivors": [
    {
     "line": "return a == b ? (lhs.site ?? \"\") < (rhs.site ?? \"\") : a < b",
