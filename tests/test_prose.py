@@ -4,6 +4,8 @@ The README's numbers are what its measurement JSON draws: `python3 assets/doc_fi
 
     python3 tests/test_prose.py [-v]
 """
+import hashlib
+import json
 import re
 import shutil
 import subprocess
@@ -70,6 +72,41 @@ class ReadmeNumberTests(unittest.TestCase):
             with self.subTest(svg=name):
                 path = REPO / 'assets/docs' / name
                 self.assertTrue(path.exists() and path.read_text() == source, f'{name} is stale: run python3 assets/doc_figures.py')
+
+
+class AssetTests(unittest.TestCase):
+    def setUp(self):
+        sys.path.insert(0, str(REPO / 'assets'))
+        import build
+        self.build = build
+
+    def test_the_artwork_is_what_build_draws(self):
+        b = self.build
+        drawn = {'logo.svg': b.logo(), 'mark.svg': b.mark_svg(), 'icon.svg': b.icon(), 'banner.svg': b.banner(),
+                 'penumbra-header.svg': b.penumbra_header(), 'penumbra-header-dark.svg': b.penumbra_header(dark=True),
+                 **{f'AppIcon.icon/Assets/{name}': text for name, text in b.layers().items()}}
+        for name, source in drawn.items():
+            with self.subTest(asset=name):
+                self.assertEqual((REPO / 'assets' / name).read_text(), source, f'{name} is stale: run make icon')
+        receipt = json.loads((REPO / 'assets/AppIcon.json').read_text())
+        for key, data in [('source', b.icon().encode()), ('smallSource', b.icon(small=True).encode()),
+                          ('icns', (REPO / 'assets/AppIcon.icns').read_bytes()),
+                          ('layers', json.dumps([b.ICON_JSON, b.layers()], sort_keys=True).encode()),
+                          ('car', (REPO / 'assets/Assets.car').read_bytes())]:
+            with self.subTest(icon=key):
+                self.assertEqual(receipt[key], hashlib.sha256(data).hexdigest(), f'AppIcon {key} is stale: run make icon')
+
+    def test_every_asset_is_drawn_or_used(self):
+        """An asset nothing draws and nothing outside assets/ names is a leftover: delete it."""
+        tracked = subprocess.run(['git', 'ls-files'], cwd=REPO, capture_output=True, text=True, check=True).stdout.split()
+        made = {'logo.svg', 'mark.svg', 'icon.svg', 'banner.svg', 'penumbra-header.svg', 'penumbra-header-dark.svg',
+                'social-preview.png', 'AppIcon.icns', 'Assets.car', 'AppIcon.json', 'AppIcon.icon/icon.json',
+                *(f'AppIcon.icon/Assets/{name}' for name in self.build.layers())}
+        users = ''.join((REPO / t).read_text(errors='ignore') for t in tracked
+                        if not t.startswith('assets/') and (REPO / t).is_file() and (REPO / t).stat().st_size < 3_000_000)
+        left = [t for t in tracked if t.startswith('assets/') and not t.endswith('.py')
+                and t.removeprefix('assets/') not in made and Path(t).name not in users]
+        self.assertEqual(left, [])
 
 
 class DeadReferenceTests(unittest.TestCase):
