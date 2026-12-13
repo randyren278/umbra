@@ -338,6 +338,8 @@ func loginPageNames() {
         ("shop.test", ["", "Welcome to the best shop on the whole internet, really"], "shop"),
         ("acme.io", ["", ""], nil),
         ("acme.io", ["", "A title far too long to be anyone's name for a site"], nil),
+        ("acme.io", ["Twenty-four letters long", ""], "Twenty-four letters long"),
+        ("acme.io", ["Twenty-five letters long.", ""], nil),
     ]
     for (domain, texts, want) in cases {
         let got = LoginPage.name(domain, texts)
@@ -365,7 +367,8 @@ func siteFieldsHelped() {
 /// when a landed page is a sign-in wall. A case per boundary, so a flipped comparison changes an answer.
 func loginPageDecisions() {
     for (text, want) in [("example.com", true), ("Example.COM", true), ("localhost", true), ("127.0.0.1", true), ("example.co", true),
-                         ("example.c", false), ("example", false), ("example.c0", false), ("", false), ("a b", false)] {
+                         ("example.c", false), ("example", false), ("example.c0", false), ("", false), ("a b", false),
+                         ("https://intranet", false), ("https://example.c", false), ("https://example.c0", false)] {
         check(LoginPage.complete(text) == want, "complete names a whole host", "\(text): \(!want)")
     }
     for (text, used, want) in [("github", [String](), "https://github.com/"), ("bbc", ["https://news.example.org/", "https://bbc.co.uk/news"], "https://bbc.co.uk/news"),
@@ -403,6 +406,7 @@ func loginPageDecisions() {
                         ("https://www.shop.test/login", false), ("https://shop.test:8443/login", false), ("https://shop.test/logins", false)] {
         check(LoginPage.isLoginPage(shop, URL(string: url)!) == want, "isLoginPage: origin and path", url)
     }
+    check(!LoginPage.isLoginPage(Site(name: "x", domain: "x.test", login: ""), URL(string: "https://x.test/")!), "isLoginPage: no login page, no match", "")
     var checked = shop
     checked.cookie = "sid"
     let walls: [(Site, String, Bool, Bool, Bool)] = [
