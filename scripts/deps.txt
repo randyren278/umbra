@@ -35,6 +35,7 @@ MCP: Compile, OneShot, Registry, Routes, Server, Store, Update
 Notify: Gate, Sessions, Store
 Observe: Engine, Interact, Registry, Runtime
 OneShot: Gate, Store
+Problems: SignIn, Store, Update
 ProcessMetrics: Engine, Registry
 Recording: Capture, Engine, Gate, Registry, Runtime, Server
 Records:

@@ -58,7 +58,7 @@ func webLink(_ text: String) -> URL? {
         }
         guard let url = URL(string: "\(scheme)://\(word)"), let host = url.host,
               host.contains(".") || host.contains(":") || host == "localhost" else { return nil }
-        return url
+        return untracked(url)
     }
     let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
     if let word = words.first(where: { $0.contains("://") }) { return link(word) }
@@ -70,6 +70,20 @@ func webLink(_ text: String) -> URL? {
         return host == "localhost" || (labels.count == 4 && labels.allSatisfy { UInt8($0) != nil })
             || (host.contains(".") && top.count >= 2 && top.allSatisfy(\.isLetter))
     }
+}
+
+/// The tracking parameters a pasted link doesn't need: utm_* in any case, and the ad-click ids.
+private func tracked(_ name: String) -> Bool {
+    name.hasPrefix("utm_") || ["fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid", "yclid", "_ga", "_gl"].contains(name)
+}
+
+/// The link less its tracking parameters, every other one kept in order; the query goes when none is left.
+private func untracked(_ url: URL) -> URL? {
+    guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), let items = parts.percentEncodedQueryItems else { return url }
+    let kept = items.filter { !tracked($0.name.lowercased()) }
+    guard kept.count != items.count else { return url }
+    parts.percentEncodedQueryItems = kept.isEmpty ? nil : kept
+    return parts.url ?? url
 }
 
 /// Sites by name from the sites file, read again (it may have changed since the daemon started),

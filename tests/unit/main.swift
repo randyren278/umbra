@@ -499,7 +499,7 @@ func doctorFindings() {
     check(codes(seen) == ["wrong-copy"], "two different copies on PATH is wrong-copy", "\(codes(seen))")
     seen = healthy(); seen.copies.append(Copy(path: "/bin/b/umbra", target: "/Apps/Umbra.app/Contents/MacOS/umbra"))
     check(codes(seen).isEmpty, "two links to one copy are one copy", "\(codes(seen))")
-    seen = healthy(); seen.apps.append("/Users/x/Applications/Umbra.app")
+    seen = healthy(); seen.apps.append("/Volumes/x/Umbra.app")
     check(codes(seen) == ["wrong-copy"], "two installed apps is wrong-copy", "\(codes(seen))")
 
     for (code, status, want) in [(NSURLErrorCannotFindHost, nil, "page-network"), (NSURLErrorCannotConnectToHost, nil, "page-network"),
