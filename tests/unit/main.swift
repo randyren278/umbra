@@ -361,6 +361,62 @@ func siteFieldsHelped() {
     check(siteFields.allSatisfy { !$0.help.isEmpty && !$0.help.hasSuffix(".") }, "a field's help is one clause", "\(siteFields)")
 }
 
+/// Each decision LoginPage makes without a page: what typed text names, which link is the sign-in, and
+/// when a landed page is a sign-in wall. A case per boundary, so a flipped comparison changes an answer.
+func loginPageDecisions() {
+    for (text, want) in [("example.com", true), ("Example.COM", true), ("localhost", true), ("127.0.0.1", true), ("example.co", true),
+                         ("example.c", false), ("example", false), ("example.c0", false), ("", false), ("a b", false)] {
+        check(LoginPage.complete(text) == want, "complete names a whole host", "\(text): \(!want)")
+    }
+    for (text, used, want) in [("github", [String](), "https://github.com/"), ("bbc", ["https://news.example.org/", "https://bbc.co.uk/news"], "https://bbc.co.uk/news"),
+                               ("bbc", ["https://www.bbc.co.uk/"], "https://bbc.com/"), ("example.com/login", [], "https://example.com/login")] {
+        let got = LoginPage.address(text, used: used)?.absoluteString
+        check(got == want, "address reads a bare name as a used site or its .com", "\(text): \(got ?? "nil")")
+    }
+    let shop = Site(name: "shop", domain: "shop.test", login: "https://shop.test/login")
+    let base = URL(string: "https://shop.test/")!
+    let pages: [(String, String?)] = [
+        (#"<a href="/account">Sign in</a>"#, "https://shop.test/account"),
+        (#"<a href="/x">Help with sign in</a><a href="/y">Log in</a>"#, "https://shop.test/y"),
+        (#"<a href="/x">Please sign in here</a>"#, "https://shop.test/x"),
+        (#"<a href="/login">Account</a>"#, "https://shop.test/login"),
+        (#"<a href="/about">About</a>"#, nil),
+        (#"<a href="/signup">Sign up</a><a href="/forgot">Forgot? Sign in</a>"#, nil),
+        (#"<a href="/register/login">Log in</a>"#, nil),
+        (#"<a href="/a">Sign in</a><a href="https://other.test/login">Log in</a>"#, "https://other.test/login"),
+        (#"<a href="https://other.test/x">Sign in</a><a href="/account">Sign in</a>"#, "https://shop.test/account"),
+        (#"<a href="/a">Sign in</a><a href="/b">Sign in</a>"#, "https://shop.test/a"),
+        (#"<a href="https://accounts.google.com/x">Sign in</a>"#, nil),
+        (#"<a href="mailto:a@shop.test">Sign in</a>"#, nil),
+        (#"<a href="/a" aria-label="Log in"><img></a>"#, "https://shop.test/a"),
+    ]
+    for (html, want) in pages {
+        let got = LoginPage.signIn(in: html, base: base, shop)?.absoluteString
+        check(got == want, "signIn picks the likeliest sign-in link", "\(html): \(got ?? "nil")")
+    }
+    let sso = Site(name: "work", domain: "work.test", login: "https://idp.test/saml/start")
+    for (url, want) in [("https://work.test/home", true), ("https://app.work.test/", true), ("https://idp.test/saml/start?x=1", true),
+                        ("https://idp.test/other", false), ("https://elsewhere.test/saml/start", false)] {
+        check(LoginPage.lists(sso, URL(string: url)!) == want, "lists: the site's domain or its login page", url)
+    }
+    for (url, want) in [("https://shop.test/login?next=/", true), ("https://shop.test/login#top", true), ("http://shop.test/login", false),
+                        ("https://www.shop.test/login", false), ("https://shop.test:8443/login", false), ("https://shop.test/logins", false)] {
+        check(LoginPage.isLoginPage(shop, URL(string: url)!) == want, "isLoginPage: origin and path", url)
+    }
+    var checked = shop
+    checked.cookie = "sid"
+    let walls: [(Site, String, Bool, Bool, Bool)] = [
+        (checked, "https://shop.test/home", true, false, true), (checked, "https://shop.test/login", false, true, true),
+        (checked, "https://shop.test/login", false, false, false), (checked, "https://shop.test/home", false, true, false),
+        (shop, "https://shop.test/home", true, false, false), (shop, "https://shop.test/login", true, false, true),
+        (shop, "https://shop.test/oauth/authorize", true, false, true), (shop, "https://shop.test/login", false, true, false),
+    ]
+    for (site, url, password, redirected, want) in walls {
+        let got = LoginPage.looksSignedOut(site, URL(string: url)!, passwordShown: password, redirected: redirected)
+        check(got == want, "looksSignedOut", "\(site.checkable ? "checkable" : "unchecked") \(url) password=\(password) redirected=\(redirected): \(got)")
+    }
+}
+
 /// Every profile's daemon and the CLI save updates.json: no writer's change may erase another's.
 func updatesKeepEveryChange() {
     let file = Updates.file
@@ -379,6 +435,7 @@ let properties: [(String, () -> Void)] = [
     ("query parameters", queryParametersAreDistinct), ("recordKeys", recordKeysDistinct), ("inferShape", inferShapeProperties),
     ("parseArguments", parseRoundTrip), ("explore", exploreSkips), ("credentials", credentialChecksAgree), ("sql", sqlOnlyReads),
     ("login page names", loginPageNames), ("site fields", siteFieldsHelped), ("updates", updatesKeepEveryChange),
+    ("login page decisions", loginPageDecisions),
 ]
 
 loadRegistry()
