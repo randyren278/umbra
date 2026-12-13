@@ -32,10 +32,9 @@ registry += runtimeCommands() + observeCommands() + executionCommands() + habitC
 registry += recordingCommands()
 registry += frameCommands()
 registry += eventCommands()
-registry += processCommands()
+registry += processCommands() + doctorCommands()
 registry += apiCommands() + semanticCommands()
 registry += routeCommands() + triggerCommands() + exploreCommands() + formCommands() + databaseCommands() + compileCommands()
-_ = sites  // a malformed sites file stops every command (exit 78), before anything else runs
 let json = args.contains("--json")
 args.removeAll { $0 == "--json" }
 // Global options may come before the command too: `umbra --tab work snapshot`.
@@ -47,6 +46,7 @@ while args.count >= 2, globalParams.map({ "--" + $0.name }).contains(args[0]) {
 let opensApp = args.isEmpty && leading.isEmpty
 let command = args.isEmpty ? "sign-in" : args.removeFirst()
 args += leading
+if command != "doctor" { _ = sites }  // a malformed sites file stops every command but doctor (exit 78), which reports it
 
 let oneShots = """
     usage: umbra read <url> [--cookie NAME] [--wait SECONDS] [--until JS] [--timeout SECONDS]  < script.js
@@ -326,6 +326,35 @@ case "cookies" where daemonIsAbsent():
     // runner): load a blank page first, then list.
     let warm = Page(URL(string: "about:blank")!) { _ in printCookies(args.first) }
     withExtendedLifetime(warm) { NSApplication.shared.run() }
+
+case "doctor":
+    var values: [String: Any] = [:]
+    guard let doctorCommand = lookup("doctor") else { fail(1, "this umbra has no doctor") }
+    switch parseArguments(doctorCommand, args) {
+    case .failure(let error): fail(error.code, error.message)
+    case .success(let parsed): values = parsed
+    }
+    values["sitesFile"] = sitesFile.path
+    values["searchPath"] = environment["PATH"] ?? ""
+    let print = { (result: Result<[String: Any], UmbraError>) -> Never in
+        guard case .success(let value) = result else { show(result) }
+        if json {
+            var copy = value
+            copy["text"] = nil
+            let data = (try? JSONSerialization.data(withJSONObject: jsonSafe(copy), options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data()
+            Swift.print(String(decoding: data, as: UTF8.self))
+        } else {
+            Swift.print(value["text"] as? String ?? "")
+        }
+        exit(Int32(value["exit"] as? Int ?? 1))
+    }
+    let connection = daemonConnection()
+    if let fd = connection.fd { close(fd); print(call("doctor", values, spawn: false)) }
+    NSApplication.shared.setActivationPolicy(.prohibited)
+    silenceWebKit()
+    values["cookiesReadable"] = takeLock(wait: false) != nil
+    doctor(Args(values: values), daemon: false) { print($0) }
+    NSApplication.shared.run()
 
 default:
     guard let found = lookup(command) else { fail(64, "\(oneShots)\n\nunknown command: \(command)") }
