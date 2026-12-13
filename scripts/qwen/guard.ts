@@ -1,13 +1,14 @@
-// Pi extension for the local-model build lane: keeps Qwen inside AGENTS.md's safety rules whatever
-// it decides. Every bash command runs in the worktree with a throwaway Umbra profile; commands and
-// paths that could touch the owner's real profile, installed app, launch agents or the network are
-// refused before they run.
+// Pi extension for the local-model build lane. Every bash command runs in the worktree with a throwaway
+// Umbra profile; commands and paths that could touch the owner's real profile, installed app, launch
+// agents or the network are refused before they run. The sandbox (run.py's fence) is what holds when a
+// command gets past these patterns.
 import { resolve } from "node:path";
 import { homedir } from "node:os";
 
 const ROOT = process.env.QWEN_LANE_ROOT!;
 const ENV = process.env.QWEN_LANE_ENV!;  // the export lines the runner prepared (profile, agents dir)
 const HOME = homedir();
+const WRITE = (process.env.QWEN_LANE_WRITE ?? "").split("\n").filter(Boolean).map((p) => new RegExp(p));
 
 const refuse: [RegExp, string][] = [
   [/\bmake\b[^\n;&|]*\binstall\b/, "never run make install (AGENTS.md rule 2)"],
@@ -42,6 +43,8 @@ export default function (pi: any) {
     if (["write", "edit"].includes(event.toolName)) {
       const path = String(input.path ?? input.file_path ?? "");
       if (!inside(path)) return { block: true, reason: `refused by the lane guard: write only inside ${ROOT}` };
+      const full = resolve(ROOT, path.replace(/^~(?=\/)/, HOME));
+      if (!WRITE.some((p) => p.test(full))) return { block: true, reason: "refused by the lane guard: this task may write only the files its brief names" };
       if (/\/\.git\//.test(resolve(ROOT, path))) return { block: true, reason: "refused by the lane guard: not inside .git" };
       return;
     }

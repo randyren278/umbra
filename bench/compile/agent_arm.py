@@ -15,14 +15,14 @@
   program that works?
 
 Each run is graded from the site's own ledger. What the model cost comes from pi's events and the
-model server's log (bench/compile/qwen/run.py does the same for the build tasks).
+model server's log (scripts/qwen/run.py does the same for the build tasks).
 """
 import json, os, statistics, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE / 'qwen'))
+sys.path.insert(0, str(HERE.parents[1] / 'scripts/qwen'))
 from lane import Lane, REPO  # noqa: E402
 from errands import ERRANDS  # noqa: E402
 import run as qwen  # noqa: E402
@@ -61,9 +61,9 @@ def one(arm, lane, n):
     name = f'agent-{arm}-{n}'
     out = qwen.RUNS / f'{name}.jsonl'
     offset = qwen.SERVER_LOG.stat().st_size
-    args = qwen.SANDBOX + [str(qwen.PI), '-p', '--model', 'local/qwen4', '--mode', 'json', '--no-extensions', '-e', str(HERE / 'qwen/guard.ts'),
+    args = qwen.SANDBOX + [str(qwen.PI), '-p', '--model', 'local/qwen4', '--mode', 'json', '--no-extensions', '-e', str(Path(qwen.HERE) / 'guard.ts'),
             '--no-skills', '--no-mcp', '--no-prompt-templates', '--no-context-files', '--tools', 'bash',
-            '--agent-dir', str(HERE / 'qwen/agent'), '--session-dir', str(qwen.RUNS / 'agent-sessions'), '--name', name]
+            '--agent-dir', str(Path(qwen.HERE) / 'agent'), '--session-dir', str(qwen.RUNS / 'agent-sessions'), '--name', name]
     t = time.monotonic()
     timed_out = False
     try:
