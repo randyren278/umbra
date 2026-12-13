@@ -32,8 +32,6 @@ bench/compile/qwen/briefs/T9.md
 bench/external/README.md
 docs/README.md
 docs/agents.md
-docs/api.md
-docs/commands.md
 docs/compile/LEDGER.md
 docs/compile/QWEN.md
 docs/compile/REAL.md
@@ -90,7 +88,6 @@ docs/faq.md
 docs/forms.md
 docs/how-it-works.md
 docs/install.md
-docs/mcp.md
 docs/recipes.md
 docs/releasing.md
 docs/routes.md
@@ -104,7 +101,6 @@ docs/sites.md
 docs/testing-evidence.md
 docs/testing.md
 docs/walkthrough.md
-llms.txt
 plugins/umbra/README.md
 plugins/umbra/agents/umbra-doctor.md
 plugins/umbra/agents/umbra-site-setup.md
