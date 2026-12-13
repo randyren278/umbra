@@ -1162,9 +1162,10 @@ class SignInWindowTests(SessionCase):
         self.sites = base.write_sites([{'name': 'Xhr', 'domain': '127.0.0.1', 'login': self.srv.url('/login-xhr'), 'cookie': 'sess'}])
         r = self.run_umbra('sign-in', self.srv.url('/login-learn', 'localhost'), '--save', 'Xhr')
         self.assertExit(r, 64)  # a name already taken
+        welcomed = len(self.srv.requests('/welcome'))  # the server is the class's: earlier tests opened /welcome too
         proc = base.spawn('sign-in', self.srv.url('/login-learn', 'localhost'), '--save', 'Learnt',
                           profile=self.profile, sites=self.sites)
-        self.srv.wait_for('/welcome')
+        self.srv.wait_for('/welcome', count=welcomed + 1)
         time.sleep(0.5)
         [pid] = daemon_pids(self.profile)
         pressed = press(pid, 'Done')
