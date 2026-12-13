@@ -2,11 +2,11 @@
 """Umbra's own rules over Sources/*.swift, each one a bug this codebase has had (make check runs it).
   scripts/lint.py [--ast FILE] [--update-baseline]    the rules; cookie-value needs the AST of make check
   scripts/lint.py --format [--update-baseline]        the swift-format ratchet (force unwrap, try!, T!)
-  scripts/lint.py --prose [--update-baseline]         the prose allowlist, scripts/prose-allow.txt
+  scripts/lint.py --prose [--update-baseline]         the prose allowlist and the comment baseline
 Prints `file:line: rule: message` for each finding that is not in scripts/lint-baseline.txt, and each
 baseline entry that no longer occurs, so the baseline only shrinks. Exits 1 if there are any.
 A line opts out with `// lint:allow RULE WHY`; sites kept on purpose for good are in ALLOW below."""
-import argparse, collections, re, subprocess, sys, time
+import argparse, ast, collections, io, re, subprocess, sys, time, tokenize
 from pathlib import Path
 
 RULES = {
@@ -54,6 +54,8 @@ ALLOW = [
     ('background-hop', 'Update.swift', 'DispatchQueue.global().async', 'staging an update blocks'),
 ]
 
+COMMENT_KEEP = []
+
 ROOT = Path(__file__).resolve().parent.parent
 UPDATE = 'python3 scripts/lint.py --ast build/check/ast.txt --update-baseline'
 TOP = re.compile(r'//|/\*|(#*)("""|")|(#+)/')
@@ -61,8 +63,9 @@ INNER = re.compile(r'//|/\*|(#*)("""|")|(#+)/|[()]')
 ENDS = {}
 
 
-def strip(s):
-    """The source with comments, string and regex literal contents blanked: same length and lines, quotes kept."""
+def strip(s, spans=None):
+    """The source with comments, string and regex literal contents blanked: same length and lines, quotes kept.
+    With a list, appends the (start, end) offsets of every comment it blanks."""
     out, i, n = [], 0, len(s)
     stack = []  # (string to resume, open parens) per interpolation we are inside
     string = None  # (closing delimiter, raw) while inside a literal
@@ -101,11 +104,15 @@ def strip(s):
         if t == '//':
             e = s.find('\n', m.start())
             e = n if e < 0 else e
+            if spans is not None:
+                spans.append((m.start(), e))
             blank(m.start(), e)
             i = e
         elif t == '/*':
             e = s.find('*/', m.end())
             e = n if e < 0 else e + 2
+            if spans is not None:
+                spans.append((m.start(), e))
             blank(m.start(), e)
             i = e
         elif t == '(':
@@ -293,15 +300,71 @@ CONFIG = ('scripts/prose-allow.txt', 'scripts/comment-baseline.txt', 'scripts/li
           'scripts/format-baseline.txt', 'scripts/deps.txt', 'bench/external/requirements.txt')
 PROSE = ('.md', '.mdx', '.txt')
 ALLOWLIST = 'scripts/prose-allow.txt'
+COMMENT_BASELINE = 'scripts/comment-baseline.txt'
+COMMENT_SUFFIXES = ('.swift', '.py', '.sh', '.js', '.mjs', '.ts', '.yml', '.yaml')
+STALE = re.compile(r'\bTODO\b|\bFIXME\b|\bXXX\b|\bIMPORTANT\b')
+EXCUSE = re.compile(r"\bworkaround\b|\bfor now\b|\btemporary\b|\btemporarily\b|\bhack\b|\bhacky\b|\bdo not remove\b"
+                    r"|\bdon't remove\b|\btoo risky\b|\bfine for now\b", re.I)
+DOCS = re.compile(r'see docs/|\w+\.md\b', re.I)
+MESSAGE = 'fix the cause, or reshape the code so the comment is unnecessary; keep-list in scripts/lint.py'
+
+
+def line_comments(line, mark):
+    """The whole stripped line or its inline part that starts a comment, for a hash or slash comment language."""
+    text = line.strip()
+    if text.startswith(mark):
+        if mark == '#' and text.startswith('#!'):
+            return
+        yield text
+        return
+    for m in re.finditer(' ' + mark, line):
+        before = line[:m.start()]
+        if before.count("'") % 2 == 0 and before.count('"') % 2 == 0:
+            yield line[m.start() + 1:]
+            break
+
+
+def comments_in(name, raw):
+    """(line, comment text) for every comment in a file; a multi-line block comment gives one per line."""
+    suffix = Path(name).suffix.lower()
+    if suffix == '.swift':
+        spans = []
+        strip(raw, spans)
+        for start, end in spans:
+            for i, part in enumerate(raw[start:end].split('\n')):
+                yield line_of(raw, start) + i, part
+    elif suffix == '.py':
+        for tok in tokenize.generate_tokens(io.StringIO(raw).readline):
+            if tok.type == tokenize.COMMENT:
+                yield tok.start[0], tok.string
+        for node in ast.walk(ast.parse(raw)):
+            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                doc = ast.get_docstring(node)
+                if doc:
+                    for i, part in enumerate(doc.split('\n')):
+                        yield node.body[0].lineno + i, part
+    else:
+        mark = '//' if suffix in ('.js', '.mjs', '.ts') else '#'
+        for i, line in enumerate(raw.split('\n')):
+            for text in line_comments(line, mark):
+                yield i + 1, text
+
+
+def rules_for(text):
+    if STALE.search(text) or EXCUSE.search(text):
+        yield 'stale-comment'
+    if DOCS.search(text):
+        yield 'doc-reference'
 
 
 def prose(args):
-    """Every prose file the tree has, minus the tool config and the goldens; only the allowlist may hold one."""
+    """Every prose file the tree has, minus the tool config and the goldens; only the allowlist may hold one.
+    Every comment that marks a deferred fix or cites a doc is ratcheted against scripts/comment-baseline.txt."""
     root = Path(args.root)
     run = subprocess.run(['git', '-C', str(root), 'ls-files', '--cached', '--others', '--exclude-standard'],
                          cwd=root, capture_output=True, text=True)
-    found = sorted(p for p in run.stdout.split('\n')
-                   if p and Path(p).suffix.lower() in PROSE and p not in CONFIG and not p.startswith('tests/golden/') and (root / p).is_file())
+    names = sorted(p for p in run.stdout.split('\n') if p and not p.startswith('tests/golden/') and (root / p).is_file())
+    found = [p for p in names if Path(p).suffix.lower() in PROSE and p not in CONFIG]
     path = root / ALLOWLIST
     allow = {line for line in path.read_text().split('\n') if line} if path.exists() else set()
     problems = 0
@@ -310,10 +373,44 @@ def prose(args):
             print(f'{name}:1: prose: new prose file; write a check, a type or a test, or one line in AGENTS.md')
             problems += 1
     if args.update_baseline:
-        path.write_text(''.join(a + '\n' for a in sorted(allow & set(found))))
-        return problems, len(found)
-    for name in sorted(allow - set(found)):
-        print(f'{ALLOWLIST}: {name} no longer exists; delete its line')
+        kept = ''.join(a + '\n' for a in sorted(allow & set(found)))
+        if not path.exists() or path.read_text() != kept:
+            path.write_text(kept)
+    else:
+        for name in sorted(allow - set(found)):
+            print(f'{ALLOWLIST}: {name} no longer exists; delete its line')
+            problems += 1
+    keep = collections.Counter((rule, file, text) for rule, file, text, _ in COMMENT_KEEP)
+    keyed = []
+    for name in names:
+        if Path(name).suffix.lower() not in COMMENT_SUFFIXES and Path(name).name != 'Makefile':
+            continue
+        raw = (root / name).read_text()
+        for line, text in comments_in(name, raw):
+            for rule in rules_for(text):
+                hit = next((a for a in keep if keep[a] and a[0] == rule
+                            and (name == a[1] or name.endswith('/' + a[1])) and a[2] in text), None)
+                if hit:
+                    keep[hit] -= 1
+                    continue
+                keyed.append(('\t'.join((name, rule, norm(text))), name, line, rule, text))
+    if args.root == str(ROOT):
+        for (rule, file, text), left in keep.items():
+            if left:
+                print(f'scripts/lint.py: COMMENT_KEEP entry ({rule}, {file}, {text!r}) no longer matches a comment; delete it')
+                problems += 1
+    header = ('# scripts/lint.py --prose comment findings that predate their rules, as path<TAB>rule<TAB>comment with spaces collapsed.\n'
+              '# Fix one, then run python3 scripts/lint.py --prose --update-baseline: the list only shrinks.\n')
+    new, stale = ratchet([k[0] for k in keyed], root / COMMENT_BASELINE, args.update_baseline, header)
+    pending = collections.Counter(new)
+    for key, name, line, rule, text in sorted(keyed):
+        if pending[key]:
+            pending[key] -= 1
+            print(f'{name}:{line}: {rule}: {MESSAGE}\n    {text.strip()}')
+            problems += 1
+    for key in stale:
+        file, rule, text = key.split('\t', 2)
+        print(f'{COMMENT_BASELINE}: {file} {rule} no longer occurs ({text}); run python3 scripts/lint.py --prose --update-baseline')
         problems += 1
     return problems, len(found)
 

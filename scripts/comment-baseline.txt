@@ -1,0 +1,38 @@
+# scripts/lint.py --prose comment findings that predate their rules, as path<TAB>rule<TAB>comment with spaces collapsed.
+# Fix one, then run python3 scripts/lint.py --prose --update-baseline: the list only shrinks.
+Makefile	doc-reference	# The agent skill ships inside the app, so an install or update brings the matching SKILL.md.
+Sources/Compile.swift	doc-reference	// Compile the web (docs/compile/SPEC.md): `compile start SITE` records a tab's own requests,
+Sources/Compile.swift	doc-reference	/// Heal (docs/compile/SPEC.md): the compiled run failed before it sent a write, so the browser still knows
+Sources/CompileCapture.swift	doc-reference	// The recording half of docs/compile/SPEC.md's capture: page-world instrumentation for a tab under
+Sources/CompileJS.swift	doc-reference	// The compiler of docs/compile/SPEC.md: capture in, program out. Pure JavaScript with no DOM, so the
+Sources/CompileRunJS.swift	doc-reference	// The runtime of docs/compile/SPEC.md: `run SITE NAME` executes a compiled program (CompileJS.swift's
+bench/bench.py	doc-reference	# ROADMAP.md's speed targets: metric -> p50 limit in ms
+bench/bench.py	doc-reference	process per browser (bench/pw.js), its best case. Results go to docs/evaluation/latency/RESULTS.md and
+bench/cli_vs_socket.py	doc-reference	Local page on 127.0.0.1, throwaway profile, no real sites. Writes DIR/latency.json and DIR/latency.md.
+bench/compile/harness.py	doc-reference	# docs/evaluation/regression/RESULTS.md, opus-skill: 28 s median wall over 8 median tool calls
+bench/compile/harness.py	doc-reference	SPEC.md, "4. Heal (deopt)": redeploy in place, run P1 and P5, then undo the redeploy even if
+bench/compile/harness.py	doc-reference	The decision harness for docs/compile/SPEC.md, "This week's experiment": one throwaway profile
+bench/compile/harness.py	doc-reference	summarized, and the decision table picks the verdict. Writes DIR/results.json and DIR/README.md and
+bench/compile/heldout.py	doc-reference	docs/compile/LEDGER.md). Each errand is recorded once, compiled, then run in a fresh daemon with other
+bench/compile/lane.py	doc-reference	deleted on exit (AGENTS.md rule 1). `with Lane() as lane: lane.umbra('open', lane.base + '/p1/profile')`.
+bench/compile/real.py	doc-reference	# program or in anything compile and run said (AGENTS.md rule 6).
+bench/compile/test_compiler.mjs	doc-reference	// A capture is what a recorded tab saw, in time order (docs/compile/SPEC.md, "Capture"):
+bench/compile/test_compiler.mjs	doc-reference	// Found on real sites (docs/compile/REAL.md): each test fails on the compiler before that fix.
+bench/compile_heldout2/check.py	doc-reference	then runs each again with other values. Refuses to start on the default profile (AGENTS.md rule 1).
+bench/eval/eval.py	doc-reference	(model, skills, AGENTS.md) except where isolation needs otherwise: `umbra` on PATH is the
+bench/latency_real.py	doc-reference	section to docs/evaluation/latency/REAL.md.
+bench/observe_tasks.py	doc-reference	Results go to DIR/results-LABEL.json; DIR/README.md tables every results-*.json beside it.
+bench/pw.js	stale-comment	// Cold start, every run (no warm-up): launch, a fresh context (its own temporary profile), a page, the first load.
+scripts/deps.py	stale-comment	({file: allowed}, {(file, used)} allowed for now) from DEPS.
+scripts/deps.py	stale-comment	the "Allowed for now" section for the back-edges that still occur.
+tests/server.py	doc-reference	cookie value from anything else (AGENTS.md safety rule 6). Request.cookies strips it again, so a route
+tests/test_compile.py	doc-reference	An agent's own session, as the agent arm recorded one (docs/compile/LEDGER.md, "The learn arm"):
+tests/test_compile.py	doc-reference	Compiled writes (docs/compile/SPEC.md): `compile start` records a tab, `compile stop NAME` turns what
+tests/test_compile.py	doc-reference	Deopt (docs/compile/SPEC.md, "Heal"): the site redeploys and P1's hidden token is renamed while its
+tests/test_compile.py	doc-reference	Every compiled program is an MCP tool (docs/compile/SPEC.md, "MCP tools per program"): named
+tests/test_daemon.py	doc-reference	Black-box: only the CLI, the files AGENTS.md documents, the process list and the window server.
+tests/test_habits.py	stale-comment	warming launch agents (written to a temporary UMBRA_AGENTS) and the usage log.
+tests/test_prose.py	stale-comment	a workaround, cites a doc, holds dead code or suppresses a rule without its reason.
+tests/test_transport_pressure.py	stale-comment	A temporarily full UNIX listener must not be replaced by an auto-spawned daemon.
+tests/test_umbra.py	stale-comment	Agents are written to a temporary UMBRA_AGENTS under this profile's own label, and booted out
+tests/test_update.py	stale-comment	Each test installs a copy of the build in a temporary folder and updates that copy, never the
