@@ -16,6 +16,7 @@ on:
       - tests/test_records.py
       - Sources/LoginPage.swift
       - tests/test_login_page.py
+      - Sources/Problems.swift
   schedule:
     - cron: '17 6 * * 1'
   workflow_dispatch:
