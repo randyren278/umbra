@@ -1,7 +1,7 @@
 // Acceptance test for the compiler (compileProgram in Sources/CompileJS.swift), written before it.
 // node bench/compile/test_compiler.mjs
 //
-// A capture is what a recorded tab saw, in time order (docs/compile/SPEC.md, "Capture"):
+// A capture is what a recorded tab saw, in time order:
 //   {site, origin, events: [...]}, each event one of
 //   {kind: 'request', id, via: 'fetch'|'xhr'|'form'|'document', method, url, headers: {name: value},
 //    body: null | {type: 'json', value} | {type: 'form', pairs: [[name, value], ...]} | {type: 'text', value},
@@ -635,7 +635,7 @@ test('a document that set no cookie is dropped as today', () => {
   assert.deepEqual(p.steps.map(s => s.id), ['w1']);
 });
 
-// Found on real sites (docs/compile/REAL.md): each test fails on the compiler before that fix.
+// Found on real sites: each test fails on the compiler before that fix.
 test('a form write keeps the page it was posted from, even when nothing takes a value from it', () => {
   const page = doc('d1', '/reg/form', '<form method=post><input name=user></form>');
   const form = req('w1', 'POST', '/reg/form', { via: 'form', page: '/reg/form', body: { type: 'form', pairs: [['user', 'ada']] }, status: 302 });

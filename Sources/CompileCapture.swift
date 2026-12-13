@@ -1,4 +1,4 @@
-// The recording half of docs/compile/SPEC.md's capture: page-world instrumentation for a tab under
+// The recording half of the capture: page-world instrumentation for a tab under
 // `compile start`. It records the site's own requests (fetch, XHR, form submits, to the page's origin
 // or a sibling host; the documents and same-origin scripts the page loads), the values Umbra typed or
 // selected, and the page's WebCrypto calls, in the capture format bench/compile/test_compiler.mjs
