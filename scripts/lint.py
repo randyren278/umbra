@@ -6,7 +6,7 @@
 Prints `file:line: rule: message` for each finding that is not in scripts/lint-baseline.txt, and each
 baseline entry that no longer occurs, so the baseline only shrinks. Exits 1 if there are any.
 A line opts out with `// lint:allow RULE WHY`; sites kept on purpose for good are in ALLOW below."""
-import argparse, ast, collections, io, re, subprocess, sys, time, tokenize
+import argparse, ast, collections, io, re, subprocess, sys, tempfile, time, tokenize
 from pathlib import Path
 
 RULES = {
@@ -307,6 +307,10 @@ EXCUSE = re.compile(r"\bworkaround\b|\bfor now\b|\btemporary\b|\btemporarily\b|\
                     r"|\bdon't remove\b|\btoo risky\b|\bfine for now\b", re.I)
 DOCS = re.compile(r'see docs/|\w+\.md\b', re.I)
 MESSAGE = 'fix the cause, or reshape the code so the comment is unnecessary; keep-list in scripts/lint.py'
+SUPPRESS = re.compile(r'\blint:allow\s+\S+\s*$'
+                      r'|\bnoqa(?:\s*:\s*\S+)?\s*$'
+                      r'|\btype:\s*ignore(?:\[\w+\])?\s*$'
+                      r'|\b(?:swiftlint:disable|swift-format-ignore|eslint-disable)[\w:.-]*(?:\s+\S+)?\s*$')
 
 
 def line_comments(line, mark):
@@ -325,36 +329,80 @@ def line_comments(line, mark):
 
 
 def comments_in(name, raw):
-    """(line, comment text) for every comment in a file; a multi-line block comment gives one per line."""
+    """(line, comment text, (whole line, docstring, language)) for every comment in a file; a multi-line
+    block comment gives one per line."""
     suffix = Path(name).suffix.lower()
     if suffix == '.swift':
         spans = []
         strip(raw, spans)
         for start, end in spans:
-            for i, part in enumerate(raw[start:end].split('\n')):
-                yield line_of(raw, start) + i, part
+            part = raw[start:end]
+            whole = ('\n' not in part and part.startswith('//') and not part.startswith('///')
+                     and not raw[raw.rfind('\n', 0, start) + 1:start].strip())
+            doc = part.startswith('///')
+            for i, line in enumerate(part.split('\n')):
+                yield line_of(raw, start) + i, line, (whole, doc, 'swift')
     elif suffix == '.py':
+        lines = raw.split('\n')
         for tok in tokenize.generate_tokens(io.StringIO(raw).readline):
             if tok.type == tokenize.COMMENT:
-                yield tok.start[0], tok.string
+                yield tok.start[0], tok.string, (not lines[tok.start[0] - 1][:tok.start[1]].strip(), False, 'py')
         for node in ast.walk(ast.parse(raw)):
             if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
                 doc = ast.get_docstring(node)
                 if doc:
                     for i, part in enumerate(doc.split('\n')):
-                        yield node.body[0].lineno + i, part
+                        yield node.body[0].lineno + i, part, (False, True, 'py')
     else:
         mark = '//' if suffix in ('.js', '.mjs', '.ts') else '#'
         for i, line in enumerate(raw.split('\n')):
             for text in line_comments(line, mark):
-                yield i + 1, text
+                yield i + 1, text, (line.strip() == text, False, 'other')
 
 
-def rules_for(text):
+def rules_for(text, whole, doc, lang):
     if STALE.search(text) or EXCUSE.search(text):
         yield 'stale-comment'
     if DOCS.search(text):
         yield 'doc-reference'
+    if doc:
+        return
+    if lang == 'py' and whole:
+        body = text.lstrip('#').strip()
+        if ('(' in body or '=' in body) and not body.startswith(('noqa', 'type:')):
+            try:
+                ast.parse(body)
+            except SyntaxError:
+                pass
+            else:
+                yield 'commented-code'
+    if SUPPRESS.search(text):
+        yield 'suppression'
+
+
+def swift_code(cands):
+    """The indices of the candidate texts that parse as Swift, decided in one compiler run."""
+    if not cands:
+        return set()
+    with tempfile.TemporaryDirectory() as d:
+        paths = []
+        for i, text in enumerate(cands):
+            path = Path(d) / f'c{i}.swift'
+            path.write_text(f'func _c{i}() {{\n{text}\n}}\n')
+            paths.append(path)
+        run = subprocess.run(['xcrun', 'swiftc', '-wmo', '-parse', *map(str, paths)], capture_output=True, text=True)
+    bad = {i for i, p in enumerate(paths) if any(f'{p}:' in ln and 'error' in ln for ln in (run.stdout + run.stderr).split('\n'))}
+    return set(range(len(cands))) - bad
+
+
+def note(keep, keyed, name, rule, text, line):
+    """Match one finding against the keep list, or record it for the ratchet."""
+    hit = next((a for a in keep if keep[a] and a[0] == rule
+                and (name == a[1] or name.endswith('/' + a[1])) and a[2] in text), None)
+    if hit:
+        keep[hit] -= 1
+        return
+    keyed.append(('\t'.join((name, rule, norm(text))), name, line, rule, text))
 
 
 def prose(args):
@@ -382,22 +430,30 @@ def prose(args):
             problems += 1
     keep = collections.Counter((rule, file, text) for rule, file, text, _ in COMMENT_KEEP)
     keyed = []
+    swift = []
     for name in names:
         if Path(name).suffix.lower() not in COMMENT_SUFFIXES and Path(name).name != 'Makefile':
             continue
         raw = (root / name).read_text()
-        for line, text in comments_in(name, raw):
-            for rule in rules_for(text):
-                hit = next((a for a in keep if keep[a] and a[0] == rule
-                            and (name == a[1] or name.endswith('/' + a[1])) and a[2] in text), None)
-                if hit:
-                    keep[hit] -= 1
-                    continue
-                keyed.append(('\t'.join((name, rule, norm(text))), name, line, rule, text))
+        for line, text, (whole, doc, lang) in comments_in(name, raw):
+            for rule in rules_for(text, whole, doc, lang):
+                note(keep, keyed, name, rule, text, line)
+            if lang == 'swift' and whole:
+                body = text.strip()[2:]
+                if any(c in body for c in '(){}[]=;'):
+                    swift.append((name, line, text, body))
+    code = swift_code([b for _, _, _, b in swift])
+    for i, (name, line, text, body) in enumerate(swift):
+        if i in code:
+            note(keep, keyed, name, 'commented-code', text, line)
     if args.root == str(ROOT):
         for (rule, file, text), left in keep.items():
             if left:
                 print(f'scripts/lint.py: COMMENT_KEEP entry ({rule}, {file}, {text!r}) no longer matches a comment; delete it')
+                problems += 1
+        for rule, file, text, why in ALLOW:
+            if not why:
+                print(f'scripts/lint.py: ALLOW entry ({rule}, {file}, {text!r}) has no reason; {MESSAGE}')
                 problems += 1
     header = ('# scripts/lint.py --prose comment findings that predate their rules, as path<TAB>rule<TAB>comment with spaces collapsed.\n'
               '# Fix one, then run python3 scripts/lint.py --prose --update-baseline: the list only shrinks.\n')
