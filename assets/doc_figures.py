@@ -31,7 +31,7 @@ METRIC = re.compile(r'\d[\d,.]*(?:\s*(?:%|×|ms\b|MiB\b|GiB\b|MB\b|GB\b|seconds?
 
 
 def documents():
-    return sorted({ROOT / p for p in ['README.md', 'sdk/README.md']} | set((ROOT / 'docs').rglob('*.md')))
+    return [ROOT / 'README.md']
 
 
 def plain(value):
