@@ -157,34 +157,36 @@ class CommentTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('xcrun'), 'needs xcrun swiftc')
     def test_commented_out_code(self):
-        files = {'Sources/A.swift': '''
-            // let x = engine.tabs.first(where: { $0.name == name })  BAD
-            // tab.run(script, in: umbraWorld) { _ in }  BAD
+        swift = '''\
+            // let x = engine.tabs.first(where: { $0.name == name })
+            // tab.run(script, in: umbraWorld) { _ in }
             // the queue (a list of waiters) is empty when this runs
             // y is flipped: y = viewHeight - cssY
             // e.g. open(url)
+            // Returns (ok, value) when it settles
             /// Returns the tab named `name`, or nil.
-            let z = 1
-            ''',
-                 'tests/t.py': '''
-            # print(result.stdout)  BAD
-            # self.assertEqual(code, 0)  BAD
+            let z = 1  // let w = 2
+            '''
+        python = '''\
+            # print(result.stdout)
+            # self.assertEqual(code, 0)
             # a list (of rows) keyed by id
             # metric -> p50 limit in ms
             z = 1
-            '''}
-        code, found, out = self.lint(files)
-        self.assertEqual({(f, l) for f, l, r in found if r == 'commented-code'}, marked(files), out)
+            '''
+        code, found, out = self.lint({'Sources/A.swift': swift, 'tests/t.py': python})
+        self.assertEqual({(f, l) for f, l, r in found if r == 'commented-code'},
+                         {('Sources/A.swift', 1), ('Sources/A.swift', 2), ('tests/t.py', 1), ('tests/t.py', 2)}, out)
 
     def test_suppressions_need_a_reason(self):
         files = {'Sources/A.swift': '''
-            tab.run(s, in: .page) { _ in }  // lint:allow page-world  BAD
+            let BAD = tab.run(s, in: .page) { _ in }  // lint:allow page-world
             tab.run(s, in: .page) { _ in }  // lint:allow page-world the user's own eval
             ''',
                  'tests/t.py': '''
-            import os  # noqa: F401  BAD
+            import os, BAD  # noqa: F401
             import sys  # noqa: E402 site.py runs in its own process
-            x = 1  # type: ignore  BAD
+            BAD = 1  # type: ignore
             '''}
         code, found, out = self.lint(files)
         self.assertEqual({(f, l) for f, l, r in found if r == 'suppression'}, marked(files), out)
