@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-Open a page, look at it, act on what you see, look again. This is a real session against Northwind Ops, the test app in [`bench/site`](../bench/README.md), started with `python3 bench/site/server.py --port 8765`:
+Open a page, look at it, act on what you see, look again. This is a real session against Northwind Ops, the test app in [`bench/site`](../bench/site/), started with `python3 bench/site/server.py --port 8765`:
 
 ```console
 $ umbra open 127.0.0.1:8765/login

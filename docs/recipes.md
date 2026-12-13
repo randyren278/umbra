@@ -5,7 +5,7 @@ Copy-paste patterns for driving Umbra from scripts and agents. There are two sty
 - **Session commands** (`open`, `snapshot`, `click`, `fill`…) talk to the profile's daemon, so a tab and its sign-in carry over from one command to the next. Use them to work through a site step by step.
 - **One-shot commands** (`read`, `fetch`, `download`) do one job and exit with a code. Scheduled scripts use them.
 
-The original page workflows use Northwind Ops, the test app in [`bench/site`](../bench/README.md) (`python3 bench/site/server.py --port 8765`), or a local test server. The runtime examples below use those same selector patterns; substitute your own URLs and verify each postcondition.
+The original page workflows use Northwind Ops, the test app in [`bench/site`](../bench/site/) (`python3 bench/site/server.py --port 8765`), or a local test server. The runtime examples below use those same selector patterns; substitute your own URLs and verify each postcondition.
 
 **Session commands**
 
