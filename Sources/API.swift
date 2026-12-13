@@ -92,7 +92,7 @@ private final class APITransfer {
     var data = Data()
     var response: HTTPURLResponse?
     var task: URLSessionDataTask?
-    var finished = false
+    let finished = Race()
     init(_ route: APIRoute, _ routeName: String, _ operation: String?, _ id: String, _ active: @escaping () -> Bool, _ reply: @escaping Reply) {
         self.route = route; self.routeName = routeName; self.operation = operation; self.id = id; self.active = active; self.reply = reply
     }
@@ -273,11 +273,11 @@ private final class APISession: NSObject, URLSessionDataDelegate, URLSessionTask
                 let transfer = APITransfer(route, routeName, operation, id, active, reply)
                 let task = self.client().dataTask(with: request); transfer.task = task; self.transfers[task.taskIdentifier] = transfer
                 if let operation {
-                    engine.runtime.failureContext(operation) { [weak transfer] in guard let transfer, !transfer.finished, route.mutating else { return [:] }; return ["kind": "unknown_outcome", "outcome": "unknown", "requestId": self.publicRequestID(id), "limitation": "A dispatched mutation may have committed; reconcile or reuse a server-supported idempotency key before retrying."] }
+                    engine.runtime.failureContext(operation) { [weak transfer] in guard let transfer, !transfer.finished.won, route.mutating else { return [:] }; return ["kind": "unknown_outcome", "outcome": "unknown", "requestId": self.publicRequestID(id), "limitation": "A dispatched mutation may have committed; reconcile or reuse a server-supported idempotency key before retrying."] }
                     engine.runtime.onCancel(operation) { task.cancel() }
                     engine.runtime.onFinish(operation) { [weak self, weak transfer] in
-                        guard let self, let transfer, !transfer.finished else { return }
-                        transfer.finished = true; self.transfers[task.taskIdentifier] = nil; task.cancel()
+                        guard let self, let transfer, transfer.finished.win() else { return }
+                        self.transfers[task.taskIdentifier] = nil; task.cancel()
                     }
                 }
                 task.resume()
@@ -286,8 +286,7 @@ private final class APISession: NSObject, URLSessionDataDelegate, URLSessionTask
         }
     }
     private func finish(_ task: URLSessionTask, _ result: Result<[String: Any], UmbraError>) {
-        guard let transfer = transfers.removeValue(forKey: task.taskIdentifier), !transfer.finished else { return }
-        transfer.finished = true
+        guard let transfer = transfers.removeValue(forKey: task.taskIdentifier), transfer.finished.win() else { return }
         guard transfer.active() else { return }
         var answer = result
         if transfer.route.mutating, case .failure(let error) = result {
@@ -340,7 +339,7 @@ private final class APISession: NSObject, URLSessionDataDelegate, URLSessionTask
         else { completionHandler(.cancelAuthenticationChallenge, nil) }
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let transfer = transfers[task.taskIdentifier], !transfer.finished else { return }
+        guard let transfer = transfers[task.taskIdentifier], !transfer.finished.won else { return }
         if error != nil {
             let fields: [String: Any] = transfer.route.mutating ? ["kind": "unknown_outcome", "outcome": "unknown", "requestId": transfer.id] : ["kind": "transport_error"]
             return finish(task, .failure(UmbraError(2, "API transport failed; no automatic retry was made", details: fields)))

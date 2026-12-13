@@ -49,7 +49,7 @@ through a branch whose CI is green. When a check flags something:
   `scripts/deps.txt` when the design wants it.
 - Tests run daemons with `UMBRA_CHECK=1`; an `invariant:` or `Fatal error` line in a daemon log fails the
   test that owned it. Use `invariant()` (Gate.swift) for a state that must never
-  happen, `Once` for a reply, `Gate` for one-at-a-time work and `tab.hold` for a busy tab, never a hand-rolled flag or counter.
+  happen, `Once` for a reply, `Race` when a completion and a timeout race to finish, `Gate` for one-at-a-time work and `tab.hold` for a busy tab, never a hand-rolled flag or counter.
 - A golden diff (tests/golden/) is what agents will see change: read it, then `UMBRA_UPDATE_GOLDEN=1`.
 - Add a property to tests/unit/main.swift for pure logic; `tests/mutate.py` shows whether tests would catch a bug.
 

@@ -21,6 +21,7 @@ RULES = {
     'lookup-literal': 'names no registered command, so the ! crashes the daemon',
     'background-hop': 'leaves the main thread, where handlers run; allowlist it in ALLOW with the reason',
     'shout': 'user-visible text never shouts: no exclamation mark ends a sentence, and no emoji',
+    'hand-rolled-race': "checks a flag this file never clears and sets it there: a hand-rolled first-caller-wins; use Race (Gate.swift), where the check and the claim are one call",
 }
 
 # Sites kept on purpose: (rule, file, text the line contains, why). Each entry covers one line; an entry
@@ -214,8 +215,29 @@ def source_findings(files):
             if code[m.start():m.start() + 7] == 'lookup(' and m.group(1) not in commands:
                 found.append((name, line_of(raw, m.start()), 'lookup-literal'))
         found += [(name, line, 'bare-return-in-run') for line in bare_returns(code)]
+        if not name.endswith('Gate.swift'):  # Race itself is the one sanctioned check-and-set
+            found += [(name, line, 'hand-rolled-race') for line in races(code)]
         found += [(name, line_of(raw, at), 'shout') for at, text in literals(raw, code) if SHOUT.search(text)]
     return found
+
+
+FLAG = re.compile(r'\bvar\s+(\w+)\s*(?::\s*Bool\s*)?=\s*false\b')
+
+
+def races(code):
+    """Lines that check a Bool the file never clears and set it on that line or the next: a hand-rolled Race.
+    A flag assigned anything but true is a busy or state flag, not a race."""
+    lines = code.split('\n')
+    for name in set(FLAG.findall(code)):
+        ref = r'(?<![\w.])(?:\w+\.)?' + name + r'\b'
+        if any(not m.group(1) for m in re.finditer(r'(\b(?:let|var)\s+)?' + ref + r'\s*=(?!=)(?!\s*true\b)', code)):
+            continue
+        check = re.compile(r'(?<![\w)\]])!(?:\w+\.)?' + name + r'\b')
+        claim = re.compile(ref + r'\s*=\s*true\b')
+        for i, line in enumerate(lines):
+            m = check.search(line)
+            if m and (claim.search(line, m.end()) or claim.match(next((l for l in lines[i + 1:] if l.strip()), '').strip())):
+                yield i + 1
 
 
 def bare_returns(code):

@@ -286,15 +286,14 @@ func routeCommands() -> [Command] {
             // One GET of each new route with the values the page just sent, so its records are known
             // now; a route with a long-token param, or one still out after 45 s, learns them on its first call.
             var pending = added.filter { routes[$0]!.records == nil && routes[$0]!.examples.values.allSatisfy { !$0.isEmpty } }[...]
-            var answered = false
+            let race = Race()
             func finish() {
-                guard !answered else { return }
-                answered = true
+                guard race.win() else { return }
                 reply(.success(["site": site, "routes": added.map { entry(site, $0, routes[$0]!) },
                                 "text": added.map { line(site, $0, routes[$0]!) }.joined(separator: "\n")]))
             }
             func sample() {
-                guard !answered, let name = pending.popFirst() else { return finish() }
+                guard !race.won, let name = pending.popFirst() else { return finish() }
                 guard case .success(let url) = resolve(routes[name]!, routes[name]!.examples) else { return sample() }
                 get(site, name, routes[name]!, url, args, engine) { result in
                     if case .success(let got) = result, let found = got.rows { routes[name]!.records = found.shape }

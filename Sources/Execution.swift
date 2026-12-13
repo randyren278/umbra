@@ -85,7 +85,7 @@ private final class Execution {
     var lock: Int32 = -1
     var baseline: String?
     var first: [String: Any]?
-    var started = false
+    let started = Race()
 
     init(_ engine: Engine, _ args: Args, _ plan: [Step], checkpoint: URL? = nil, digest: String = "", reply: @escaping Reply) {
         self.engine = engine; self.args = args; self.plan = plan; self.checkpoint = checkpoint; self.digest = digest; self.reply = reply
@@ -175,8 +175,7 @@ private final class Execution {
                 self.reply(.success(out))
             }
         }
-        if index == 0, baseline == nil, !started {
-            started = true
+        if index == 0, baseline == nil, started.win() {
             return observe(plan.last?.args["tab"], since: nil) { page in
                 self.baseline = page?["baseline"] as? String; self.first = page
                 self.start()

@@ -212,10 +212,9 @@ func visitAll(_ chosen: [Site], scheduled: Bool = false, reply: @escaping Reply)
             continue
         }
         group.enter()
-        var finished = false
+        let race = Race()
         let end = { (result: Signed) in
-            guard !finished else { return }
-            finished = true
+            guard race.win() else { return }
             found[site.name] = result
             group.leave()
         }

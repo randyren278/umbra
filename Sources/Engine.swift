@@ -187,11 +187,11 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     func afterKeysSeen(_ done: @escaping () -> Void) {
         guard keysSeen < keysSent else { return done() }
         let sent = keysSent
-        var called = false
-        let once = { if !called { called = true; done() } }
+        let race = Race()
+        let once = { if race.win() { done() } }
         keyWaiters.append(once)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-            guard let self, !called else { return }
+            guard let self, !race.won else { return }
             self.keysSeen = max(self.keysSeen, sent)
             once()
         }
@@ -486,22 +486,22 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
               timeout: Double, done: @escaping (Result<Void, UmbraError>) -> Void) {
         let deadline = Date().addingTimeInterval(timeout), id = UUID().uuidString
         let generation = operation
-        var completed = false, retry: DispatchSourceTimer?
+        let race = Race()
+        var retry: DispatchSourceTimer?
         func finish(_ result: Result<Void, UmbraError>) {
-            guard !completed else { return }
-            completed = true
+            guard race.win() else { return }
             retry?.setEventHandler {}; retry?.cancel(); retry = nil
             web.callAsyncJavaScript("globalThis.__umbraConditionWait?.cancel('\(id)')", arguments: [:], in: nil, in: world) { _ in }
             done(result)
         }
         func timedOut() { finish(.failure(UmbraError(2, "timed out after \(duration(timeout)) waiting for \(condition)"))) }
         func check() {
-            guard !completed else { return }
+            guard !race.won else { return }
             guard generation == self.operation else { return finish(.failure(UmbraError(2, "request interrupted"))) }
             guard deadline > Date() else { return timedOut() }
             let body = conditionWaitScript + "\nreturn globalThis.__umbraConditionWait.slice('\(id)', async () => !!(\(condition)), \(max(0, deadline.timeIntervalSinceNow * 1000)));"
             run(body, arguments, in: world) { result in
-                guard !completed else { return }
+                guard !race.won else { return }
                 guard generation == self.operation else { return finish(.failure(UmbraError(2, "request interrupted"))) }
                 if case .success(let raw) = result, let state = (raw as? [String: Any])?["state"] as? String {
                     if state == "matched" { return finish(.success(())) }

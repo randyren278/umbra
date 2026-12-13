@@ -175,8 +175,8 @@ extension Tab {
     /// Runs `done` once WebKit has handed the page every key and mouse event already sent, whoever sent them,
     /// and the page has had Umbra's keys; at most a second later if it doesn't say.
     func deliverInput(_ done: @escaping () -> Void) {
-        var called = false
-        let once = { if !called { called = true; done() } }
+        let race = Race()
+        let once = { if race.win() { done() } }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: once)
         let selectors = ["_doAfterProcessingAllPendingKeyEvents:", "_doAfterProcessingAllPendingMouseEvents:"].map(NSSelectorFromString)
         guard selectors.allSatisfy(web.responds) else { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.afterKeysSeen(once) } }
@@ -193,8 +193,8 @@ extension Tab {
         guard web.responds(to: selector) else { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: delivered) }
         // A private completion with no promise to run: macOS 15's WebKit never ran it for a held-button drag, and drag hung
         // to its deadline. Whichever comes first, it or a second, goes on, once.
-        var gone = false
-        let once = { if !gone { gone = true; delivered() } }
+        let race = Race()
+        let once = { if race.win() { delivered() } }
         let block: @convention(block) () -> Void = once
         web.perform(selector, with: block)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: once)
@@ -320,8 +320,8 @@ private func withTab(_ engine: Engine, _ args: Args, _ reply: Reply) -> Tab? {
 func settled(_ tab: Tab, limit: Double = 5, _ then: @escaping () -> Void) {
     let operation = tab.operation
     guard tab.web.isLoading else { return then() }
-    var done = false
-    let once = { if !done, operation == tab.operation { done = true; then() } }
+    let race = Race()
+    let once = { if operation == tab.operation, race.win() { then() } }
     tab.loading.append { _ in once() }
     DispatchQueue.main.asyncAfter(deadline: .now() + limit, execute: once)
 }
@@ -404,12 +404,11 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, deadline: Date, d
     if let operation { engine.runtime.onFinish(operation, clearDeadline) }
     tab.umbra("observed") { result in
         var seen = (try? result.get()) ?? ["navigating": true]  // the call fails when the page is unloading
-        var finished = false
+        let race = Race()
         let started = Date()
         func finish(_ extra: [String: Any]) {
             guard operation == tab.operation else { return }
-            guard !finished else { return }
-            finished = true
+            guard race.win() else { return }
             clearDeadline()
             seen.merge(extra) { $1 }
             done(seen)
@@ -460,7 +459,7 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, deadline: Date, d
             deadlineTimer.schedule(deadline: .now() + max(0, deadline.timeIntervalSinceNow))
             deadlineTimer.setEventHandler { [weak t] in
                 clearDeadline()
-                if !finished, let t { page(t, extra.merging(["loading": true]) { $1 }) }
+                if !race.won, let t { page(t, extra.merging(["loading": true]) { $1 }) }
             }
             deadlineTimer.resume()
         }
