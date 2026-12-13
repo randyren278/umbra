@@ -132,9 +132,13 @@ def owner():
 
 
 def scan(name, final=False):
-    """New lines of the profile's logs that show a crash, a broken invariant or a cookie value. Until
-    the final scan a daemon may be mid-line, so only whole lines are taken."""
+    """New lines of the profile's logs that show a crash, a broken invariant or a cookie value, and any
+    other file of the profile that holds a cookie value. Until the final scan a daemon may be mid-line,
+    so only whole log lines are taken."""
     found = []
+    for path in sorted(LOCKS.glob(f'*-{name}.*')):
+        if path.is_file() and path.suffix not in ('.log', '.lock', '.sock') and CANARY.encode() in path.read_bytes():
+            found.append(f'{path.name}: a cookie value was written')
     for log in sorted(LOCKS.glob(f'*-{name}.log')):
         if not log.is_file():  # a test may put a directory there to make the daemon's spawn fail
             continue

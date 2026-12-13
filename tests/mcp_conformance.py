@@ -38,6 +38,8 @@ SUPPORT = Path.home() / 'Library/Application Support/Umbra'
 DOWNLOADS = Path.home() / 'Downloads/Umbra'
 REAL_STORE = '6f1c7a52-3d0b-4e8f-9a61-f1a57c0de001'
 PROFILE = 'mcp-' + secrets.token_hex(4)  # gets a daemon
+CANARY = 'canary-' + secrets.token_hex(6) + '-'  # every cookie the page sets; no output or file may hold it (rule 6)
+LEAKS = []
 COLD = PROFILE + '-cold'                 # never does: only requests the server answers itself
 NO_SITES = Path('/nonexistent/umbra-sites.json')
 VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
@@ -141,6 +143,8 @@ def cleanup():
                 shutil.copy2(path, kept)
     broken = [f'{log.name}: {line}' for name in (PROFILE, COLD) for log in SUPPORT.glob(f'*-{name}.log')
               for line in log.read_text(errors='replace').splitlines() if 'Fatal error' in line or line.startswith('invariant:')]
+    broken += [f'{path.name}: a cookie value was written' for name in (PROFILE, COLD) for path in SUPPORT.glob(f'*-{name}.*')
+               if path.is_file() and path.suffix not in ('.lock', '.sock') and CANARY.encode() in path.read_bytes()]
     # A WebKit helper can outlive its daemon by a moment, so check the stores stay gone.
     for _ in range(5 if not alive else 0):
         for name in (PROFILE, COLD):
@@ -164,6 +168,7 @@ def cleanup():
 
 def tearDownModule():
     left = cleanup()
+    assert not LEAKS, f'umbra mcp sent a cookie value on {sorted(set(LEAKS))} (AGENTS.md safety rule 6)'
     assert not left, f'cleanup left {left}'
     assert not daemons(), 'a daemon for the suite\'s profiles is still alive'
 
@@ -185,6 +190,8 @@ class Page(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         body = PAGE.encode()
         self.send_response(200)
+        self.send_header('Set-Cookie', f'mcp_seen={CANARY}page; Path=/')
+        self.send_header('Set-Cookie', f'mcp_sid={CANARY}httponly; Path=/; HttpOnly')
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
@@ -216,10 +223,12 @@ class Server:
         self.stderr = []
         self.ids = itertools.count(1)
         threading.Thread(target=self._read, daemon=True).start()
-        threading.Thread(target=lambda: self.stderr.extend(self.proc.stderr), daemon=True).start()
+        threading.Thread(target=self._read_errors, daemon=True).start()
 
     def _read(self):
         for raw in self.proc.stdout:
+            if CANARY.encode() in raw:
+                LEAKS.append('stdout')  # not the line: it would print the value
             try:
                 message = json.loads(raw)
                 assert isinstance(message, dict) and message.get('jsonrpc') == '2.0'
@@ -228,6 +237,12 @@ class Server:
                 continue
             self.inbox.put(message)
         self.inbox.put(None)  # stdout closed
+
+    def _read_errors(self):
+        for raw in self.proc.stderr:
+            if CANARY.encode() in raw:
+                LEAKS.append('stderr')
+            self.stderr.append(raw)
 
     def write(self, message):
         self.proc.stdin.write(message if isinstance(message, bytes) else (json.dumps(message) + '\n').encode())
@@ -410,6 +425,19 @@ class Calls(unittest.TestCase):
         result = self.server.call('open', {'url': BASE + '/page'})
         self.assertFalse(result.get('isError'), result)
         return result
+
+    def test_no_tool_shows_a_cookie_value(self):
+        self.open_page()
+        cookies = text(self.server.call('cookies', {}))
+        self.assertIn('mcp_sid', cookies)
+        self.assertIn('mcp_seen', cookies)
+        self.server.call('eval', {'script': f'await fetch({BASE + "/page"!r}, {{credentials: "include"}}); return 1'})
+        for tool, args in [('network', {}), ('status', {}), ('info', {}), ('html', {}), ('snapshot', {}), ('console', {}),
+                           ('fetch', {'url': BASE + '/page'}), ('read', {'url': BASE + '/page', 'cookie': 'mcp_sid'})]:
+            if tool in self.tools:
+                self.server.call(tool, args)
+        time.sleep(0.2)  # the reader thread takes the last answer's line
+        self.assertEqual(LEAKS, [], 'a tool sent a cookie value (AGENTS.md safety rule 6)')
 
     def test_open_then_eval_share_the_tab_with_the_cli(self):
         result = self.open_page()
