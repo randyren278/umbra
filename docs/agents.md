@@ -61,7 +61,7 @@ steps within an Umbra task, not ordinary page previews.
 - Add --json for structured output. `umbra help <command>` and `umbra schema` list parameters.
 ```
 
-The [Northwind Ops fixture](../bench/README.md) supplies local workflow examples.
+The [Northwind Ops fixture](../bench/site/) supplies local workflow examples.
 
 ## Working well
 

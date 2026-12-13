@@ -52,7 +52,7 @@ The suite never takes your focus, so you can keep working while it runs. It sets
 
 `UMBRA_SHARD=i/N tests/run.sh` runs share `i` (from 0) of `N`: every Nth test of `test_umbra` and `test_daemon`, and whole smaller suites dealt out by their time on a CI runner. CI runs four shares on four runners at once. `python3 tests/test_daemon.py --durations 20` lists a suite's slowest tests.
 
-[`bench/`](../bench/README.md) adds the proving-ground app.
+[`bench/`](../bench/site/) adds the proving-ground app.
 
 
 ## Development
