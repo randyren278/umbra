@@ -45,11 +45,11 @@ through a branch whose CI is green. When a check flags something:
 
 - A lint rule names a bug class this repo has shipped (an unguarded `removeFirst`, a cookie read before
   the store loads, a swallowed script result, a command calling another past the runtime). Fix the code;
-  `// lint:allow <rule> <why>` only with a real reason. Baselines only shrink (docs/development.md).
+  `// lint:allow <rule> <why>` only with a real reason. Baselines only shrink.
 - A new file dependency fails `scripts/deps.py`: use what the file already uses, or add the edge to
   `scripts/deps.txt` when the design wants it.
 - Tests run daemons with `UMBRA_CHECK=1`; an `invariant:` or `Fatal error` line in a daemon log fails the
-  test that owned it (docs/testing-evidence.md). Use `invariant()` (Gate.swift) for a state that must never
+  test that owned it. Use `invariant()` (Gate.swift) for a state that must never
   happen, `Once` for a reply, `Gate` for one-at-a-time work and `tab.hold` for a busy tab, never a hand-rolled flag or counter.
 - A golden diff (tests/golden/) is what agents will see change: read it, then `UMBRA_UPDATE_GOLDEN=1`.
 - Add a property to tests/unit/main.swift for pure logic; `tests/mutate.py` shows whether tests would catch a bug.

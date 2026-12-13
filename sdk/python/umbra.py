@@ -1,4 +1,16 @@
-"""Persistent, explicit-profile Umbra client. Standard library only."""
+"""Persistent, explicit-profile Umbra client. Standard library only; Python 3.10+.
+
+    # PYTHONPATH=/path/to/umbra/sdk/python python3 script.py
+    import time
+    from umbra import Umbra
+    with Umbra("agent-research", binary="/absolute/path/to/umbra") as browser:
+        browser.start()  # spawns the profile's daemon only if none answers
+        browser.call("open", {"url": "https://example.com"})
+        print(browser.call("snapshot", {"interactive": True}, deadline=time.time() + 10)["text"])
+
+One connection, commands in order. A timeout or a closed socket doesn't prove a command was
+cancelled, and the client never sends one again: check the page before repeating an action.
+"""
 import hashlib
 import json
 import math

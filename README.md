@@ -5,7 +5,7 @@
 
 **A signed-in browser for agents on your Mac.** Umbra runs native WebKit in the background. Sign in once in Umbra's Accounts window, then use the same session from your shell or an MCP client.
 
-[Install](#install) · [See a browsing session](#see-what-an-agent-sees) · [Benchmarks](#benchmarks) · [Documentation](docs/README.md)
+[Install](#install) · [See a browsing session](#see-what-an-agent-sees) · [Benchmarks](#benchmarks) · [Commands](#commands) · [Safety](#safety)
 
 ## Install
 
@@ -15,7 +15,9 @@
 curl -fsSL https://raw.githubusercontent.com/randyren278/umbra/main/install.sh | sh
 ```
 
-A fresh install puts Umbra in `~/Applications` and links `umbra` in `~/.local/bin`. Add that directory to your PATH if needed. The installer links the agent skill for Claude Code and Codex when it finds them. Use `umbra update` to upgrade an existing installation. [Installation and update options](docs/install.md)
+A fresh install puts Umbra in `~/Applications` and links `umbra` in `~/.local/bin`. Add that directory to your PATH if needed. The installer links the agent skill for Claude Code and Codex when it finds them. Use `umbra update` to upgrade an existing installation.
+
+A Claude Code plugin adds two help agents: umbra-doctor diagnoses a problem and writes a bug report without cookie values, and umbra-site-setup adds a site and checks that its sign-in sticks. Install it with `/plugin marketplace add randyren278/umbra`, then `/plugin install umbra@umbra`.
 
 ## Start browsing
 
@@ -25,7 +27,7 @@ umbra snapshot --interactive
 umbra markdown --main
 ```
 
-For signed-in work, open Umbra and add an account. Umbra keeps those sign-ins in its own store. A person can take over a tab with `umbra handoff`, then return it to the agent. Use Umbra for background browsing and when you request it by name. Use your normal browser for pages you want to see on screen. [Accounts and handoff](docs/sessions.md) · [Agent routing](docs/agents.md)
+For signed-in work, open Umbra and add an account. Umbra keeps those sign-ins in its own store. A person can take over a tab with `umbra handoff`, then return it to the agent. Use Umbra for background browsing and when you request it by name. Use your normal browser for pages you want to see on screen.
 
 To connect Codex, Claude Code, Claude Desktop or Cursor, print the MCP configuration:
 
@@ -37,7 +39,7 @@ umbra mcp --print-config
 
 A snapshot turns a page into a compact list of headings and controls. An agent can act on a ref such as `e1`, then snapshot again after navigation. The tab and its sign-in carry over between commands.
 
-From the [Northwind Ops fixture walkthrough](docs/walkthrough.md):
+Against the Northwind Ops fixture (`python3 bench/site/server.py --port 8765`):
 
 ```console
 $ umbra snapshot --interactive --scope main
@@ -49,14 +51,6 @@ Dashboard · Northwind Ops · http://127.0.0.1:8765/app
 $ umbra click e1
 clicked link "Orders →" (e1) → Orders · Northwind Ops · http://127.0.0.1:8765/app/orders
 ```
-
-## In the Penumbra update
-
-- The redesigned Accounts window opens after a short welcome on first launch or after an update.
-- Activity shows up to 30 days of command history. Page habits can warm frequently used sites, and `umbra at-login on` starts the daemon at login.
-- Add Account can find a sign-in page from a site name or address. Batches report what changed on the page.
-
-[Release notes](https://github.com/randyren278/umbra/releases/tag/v0.5.1) · [Penumbra design guide](docs/design.md)
 
 ## Benchmarks
 
@@ -89,7 +83,7 @@ The hybrid keeps three supported API views and one live WebKit fallback. Measure
 </picture>
 <!-- /runtime-panel -->
 
-[Persistent clients](sdk/README.md) · [Accounts and handoff](docs/sessions.md)
+Python, TypeScript and Swift clients are single files in [sdk/](sdk/); each one's header shows how to use it.
 
 ## Opt-in low-memory sessions
 
@@ -111,10 +105,18 @@ The tab retains its WebKit view and JavaScript state. Native input and capture p
 </picture>
 <!-- /runtime-panel -->
 
-`api read` uses declared GET/HEAD routes. `dom read/find/links` reads bounded main-document structure without style, geometry or input; CSS-hidden text may be included. Native input, geometry and pixels need the full browser. These explicit contracts expand no-render task coverage; they do not demonstrate a further RAM reduction over efficient C3 reads. [Read scope and fallback](docs/semantic.md).
+`api read` uses declared GET/HEAD routes. `dom read/find/links` reads bounded main-document structure without style, geometry or input; CSS-hidden text may be included. Native input, geometry and pixels need the full browser. These explicit contracts expand no-render task coverage; they do not demonstrate a further RAM reduction over efficient C3 reads.
 
-## Go deeper
+## Commands
 
-[Explicit no-render reads](docs/semantic.md) · [Learned site APIs and triggers](docs/routes.md) · [Explore a site](docs/explore.md) · [Site data as SQL](docs/database.md) · [Learned forms](docs/forms.md) · [Workflow examples](docs/recipes.md) · [Accounts and handoff](docs/sessions.md) · [Architecture](docs/how-it-works.md) · [Security and limitations](docs/security.md) · [Testing and development](docs/development.md) · [FAQ](docs/faq.md)
+`umbra help` lists every command, `umbra help <command>` explains one, `umbra help sites` describes the sites file, and `umbra schema` gives every parameter as JSON.
+
+## Safety
+
+- An agent on a signed-in site can read, click and submit as you. Give it only the profiles you would trust it with; `--profile NAME` keeps a separate store.
+- Umbra never types your passwords and never prints a cookie value. Anyone who can read your home folder can reuse the sessions in its store, as with any browser.
+- `keepSession` and `keepSignedIn` keep cookies on disk and visit sites with them. Turn them on only where a site needs it, on a Mac you trust.
+- For a scheduled job, run Umbra from a LaunchAgent with absolute paths, since launchd's PATH lacks `~/.local/bin`. Give the job its own `--profile` when it needs a separate identity, and debug the script against a throwaway profile first.
+- A build under another bundle identifier gets an empty store, so every site signs out.
 
 [MIT](LICENSE) © 2026 Randy Ren

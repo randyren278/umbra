@@ -1,4 +1,15 @@
-/** Persistent Unix-socket client. Node 24+ can run this TypeScript directly. */
+/**
+ * Persistent Unix-socket client. Node 24+ runs this TypeScript directly (node --experimental-strip-types).
+ *
+ *   const browser = new Umbra('agent-research', { binary: '/absolute/path/to/umbra' });
+ *   await browser.start();
+ *   await browser.call('open', { url: 'https://example.com' });
+ *   console.log((await browser.call('snapshot', { interactive: true })).text);
+ *   browser.close();
+ *
+ * An AbortSignal cancels a call best effort. A timeout doesn't prove a command was cancelled, and the
+ * client never sends one again.
+ */
 import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join, isAbsolute } from 'node:path';
