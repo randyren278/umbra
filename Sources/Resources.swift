@@ -20,7 +20,7 @@ private final class HTTPRead: NSObject, URLSessionDataDelegate {
     var response: HTTPURLResponse?
     var session: URLSession!
     var task: URLSessionDataTask?
-    var finished = false
+    let finished = Race()
 
     init(_ limit: Int, reply: @escaping Reply) { self.limit = limit; self.reply = reply }
 
@@ -33,8 +33,8 @@ private final class HTTPRead: NSObject, URLSessionDataDelegate {
     }
 
     func finish(_ result: Result<[String: Any], UmbraError>) {
-        guard !finished else { return }
-        finished = true; task?.cancel(); session.invalidateAndCancel(); reply(result)
+        guard finished.win() else { return }
+        task?.cancel(); session.invalidateAndCancel(); reply(result)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,

@@ -124,10 +124,9 @@ func scratch(_ engine: Engine, _ kind: String, _ args: Args, _ reply: @escaping 
     }
     if engine.current === tab { engine.current = nil }  // never the tab a session command lands on
     let hold = tab.hold(nil)  // closed here, never for being idle
-    var answered = false
+    let race = Race()
     let finish: Reply = { result in
-        guard !answered else { return }
-        answered = true
+        guard race.win() else { return }  // before close: closing the tab can drain its waiters and call finish again
         hold.release()
         engine.close(tab)
         reply(result)

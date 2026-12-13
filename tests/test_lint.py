@@ -189,6 +189,41 @@ class LintTests(unittest.TestCase):
             let f = x! + "y"  // Done!
             ''')
 
+    def test_hand_rolled_race(self):
+        self.check('hand-rolled-race', '''
+            func a(_ done: @escaping () -> Void) {
+                var called = false
+                let once = { if !called { called = true; done() } }  // BAD
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: once)
+            }
+            final class T {
+                var finished = false
+                func finish() {
+                    guard !finished else { return }  // BAD
+                    finished = true
+                }
+            }
+            func b(_ t: T) { guard !t.finished else { return }; t.finished = true }  // BAD
+            ''', '''
+            func a(_ done: @escaping () -> Void) {
+                let race = Race()
+                let once = { if race.win() { done() } }
+            }
+            final class Busy {
+                var checking = false
+                func check() {
+                    guard !checking else { return }
+                    checking = true
+                    later { self.checking = false }
+                }
+            }
+            func c(_ load: (@escaping () -> Void) -> Void, _ done: @escaping () -> Void) {
+                var answered = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { guard !answered else { return }; stop() }
+                load { answered = true; done() }
+            }
+            ''')
+
     def test_an_allowed_site_covers_one_line(self):
         tree = Tree({'Update.swift': 'DispatchQueue.global().async { stage() }\nDispatchQueue.global().async { other() }\n'})
         try:

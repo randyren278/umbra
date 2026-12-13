@@ -29,6 +29,18 @@ final class Once<T> {
     }
 }
 
+/// Several finishers race (a completion, a timeout, a cancel) and the first wins. Unlike Once, a later
+/// call is expected, so it is dropped quietly; `won` lets a timer or a loop stand down early.
+final class Race {
+    private(set) var won = false
+
+    func win() -> Bool {
+        guard !won else { return false }
+        won = true
+        return true
+    }
+}
+
 /// One holder at a time per key, the others in arrival order. A holder that never releases loses its
 /// turn after its timeout so the rest aren't stuck behind it; its late release is then a no-op, so it
 /// can never end a turn that is no longer its own.
