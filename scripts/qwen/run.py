@@ -25,6 +25,7 @@ PI = Path.home() / '.local/bin/pi'
 SANDBOX = ['sandbox-exec', '-f', str(HERE / 'lane.sb')]
 # A thinking model that stops thinking loops on tool calls; a fresh, narrower session restores it.
 QUIET_TURNS, QUIET_TOKENS, REPEATS = 10, 16, 8
+SILENT_S = 600  # a model streams tokens every second; ten minutes of nothing is a hung server
 
 
 def ledger(record):
@@ -134,6 +135,7 @@ def summarize(events, rows):
 def watch(proc, out, minutes, started):
     """Copies pi's events to out and kills the attempt when it collapses; returns (events, updates, why)."""
     events, updates, quiet, calls, edited, why = [], 0, 0, {}, False, None
+    heard = time.time()
 
     def clock():
         while proc.poll() is None:
@@ -142,6 +144,8 @@ def watch(proc, out, minutes, started):
                 stop('over twice its budget')
             elif not edited and spent > max(minutes, 10) * 60:
                 stop('no edit within its budget')
+            elif time.time() - heard > SILENT_S:
+                stop(f'no output for {SILENT_S} s')
             time.sleep(5)
 
     def stop(reason):
@@ -153,6 +157,7 @@ def watch(proc, out, minutes, started):
     threading.Thread(target=clock, daemon=True).start()
     with out.open('w') as o:
         for line in proc.stdout:
+            heard = time.time()
             try:
                 e = json.loads(line)
             except ValueError:

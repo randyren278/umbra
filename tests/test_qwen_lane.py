@@ -65,6 +65,14 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(why, 'over twice its budget')
 
 
+    def test_silence_after_an_edit_is_killed(self):
+        # W2a-a1: pi waited on a server that had dropped its model, printing nothing for 20 minutes.
+        silent, run.SILENT_S = run.SILENT_S, 2
+        self.addCleanup(setattr, run, 'SILENT_S', silent)
+        why = self.watch([call('write', {'path': 'a'})])
+        self.assertEqual(why, 'no output for 2 s')
+
+
 class FenceTests(unittest.TestCase):
     def matches(self, entry, path):
         return re.match(run.pattern(entry), str(run.ROOT / path)) is not None
