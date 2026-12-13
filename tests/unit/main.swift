@@ -577,12 +577,12 @@ func doctorRedacts() {
         check(gone.allSatisfy { !out.contains($0) }, "redact drops secrets", "\(line) -> \(out)")
     }
     for line in ["2026-12-13T07:00:00Z Shop: signed in", "page failed to load: A server with the specified hostname could not be found.",
-                 "https://shop.test/login opened in tab main"] {
+                 "https://shop.test/login opened in tab main", "a basic check failed"] {
         check(redact(line) == line, "redact keeps a line with no secret", "\(line) -> \(redact(line))")
     }
     check(redact("https://shop.test/a/b?x=1") == "https://shop.test/a/b", "a URL keeps its path", redact("https://shop.test/a/b?x=1"))
     for (line, want) in [("id=SECRETd, next", "id=<redacted>, next"), ("a=SECRETe; b=SECRETf", "a=<redacted>; b=<redacted>"),
-                         ("x-token=SECRETg", "x-token=<redacted>"), ("couldn't check (token=SECRETh)", "couldn't check (token=<redacted>)"), ("[sid=SECRETi]", "[sid=<redacted>]"), ("trailing Bearer", "trailing Bearer"), ("ends with password:", "ends with password:"),
+                         ("x-token=SECRETg", "x-token=<redacted>"), ("couldn't check (token=SECRETh)", "couldn't check (token=<redacted>)"), ("[sid=SECRETi]", "[sid=<redacted>]"), ("Authorization: Basic SECRETj", "Authorization: Basic <redacted>"), ("proxy-authorization: Digest SECRETk next", "proxy-authorization: Digest <redacted> next"), ("Authorization: Basic", "Authorization: <redacted>"), ("trailing Bearer", "trailing Bearer"), ("ends with password:", "ends with password:"),
                          ("two  spaces stay", "two  spaces stay")] {
         check(redact(line) == want, "redact replaces only the secret", "\(line) -> \(redact(line))")
     }

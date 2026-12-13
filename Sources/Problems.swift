@@ -154,7 +154,7 @@ func bareHost(_ domain: String) -> Bool {
 
 /// Doctor prints log lines and links; none may hold a secret. URLs lose their query and fragment,
 /// where secrets ride, and the value after Bearer, after name=, and after a cookie, token, password,
-/// secret, session, auth or key goes too.
+/// secret, session, auth or key (past an auth scheme such as Basic) goes too.
 func redact(_ line: String) -> String {
     let secret = ["cookie", "token", "password", "secret", "session", "auth", "key"]
     var words = line.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
@@ -176,7 +176,9 @@ func redact(_ line: String) -> String {
                 words[i] = String(head.prefix(head.count - key.count)) + String(key) + "=<redacted>" + String(tail[stop...])
             }
         } else if words[i].hasSuffix(":"), secret.contains(where: { words[i].dropLast().lowercased().contains($0) }), i + 1 < words.count {
-            words[i + 1] = "<redacted>"
+            // An Authorization header names its scheme first: the credential is the word after it.
+            let scheme = ["basic", "bearer", "digest", "negotiate"].contains(words[i + 1].lowercased()) && i + 2 < words.count
+            words[i + (scheme ? 2 : 1)] = "<redacted>"
         }
     }
     return words.joined(separator: " ")
