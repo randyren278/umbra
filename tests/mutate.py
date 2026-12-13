@@ -93,14 +93,30 @@ def builds(build):
     return [commands[name] for name in build]
 
 
+def environment(build):
+    env = {**os.environ, 'UMBRA': str(REPO / 'build-dev/Umbra.app/Contents/MacOS/umbra')}
+    if 'units' in build:
+        env['UMBRA_UNITS'] = str(UNITS)
+    return env
+
+
+def unmutated(test, timeout, build):
+    """Why the code as it stands can't judge a mutant, or None. A build that never works makes every
+    mutant "not compile", and a test that always fails kills every one: either way the gate would pass
+    on nothing."""
+    if not all(subprocess.run(command, cwd=REPO, capture_output=True).returncode == 0 for command in builds(build)):
+        return 'the build fails with no mutant'
+    if run(test, environment(build), timeout) != 0:
+        return f'`{test}` fails with no mutant'
+    return None
+
+
 def explore(path, found, test, timeout, build=('app',)):
     """Runs test on each mutant of path in turn; returns the killed, survived and broken (line, what) pairs."""
     original = path.read_text()
     lines = original.split('\n')
     where = path.relative_to(REPO)
-    env = {**os.environ, 'UMBRA': str(REPO / 'build-dev/Umbra.app/Contents/MacOS/umbra')}
-    if 'units' in build:
-        env['UMBRA_UNITS'] = str(UNITS)
+    env = environment(build)
     killed, survived, broken = [], [], []
     start = time.monotonic()
     try:
@@ -156,7 +172,12 @@ def gate(manifest, shard=(0, 1), since=None):
             touched = changed(file, since)
             found = [m for m in found if m[0] + 1 in touched]
             print(f'{file}: {len(found)} mutants on lines changed since {since}', flush=True)
-        _, survived, _ = explore(path, found, entry['test'], 600, entry.get('build', ['app'])) if found else ([], [], [])
+        build = entry.get('build', ['app'])
+        if found and (why := unmutated(entry['test'], 600, build)):
+            failed = True
+            print(f'{file}: {why}: fix it before the gate can judge a mutant')
+            continue
+        _, survived, _ = explore(path, found, entry['test'], 600, build) if found else ([], [], [])
         got = collections.Counter((lines[n].strip(), what) for n, what in survived)
         listed = collections.Counter((s['line'], s['mutant']) for s in entry['survivors']
                                      if owner(file, s['line'], s['mutant'], count) == index)

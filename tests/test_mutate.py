@@ -77,6 +77,22 @@ class GateTests(unittest.TestCase):
         listed = self.gate(LISTED + [{'line': 'return a < 4', 'mutant': '< -> <=', 'why': 'the grep reads no value'}], '--since', 'HEAD~1')
         self.assertEqual(listed.returncode, 0, listed.stdout)
 
+    def gate_entry(self, **entry):
+        (self.root / 'tests/mutants.json').write_text(json.dumps({'Sources/X.swift': {'test': TEST, 'build': [], 'survivors': LISTED, **entry}}))
+        return subprocess.run([sys.executable, 'tests/mutate.py', '--gate', 'tests/mutants.json'], cwd=self.root, capture_output=True, text=True)
+
+    def test_a_build_that_fails_without_a_mutant_stops_the_gate(self):
+        r = self.gate_entry(build=['units'])  # this scratch repo has no tests/test_units.py
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('Sources/X.swift: the build fails with no mutant', r.stdout)
+        self.assertNotIn('does not compile', r.stdout, 'no mutant runs on a build that never worked')
+
+    def test_a_test_that_fails_without_a_mutant_stops_the_gate(self):
+        r = self.gate_entry(test='false')
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('Sources/X.swift: `false` fails with no mutant', r.stdout)
+        self.assertNotIn('killed', r.stdout, 'a test that always fails kills nothing')
+
     def test_since_with_no_changed_gated_line_runs_nothing(self):
         r = self.gate(LISTED, '--since', 'HEAD')
         self.assertEqual((r.returncode, r.ran), (0, []), r.stdout)

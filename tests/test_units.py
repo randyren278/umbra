@@ -81,6 +81,7 @@ class UnitTests(unittest.TestCase):
 
 if __name__ == '__main__':
     if sys.argv[1:2] == ['--build'] and len(sys.argv) == 3:
+        Path(sys.argv[2]).resolve().parent.mkdir(parents=True, exist_ok=True)
         built = build(Path(sys.argv[2]).resolve())
         cleanup()
         sys.exit(built.stderr[-4000:] if built.returncode else 0)
