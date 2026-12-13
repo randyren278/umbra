@@ -103,6 +103,7 @@ Also:
   mcp        Serve every command as an MCP tool over stdio
   schema     Every command and its parameters, as JSON
   serve      Run the daemon in the foreground
+  sites      The sites file: which sites you sign in to and how each is checked
 
 Options: --tab NAME, --timeout SECONDS, --agent NAME, --task NAME, --request ID,
          --deadline UNIX_SECONDS, --json, --profile NAME (a separate store).
@@ -717,7 +718,7 @@ A quick orientation on the current page: URL, title, HTTP status, viewport and d
 $ umbra help sign-in
 usage: umbra sign-in [site or URL ...] [--save NAME] [--timeout SECONDS]
 
-Shows the person Umbra's sign-in window; opening Umbra.app does the same. With no sites it lists every site in ~/.config/umbra/sites.json (or $UMBRA_SITES: [{name, domain, login, cookie | probe, keepSession}]) and whether each is signed in, and returns at once. With site names or login URLs, it opens the login page of each one still signed out and returns once all are signed in (exit 0), or exits 3 if the window is closed first, 2 after --timeout (default 900). A signed-in site is never loaded: its page closes the moment the sign-in lands, so the window can't be used to browse. A URL has no check: the person clicks Done. An unknown site name exits 64. With --save NAME (refused, exit 64, if the name or domain is already listed), the one site named becomes a site in the sites file (as the window's Add Account does): a login URL as it is, or the site's address (github.com) or a well-known name (GitHub), whose login page Umbra finds: a known one, else the sign-in its home page links to, else the home page. A sign-in page many sites share (accounts.google.com, login.microsoftonline.com) is refused: name the site itself. Umbra learns the cookie its sign-in sets, so from then on it is checked like the others and agents can use it. The daemon shows the window, so other commands keep working meanwhile.
+Shows the person Umbra's sign-in window; opening Umbra.app does the same. With no sites it lists every site in ~/.config/umbra/sites.json (or $UMBRA_SITES; umbra help sites) and whether each is signed in, and returns at once. With site names or login URLs, it opens the login page of each one still signed out and returns once all are signed in (exit 0), or exits 3 if the window is closed first, 2 after --timeout (default 900). A signed-in site is never loaded: its page closes the moment the sign-in lands, so the window can't be used to browse. A URL has no check: the person clicks Done. An unknown site name exits 64. With --save NAME (refused, exit 64, if the name or domain is already listed), the one site named becomes a site in the sites file (as the window's Add Account does): a login URL as it is, or the site's address (github.com) or a well-known name (GitHub), whose login page Umbra finds: a known one, else the sign-in its home page links to, else the home page. A sign-in page many sites share (accounts.google.com, login.microsoftonline.com) is refused: name the site itself. Umbra learns the cookie its sign-in sets, so from then on it is checked like the others and agents can use it. The daemon shows the window, so other commands keep working meanwhile.
 
 $ umbra help sign-out
 usage: umbra sign-out <site>
@@ -1317,6 +1318,21 @@ $ umbra help serve
 usage: umbra serve
 
 Runs this profile's daemon in the foreground. Normally it starts by itself on the first session command and exits after UMBRA_IDLE seconds (default 900) without commands.
+
+$ umbra help sites
+usage: ~/.config/umbra/sites.json (or $UMBRA_SITES)
+
+The sites you sign in to, as a JSON array of objects. Add Account and sign-in --save write it. A file that doesn't parse stops every command (exit 78); no file means no sites. name, domain and login are required, with cookie, probe or neither as the signed-in check.
+
+  name          what the window shows and `umbra sign-in NAME` takes, in any case
+  domain        the site's domain, such as linkedin.com; its subdomains count
+  login         the login page the window opens
+  cookie        a cookie set only while signed in, HttpOnly ones included; `umbra cookies DOMAIN` lists the names
+  probe         a same-origin path that answers 2xx, without a redirect, only while signed in; with cookie too, both must pass, and with neither Umbra watches whether the login page moves you on
+  probeScript   an async JavaScript body run in the rendered probe (or login) page, returning true only after it verifies the session; it overrides cookie and probe, so keep it and the site's URLs trusted, and never return credentials
+  keepSession   true keeps the domain's session-only cookies on disk for 30 days, renewed on each use; anyone who can read your home folder could reuse them, so only for sites that need it, on a Mac you trust
+  keepSignedIn  true visits the site every ten minutes so it never idles out, sending your cookies each time, and implies keepSession; only for sites that sign you out too soon, on a Mac you trust
+  keepAlive     ping, render, sso or remind: what a keepSignedIn visit does; unset, Umbra learns which one the site needs
 
 $ umbra help update
 usage: umbra update [--check] [--auto on|off]

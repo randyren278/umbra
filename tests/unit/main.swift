@@ -355,11 +355,17 @@ func loginPageNames() {
     }
 }
 
+func siteFieldsHelped() {
+    let fields = Mirror(reflecting: Site(name: "a", domain: "a.test", login: "https://a.test/login")).children.compactMap(\.label)
+    check(fields == siteFields.map(\.name), "every sites.json field has a help line, in declaration order", "\(fields) against \(siteFields.map(\.name))")
+    check(siteFields.allSatisfy { !$0.help.isEmpty && !$0.help.hasSuffix(".") }, "a field's help is one clause", "\(siteFields)")
+}
+
 let properties: [(String, () -> Void)] = [
     ("alias", aliasIdempotentAndInCharset), ("learned/resolve", learnedResolveRoundTrip), ("resolve", resolveStaysOnRoute),
     ("query parameters", queryParametersAreDistinct), ("recordKeys", recordKeysDistinct), ("inferShape", inferShapeProperties),
     ("parseArguments", parseRoundTrip), ("explore", exploreSkips), ("credentials", credentialChecksAgree), ("sql", sqlOnlyReads),
-    ("login page names", loginPageNames),
+    ("login page names", loginPageNames), ("site fields", siteFieldsHelped),
 ]
 
 loadRegistry()

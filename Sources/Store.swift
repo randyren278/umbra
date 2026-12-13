@@ -69,6 +69,19 @@ struct Site: Decodable {
     var keepAlive: KeepAlive? = nil // ping, render, sso or remind; unset, Umbra learns which one this site needs
 }
 
+/// One help line per field of a sites file entry, in Site's order: `umbra help sites` prints them.
+let siteFields: [(name: String, help: String)] = [
+    ("name", "what the window shows and `umbra sign-in NAME` takes, in any case"),
+    ("domain", "the site's domain, such as linkedin.com; its subdomains count"),
+    ("login", "the login page the window opens"),
+    ("cookie", "a cookie set only while signed in, HttpOnly ones included; `umbra cookies DOMAIN` lists the names"),
+    ("probe", "a same-origin path that answers 2xx, without a redirect, only while signed in; with cookie too, both must pass, and with neither Umbra watches whether the login page moves you on"),
+    ("probeScript", "an async JavaScript body run in the rendered probe (or login) page, returning true only after it verifies the session; it overrides cookie and probe, so keep it and the site's URLs trusted, and never return credentials"),
+    ("keepSession", "true keeps the domain's session-only cookies on disk for 30 days, renewed on each use; anyone who can read your home folder could reuse them, so only for sites that need it, on a Mac you trust"),
+    ("keepSignedIn", "true visits the site every ten minutes so it never idles out, sending your cookies each time, and implies keepSession; only for sites that sign you out too soon, on a Mac you trust"),
+    ("keepAlive", "ping, render, sso or remind: what a keepSignedIn visit does; unset, Umbra learns which one the site needs"),
+]
+
 let sitesFile = environment["UMBRA_SITES"].map { URL(fileURLWithPath: $0) }
     ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/umbra/sites.json")
 
