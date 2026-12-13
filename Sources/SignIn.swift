@@ -118,24 +118,10 @@ func account(link: String, name: String?, site: String? = nil, file: URL = sites
 /// Adds a site to the sites file, or updates the entry with its name, leaving every other entry as
 /// it was. One site per line, name first, as the file is written by hand.
 func saveSite(_ site: Site, to file: URL = sitesFile, onlyIfSaved: Bool = false) throws {
-    try withSitesFileLock(file) { try saveSiteWhileLocked(site, to: $0, onlyIfSaved: onlyIfSaved) }
+    try withFileLock(file) { try saveSiteWhileLocked(site, to: $0, onlyIfSaved: onlyIfSaved) }
 }
 
 /// Profiles may share a sites file. Lock its canonical path across reads and atomic replacements.
-func withSitesFileLock<T>(_ file: URL, _ edit: (URL) throws -> T) throws -> T {
-    let file = file.resolvingSymlinksInPath()
-    let directory = file.deletingLastPathComponent()
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let lock = directory.appendingPathComponent(".\(file.lastPathComponent).lock")
-    let fd = open(lock.path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
-    guard fd >= 0 else { throw UmbraError(1, "could not open the sites lock for \(file.path): \(String(cString: strerror(errno)))") }
-    defer { close(fd) }
-    while flock(fd, LOCK_EX) != 0 {
-        guard errno == EINTR else { throw UmbraError(1, "could not lock \(file.path): \(String(cString: strerror(errno)))") }
-    }
-    return try edit(file)
-}
-
 func saveSiteWhileLocked(_ site: Site, to file: URL, onlyIfSaved: Bool) throws {
     var list: [[String: Any]] = []
     let data: Data
@@ -1438,7 +1424,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             guard response == .alertFirstButtonReturn else { return }
             let cleanupError: Error?
             do {
-                cleanupError = try withSitesFileLock(file) { file in
+                cleanupError = try withFileLock(file) { file in
                     try removeSite(site, from: file)
                     do { try removeUnusedAgent(for: file) }
                     catch { return error }

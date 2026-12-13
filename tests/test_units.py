@@ -39,7 +39,8 @@ def build():
 
 def run(*properties, **env):
     return subprocess.run([str(BINARY), *properties], capture_output=True, text=True, timeout=120,
-                          env={**os.environ, 'UMBRA_PROFILE': PROFILE, 'UMBRA_SITES': str(TMP / 'no-sites.json'), **env})
+                          env={**os.environ, 'UMBRA_PROFILE': PROFILE, 'UMBRA_SITES': str(TMP / 'no-sites.json'),
+                               'UMBRA_UPDATES_STATE': str(TMP / f'updates-{os.getpid()}.json'), **env})
 
 
 def cleanup():

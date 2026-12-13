@@ -361,11 +361,24 @@ func siteFieldsHelped() {
     check(siteFields.allSatisfy { !$0.help.isEmpty && !$0.help.hasSuffix(".") }, "a field's help is one clause", "\(siteFields)")
 }
 
+/// Every profile's daemon and the CLI save updates.json: no writer's change may erase another's.
+func updatesKeepEveryChange() {
+    let file = Updates.file
+    guard environment["UMBRA_UPDATES_STATE"] == file.path else { return check(false, "test_units.py points updates.json elsewhere", file.path) }
+    try? FileManager.default.removeItem(at: file)
+    defer { try? FileManager.default.removeItem(at: file); try? FileManager.default.removeItem(at: file.deletingLastPathComponent().appendingPathComponent(".\(file.lastPathComponent).lock")) }
+    DispatchQueue.concurrentPerform(iterations: 8) { writer in
+        for n in 0..<25 { Updates.save { $0["w\(writer)-\(n)"] = n } }
+    }
+    let kept = Updates.state().count
+    check(kept == 200, "concurrent saves keep all 200 changes", "kept \(kept)")
+}
+
 let properties: [(String, () -> Void)] = [
     ("alias", aliasIdempotentAndInCharset), ("learned/resolve", learnedResolveRoundTrip), ("resolve", resolveStaysOnRoute),
     ("query parameters", queryParametersAreDistinct), ("recordKeys", recordKeysDistinct), ("inferShape", inferShapeProperties),
     ("parseArguments", parseRoundTrip), ("explore", exploreSkips), ("credentials", credentialChecksAgree), ("sql", sqlOnlyReads),
-    ("login page names", loginPageNames), ("site fields", siteFieldsHelped),
+    ("login page names", loginPageNames), ("site fields", siteFieldsHelped), ("updates", updatesKeepEveryChange),
 ]
 
 loadRegistry()

@@ -46,7 +46,7 @@ Semantic: Capture, Engine, Registry
 Server: BrowserView, DaemonReply, Engine, Gate, Registry, Runtime, SignIn, Store, Update
 Sessions: Gate, Server, SignIn, Store
 SignIn: Activity, BrowserView, Engine, Gate, Habits, Home, KeepSignedIn, LoginPage, Logo, OneShot, Registry, Runtime, Server, Sessions, Store, Update, Welcome
-Store:
+Store: Registry
 Triggers: Database, KeepSignedIn, Records, Registry, Routes, Store
 Update: Registry, Store
 Welcome: Home, Server, SignIn, Store, Update

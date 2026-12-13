@@ -215,6 +215,22 @@ func profileFile(_ kind: String, _ ext: String) -> String {
     return "\(kind)-\(safe).\(ext)"
 }
 
+/// Runs a read-change-write of `file` while holding its lock, so writers in other processes (other
+/// profiles' daemons, the CLI) never erase each other's change.
+func withFileLock<T>(_ file: URL, _ edit: (URL) throws -> T) throws -> T {
+    let file = file.resolvingSymlinksInPath()
+    let directory = file.deletingLastPathComponent()
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let lock = directory.appendingPathComponent(".\(file.lastPathComponent).lock")
+    let fd = open(lock.path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
+    guard fd >= 0 else { throw UmbraError(1, "could not open the lock for \(file.path): \(String(cString: strerror(errno)))") }
+    defer { close(fd) }
+    while flock(fd, LOCK_EX) != 0 {
+        guard errno == EINTR else { throw UmbraError(1, "could not lock \(file.path): \(String(cString: strerror(errno)))") }
+    }
+    return try edit(file)
+}
+
 private var held: [String: Int32] = [:]
 
 /// Opens a lock file and takes it; nil when `wait` is false and someone else holds it. The
