@@ -178,6 +178,18 @@ class CommentTests(unittest.TestCase):
         self.assertEqual({(f, l) for f, l, r in found if r == 'commented-code'},
                          {('Sources/A.swift', 1), ('Sources/A.swift', 2), ('tests/t.py', 1), ('tests/t.py', 2)}, out)
 
+    @unittest.skipUnless(shutil.which('xcrun'), 'needs xcrun swiftc')
+    def test_one_comment_never_hides_another(self):
+        swift = '''\
+            // "texts PID" prints {"trusted": …, "items": [[role, text], …]}: the
+            // A form's PIN is a credential; a query's pin (?pin=true) is a page option.
+            // name → (credential, secret, otp) where they differ.
+            // let a = f(1)
+            // the queue (a list) is empty
+            '''
+        code, found, out = self.lint({'Sources/A.swift': swift})
+        self.assertEqual({(f, l) for f, l, r in found if r == 'commented-code'}, {('Sources/A.swift', 4)}, out)
+
     def test_suppressions_need_a_reason(self):
         files = {'Sources/A.swift': '''
             let BAD = tab.run(s, in: .page) { _ in }  // lint:allow page-world
