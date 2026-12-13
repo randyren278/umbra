@@ -338,12 +338,10 @@ README_PANELS = [
 ]
 
 
-def outputs(manifest):
+def readme_panels():
+    """The README's panels as the measurement JSON draws them: (svg files, README blocks)."""
     import xml.etree.ElementTree as ET
     files, blocks = {}, {}
-    for ident, entry in manifest.items():
-        generated, block = figure(entry, ident)
-        files.update(generated); blocks[ident] = block
     for kind, renderer in README_PANELS:
         names = []
         for mobile in (False, True):
@@ -352,6 +350,14 @@ def outputs(manifest):
             files[name] = source; names.append(name)
         description = ET.fromstring(files[names[0]]).find('{http://www.w3.org/2000/svg}desc').text
         blocks[kind] = picture(*names, 'README.md', description)
+    return files, blocks
+
+
+def outputs(manifest):
+    files, blocks = readme_panels()
+    for ident, entry in manifest.items():
+        generated, block = figure(entry, ident)
+        files.update(generated); blocks[ident] = block
     return files, blocks
 
 

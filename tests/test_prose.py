@@ -1,5 +1,6 @@
 """scripts/lint.py --prose: no prose file outside scripts/prose-allow.txt, and no comment that explains
-a workaround, cites a doc, holds dead code or suppresses a rule without its reason.
+a workaround, cites a doc, holds dead code or suppresses a rule without its reason. And the README's
+numbers are what its measurement JSON draws: `python3 assets/doc_figures.py` reproduces every panel.
 
     python3 tests/test_prose.py [-v]
 """
@@ -53,6 +54,22 @@ def flags(out):
 def marked(files):
     """(path, line) of every line marked BAD."""
     return {(name, i + 1) for name, text in files.items() for i, line in enumerate(textwrap.dedent(text).split('\n')) if 'BAD' in line}
+
+
+class ReadmeNumberTests(unittest.TestCase):
+    def test_every_panel_is_what_its_data_draws(self):
+        sys.path.insert(0, str(REPO / 'assets'))
+        import doc_figures
+        files, blocks = doc_figures.readme_panels()
+        readme = (REPO / 'README.md').read_text()
+        for kind, block in blocks.items():
+            with self.subTest(panel=kind):
+                self.assertTrue(f'<!-- runtime-panel: {kind} -->\n{block}\n<!-- /runtime-panel -->' in readme,
+                                f'README.md shows other numbers than the data draws for {kind}: run python3 assets/doc_figures.py')
+        for name, source in files.items():
+            with self.subTest(svg=name):
+                path = REPO / 'assets/docs' / name
+                self.assertTrue(path.exists() and path.read_text() == source, f'{name} is stale: run python3 assets/doc_figures.py')
 
 
 class DeadReferenceTests(unittest.TestCase):
