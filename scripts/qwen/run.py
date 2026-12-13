@@ -189,9 +189,11 @@ def task(name, brief, write, minutes, hide, resume):
         'UMBRA_PROFILE': profile, 'UMBRA_AGENTS': agents, 'UMBRA_IDLE': '60', 'UMBRA_CHECK': '1',
         'UMBRA_NOTIFY': 'log', 'UMBRA_UPDATES': 'off', 'UMBRA_WELCOME': '0', 'PYTHONDONTWRITEBYTECODE': '1',
         'PATH': f'{HERE / "bin"}:$PATH'}.items())  # the ps shim: the sandbox can't exec setuid /bin/ps
+    agent = RUNS / f'{attempt}.agent'  # pi writes locks and trust into its agent dir, which the fence keeps read-only
+    shutil.copytree(HERE / 'agent', agent)
     session_dir = RUNS / ('sessions-' + name if hide else 'sessions')  # a blind task can't read the others' sessions
     args = fence(attempt, write, hide) + [str(PI), '-p', '--model', 'local/qwen4', '--mode', 'json', '--no-extensions', '-e', str(HERE / 'guard.ts'),
-                                          '--no-skills', '--no-mcp', '--no-prompt-templates', '--agent-dir', str(HERE / 'agent'),
+                                          '--no-skills', '--no-mcp', '--no-prompt-templates', '--agent-dir', str(agent),
                                           '--session-dir', str(session_dir), '--name', attempt]
     if resume:
         args += ['--session', resume]
