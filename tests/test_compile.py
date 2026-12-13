@@ -235,6 +235,20 @@ class RunTests(CompileCase):
         self.assertEqual(self.shop.get('/__ledger'), [])
         self.assertEqual([e for e in self.shop.get('/__log') if e['method'] == 'POST'], [])
 
+    def test_a_run_that_wrote_is_never_sent_again(self):
+        """A step fails after an earlier write was accepted: the run stops with exit 4, and neither a
+        retry nor a heal sends that write a second time (docs/compile/SPEC.md, Guards)."""
+        self.shop.get('/__reset', 'POST')
+        self.record('e1')
+        self.shop.get('/__reset', 'POST')
+        self.shop.get('/__break?path=/api/claim/details', 'POST')
+        values, _ = RERUN['e1']
+        r = self.data('run', 'shop', 'e1', '--params', json.dumps(values), '--commit', code=4)
+        self.assertSays(r, 'details')
+        starts = [e for e in self.shop.get('/__log') if e['method'] == 'POST' and e['path'] == '/api/claim/start']
+        self.assertEqual(len(starts), 1, 'the accepted write was sent again')
+        self.assertEqual(self.shop.get('/__ledger'), [])
+
     def test_unknown(self):
         self.assertSays(self.data('run', 'shop', 'nope', code=64), 'nope')
 
