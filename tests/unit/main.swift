@@ -443,7 +443,8 @@ func loginLinksClean() {
                           ("\"https://ex.com/login?msclkid=q\"", "https://ex.com/login"),
                           ("https://ex.com/login?utmost=1&UTM_Source=2", "https://ex.com/login?utmost=1"),
                           ("https://ex.com/login?next=https%3A%2F%2Fex.com%2F%3Futm_source%3Dx", "https://ex.com/login?next=https%3A%2F%2Fex.com%2F%3Futm_source%3Dx"),
-                          ("Sign in at https://ex.com/sso#utm_source=x", "https://ex.com/sso#utm_source=x")] {
+                          ("Sign in at https://ex.com/sso#utm_source=x", "https://ex.com/sso#utm_source=x"),
+                          ("open https://ex.com/login?utm_source=a, then https://other.test/x", "https://ex.com/login")] {
         check(webLink(paste)?.absoluteString == want, "a pasted login link loses its tracking parameters", "\(paste) -> \(webLink(paste)?.absoluteString ?? "nil")")
     }
 }
