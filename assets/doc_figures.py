@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""Generate responsive documentation figures and their copyable text equivalents.
-
-Run --import once to collect new Markdown tables and quantitative callouts. Edit
-doc_figures.json for those figures afterward, then run this script to regenerate.
-Benchmark panels read the retained measurement JSON directly. This also
-redraws the standalone charts and architecture without building the app icon.
-"""
-import argparse
+"""Redraw the README's benchmark panels from the measurement JSON they report."""
 import hashlib
 import html
 import json
@@ -14,24 +7,16 @@ import math
 import re
 import statistics
 import textwrap
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import low_memory
-from build import BLUE, CYAN, VIOLET, PAPER, MUTED, DIM, SANS, architecture_figures
-from charts import chart_figures
+from build import BLUE, CYAN, VIOLET, PAPER, MUTED, DIM, SANS
 from doc_style import card, svg
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-MANIFEST = HERE / 'doc_figures.json'
 OUT = HERE / 'docs'
-START = '<!-- umbra-figure: '
-END = '<!-- /umbra-figure -->'
-METRIC = re.compile(r'\d[\d,.]*(?:\s*(?:%|×|ms\b|MiB\b|GiB\b|MB\b|GB\b|seconds?\b|minutes?\b|hours?\b|runs?\b|tasks?\b|cases?\b|clients?\b|tests?\b|episodes?\b|samples?\b|workers?\b|states?\b))|\d+\s*/\s*\d+', re.I)
-
-
-def documents():
-    return [ROOT / 'README.md']
 
 
 def plain(value):
@@ -39,88 +24,6 @@ def plain(value):
     value = re.sub(r'!?\[([^]]+)\]\([^)]+\)', r'\1', value)
     value = re.sub(r'</?(?:strong|em|b|i|sup|sub)>', '', value)
     return html.unescape(value.replace('`', '').replace('**', '').replace('\\|', '|')).strip()
-
-
-def cells(line):
-    line = line.strip()
-    if line.startswith('|'):
-        line = line[1:]
-    if line.endswith('|') and not line.endswith('\\|'):
-        line = line[:-1]
-    parts, buf, tick, i = [], '', 0, 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and i + 1 < len(line):
-            buf += line[i:i + 2]; i += 2; continue
-        if c == '`':
-            end = i + 1
-            while end < len(line) and line[end] == '`': end += 1
-            n = end - i
-            tick = 0 if tick == n else n if tick == 0 else tick
-            buf += line[i:end]; i = end; continue
-        if c == '|' and not tick:
-            parts.append(buf.strip()); buf = ''
-        else:
-            buf += c
-        i += 1
-    return parts + [buf.strip()]
-
-
-def separator(line):
-    values = cells(line)
-    return len(values) > 1 and all(re.fullmatch(r':?-{3,}:?', v) for v in values)
-
-
-def source_id(path, kind, source):
-    slug = re.sub(r'[^a-z0-9]+', '-', path.with_suffix('').as_posix().lower()).strip('-')[:80]
-    return f'{slug}-{kind}-{hashlib.sha256(source.encode()).hexdigest()[:10]}'
-
-
-def ingest(manifest):
-    changes = {}
-    for path in documents():
-        lines = path.read_text().splitlines(keepends=True)
-        result, heading, fence, i = [], path.stem, None, 0
-        while i < len(lines):
-            line = lines[i]
-            if line.startswith(START):
-                end = next(n for n in range(i, len(lines)) if lines[n].strip() == END)
-                result.extend(lines[i:end + 1]); i = end + 1; continue
-            marker = re.match(r'^\s*(`{3,}|~{3,})', line)
-            if marker:
-                fence = None if fence and marker[1][0] == fence else marker[1][0] if not fence else fence
-                result.append(line); i += 1; continue
-            if fence:
-                result.append(line); i += 1; continue
-            if line.startswith('#'):
-                heading = plain(line.lstrip('#').strip())
-            if i + 1 < len(lines) and '|' in line and separator(lines[i + 1]):
-                headers, rows, j = cells(line), [], i + 2
-                while j < len(lines) and lines[j].strip().startswith('|'):
-                    row = cells(lines[j])
-                    if len(row) != len(headers):
-                        raise ValueError(f'{path}:{j + 1}: {len(row)} cells, expected {len(headers)}')
-                    rows.append(row); j += 1
-                source = ''.join(lines[i:j]).rstrip()
-                entry = {'kind': 'table', 'document': str(path.relative_to(ROOT)), 'title': heading, 'headers': headers, 'rows': rows}
-            elif line.strip() and not line.lstrip().startswith(('#', '<', '    ')):
-                j = i + 1
-                if line.startswith('- '):
-                    while j < len(lines) and lines[j].strip() and not lines[j].startswith(('- ', '#', '```', '~~~', '<!--')): j += 1
-                else:
-                    while j < len(lines) and lines[j].strip() and not lines[j].startswith(('#', '|', '```', '~~~', '<!--', '- ')): j += 1
-                source = ''.join(lines[i:j]).rstrip()
-                if not METRIC.search(re.sub(r'`[^`]+`', '', source)):
-                    result.append(line); i += 1; continue
-                entry = {'kind': 'facts', 'document': str(path.relative_to(ROOT)), 'title': heading, 'source': source}
-            else:
-                result.append(line); i += 1; continue
-            ident = source_id(path.relative_to(ROOT), entry['kind'], source)
-            manifest[ident] = entry
-            result.append(f'{START}{ident} -->\n{END}\n')
-            i = j
-        changes[path] = ''.join(result)
-    return changes
 
 
 def lines(value, width, size):
@@ -138,58 +41,6 @@ def paragraph(x, y, value, width, size=24, color=PAPER, weight=400):
 
 def frame(width, height, title, desc, body):
     return svg(width, height, html.escape(title), html.escape(desc), card(width, height) + body)
-
-
-def table_picture(entry, rows, mobile, page, pages):
-    width, margin = (600, 36) if mobile else (1200, 48)
-    usable = width - margin * 2
-    body, used = paragraph(margin, 66, entry['title'], usable, 30, PAPER, 650)
-    y = 66 + used + 12
-    body += text(margin, y, f'REFERENCE / {page} OF {pages}', 18, BLUE, usable, 600)
-    y += 38
-    headers = entry['headers']
-    if mobile:
-        for row in rows:
-            content, size = paragraph(margin + 20, y + 38, row[0], usable - 40, 26, BLUE, 600)
-            cursor = y + 38 + size
-            for label, value in zip(headers[1:], row[1:]):
-                chunk, size = paragraph(margin + 20, cursor + 8, plain(label).upper(), usable - 40, 18, DIM, 600)
-                content += chunk; cursor += size + 8
-                chunk, size = paragraph(margin + 20, cursor, value, usable - 40)
-                content += chunk; cursor += size + 18
-            height = cursor - y + 6
-            body += f'<rect x="{margin}" y="{y}" width="{usable}" height="{height}" rx="14" fill="#121a2c" stroke="#2b3852"/>' + content
-            y += height + 18
-    else:
-        weights = [min(48, max(12, max(len(plain(row[n])) for row in [headers] + rows))) ** .65 for n in range(len(headers))]
-        widths = [usable * weight / sum(weights) for weight in weights]
-        header_height = max(len(lines(h, w - 28, 19)) for h, w in zip(headers, widths)) * 29 + 20
-        x = margin
-        for label, col in zip(headers, widths):
-            chunk, _ = paragraph(x + 14, y + 24, plain(label).upper(), col - 28, 19, BLUE, 600)
-            body += chunk; x += col
-        y += header_height
-        for index, row in enumerate(rows):
-            height = max(len(lines(value, col - 28, 22)) for value, col in zip(row, widths)) * 32 + 26
-            body += f'<rect x="{margin}" y="{y}" width="{usable}" height="{height}" rx="8" fill="{("#121a2c" if index % 2 == 0 else "#0d1423")}"/>'
-            x = margin
-            for n, (value, col) in enumerate(zip(row, widths)):
-                chunk, _ = paragraph(x + 14, y + 30, value, col - 28, 22, PAPER if n else CYAN)
-                body += chunk; x += col
-            y += height + 4
-    body += text(margin, y + 22, 'Copyable values and source links are below.', 18, MUTED, usable)
-    desc = '; '.join(', '.join(f'{plain(label)}: {plain(value)}' for label, value in zip(headers, row)) for row in rows)
-    return frame(width, y + 54, entry['title'], desc, body)
-
-
-def facts_picture(entry, mobile):
-    width, margin = (600, 36) if mobile else (1200, 48)
-    usable = width - margin * 2
-    body, height = paragraph(margin, 66, entry['title'], usable, 30, BLUE, 650)
-    y = 66 + height + 18
-    chunk, height = paragraph(margin, y, entry['source'], usable, 25 if mobile else 27)
-    body += chunk
-    return frame(width, y + height + 36, entry['title'], plain(entry['source']), body)
 
 
 def competitive_picture(mobile):
@@ -311,26 +162,6 @@ def picture(desktop, mobile, document, alt):
     return f'<picture>\n  <source media="(max-width: 600px)" srcset="{relative(mobile)}">\n  <img src="{relative(desktop)}" width="100%" alt="{html.escape(alt, quote=True)}">\n</picture>'
 
 
-def figure(entry, ident):
-    files, images = {}, []
-    chunks = [entry['rows'][n:n + 8] for n in range(0, len(entry['rows']), 8)] if entry['kind'] == 'table' else [None]
-    for n, rows in enumerate(chunks, 1):
-        names = []
-        for mobile in (False, True):
-            source = table_picture(entry, rows, mobile, n, len(chunks)) if rows is not None else facts_picture(entry, mobile)
-            digest = hashlib.sha256(source.encode()).hexdigest()[:10]
-            name = f'{ident}-{n}{"-mobile" if mobile else ""}-{digest}.svg'
-            files[name] = source; names.append(name)
-        images.append(picture(*names, entry['document'], entry['title'] + (f'; page {n} of {len(chunks)}' if len(chunks) > 1 else '') + '. Exact values and source links in the expandable text below.'))
-    if entry['kind'] == 'table':
-        original = '\n\n'.join('\n'.join(f'- **{label}:** {value}'.rstrip() for label, value in zip(entry['headers'], row)) for row in entry['rows'])
-    else:
-        original = entry['source']
-    fallback = f'<details>\n<summary>Read the text, values and source links</summary>\n\n{original}\n\n</details>'
-    block = f'{START}{ident} -->\n' + '\n\n'.join(images) + '\n\n' + fallback + f'\n{END}'
-    return files, block
-
-
 README_PANELS = [
     ('competitive-benchmarks', competitive_picture), ('why-umbra', why_picture),
     ('low-memory-comparison', lambda mobile: low_memory.comparison(json.loads(low_memory.DATA.read_text()), mobile)),
@@ -340,7 +171,6 @@ README_PANELS = [
 
 def readme_panels():
     """The README's panels as the measurement JSON draws them: (svg files, README blocks)."""
-    import xml.etree.ElementTree as ET
     files, blocks = {}, {}
     for kind, renderer in README_PANELS:
         names = []
@@ -353,47 +183,18 @@ def readme_panels():
     return files, blocks
 
 
-def outputs(manifest):
-    files, blocks = readme_panels()
-    for ident, entry in manifest.items():
-        generated, block = figure(entry, ident)
-        files.update(generated); blocks[ident] = block
-    return files, blocks
-
-
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--import', dest='collect', action='store_true')
-    args = parser.parse_args()
-    manifest = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {}
-    changes = ingest(manifest) if args.collect else {}
-    files, blocks = outputs(manifest)
-    rendered = {}
-    for path in documents():
-        source = changes.get(path, path.read_text())
-        for ident, entry in manifest.items():
-            if entry['document'] != str(path.relative_to(ROOT)): continue
-            pattern = re.escape(START + ident + ' -->') + r'.*?' + re.escape(END)
-            source, count = re.subn(pattern, lambda _: blocks[ident], source, flags=re.S)
-            if count != 1: raise ValueError(f'{path}: missing/duplicate figure slot {ident}')
-        if path == ROOT / 'README.md':
-            for ident, _ in README_PANELS:
-                source = re.sub(r'<!-- runtime-panel: ' + ident + r' -->.*?<!-- /runtime-panel -->', lambda _: '<!-- runtime-panel: ' + ident + ' -->\n' + blocks[ident] + '\n<!-- /runtime-panel -->', source, flags=re.S)
-        rendered[path] = source
-    if args.collect:
-        MANIFEST.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + '\n')
-    OUT.mkdir(exist_ok=True)
+    files, blocks = readme_panels()
+    readme = ROOT / 'README.md'
+    source = readme.read_text()
+    for kind, block in blocks.items():
+        source = re.sub(r'<!-- runtime-panel: ' + kind + r' -->.*?<!-- /runtime-panel -->',
+                        lambda _: f'<!-- runtime-panel: {kind} -->\n{block}\n<!-- /runtime-panel -->', source, flags=re.S)
+    readme.write_text(source)
     for path in OUT.glob('*.svg'):
         if path.name not in files: path.unlink()
-    for name, source in files.items(): (OUT / name).write_text(source)
-    for name, make in {**architecture_figures(), **chart_figures()}.items():
-        path = HERE / name
-        source = make()
-        if not path.exists() or path.read_text() != source:
-            path.write_text(source)
-    for path, source in rendered.items():
-        if path.read_text() != source: path.write_text(source)
-    print(f'Generated {len(files)} responsive SVGs for {len(manifest)} documentation figures and {len(README_PANELS)} README panels')
+    for name, text in files.items(): (OUT / name).write_text(text)
+    print(f'Drew {len(blocks)} README panels')
 
 
 if __name__ == '__main__':
