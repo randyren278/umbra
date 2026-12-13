@@ -1,6 +1,6 @@
 # Active low-memory sessions
 
-These measurements use synthetic signed-in-like localhost applications, not real accounts or live sites. Supported API tasks can avoid WebKit entirely. A JS-only surface keeps a real WebKit view and JavaScript state, initially windowless; native input, geometry and pixels promote that same view. No active view is discarded to obtain the reported saving. Ordinary browsing defaults remain unchanged. See [API sessions](../../api.md) and [bounded DOM reads](../../semantic.md).
+These measurements use synthetic signed-in-like localhost applications, not real accounts or live sites. Supported API tasks can avoid WebKit entirely. A JS-only surface keeps a real WebKit view and JavaScript state, initially windowless; native input, geometry and pixels promote that same view. No active view is discarded to obtain the reported saving. Ordinary browsing defaults remain unchanged. See [bounded DOM reads](../../semantic.md).
 
 ## Matched stock / hybrid comparison
 

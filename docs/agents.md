@@ -3,7 +3,7 @@
 An agent can use Umbra through a skill, MCP, shell instructions or the [persistent SDKs](../sdk/README.md). They all drive the same live tabs, so you can mix them:
 
 - **Agent skill** (Claude Code and Codex). [`skill/SKILL.md`](../skill/SKILL.md) teaches the loop, targets, waiting, sign-in, handoff and the rules. The agent then works through its shell tool.
-- **MCP.** `umbra mcp` exposes the registry’s MCP-supported commands as tools. See [mcp.md](mcp.md).
+- **MCP.** `umbra mcp` exposes the registry’s MCP-supported commands as tools. See `umbra mcp --print-config`.
 - **SDKs.** Python, TypeScript and Swift reuse a bounded socket connection, enforce deadlines, preserve structured errors and use independent cancellation connections.
 - **Plain instructions.** For any agent with a shell, paste the block below into `AGENTS.md`, `CLAUDE.md` or the system prompt.
 
@@ -100,7 +100,7 @@ A profile is a separate cookie store with its own daemon. Keep agent work on its
 umbra --profile agent sign-in https://canvas.example.edu/login
 ```
 
-Then tell the agent to pass `--profile agent` on every command, or set `UMBRA_PROFILE=agent` in its environment (or in its MCP config; see [mcp.md](mcp.md#choosing-a-profile)).
+Then tell the agent to pass `--profile agent` on every command, or set `UMBRA_PROFILE=agent` in its environment (or in its MCP config; see `umbra mcp --print-config`).
 
 ## What an agent can and can't do here
 

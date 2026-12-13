@@ -68,7 +68,7 @@ claude mcp add --scope user umbra -- ~/Applications/Umbra.app/Contents/MacOS/umb
 codex mcp add umbra -- ~/Applications/Umbra.app/Contents/MacOS/umbra mcp                 # Codex
 ```
 
-Leave out `--scope user` to add it to the current project only. [docs/mcp.md](mcp.md) covers the other clients, profiles, image results and progress for long calls.
+Leave out `--scope user` to add it to the current project only.
 
 ### Teach your agent
 

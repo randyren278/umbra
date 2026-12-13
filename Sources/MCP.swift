@@ -218,7 +218,7 @@ func runMCP() -> Never {
             send(rpcResult(id, ["protocolVersion": mcpVersions.contains(asked) ? asked : mcpVersions[0],
                                 "capabilities": ["tools": ["listChanged": false]],
                                 "serverInfo": ["name": "umbra", "title": "Umbra", "version": thisVersion],
-                                "instructions": mcpInstructions + (coreOnly ? "\nOnly the core tools are listed; others (markdown, back, forward, cookies, download, upload, `call` for a learned route and more) are called by name (see the Umbra skill or docs/mcp.md)." : "") + (Updates.notice.map { "\n\n" + $0 } ?? "")]))
+                                "instructions": mcpInstructions + (coreOnly ? "\nOnly the core tools are listed; others (markdown, back, forward, cookies, download, upload, `call` for a learned route and more) are called by name (see the Umbra skill or umbra help)." : "") + (Updates.notice.map { "\n\n" + $0 } ?? "")]))
         case "ping":
             send(rpcResult(id, [:]))
         case "tools/list":

@@ -33,8 +33,6 @@ To connect Codex, Claude Code, Claude Desktop or Cursor, print the MCP configura
 umbra mcp --print-config
 ```
 
-[MCP setup](docs/mcp.md) · [Command reference](docs/commands.md)
-
 ## See what an agent sees
 
 A snapshot turns a page into a compact list of headings and controls. An agent can act on a ref such as `e1`, then snapshot again after navigation. The tab and its sign-in carry over between commands.
@@ -95,7 +93,7 @@ The hybrid keeps three supported API views and one live WebKit fallback. Measure
 
 ## Opt-in low-memory sessions
 
-Use [declared API sessions](docs/api.md) for supported same-origin JSON routes without creating a browser. For browser tasks that can run without visibility-dependent rendering, opt a new tab into nonvisual mode:
+Use declared API sessions for supported same-origin JSON routes without creating a browser. For browser tasks that can run without visibility-dependent rendering, opt a new tab into nonvisual mode:
 
 ```sh
 umbra open example.com --new --tab reading --nonvisual
@@ -104,7 +102,7 @@ umbra dom find --tab reading --query urgent
 umbra render --tab reading
 ```
 
-The tab retains its WebKit view and JavaScript state. Native input and capture promote it automatically; `render` promotes explicitly without reloading. Promotion is sticky, and the offscreen window remains invisible. Animation frames may pause before promotion. Ordinary browser commands retain their existing defaults. [Modes, API contracts and limitations](docs/api.md).
+The tab retains its WebKit view and JavaScript state. Native input and capture promote it automatically; `render` promotes explicitly without reloading. Promotion is sticky, and the offscreen window remains invisible. Animation frames may pause before promotion. Ordinary browser commands retain their existing defaults.
 
 <!-- runtime-panel: low-memory-reads -->
 <picture>

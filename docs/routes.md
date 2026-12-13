@@ -35,7 +35,7 @@ umbra call canvas courses --fields name --fields term_id   # only these fields (
 
 `umbra mcp` lists every learned route as a read-only tool named `SITE_ROUTE` (letters, digits, `_` and `-`, at most 64 characters), whose parameters are the route's `{param}`s (required) and learned query values (optional; an array for a repeated one). Parameter names keep to letters, digits, `_`, `.` and `-`, as the Anthropic API requires (Claude Code drops a tool with any other): `include[]` is offered as `include`, and a query name that can't be one is still sent but not offered. Each also takes `records` (boolean) and `fields` (array), as `call --records` and `--fields` do, unless the route has a query value of that name, which keeps it; the tool's description names the record key and up to 20 fields with their types, so a model knows what it will get before calling. Clients read the tool list when a session starts, and Umbra doesn't announce changes, so a route learned mid-session becomes a tool in the next session; the `call` tool reaches it at once.
 
-Learned routes are not [declared API sessions](api.md): those use a contract you write and a private cookie jar, never the profile's sign-ins. Learned routes are only GETs the site's own page already made, replayed with that page's session as [`fetch`](commands.md) does.
+Learned routes are not declared API sessions: those use a contract you write and a private cookie jar, never the profile's sign-ins. Learned routes are only GETs the site's own page already made, replayed with that page's session as `fetch` does.
 
 ## Triggers
 
