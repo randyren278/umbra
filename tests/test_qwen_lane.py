@@ -3,6 +3,7 @@
     python3 tests/test_qwen_lane.py [-v]
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -100,6 +101,27 @@ class FenceTests(unittest.TestCase):
         self.assertTrue(self.matches('Sources/*.swift', 'Sources/Gate.swift'))
         self.assertFalse(self.matches('Sources/*.swift', 'Sources/x/Gate.swift'))
 
+
+
+class SandboxTests(unittest.TestCase):
+    SUPPORT = Path.home() / 'Library/Application Support/Umbra'
+
+    def write(self, name):
+        """Whether lane.sb lets a process create this file in Umbra's support folder (removed again)."""
+        path = self.SUPPORT / name
+        code = 'import sys, os; open(sys.argv[1], "w").close(); os.remove(sys.argv[1])'
+        return subprocess.run(['sandbox-exec', '-f', str(run.HERE / 'lane.sb'), sys.executable, '-c', code, str(path)],
+                              capture_output=True).returncode == 0
+
+    def test_throwaway_profiles_the_suites_name_are_writable(self):
+        # U1-a1: test_units' SQL property opens records-unit-*.sqlite, which a lane could not create.
+        for prefix in ('qwen', 'test', 'unit', 'golden', 'mcp', 'sdk'):
+            with self.subTest(prefix=prefix):
+                self.assertTrue(self.write(f'records-{prefix}-{os.getpid()}.sqlite'))
+
+    def test_the_owners_files_are_not(self):
+        self.assertFalse(self.write(f'probe-{os.getpid()}'))
+        self.assertFalse(self.write(f'records-{os.getpid()}.sqlite'))
 
 if __name__ == '__main__':
     unittest.main()
