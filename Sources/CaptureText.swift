@@ -1,5 +1,4 @@
 // The page as text: innerText, markdown (whole page or just the main content), HTML and links.
-// (Capture lane.)
 import WebKit
 
 let targetParam = Param(name: "target", kind: .string, help: "One element: an e<N> ref from `snapshot`, text=…, or a CSS selector (default: the whole page)")

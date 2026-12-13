@@ -31,7 +31,7 @@ struct Command {
     var params: [Param] = []
     var aliases: [String] = []
     var usesTab = true    // accepts --tab and acts on that tab (the current one by default)
-    var mcp = true        // offered as an MCP tool
+    var mcp = true
     var timeout: Double = 30
     var deadlineError: ((Args) -> UmbraError)? = nil
     let run: (Args, Engine, @escaping Reply) -> Void

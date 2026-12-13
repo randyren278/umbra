@@ -200,7 +200,6 @@ extension Tab {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: once)
     }
 
-    /// A native click at a point the library reported.
     func click(_ info: [String: Any], button: String = "left", count: Int = 1, flags: NSEvent.ModifierFlags = []) {
         let point = windowPoint(info)
         let (down, up): (NSEvent.EventType, NSEvent.EventType) = button == "right" ? (.rightMouseDown, .rightMouseUp)

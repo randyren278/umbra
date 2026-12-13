@@ -1665,7 +1665,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         window.backgroundColor = night
         window.title = "Umbra"
         window.styleMask.insert(.resizable)
-        if !unseen { window.collectionBehavior.insert(.fullScreenPrimary) }  // the green button goes full screen
+        if !unseen { window.collectionBehavior.insert(.fullScreenPrimary) }
         window.contentMinSize = NSSize(width: 1000, height: 680)
         window.contentView = root
         if !listed {
