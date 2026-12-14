@@ -127,14 +127,13 @@ func keep(_ names: [String], _ on: Bool, file: URL) -> Result<[Site], UmbraError
     }
 }
 
-/// Now, for what keep-signed-in remembers. Under UMBRA_CHECK=1 a test moves it on with UMBRA_CLOCK, a file
-/// of seconds to add, so a session its fixture ends after seconds is aged without waiting them out.
+/// Now, for what keep-signed-in remembers. Under UMBRA_CHECK=1 a test sets it with UMBRA_CLOCK, a file holding
+/// the time, which moves only when the test moves it: a session's age is what the test says, however slow the machine.
 func keepNow() -> Double {
-    let now = Date().timeIntervalSince1970
     guard environment["UMBRA_CHECK"] == "1", let path = environment["UMBRA_CLOCK"],
-          let text = try? String(contentsOfFile: path, encoding: .utf8), let skew = Double(text.trimmingCharacters(in: .whitespacesAndNewlines))
-    else { return now }
-    return now + skew
+          let text = try? String(contentsOfFile: path, encoding: .utf8), let now = Double(text.trimmingCharacters(in: .whitespacesAndNewlines))
+    else { return Date().timeIntervalSince1970 }
+    return now
 }
 
 /// A request to the site, so it counts you as active, that also says whether you're still signed

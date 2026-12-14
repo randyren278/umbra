@@ -26,22 +26,22 @@ LOGIN = '<title>Log in</title><form><input name=user></form>'
 
 
 class Clock:
-    """The fixtures' clock, and Umbra's for what keep-signed-in remembers (UMBRA_CLOCK): a test moves both
-    on at once instead of sleeping until a session's seconds are up."""
+    """The fixtures' clock, and Umbra's for what keep-signed-in remembers (UMBRA_CLOCK). Only the test moves
+    it, so a session lives exactly the seconds the test says, however slow the machine."""
 
     def __init__(self):
         fd, name = tempfile.mkstemp(prefix='umbra-clock-')
         os.close(fd)
         self.path = Path(name)
-        self.skew = 0.0
-        self.path.write_text('0')
+        self.time = float(int(time.time()))
+        self.path.write_text(repr(self.time))
 
     def now(self):
-        return time.monotonic() + self.skew
+        return self.time
 
     def advance(self, seconds):
-        self.skew += seconds
-        self.path.write_text(repr(self.skew))
+        self.time += seconds
+        self.path.write_text(repr(self.time))
 
 
 class KeepAliveCase(base.UmbraCase):
