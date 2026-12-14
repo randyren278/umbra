@@ -2,7 +2,8 @@ name: Mutation gate
 
 # Each mutant costs a build and a test run. A pull request that touches a gated file or the tests that
 # pin it mutates only the lines it changed; the whole gate runs weekly, for drift in the code those tests
-# rely on, and on demand, dealt over six machines.
+# rely on, and on demand, dealt over five machines, as many macOS
+# jobs as this account was seen to run at once.
 on:
   pull_request:
     paths:
@@ -58,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        share: [0, 1, 2, 3, 4, 5]
+        share: [0, 1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
 
@@ -69,6 +70,6 @@ jobs:
       - name: Select Xcode
         run: sudo xcode-select -s "$XCODE"
 
-      - run: python3 tests/mutate.py --gate tests/mutants.json --shard ${{ matrix.share }}/6
+      - run: python3 tests/mutate.py --gate tests/mutants.json --shard ${{ matrix.share }}/5
         env:
           UMBRA_IDLE: 60
