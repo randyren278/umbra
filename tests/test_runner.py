@@ -82,11 +82,12 @@ class RunnerTests(unittest.TestCase):
 class MutationWorkflowTests(unittest.TestCase):
     def test_the_workflow_runs_when_a_gated_file_or_its_tests_change(self):
         workflow = (HERE.parent / '.github/workflows/mutate.yml').read_text()
-        paths = set(re.findall(r'^      - (\S+)$', workflow, re.M))
+        [gated] = re.findall(r"grep -xE '([^']+)'", workflow)
         needed = {'tests/mutants.json', 'tests/mutate.py'}
         for file, entry in json.loads((HERE / 'mutants.json').read_text()).items():
             needed |= {file} | set(re.findall(r'tests/\w+\.py', entry['test']))
-        self.assertEqual(needed - paths, set(), 'add these to the pull_request paths of .github/workflows/mutate.yml')
+        missed = {path for path in needed if not re.fullmatch(gated, path)}
+        self.assertEqual(missed, set(), "add these to the gated job's pattern in .github/workflows/mutate.yml")
 
 
 
