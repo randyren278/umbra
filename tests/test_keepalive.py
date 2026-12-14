@@ -12,6 +12,7 @@ import os
 import secrets
 import stat
 import sys
+import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -24,15 +25,38 @@ from server import Server
 LOGIN = '<title>Log in</title><form><input name=user></form>'
 
 
+class Clock:
+    """The fixtures' clock, and Umbra's for what keep-signed-in remembers (UMBRA_CLOCK): a test moves both
+    on at once instead of sleeping until a session's seconds are up."""
+
+    def __init__(self):
+        fd, name = tempfile.mkstemp(prefix='umbra-clock-')
+        os.close(fd)
+        self.path = Path(name)
+        self.skew = 0.0
+        self.path.write_text('0')
+
+    def now(self):
+        return time.monotonic() + self.skew
+
+    def advance(self, seconds):
+        self.skew += seconds
+        self.path.write_text(repr(self.skew))
+
+
 class KeepAliveCase(base.UmbraCase):
     def setUp(self):
         super().setUp()
+        self.clock = Clock()
+        os.environ['UMBRA_CLOCK'] = str(self.clock.path)
         self.srv = Server()
         self.srv.page('/login', LOGIN)
 
     def tearDown(self):
         self.srv.close()
         super().tearDown()
+        del os.environ['UMBRA_CLOCK']
+        self.clock.path.unlink()
 
     def site(self, name='Kept', **fields):
         return {'name': name, 'domain': '127.0.0.1', 'login': self.srv.url('/login'), 'probe': '/api/me', 'keepSignedIn': True, **fields}
@@ -173,7 +197,7 @@ class RunTests(KeepAliveCase):
         first = self.keep(sites, 0)['Kept']
         self.assertEqual(first['state'], 'signedIn')
         self.srv.close()
-        time.sleep(1.2)
+        self.clock.advance(1.2)
         again = self.keep(sites, 4)['Kept']
         self.assertEqual(again['state'], 'unknown', 'no answer is not a sign-out')
         self.assertEqual(again['lastContact'], first['lastContact'], 'an unreachable site was not contacted')
@@ -191,14 +215,14 @@ class IdleLimit(KeepAliveCase):
 
         @self.srv.route('/idle/in')
         def sign_in(h):
-            state.update(sid=secrets.token_hex(4), last=time.monotonic())
+            state.update(sid=secrets.token_hex(4), last=self.clock.now())
             h.reply(200, '<title>in</title>', headers=[('Set-Cookie', f'sid={state["sid"]}; Path=/; Max-Age=3600')])
 
         @self.srv.route('/idle/api')
         def api(h):
-            alive = state['sid'] and h.req.cookies.get('sid') == state['sid'] and time.monotonic() - state['last'] <= limit
+            alive = state['sid'] and h.req.cookies.get('sid') == state['sid'] and self.clock.now() - state['last'] <= limit
             if alive:
-                state['last'] = time.monotonic()
+                state['last'] = self.clock.now()
             h.reply(200 if alive else 401, '{}', 'application/json')
 
     def test_pings_keep_an_idle_limited_session_signed_in_with_the_ping_strategy(self):
@@ -207,7 +231,7 @@ class IdleLimit(KeepAliveCase):
         self.sign_in(sites, '/idle/in')
         for _ in range(5):
             row = self.keep(sites, 0)['Kept']
-            time.sleep(1)
+            self.clock.advance(1)
         self.assertEqual((row['state'], row['strategy']), ('signedIn', 'ping'))
         self.assertEqual(self.notices(), [])
 
@@ -216,11 +240,11 @@ class IdleLimit(KeepAliveCase):
         sites = base.write_sites([self.site(probe='/idle/api')])
         self.sign_in(sites, '/idle/in')
         self.keep(sites, 0)
-        time.sleep(1)
+        self.clock.advance(1)
         row = self.keep(sites, 0)['Kept']
         self.assertEqual(row['strategy'], 'ping')
         self.assertNotIn('idleLimit', row, 'one gap known, no sign-out yet')
-        time.sleep(8)  # idle past the limit: a gap the session can't live through
+        self.clock.advance(8)  # idle past the limit: a gap the session can't live through
         row = self.keep(sites, 3)['Kept']
         self.assertEqual(row['state'], 'signedOut')
         limit = row['idleLimit']
@@ -243,13 +267,13 @@ class RotatingToken(KeepAliveCase):
 
         @srv.route('/rot/in')
         def sign_in(h):
-            s.update(acc=secrets.token_hex(4), exp=time.monotonic() + 4, rt=secrets.token_hex(4), revoked=False)
+            s.update(acc=secrets.token_hex(4), exp=self.clock.now() + 4, rt=secrets.token_hex(4), revoked=False)
             h.reply(200, '<title>in</title>', headers=[('Set-Cookie', f'acc={s["acc"]}; Path=/; Max-Age=3600'),
                                                        ('Set-Cookie', f'rt={s["rt"]}; Path=/; Max-Age=3600')])
 
         @srv.route('/rot/api')
         def api(h):
-            ok = not s['revoked'] and h.req.cookies.get('acc') == s['acc'] and time.monotonic() < s['exp']
+            ok = not s['revoked'] and h.req.cookies.get('acc') == s['acc'] and self.clock.now() < s['exp']
             h.reply(200 if ok else 401, '{}', 'application/json')
 
         @srv.route('/rot/refresh')
@@ -261,7 +285,7 @@ class RotatingToken(KeepAliveCase):
                     s['revoked'] = True
                 return h.reply(401, '{}', 'application/json')
             s['old'].add(token)
-            s.update(rt=secrets.token_hex(4), acc=secrets.token_hex(4), exp=time.monotonic() + 4)
+            s.update(rt=secrets.token_hex(4), acc=secrets.token_hex(4), exp=self.clock.now() + 4)
             s['refreshes'] += 1
             time.sleep(1.2)  # the response takes a moment: a page cut off meanwhile never sees its new token
             h.reply(200, '{}', 'application/json', [('Set-Cookie', f'acc={s["acc"]}; Path=/; Max-Age=3600'),
@@ -271,11 +295,11 @@ class RotatingToken(KeepAliveCase):
         sites = base.write_sites([self.site(probe='/rot/api')])
         self.sign_in(sites, '/rot/in')
         self.assertEqual(self.keep(sites, 0)['Kept']['strategy'], 'ping')
-        time.sleep(5)  # the access token is gone; pings can't renew it
+        self.clock.advance(5)  # the access token is gone; pings can't renew it
         row = self.keep(sites, 0)['Kept']
         self.assertEqual((row['state'], row['strategy']), ('signedIn', 'render'), 'the page got the session back')
         for _ in range(3):
-            time.sleep(2.5)
+            self.clock.advance(2.5)
             row = self.keep(sites, 0)['Kept']
             self.assertEqual((row['state'], row['strategy']), ('signedIn', 'render'))
         self.assertEqual(self.s['reused'], 0, 'no token was spent twice')
@@ -293,17 +317,17 @@ class FixedLifetime(KeepAliveCase):
 
         @self.srv.route('/fix/in')
         def sign_in(h):
-            self.born = time.monotonic()
+            self.born = self.clock.now()
             self.sid = secrets.token_hex(4)
             h.reply(200, '<title>in</title>', headers=[('Set-Cookie', f'sid={self.sid}; Path=/; Max-Age=3600')])
 
         @self.srv.route('/fix/api')
         def api(h):
-            ok = h.req.cookies.get('sid') == getattr(self, 'sid', None) and time.monotonic() - self.born < self.LIFE
+            ok = h.req.cookies.get('sid') == getattr(self, 'sid', None) and self.clock.now() - self.born < self.LIFE
             h.reply(200 if ok else 401, '{}', 'application/json')
 
     def until(self, age):
-        time.sleep(max(0, self.born + age - time.monotonic()))
+        self.clock.advance(max(0, self.born + age - self.clock.now()))
 
     def test_a_fixed_lifetime_ends_in_remind_and_each_lapse_is_told_once(self):
         sites = base.write_sites([self.site(probe='/fix/api')])
@@ -331,8 +355,9 @@ class FixedLifetime(KeepAliveCase):
         self.sign_in(sites, '/fix/in')
         self.keep(sites, 0)
         self.until(8)
-        while not self.notices('remind') and time.monotonic() - self.born < self.LIFE + 2:
+        while not self.notices('remind') and self.clock.now() - self.born < self.LIFE + 2:
             row = self.keep(sites)['Kept']
+            self.clock.advance(1)
             self.assertEqual(row['state'], 'signedIn' if self.notices('remind') else row['state'])
         self.assertTrue(self.notices('remind'), 'told before it ended')
         self.assertEqual(row['state'], 'signedIn', 'while the session was still alive')
@@ -349,7 +374,7 @@ class SingleSignOn(KeepAliveCase):
         srv = self.srv
 
         def issue():
-            app.update(sid=secrets.token_hex(4), exp=time.monotonic() + 6)
+            app.update(sid=secrets.token_hex(4), exp=self.clock.now() + 6)
             return ('Set-Cookie', f'app={app["sid"]}; Path=/; Max-Age=3600')
 
         @srv.route('/sso/in')
@@ -366,7 +391,7 @@ class SingleSignOn(KeepAliveCase):
 
         @srv.route('/sso/api')
         def api(h):
-            ok = h.req.cookies.get('app') == app['sid'] and time.monotonic() < app['exp']
+            ok = h.req.cookies.get('app') == app['sid'] and self.clock.now() < app['exp']
             h.reply(200 if ok else 401, '{}', 'application/json')
 
     def test_a_lapsed_session_is_recovered_through_the_login_url(self):
@@ -374,7 +399,7 @@ class SingleSignOn(KeepAliveCase):
         self.sign_in(sites, '/sso/in')
         self.assertEqual(self.keep(sites, 0)['Kept']['strategy'], 'ping')
         for _ in range(2):
-            time.sleep(7)  # the app session ends
+            self.clock.advance(7)  # the app session ends
             row = self.keep(sites, 0)['Kept']
             self.assertEqual((row['state'], row['strategy']), ('signedIn', 'sso'))
         self.assertEqual(self.notices('signed-out'), [], 'it never reached the person')
@@ -382,10 +407,10 @@ class SingleSignOn(KeepAliveCase):
     def test_without_the_identity_providers_session_it_is_a_lapse(self):
         sites = base.write_sites([self.site(probe='/sso/api')])
         self.srv.page('/sso/app-only', '<title>in</title>', headers=[('Set-Cookie', 'app=x; Path=/; Max-Age=3600')])
-        self.app.update(sid='x', exp=time.monotonic() + 6)
+        self.app.update(sid='x', exp=self.clock.now() + 6)
         self.sign_in(sites, '/sso/app-only')
         self.keep(sites, 0)
-        time.sleep(7)
+        self.clock.advance(7)
         self.assertEqual(self.keep(sites, 3)['Kept']['state'], 'signedOut')
         self.assertEqual(len(self.notices('signed-out')), 1)
 
