@@ -183,7 +183,7 @@ let linksJS = """
     }
     const f = (filter || '').toLowerCase();
     return [...seen].map(([href, text]) => ({text, href}))
-      .filter(l => !f || l.href.toLowerCase().includes(f) || l.text.toLowerCase().includes(f));
+      .filter(l => !f || l.text.toLowerCase().includes(f));
     """
 
 /// Replies with a page-reading result: `value` holds it and `text` repeats it, since that is what

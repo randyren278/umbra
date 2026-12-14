@@ -156,6 +156,7 @@ func bareHost(_ domain: String) -> Bool {
 /// where secrets ride, and the value after Bearer, after name=, and after a cookie, token, password,
 /// secret, session, auth or key (past an auth scheme such as Basic) goes too.
 func redact(_ line: String) -> String {
+    if line.count > 100_000 { return "<a line too long to check>" }
     let secret = ["cookie", "token", "password", "secret", "session", "auth", "key"]
     var words = line.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
     for i in words.indices where words[i].contains("://") {
