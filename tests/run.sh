@@ -8,8 +8,8 @@
 #   tests/run.sh --only SUITE... [-v]    just these suites (smoke for smoke.sh), without test_umbra
 #                                        and test_daemon unless named
 # UMBRA_SHARD=i/N runs share i (from 0) of N, for N machines at once (CI): every Nth test of the two
-# big suites, and whole smaller suites dealt out by their time, slowest first. Every run writes each
-# whole suite's seconds to tests/.times, where the weights below come from.
+# big suites, and whole smaller suites dealt out by their CI time, slowest first. Every run writes each
+# whole suite's seconds to tests/.times.
 set -u
 typeset -F SECONDS
 repo=${0:A:h:h}
@@ -43,15 +43,20 @@ trap 'rm -rf $work' EXIT
 shard=${UMBRA_SHARD:-0/1}
 index=${shard%/*} count=${shard#*/}
 export UMBRA_SHARD=$shard
-# Seconds each smaller suite took in a full local run (tests/.times), to deal them out evenly.
-weights=(test_keepalive:191 test_explore:58 test_runtime:55 test_execution:51 test_welcome:24 test_resource_cleanup:24 test_update:32
-         test_triggers:27 test_surface:26 test_idle_cancel:22 test_records:22 test_forms:20 test_capture_cancel:19 test_database:18
-         mcp_conformance:17 test_observation:17 test_low_memory:16 test_observe:15 test_condition_wait:15 test_signed_out:15
-         test_semantic:14 test_process_metrics:14 test_units:13 test_request_identity:12 test_routes:11 test_frames:10
-         test_login_page:10 test_watch_cleanup:10 test_transport_pressure:10 test_benchmark_cleanup:9 test_recovery:9 test_activity:8
-         test_install:8 test_events:8 test_habits:7 test_bench_observation:7 test_mcp_runtime:6 test_observation_efficiency:5
-         test_sdk:5 test_failure_bundle:4 test_popup_ownership:3 test_speed:3 test_golden:2 test_headroom:1 test_compile:50 test_lint:4 test_gate:3 test_models:1 test_runner:1 test_mutate:1 test_qwen_lane:1 test_prose:2 test_safety:1 test_release:1 test_tla:10)
-weights+=(smoke:8)  # not dealt: share 0 runs it
+# Seconds each smaller suite takes on a CI runner, to deal them out evenly: the median of five green
+# runs' summaries (Dec 13); install, semantic, update and doctor from the first run that ran them whole.
+# A local run is no guide: test_headroom takes 1 s here and 3 s there, test_keepalive 191 s and 257 s.
+weights=(test_keepalive:257 test_compile:113 test_runtime:84 test_explore:74 test_execution:74 test_low_memory:63
+         test_triggers:59 test_forms:55 mcp_conformance:55 test_semantic:60 test_activity:48 test_habits:48
+         test_sdk:43 test_observation:42 test_surface:37 test_database:37 test_records:35 test_idle_cancel:34
+         test_units:32 test_signed_out:30 test_resource_cleanup:29 test_capture_cancel:29 test_observe:29
+         test_condition_wait:29 test_welcome:26 test_login_page:26 test_frames:24 test_routes:23
+         test_process_metrics:22 test_watch_cleanup:21 test_request_identity:19 test_recovery:17 test_events:16
+         test_transport_pressure:13 test_observation_efficiency:13 test_mcp_runtime:12 test_bench_observation:11
+         test_benchmark_cleanup:10 test_failure_bundle:9 test_popup_ownership:8 test_speed:7 test_qwen_lane:6
+         test_lint:5 test_gate:5 test_update:40 test_install:8 test_prose:4 test_headroom:3 test_release:2
+         test_doctor:42 test_golden:1 test_mutate:1 test_safety:1 test_models:0 test_runner:0 test_tla:0)
+weights+=(smoke:60)  # not dealt: share 0 runs it
 fast=(test_units test_golden test_gate test_models test_runner test_mutate test_qwen_lane test_prose test_safety test_release test_tla $repo/tests/test_lint.py(N:t:r) smoke mcp_conformance test_surface test_routes test_records
       test_database test_forms test_sdk)
 
@@ -109,10 +114,14 @@ only)
     for s in $only; do suite $s $results; done
     ;;
 all)
-    deal $count smoke ${${weights%:*}:#smoke}
+    # Every suite file runs, weighed or not: a new suite missing from the weights still runs.
+    suites=($repo/tests/(test_|mcp_)*.py(N:t:r))
+    deal $count smoke ${suites:#(test_umbra|test_daemon)}
     mine=(${=dealt[index + 1]})
     (( index == 0 )) && suite smoke $results
-    for s in test_umbra test_daemon ${mine:#smoke}; do suite $s $results; done
+    for s in test_umbra test_daemon; do suite $s $results; done
+    # A dealt suite runs whole here: under UMBRA_SHARD, test_umbra's loader would keep only its share.
+    for s in ${mine:#smoke}; do UMBRA_SHARD=0/1 suite $s $results; done
     ;;
 esac
 

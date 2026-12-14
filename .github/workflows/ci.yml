@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request's branch cancels its older run, which no one will read. Runs on main,
+# tags and dispatches each get a group of their own, so they always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # One toolchain for every job: an exact Xcode on the macos-15 image (its README lists them) and the
 # Python the suites are written for, so a runner image update can't change the compiler under us.
 env:

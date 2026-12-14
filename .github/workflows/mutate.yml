@@ -2,8 +2,7 @@ name: Mutation gate
 
 # Each mutant costs a build and a test run. A pull request that touches a gated file or the tests that
 # pin it mutates only the lines it changed; the whole gate runs weekly, for drift in the code those tests
-# rely on, and on demand, dealt over five machines, as many macOS
-# jobs as this account was seen to run at once.
+# rely on, and on demand, in five shards of under an hour each.
 on:
   pull_request:
     paths:
@@ -26,6 +25,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   XCODE: /Applications/Xcode_26.3.app
@@ -58,6 +61,8 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      # One shard at a time: this account runs five macOS jobs at once, and a pull request's CI needs four.
+      max-parallel: 1
       matrix:
         share: [0, 1, 2, 3, 4]
     steps:
