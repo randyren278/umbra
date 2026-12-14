@@ -104,6 +104,25 @@ jobs:
           pgrep -fl 'Umbra.app/Contents/MacOS/umbra serve' || echo 'no daemons running'
           pkill -f 'Umbra.app/Contents/MacOS/umbra serve' || true
 
+  # Time to green is a ratchet (scripts/ci_time.py): a run over the ceiling fails, and the ceiling
+  # falls with the slowest of the last 20 green runs on main. The target is 10 minutes.
+  time:
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: git fetch -q --depth=1 origin main:refs/remotes/origin/main && python3 scripts/ci_time.py cap
+
+      - run: python3 scripts/ci_time.py check "$GITHUB_RUN_ID"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   package:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test

@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""CI's time to green, as a ratchet: a run fails when it took longer than the slowest of the last 20 green
+runs on main plus a minute, and never longer than the cap in .github/time-to-green.json. As runs get
+faster the ceiling drops with them; the cap only drops, by a commit.
+
+    python3 scripts/ci_time.py check RUN_ID    fail if that run (its tests done) is over the ceiling
+    python3 scripts/ci_time.py cap             fail if the cap is above main's (make check runs this)
+"""
+import datetime
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LIMITS = ROOT / '.github/time-to-green.json'
+REPO = os.environ.get('GITHUB_REPOSITORY', 'randyren278/umbra')
+WINDOW = 20
+SLACK = 60  # one run's noise: 20 green runs on unchanged code took 14.3 to 17.6 minutes
+
+
+def seconds(stamp):
+    return datetime.datetime.fromisoformat(stamp.replace('Z', '+00:00')).timestamp()
+
+
+def to_green(run, jobs):
+    """Seconds from the run's event to its last test job's end; None unless every test job passed."""
+    tests = [j for j in jobs if j['name'] == 'test' or j['name'].startswith('test (')]
+    if not tests or any(j['conclusion'] != 'success' or not j['completed_at'] for j in tests):
+        return None
+    return max(seconds(j['completed_at']) for j in tests) - seconds(run['created_at'])
+
+
+def ceiling(cap, recent):
+    """The slowest recent green run plus the slack, never above the cap."""
+    return min(cap, max(recent) + SLACK) if recent else cap
+
+
+def api(path):
+    out = subprocess.run(['gh', 'api', path], capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+
+
+def jobs(run_id):
+    return api(f'repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100')['jobs']
+
+
+def recent_main():
+    """Times to green of the last WINDOW runs on main whose tests all ran and passed."""
+    found = []
+    page = 1
+    while len(found) < WINDOW and page <= 5:
+        runs = api(f'repos/{REPO}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=50&page={page}')['workflow_runs']
+        for run in runs:
+            took = to_green(run, jobs(run['id']))
+            if took is not None:
+                found.append(took)
+            if len(found) == WINDOW:
+                break
+        if len(runs) < 50:
+            break
+        page += 1
+    return found
+
+
+def check(run_id):
+    limits = json.loads(LIMITS.read_text())
+    took = to_green(api(f'repos/{REPO}/actions/runs/{run_id}'), jobs(run_id))
+    if took is None:
+        print('ci_time: this run has no passing test jobs to time', file=sys.stderr)
+        return 1
+    recent = recent_main()
+    limit = ceiling(limits['cap'], recent)
+    report = (f'time to green {took / 60:.1f} min; ceiling {limit / 60:.1f} min (slowest of the last {len(recent)} green '
+              f'main runs {max(recent, default=0) / 60:.1f} + {SLACK // 60}, cap {limits["cap"] / 60:.1f}); target {limits["target"] / 60:.0f}')
+    print(report)
+    if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(summary, 'a') as f:
+            f.write(report + '\n')
+    if took > limit:
+        print(f'ci_time: {took / 60:.1f} min is over the ceiling of {limit / 60:.1f}: find what got slower', file=sys.stderr)
+        return 1
+    return 0
+
+
+def cap():
+    here = json.loads(LIMITS.read_text())['cap']
+    main = subprocess.run(['git', '-C', str(ROOT), 'show', f'origin/main:{LIMITS.relative_to(ROOT)}'], capture_output=True, text=True)
+    if main.returncode:
+        return 0  # no main to compare with (a shallow checkout), or main has no cap yet
+    if here > (was := json.loads(main.stdout)['cap']):
+        print(f'{LIMITS.relative_to(ROOT)}: the cap rose from {was} to {here} s; it only drops', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['check'] and len(sys.argv) == 3:
+        sys.exit(check(sys.argv[2]))
+    if sys.argv[1:] == ['cap']:
+        sys.exit(cap())
+    print(__doc__, file=sys.stderr)
+    sys.exit(64)
