@@ -16,11 +16,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# One toolchain for every job: an exact Xcode on the macos-15 image (its README lists them) and the
-# Python the suites are written for, so a runner image update can't change the compiler under us.
-env:
-  XCODE: /Applications/Xcode_26.3.app
-
+# One toolchain for every job: the exact Xcode in xcode.env (the macos-15 image's README lists those it
+# has) and the Python the suites are written for, so a runner image update can't change the compiler under us.
 jobs:
   # make check: the static gate (warnings, lint and dependency rules, SDKs, Python, shell) in about a
   # minute, so a broken rule fails before four runners spend 15 minutes on the tests.
@@ -34,9 +31,11 @@ jobs:
         with:
           python-version: '3.13'
 
+      - name: Select Xcode
+        run: grep -v '^#' xcode.env >> "$GITHUB_ENV"
+
       - name: Toolchain
         run: |
-          sudo xcode-select -s "$XCODE"
           {
             echo '```'
             sw_vers
@@ -68,9 +67,7 @@ jobs:
           python-version: '3.13'
 
       - name: Select Xcode
-        run: |
-          sudo xcode-select -s "$XCODE"
-          xcrun swiftc --version
+        run: grep -v '^#' xcode.env >> "$GITHUB_ENV"
 
       - run: make build
 
@@ -113,7 +110,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Select Xcode
-        run: sudo xcode-select -s "$XCODE"
+        run: grep -v '^#' xcode.env >> "$GITHUB_ENV"
 
       - name: Package
         run: |

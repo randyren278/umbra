@@ -21,6 +21,8 @@ ZIP := dist/Umbra-$(VERSION).zip
 JOBS ?= $(shell sysctl -n hw.ncpu)
 OPT ?= -O
 RELEASE := build-release
+include xcode.env
+export DEVELOPER_DIR
 
 .PHONY: build dev install uninstall test check mutate icon release clean help
 
@@ -101,6 +103,8 @@ uninstall:
 # with SECONDS made a float, it counts from the start of the step's shell.
 check: SHELL := /bin/zsh
 check:
+	@v=$$(xcrun swiftc --version 2>&1 | grep -o 'Apple Swift version.*'); [[ $$v == '$(SWIFT_VERSION)' ]] \
+		|| { print -u2 "swiftc here: $${v:-none}\nCI's swiftc: $(SWIFT_VERSION)\nInstall Xcode 26.3 at $(DEVELOPER_DIR:/Contents/Developer=) (xcode.env)"; exit 1 }
 	@mkdir -p $(BUILD)/check
 	@typeset -F SECONDS; xcrun swiftc -dump-ast -j $(JOBS) -swift-version 5 -warnings-as-errors -target $(shell uname -m)-apple-macos$(MINOS) \
 		$(wildcard Sources/*.swift) >$(BUILD)/check/ast.txt 2>&1 \

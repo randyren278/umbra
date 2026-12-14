@@ -16,8 +16,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  XCODE: /Applications/Xcode_26.3.app
 
 jobs:
   # A job-level if, not a paths: filter: a workflow the filter skips creates no check, so a required
@@ -56,7 +54,7 @@ jobs:
           python-version: '3.13'
 
       - name: Select Xcode
-        run: sudo xcode-select -s "$XCODE"
+        run: grep -v '^#' xcode.env >> "$GITHUB_ENV"
 
       - run: python3 tests/mutate.py --gate tests/mutants.json --since "origin/$GITHUB_BASE_REF"
         env:
@@ -81,7 +79,7 @@ jobs:
           python-version: '3.13'
 
       - name: Select Xcode
-        run: sudo xcode-select -s "$XCODE"
+        run: grep -v '^#' xcode.env >> "$GITHUB_ENV"
 
       - run: python3 tests/mutate.py --gate tests/mutants.json --shard ${{ matrix.share }}/5
         env:
