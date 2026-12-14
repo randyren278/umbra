@@ -1274,13 +1274,19 @@ class SignInWindowTests(SessionCase):
             ('a home page that is the sign-in', lambda h: h.reply(200, '<form><input name=u><input type="password"></form>'), '/', '/', 2),
             ('no sign-in link', lambda h: h.reply(200, home), '/', '/', 2),
         ]
-        for case, route, login, opened, times in cases:
+        for i, (case, route, login, opened, times) in enumerate(cases):
             with self.subTest(case):
                 self.sites = base.write_sites([])
                 self.srv.route('/')(route)
                 self.mark = len(self.srv.log)
-                r = self.run_umbra('sign-in', self.srv.url('/'), '--save', 'Shop', '--timeout', '3')
-                self.assertExit(r, 2)  # nobody signs in
+                # Nobody signs in: the case ends once the window has asked for its page, not after a fixed time.
+                # A 3 s --timeout was the whole request's deadline, so a loaded machine ran out of it searching.
+                proc = base.spawn('sign-in', self.srv.url('/'), '--save', 'Shop', '--request', f'add-{i}',
+                                  profile=self.profile, sites=self.sites)
+                wait_for(lambda: len(self.requests(opened)) >= times, 30)
+                self.run_umbra('cancel', f'add-{i}')
+                proc.communicate(timeout=10)
+                self.assertEqual(proc.returncode, 2)
                 login = login if login.startswith('http') else self.srv.url(login)
                 self.assertEqual(json.loads(self.sites.read_text()), [{'name': 'Shop', 'domain': '127.0.0.1', 'login': login}])
                 self.assertEqual(len(self.requests(opened)), times, 'the window opens the page saved')
