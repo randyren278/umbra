@@ -5,20 +5,6 @@ name: Mutation gate
 # rely on, and on demand, in five shards of under an hour each.
 on:
   pull_request:
-    paths:
-      - Sources/Gate.swift
-      - Sources/Records.swift
-      - tests/mutants.json
-      - tests/mutate.py
-      - tests/test_mutate.py
-      - tests/gate_unit.swift
-      - tests/test_gate.py
-      - tests/unit/**
-      - tests/test_units.py
-      - tests/test_records.py
-      - Sources/LoginPage.swift
-      - tests/test_login_page.py
-      - Sources/Problems.swift
   schedule:
     - cron: '17 6 * * 1'
   workflow_dispatch:
@@ -34,8 +20,30 @@ env:
   XCODE: /Applications/Xcode_26.3.app
 
 jobs:
-  changed:
+  # A job-level if, not a paths: filter: a workflow the filter skips creates no check, so a required
+  # `changed` would wait forever. Skipped here, `changed` still reports, and a skip satisfies it.
+  gated:
     if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      files: ${{ steps.files.outputs.files }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.number }}
+        run: |
+          files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate -q '.[] | .filename, (.previous_filename // empty)' |
+            grep -xE 'Sources/(Gate|Records|LoginPage|Problems)\.swift|tests/(mutants\.json|mutate\.py|test_mutate\.py|gate_unit\.swift|test_gate\.py|test_units\.py|test_records\.py|test_login_page\.py)|tests/unit/.+' || true)
+          echo "$files"
+          echo "files=$(echo $files)" >> "$GITHUB_OUTPUT"
+
+  changed:
+    needs: gated
+    if: needs.gated.outputs.files != ''
     runs-on: macos-15
     timeout-minutes: 60
     steps:
