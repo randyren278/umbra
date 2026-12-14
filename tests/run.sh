@@ -119,7 +119,9 @@ all)
     deal $count smoke ${suites:#(test_umbra|test_daemon)}
     mine=(${=dealt[index + 1]})
     (( index == 0 )) && suite smoke $results
-    for s in test_umbra test_daemon ${mine:#smoke}; do suite $s $results; done
+    for s in test_umbra test_daemon; do suite $s $results; done
+    # A dealt suite runs whole here: under UMBRA_SHARD, test_umbra's loader would keep only its share.
+    for s in ${mine:#smoke}; do UMBRA_SHARD=0/1 suite $s $results; done
     ;;
 esac
 

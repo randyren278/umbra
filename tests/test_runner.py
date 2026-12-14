@@ -59,6 +59,26 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
 
 
+    def test_each_whole_suite_runs_all_its_tests_on_the_share_it_is_dealt(self):
+        # Like test_umbra.ShareLoader: a suite keeps only every Nth test under UMBRA_SHARD=i/N.
+        split = ('import os, unittest\nclass T(unittest.TestCase):\n'
+                 + ''.join(f'    def test_{n}(self): open(os.environ["RAN"], "a").write("{n}\\n")\n' for n in range(4))
+                 + 'i, n = map(int, os.environ["UMBRA_SHARD"].split("/"))\n'
+                 + 'tests = sorted(unittest.defaultTestLoader.loadTestsFromTestCase(T), key=lambda t: t.id())[i::n]\n'
+                 + 'raise SystemExit(not unittest.TextTestRunner().run(unittest.TestSuite(tests)).wasSuccessful())\n')
+        (self.repo / 'tests' / 'test_bad.py').unlink()
+        (self.repo / 'tests' / 'test_whole.py').write_text(split)
+        for name in ('test_umbra', 'test_daemon'):
+            (self.repo / 'tests' / f'{name}.py').write_text(OK)
+        (self.repo / 'tests' / 'smoke.sh').write_text('#!/bin/sh\nexit 0\n')
+        (self.repo / 'tests' / 'smoke.sh').chmod(0o755)
+        ran = self.repo / 'ran'
+        for share in ('0/2', '1/2'):
+            env = dict(os.environ, UMBRA=shutil.which('true'), UMBRA_SHARD=share, RAN=str(ran))
+            subprocess.run(['zsh', str(self.repo / 'tests' / 'run.sh')], env=env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(sorted(ran.read_text().split()), ['0', '1', '2', '3'], 'every test of a dealt suite runs once')
+
+
 class MutationWorkflowTests(unittest.TestCase):
     def test_the_workflow_runs_when_a_gated_file_or_its_tests_change(self):
         workflow = (HERE.parent / '.github/workflows/mutate.yml').read_text()
