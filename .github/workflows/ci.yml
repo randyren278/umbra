@@ -27,14 +27,28 @@ jobs:
   check:
     runs-on: macos-15
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      green: ${{ steps.tested.outputs.green }}
     steps:
       - uses: actions/checkout@v7
 
+      # A release tag of a tree that a run already tested green skips the tests (scripts/tested.py).
+      - id: tested
+        if: startsWith(github.ref, 'refs/tags/')
+        run: python3 scripts/tested.py "$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       - uses: actions/setup-python@v7
+        if: steps.tested.outputs.green != 'true'
         with:
           python-version: '3.13'
 
       - name: Toolchain
+        if: steps.tested.outputs.green != 'true'
         run: |
           sudo xcode-select -s "$XCODE"
           {
@@ -46,6 +60,7 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - run: make check
+        if: steps.tested.outputs.green != 'true'
 
   test:
     # The tests load real pages in WebKit, which needs a logged-in GUI session even off screen.
@@ -54,6 +69,7 @@ jobs:
     # Four runners each take a share of the tests (tests/run.sh, UMBRA_SHARD): one runner took 22 minutes.
     name: test (${{ matrix.share }}/4)
     needs: check
+    if: needs.check.outputs.green != 'true'
     runs-on: macos-15
     timeout-minutes: 30
     strategy:
@@ -104,9 +120,30 @@ jobs:
           pgrep -fl 'Umbra.app/Contents/MacOS/umbra serve' || echo 'no daemons running'
           pkill -f 'Umbra.app/Contents/MacOS/umbra serve' || true
 
-  package:
-    if: startsWith(github.ref, 'refs/tags/v')
+  # A run whose tests all passed records its tree, so a release tag of the same files needn't test it again.
+  record:
     needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: echo "TREE=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_ENV"
+
+      - run: echo "$GITHUB_SHA" > tested.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tested-${{ env.TREE }}
+          path: tested.txt
+          retention-days: 90
+
+  package:
+    # A tag of a tree already tested green skipped its tests: it is packaged all the same.
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/v') && needs.check.result == 'success' &&
+      (needs.test.result == 'success' || needs.check.outputs.green == 'true' && needs.test.result == 'skipped')
+    needs: [check, test]
     runs-on: macos-15
     timeout-minutes: 20
     steps:
