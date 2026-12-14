@@ -75,6 +75,10 @@
     "commands": [],
     "tests": ["test_install", "test_update", "test_release"]
   },
+  "doctor": {
+    "commands": ["doctor"],
+    "tests": ["test_doctor", "test_units"]
+  },
   "the repo's own gates": {
     "commands": [],
     "tests": ["test_lint", "test_prose", "test_safety", "test_runner", "test_qwen_lane", "test_models"]

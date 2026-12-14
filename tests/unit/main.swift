@@ -434,12 +434,167 @@ func updatesKeepEveryChange() {
     check(kept == 200, "concurrent saves keep all 200 changes", "kept \(kept)")
 }
 
+/// A pasted login link comes out as the link alone: no quotes, brackets or Markdown around it, one
+/// scheme, and no tracking parameters, with every other parameter kept in order.
+func loginLinksClean() {
+    for (paste, want) in [("https://ex.com/login?utm_source=mail&utm_medium=x", "https://ex.com/login"),
+                          ("[log in](https://https://ex.com/login?next=/a&utm_campaign=b&gclid=1)", "https://ex.com/login?next=/a"),
+                          ("<https://ex.com/login?fbclid=z&a=1&mc_eid=2&b=2>", "https://ex.com/login?a=1&b=2"),
+                          ("\"https://ex.com/login?msclkid=q\"", "https://ex.com/login"),
+                          ("https://ex.com/login?utmost=1&UTM_Source=2", "https://ex.com/login?utmost=1"),
+                          ("https://ex.com/login?next=https%3A%2F%2Fex.com%2F%3Futm_source%3Dx", "https://ex.com/login?next=https%3A%2F%2Fex.com%2F%3Futm_source%3Dx"),
+                          ("Sign in at https://ex.com/sso#utm_source=x", "https://ex.com/sso#utm_source=x"),
+                          ("open https://ex.com/login?utm_source=a, then https://other.test/x", "https://ex.com/login")] {
+        check(webLink(paste)?.absoluteString == want, "a pasted login link loses its tracking parameters", "\(paste) -> \(webLink(paste)?.absoluteString ?? "nil")")
+    }
+}
+
+/// Doctor's judgment of what it saw: each known problem from its evidence alone, each fix naming the
+/// site, and the exit code of the most severe. A case per problem and per boundary.
+func doctorFindings() {
+    let good = Site(name: "Shop", domain: "shop.test", login: "https://shop.test/login", cookie: "sess")
+    let soon = Date().addingTimeInterval(86_400)
+    func healthy() -> Checkup {
+        var seen = Checkup(sitesPath: "/x/sites.json", sites: [good])
+        seen.copies = [Copy(path: "/bin/a/umbra", target: "/Apps/Umbra.app/Contents/MacOS/umbra")]
+        seen.apps = ["/Apps/Umbra.app"]
+        seen.cookies = ["Shop": [CheckupCookie(name: "sess", expires: soon)]]
+        seen.page = CheckupPage(url: "https://example.com/", status: 200)
+        return seen
+    }
+    func codes(_ seen: Checkup) -> [String] { findings(seen).map(\.problem.rawValue) }
+    check(findings(healthy()).isEmpty && exitCode(findings(healthy())) == 0, "a healthy install has no finding and exits 0", "\(codes(healthy()))")
+
+    var seen = healthy(); seen.sitesError = "key 'login' not found"; seen.sites = []; seen.cookies = [:]
+    check(codes(seen) == ["sites-file"] && exitCode(findings(seen)) == 78, "a sites file that doesn't parse is sites-file, exit 78", "\(codes(seen))")
+    check(findings(seen).first?.evidence.contains("key 'login' not found") == true, "sites-file names the bad key", "\(findings(seen))")
+
+    for (domain, login, want) in [("https", "https://https://shop.test/login", "domain-is-scheme"), ("http", "https://shop.test/login", "domain-is-scheme"),
+                                  ("shop.test", "https://https://shop.test/login", "domain-is-scheme"), ("shop.test", "https://shop.test/login https://x.test", "domain-is-scheme"),
+                                  ("shop.test/login", "https://shop.test/login", "site-entry"), ("https://shop.test", "https://shop.test/login", "domain-is-scheme"),
+                                  ("shop.test", "shop.test/login", "site-entry"), ("shop.test", "ftp://shop.test/", "site-entry"),
+                                  ("shop.test:8080", "https://shop.test/login", "site-entry"), ("shop.test", "http://shop.test/login", ""),
+                                  ("127.0.0.1", "http://127.0.0.1:8080/login", ""), ("a.shop.test", "https://a.shop.test/", "")] {
+        var seen = healthy()
+        seen.sites = [Site(name: "Shop", domain: domain, login: login, cookie: "sess")]
+        let got = codes(seen)
+        check(got == (want.isEmpty ? [] : [want]), "an entry's domain and login are checked", "\(domain) \(login): \(got)")
+        if !want.isEmpty { check(exitCode(findings(seen)) == 78, "a bad entry exits 78", "\(domain) \(login)") }
+    }
+    seen = healthy(); seen.sites = [Site(name: "Shop", domain: "https", login: "https://https://shop.test/login?utm_source=x", cookie: "sess")]
+    let scheme = findings(seen).first
+    check(scheme?.fix.first?.contains("Remove Account") == true, "a mangled entry is removed first", "\(scheme?.fix ?? [])")
+    check(scheme?.fix.contains { $0.contains("umbra sign-in 'https://shop.test/login' --save 'Shop'") } == true, "and added again with its clean link", "\(scheme?.fix ?? [])")
+
+    seen = healthy(); seen.sites = [Site(name: "Shop", domain: "shop.test", login: "https://shop.test/login")]; seen.cookies = [:]
+    check(codes(seen) == ["no-check"] && exitCode(findings(seen)) == 3, "a site with neither cookie nor probe is no-check, exit 3", "\(codes(seen))")
+    seen.sites = [Site(name: "Shop", domain: "shop.test", login: "https://shop.test/login", probe: "/me")]
+    check(codes(seen).isEmpty, "a probe is a check", "\(codes(seen))")
+
+    seen = healthy(); seen.copies = []
+    check(codes(seen) == ["not-on-path"] && exitCode(findings(seen)) == 1, "no umbra on PATH is not-on-path, exit 1", "\(codes(seen))")
+    seen = healthy(); seen.copies.append(Copy(path: "/bin/b/umbra", target: nil))
+    check(codes(seen) == ["wrong-copy"] && exitCode(findings(seen)) == 1, "a link into a moved app is wrong-copy", "\(codes(seen))")
+    check(findings(seen).first?.evidence.contains("/bin/b/umbra") == true, "wrong-copy names the broken link", "\(findings(seen))")
+    seen = healthy(); seen.copies.append(Copy(path: "/bin/b/umbra", target: "/Old/Umbra.app/Contents/MacOS/umbra"))
+    check(codes(seen) == ["wrong-copy"], "two different copies on PATH is wrong-copy", "\(codes(seen))")
+    seen = healthy(); seen.copies.append(Copy(path: "/bin/b/umbra", target: "/Apps/Umbra.app/Contents/MacOS/umbra"))
+    check(codes(seen).isEmpty, "two links to one copy are one copy", "\(codes(seen))")
+    seen = healthy(); seen.apps.append("/Volumes/x/Umbra.app")
+    check(codes(seen) == ["wrong-copy"], "two installed apps is wrong-copy", "\(codes(seen))")
+
+    for (code, status, want) in [(NSURLErrorCannotFindHost, nil, "page-network"), (NSURLErrorCannotConnectToHost, nil, "page-network"),
+                                 (NSURLErrorNotConnectedToInternet, nil, "page-network"), (NSURLErrorTimedOut, nil, "page-network"),
+                                 (NSURLErrorSecureConnectionFailed, nil, "page-network"), (NSURLErrorBadURL, nil, "bad-link"),
+                                 (NSURLErrorUnsupportedURL, nil, "bad-link"), (nil, 400, "bad-link"), (nil, 404, "bad-link"), (nil, 410, "bad-link"), (nil, 499, "bad-link"),
+                                 (nil, 399, ""), (nil, 200, ""), (nil, 500, "page-network"), (nil, 503, "page-network")] as [(Int?, Int?, String)] {
+        var seen = healthy()
+        seen.page = CheckupPage(url: "http://127.0.0.1:9/", error: code.map { NSError(domain: NSURLErrorDomain, code: $0) }, status: status)
+        check(codes(seen) == (want.isEmpty ? [] : [want]), "a page load is judged by how it failed", "\(String(describing: code)) \(String(describing: status)): \(codes(seen))")
+        if !want.isEmpty { check(exitCode(findings(seen)) == 4, "a page that couldn't load exits 4", want) }
+    }
+    seen = healthy(); seen.page = nil
+    check(codes(seen).isEmpty, "a page not loaded is no finding", "\(codes(seen))")
+
+    seen = healthy(); seen.sites = [Site(name: "Shop", domain: "shop.test", login: "https://shop.test/login", cookie: "sess", keepSignedIn: true)]
+    seen.keepLog = ["Shop": "2026-12-13T07:00:00Z Shop: couldn't check (HTTP 503)"]
+    check(codes(seen) == ["couldnt-check"] && exitCode(findings(seen)) == 4, "a couldn't-check last visit is couldnt-check, exit 4", "\(codes(seen))")
+    check(findings(seen).first?.evidence.contains("HTTP 503") == true, "couldnt-check quotes the log line", "\(findings(seen))")
+    seen.keepLog = ["Shop": "2026-12-13T07:00:00Z Shop: signed in"]
+    check(codes(seen).isEmpty, "a signed-in last visit is no finding", "\(codes(seen))")
+
+    seen = healthy(); seen.cookies = ["Shop": [CheckupCookie(name: "sess", expires: nil)]]
+    check(codes(seen) == ["session-expiry"] && exitCode(findings(seen)) == 3, "a session-only sign-in cookie is session-expiry, exit 3", "\(codes(seen))")
+    check(findings(seen).first?.fix.contains { $0.contains("\"keepSession\": true") } == true, "its fix is keepSession", "\(findings(seen))")
+    for keep in [Site(name: "Shop", domain: "shop.test", login: "https://shop.test/login", cookie: "sess", keepSession: true),
+                 Site(name: "Shop", domain: "shop.test", login: "https://shop.test/login", cookie: "sess", keepSignedIn: true)] {
+        seen.sites = [keep]
+        check(codes(seen).isEmpty, "keepSession, or keepSignedIn which implies it, keeps a session cookie", "\(keep)")
+    }
+    seen = healthy(); seen.cookies = ["Shop": [CheckupCookie(name: "other", expires: nil)]]
+    check(codes(seen) == ["idle-sign-out"] && exitCode(findings(seen)) == 3, "a site whose sign-in cookie is gone is idle-sign-out, exit 3", "\(codes(seen))")
+    check(findings(seen).first?.fix == ["umbra sign-in 'Shop'", "umbra keep-signed-in 'Shop'"], "it signs in again, then keeps signed in", "\(findings(seen))")
+    seen.sites = [Site(name: "Shop", domain: "shop.test", login: "https://shop.test/login", cookie: "sess", keepSignedIn: true)]
+    check(findings(seen).first?.fix == ["umbra sign-in 'Shop'"], "a kept site only signs in again", "\(findings(seen))")
+    seen = healthy(); seen.cookies = [:]
+    check(codes(seen) == ["idle-sign-out"], "no cookies at all is signed out too", "\(codes(seen))")
+    seen.checkedCookies = false
+    check(codes(seen).isEmpty, "cookies not read are no finding", "\(codes(seen))")
+
+    for (latest, want) in [("99.0.0", ["old-version"]), (thisVersion, []), (nil, [])] as [(String?, [String])] {
+        var seen = healthy(); seen.latest = latest
+        check(codes(seen) == want, "a newer release is old-version", "\(String(describing: latest)): \(codes(seen))")
+    }
+    seen = healthy(); seen.latest = "99.0.0"
+    check(exitCode(findings(seen)) == 1 && findings(seen).first?.fix.first == "umbra update", "an old release build updates itself, exit 1", "\(findings(seen))")
+    seen.fromSource = true
+    check(findings(seen).first?.fix.first?.contains("git pull && make install") == true, "a source build pulls", "\(findings(seen))")
+
+    // The most severe finding decides the exit code, whatever order the evidence came in.
+    seen = healthy(); seen.latest = "99.0.0"; seen.cookies = ["Shop": [CheckupCookie(name: "sess", expires: nil)]]
+    seen.copies.append(Copy(path: "/bin/b/umbra", target: nil))
+    seen.page = CheckupPage(url: "http://127.0.0.1:9/", status: 404)
+    check(codes(seen) == ["wrong-copy", "bad-link", "session-expiry", "old-version"] && exitCode(findings(seen)) == 1,
+          "findings come most severe first", "\(codes(seen))")
+    check(Problem.allCases.allSatisfy { [1, 3, 4, 78].contains($0.exit) }, "every problem exits with a code from the table", "\(Problem.allCases.map(\.exit))")
+    check(Set(Problem.allCases.map(\.rawValue)).count == Problem.allCases.count, "codes are unique", "")
+    var many = healthy()
+    many.sites = [good, Site(name: "Bad", domain: "https", login: "https://https://b.test/", cookie: "c")]
+    // A mangled entry is the finding: its cookies, read under a domain like "https", say nothing.
+    check(findings(many).map { "\($0.problem.rawValue) \($0.site ?? "-")" } == ["domain-is-scheme Bad"], "each finding names its site", "\(findings(many).map { "\($0.problem.rawValue) \($0.site ?? "-")" })")
+}
+
+/// Nothing doctor prints holds a secret: URLs lose their query and fragment, and a value after a
+/// cookie, token, bearer, password or session word goes.
+func doctorRedacts() {
+    for (line, gone) in [("GET http://127.0.0.1:9/x?token=SECRET1#SECRET2 200", ["SECRET1", "SECRET2"]),
+                         ("Cookie: sess=SECRET3; other=SECRET4", ["SECRET3", "SECRET4"]),
+                         ("set-cookie: a=SECRET5; Path=/", ["SECRET5"]),
+                         ("Authorization: Bearer SECRET6", ["SECRET6"]),
+                         ("token=SECRET7 password: SECRET8 session_id=SECRET9", ["SECRET7", "SECRET8", "SECRET9"]),
+                         ("api_key: SECRETa, access_token=\"SECRETb\"", ["SECRETa", "SECRETb"])] {
+        let out = redact(line)
+        check(gone.allSatisfy { !out.contains($0) }, "redact drops secrets", "\(line) -> \(out)")
+    }
+    for line in ["2026-12-13T07:00:00Z Shop: signed in", "page failed to load: A server with the specified hostname could not be found.",
+                 "https://shop.test/login opened in tab main", "a basic check failed"] {
+        check(redact(line) == line, "redact keeps a line with no secret", "\(line) -> \(redact(line))")
+    }
+    check(redact("https://shop.test/a/b?x=1") == "https://shop.test/a/b", "a URL keeps its path", redact("https://shop.test/a/b?x=1"))
+    for (line, want) in [("id=SECRETd, next", "id=<redacted>, next"), ("a=SECRETe; b=SECRETf", "a=<redacted>; b=<redacted>"),
+                         ("x-token=SECRETg", "x-token=<redacted>"), ("couldn't check (token=SECRETh)", "couldn't check (token=<redacted>)"), ("[sid=SECRETi]", "[sid=<redacted>]"), ("Authorization: Basic SECRETj", "Authorization: Basic <redacted>"), ("proxy-authorization: Digest SECRETk next", "proxy-authorization: Digest <redacted> next"), ("Authorization: Basic", "Authorization: <redacted>"), ("trailing Bearer", "trailing Bearer"), ("ends with password:", "ends with password:"),
+                         ("two  spaces stay", "two  spaces stay")] {
+        check(redact(line) == want, "redact replaces only the secret", "\(line) -> \(redact(line))")
+    }
+}
+
 let properties: [(String, () -> Void)] = [
     ("alias", aliasIdempotentAndInCharset), ("learned/resolve", learnedResolveRoundTrip), ("resolve", resolveStaysOnRoute),
     ("query parameters", queryParametersAreDistinct), ("recordKeys", recordKeysDistinct), ("inferShape", inferShapeProperties),
     ("parseArguments", parseRoundTrip), ("explore", exploreSkips), ("credentials", credentialChecksAgree), ("sql", sqlOnlyReads),
     ("login page names", loginPageNames), ("site fields", siteFieldsHelped), ("updates", updatesKeepEveryChange),
     ("login page decisions", loginPageDecisions),
+    ("login links", loginLinksClean), ("doctor", doctorFindings), ("doctor redacts", doctorRedacts),
 ]
 
 loadRegistry()

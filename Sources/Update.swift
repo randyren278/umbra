@@ -97,8 +97,8 @@ enum Updates {
         save { $0["told"] = Date().timeIntervalSince1970 }
     }
 
-    /// The latest release, remembered. `done` runs on a background queue.
-    static func check(_ source: URL, done: @escaping (Result<Release, UmbraError>) -> Void) {
+    /// The latest release, remembered unless `remember` is false. `done` runs on a background queue.
+    static func check(_ source: URL, remember: Bool = true, done: @escaping (Result<Release, UmbraError>) -> Void) {
         var request = URLRequest(url: source, timeoutInterval: 30)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("umbra/\(thisVersion)", forHTTPHeaderField: "User-Agent")
@@ -115,7 +115,7 @@ enum Updates {
             guard let zip = assets["Umbra-\(version).zip"], let sha = assets["Umbra-\(version).zip.sha256"] else {
                 return done(.failure(UmbraError(4, "release \(tag) has no Umbra-\(version).zip and .sha256")))
             }
-            save { $0["checked"] = Date().timeIntervalSince1970; $0["latest"] = version }
+            if remember { save { $0["checked"] = Date().timeIntervalSince1970; $0["latest"] = version } }
             done(.success(Release(version: version, zip: zip, sha: sha)))
         }.resume()
     }

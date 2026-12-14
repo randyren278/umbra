@@ -81,6 +81,7 @@ Session (a daemon keeps tabs alive between commands):
   pointer    Send trusted native pointer input at CSS viewport coordinates, including canvas content
   events     Subscribe to bounded native URL/dialog/download/network events for a named tab without blocking its action queue
   processes  Read best-effort native memory and cumulative CPU for this daemon and attributable WebKit processes
+  doctor     Checks this install and the sites file, read-only: opens no window, signs nothing out, edits no file, stops no daemon, never prints a cookie value
   api        Use an explicitly declared same-origin JSON API session without a browser
   dom        Explicit structural live-DOM read, find or links without style/layout, hit testing, scrolling or input
   learn      Save the JSON reads this tab's page made (fetch and XMLHttpRequest GETs answered 2xx with JSON, on the page's own site) as named routes of SITE, so `call SITE ROUTE` (and an MCP tool SITE_ROUTE in new MCP sessions) gets the same data with the browser's session in one request, without the page
@@ -1044,6 +1045,21 @@ usage: umbra processes
 
 Read best-effort native memory and cumulative CPU for this daemon and attributable WebKit processes. Bytes are counted once per PID, not allocated per tab; coverage gaps are explicit. Cached for at most two seconds.
 
+  --timeout     Seconds before the command gives up
+  --agent       Agent owning the task and any tab lease
+  --task        Task owning the request and any tab lease
+  --request     Caller-chosen request ID for status and cancellation
+  --deadline    Absolute UNIX time after which the request must not start
+
+$ umbra help doctor
+usage: umbra doctor [--site <string>] [--page <string>] [--offline] [--report]
+
+Checks this install and the sites file, read-only: opens no window, signs nothing out, edits no file, stops no daemon, never prints a cookie value. Exit 0 when healthy, else the most severe finding's code: 78 sites file, 1 install, 4 page or couldn't check, 3 signed out.
+
+  --site        Only this site from the sites file
+  --page        A page to load (default https://example.com)
+  --offline     Skip the update check
+  --report      Add a bug report with no cookie values, tokens or query strings
   --timeout     Seconds before the command gives up
   --agent       Agent owning the task and any tab lease
   --task        Task owning the request and any tab lease

@@ -82,5 +82,25 @@
     "why": "a timing boundary: a page read at exactly 3 s is finished either way"
    }
   ]
+ },
+ "Sources/Problems.swift": {
+  "test": "python3 tests/test_units.py",
+  "survivors": [
+   {
+    "line": "return a == b ? (lhs.site ?? \"\") < (rhs.site ?? \"\") : a < b",
+    "mutant": "< -> <=",
+    "why": "equivalent: no two findings share a problem and a site, so equal sites never meet"
+   },
+   {
+    "line": "return a == b ? (lhs.site ?? \"\") < (rhs.site ?? \"\") : a < b",
+    "mutant": "< -> <=",
+    "why": "equivalent: a < b is reached only when a != b"
+   },
+   {
+    "line": "let marks = [\"?\", \"#\"].compactMap { word.range(of: $0) }.min { $0.lowerBound < $1.lowerBound }",
+    "mutant": "< -> <=",
+    "why": "equivalent: a ? and a # in one word never start at the same index"
+   }
+  ]
  }
 }

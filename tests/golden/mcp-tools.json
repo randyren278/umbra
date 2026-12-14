@@ -3192,6 +3192,57 @@
    "openWorldHint": true,
    "readOnlyHint": false
   },
+  "description": "Checks this install and the sites file, read-only: opens no window, signs nothing out, edits no file, stops no daemon, never prints a cookie value. Exit 0 when healthy, else the most severe finding's code: 78 sites file, 1 install, 4 page or couldn't check, 3 signed out.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "agent": {
+     "description": "Agent owning the task and any tab lease",
+     "type": "string"
+    },
+    "deadline": {
+     "description": "Absolute UNIX time after which the request must not start",
+     "type": "number"
+    },
+    "offline": {
+     "description": "Skip the update check",
+     "type": "boolean"
+    },
+    "page": {
+     "description": "A page to load (default https://example.com)",
+     "type": "string"
+    },
+    "report": {
+     "description": "Add a bug report with no cookie values, tokens or query strings",
+     "type": "boolean"
+    },
+    "request": {
+     "description": "Caller-chosen request ID for status and cancellation",
+     "type": "string"
+    },
+    "site": {
+     "description": "Only this site from the sites file",
+     "type": "string"
+    },
+    "task": {
+     "description": "Task owning the request and any tab lease",
+     "type": "string"
+    },
+    "timeout": {
+     "description": "Seconds before the command gives up",
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "name": "doctor"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "openWorldHint": true,
+   "readOnlyHint": false
+  },
   "description": "Use an explicitly declared same-origin JSON API session without a browser. open NAME --contract FILE; read NAME ROUTE (GET/HEAD only); call NAME ROUTE [--data JSON] [--query JSON]; browser NAME --url URL [--tab NAME] [--render]; list; close NAME. Cookies and captured tokens stay private; mutations are never automatically replayed. Browser fallback uses its own ephemeral store.",
   "inputSchema": {
    "additionalProperties": false,

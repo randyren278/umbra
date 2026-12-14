@@ -1,0 +1,9 @@
+Umbra bug report
+Problem: <what you saw, in your words>
+Umbra: $VERSION, $REPO/build/Umbra.app; update check: unknown --offline
+macOS: $MACOS
+Sites: Shop, 127.0.0.1, http://127.0.0.1:$PORT/login, cookie sess, keepSession; Bad, https, https://https://127.0.0.1:9/login, cookie c
+Daemon: no daemon running
+Checks: system -> ok; path -> ok; version -> ok; update -> unknown; sites -> finding; daemon -> ok; cookies -> finding; log -> ok; keep-signed-in -> ok; page -> finding
+Log lines: no log
+Findings: domain-is-scheme Bad: the entry's domain or login is a scheme, not an address: https, https://https://127.0.0.1:9/login; bad-link: GET http://127.0.0.1:$PORT/missing answered 404; idle-sign-out Shop: the sign-in cookie 'sess' is not set
