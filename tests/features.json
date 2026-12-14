@@ -81,6 +81,6 @@
   },
   "the repo's own gates": {
     "commands": [],
-    "tests": ["test_lint", "test_prose", "test_safety", "test_runner", "test_qwen_lane", "test_models"]
+    "tests": ["test_lint", "test_prose", "test_safety", "test_runner", "test_mutate", "test_qwen_lane", "test_models"]
   }
 }

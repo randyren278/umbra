@@ -5,6 +5,8 @@ daemon_reply.swift. No app build, no daemon, no page: about 15 s.
 
     python3 tests/test_units.py [-v]
     python3 tests/test_units.py --print [PROPERTY ...]   compile, run once, print its report
+    python3 tests/test_units.py --build PATH             compile to PATH and stop
+    UMBRA_UNITS=PATH python3 tests/test_units.py         run PATH instead of compiling (tests/mutate.py)
 """
 import os
 import re
@@ -21,10 +23,10 @@ REPO = Path(__file__).resolve().parent.parent
 SUPPORT = Path.home() / 'Library/Application Support/Umbra'
 PROFILE = 'unit-' + secrets.token_hex(4)  # the SQL property opens this profile's records database
 TMP = Path(tempfile.mkdtemp(prefix='umbra-units-'))
-BINARY = TMP / 'units'
+BINARY = Path(os.environ.get('UMBRA_UNITS') or TMP / 'units')
 
 
-def build():
+def build(binary=BINARY):
     """Compiles the unit binary; main.swift's registry lines become loadRegistry(), so the tier
     always parses the commands the app has."""
     lines = [line for line in (REPO / 'Sources/main.swift').read_text().splitlines() if re.match(r'registry \+?= ', line)]
@@ -32,7 +34,7 @@ def build():
     (TMP / 'loaded_registry.swift').write_text('func loadRegistry() {\n' + '\n'.join(lines) + '\n}\n')
     sources = [str(p) for p in sorted((REPO / 'Sources').glob('*.swift')) if p.name != 'main.swift']
     jobs = os.cpu_count() or 8
-    return subprocess.run(['xcrun', 'swiftc', '-Onone', '-j', str(jobs), '-swift-version', '5', '-o', str(BINARY),
+    return subprocess.run(['xcrun', 'swiftc', '-Onone', '-j', str(jobs), '-swift-version', '5', '-o', str(binary),
                            *sources, str(TMP / 'loaded_registry.swift'), str(REPO / 'tests/unit/main.swift')],
                           capture_output=True, text=True, timeout=300)
 
@@ -52,6 +54,8 @@ def cleanup():
 class UnitTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        if os.environ.get('UMBRA_UNITS'):
+            return
         start = time.monotonic()
         built = build()
         if built.returncode:
@@ -76,6 +80,11 @@ class UnitTests(unittest.TestCase):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:2] == ['--build'] and len(sys.argv) == 3:
+        Path(sys.argv[2]).resolve().parent.mkdir(parents=True, exist_ok=True)
+        built = build(Path(sys.argv[2]).resolve())
+        cleanup()
+        sys.exit(built.stderr[-4000:] if built.returncode else 0)
     if sys.argv[1:2] == ['--print']:
         try:
             built = build()
