@@ -13,8 +13,9 @@ import test_umbra as base
 from server import Server
 
 PROPERTY = re.compile(r'^[a-zA-Z0-9_.-]{1,64}$')
-# The deadline tests run explore's waits at a fifth (UMBRA_TIME_SCALE): a 6 s load cap, a 12 s margin.
-SCALE = 0.2
+# The deadline tests run explore's waits at a tenth (UMBRA_TIME_SCALE): a 3 s load cap, a 6 s margin, and
+# give it a deadline (75 * SCALE, 7.5 s) scaled to match.
+SCALE = 0.1
 FAST = {'UMBRA_TIME_SCALE': str(SCALE)}
 
 
@@ -194,19 +195,19 @@ class ExploreTests(base.UmbraCase):
             self.assertEqual((route.get('key'), set(route.get('fields') or ())), ('id', {'id', 'name'}), name)
 
     def test_a_slow_page_still_answers_with_what_was_learned_before_the_deadline(self):
-        # 15 s leaves room for one page (more than the 12 s margin) but not a second after a 6 s stall.
+        # The deadline leaves room for one page (more than the margin) but not a second after a stall of the load cap.
         self.visit('/slow', env=FAST)
-        r = self.umbra('explore', 'site', '--tab', 'work', '--timeout', '15', '--json', timeout=120)
+        r = self.umbra('explore', 'site', '--tab', 'work', '--timeout', f'{75 * SCALE:g}', '--json', timeout=120)
         self.assertExit(r, 0)
         done = json.loads(r.out)
         self.assertEqual(done['stopped'], 'time')
-        self.assertEqual(done['pages'][-1]['error'], 'the page did not load within 6 seconds')
-        self.assertLess(r.elapsed, 12, 'stopped once no page could fit, not at the deadline')
+        self.assertEqual(done['pages'][-1]['error'], f'the page did not load within {30 * SCALE:g} seconds')
+        self.assertLess(r.elapsed, 60 * SCALE, 'stopped once no page could fit, not at the deadline')
         self.assertEqual([t['tab'] for t in self.tabs()], ['work'])
 
     def test_a_page_whose_learning_runs_past_the_deadline_still_answers(self):
         self.visit('/lag', env=FAST)
-        r = self.umbra('explore', 'site', '--tab', 'work', '--timeout', '15', '--json', timeout=120)
+        r = self.umbra('explore', 'site', '--tab', 'work', '--timeout', f'{75 * SCALE:g}', '--json', timeout=120)
         self.assertExit(r, 0)
         self.assertEqual(json.loads(r.out)['stopped'], 'time')
         self.assertEqual(len(self.requested('/api/v1/flaky')), 2, 'learn was still sampling')
