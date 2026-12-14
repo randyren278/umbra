@@ -308,7 +308,7 @@ def normalized(text, test):
     text = text.replace(str(test.tmp), '$TMP').replace(str(base.TMP), '$TMP').replace(str(base.REPO), '$REPO').replace(str(Path.home()), '~')
     text = text.replace(base.UMBRA, '$UMBRA').replace(str(Path(base.UMBRA).resolve()), '$UMBRA').replace(test.profile, '$PROFILE')
     text = re.sub(r'127\.0\.0\.1:(?!9/)\d+', '127.0.0.1:$PORT', text)
-    version = subprocess.run([base.UMBRA, '--version'], capture_output=True, text=True, env={**os.environ, 'UMBRA_SITES': '/nonexistent'}).stdout.split()[-1]
+    version = subprocess.run([base.UMBRA, '--version'], capture_output=True, text=True, env=base.environment(test.profile, None)).stdout.split()[-1]
     text = text.replace(version, '$VERSION')
     text = re.sub(r'macOS: .*', 'macOS: $MACOS', text)
     text = re.sub(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ', '$TIME', text)
