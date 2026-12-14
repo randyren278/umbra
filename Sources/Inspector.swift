@@ -53,8 +53,10 @@ private final class Inspector {
                 reply(.success(["url": url, "text": url, "capture": "on demand", "loopback": true]))
             } else if case .failed = state, !self.started.won { reply(.failure(UmbraError(1, "cannot start local inspector"))) }
         }
+        // The listener can hand over a connection it took before stop() after it: a stopped inspector, which
+        // its last clients' reads still keep alive, must not adopt it with a fresh 65 s timeout.
         listener.newConnectionHandler = { [weak self] connection in
-            guard let self else { connection.cancel(); return }
+            guard let self, self === inspector else { connection.cancel(); return }
             guard self.connections < 16 else { connection.cancel(); return }
             self.connections += 1
             let id = ObjectIdentifier(connection)
@@ -79,7 +81,7 @@ private final class Inspector {
     }
 
     func stop() {
-        listener.stateUpdateHandler = nil; listener.newConnectionHandler = nil
+        listener.stateUpdateHandler = nil
         listener.cancel()
         let old = clients; clients = [:]
         for timer in timeouts.values { timer.setEventHandler {}; timer.cancel() }
