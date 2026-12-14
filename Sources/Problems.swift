@@ -1,4 +1,5 @@
 // Doctor's judgment half: what it read becomes the problems it knows, each with its evidence, its
+// PLANT: touches a gated file, so the mutation gate's changed job must run (close, don't merge)
 // fix and an exit code, kept pure so every problem can be tested without a daemon or a page.
 import Foundation
 
