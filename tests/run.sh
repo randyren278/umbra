@@ -44,8 +44,8 @@ shard=${UMBRA_SHARD:-0/1}
 index=${shard%/*} count=${shard#*/}
 export UMBRA_SHARD=$shard
 # Seconds each smaller suite takes on a CI runner, to deal them out evenly: the median of five green
-# runs' summaries (Dec 13). A local run is no guide: test_headroom takes 1 s here and 3 s there,
-# test_keepalive 191 s and 257 s.
+# runs' summaries (Dec 13), and test_doctor's one run on another Mac, since no CI run had reached it.
+# A local run is no guide: test_headroom takes 1 s here and 3 s there, test_keepalive 191 s and 257 s.
 weights=(test_keepalive:257 test_compile:113 test_runtime:84 test_explore:74 test_execution:74 test_low_memory:63
          test_triggers:59 test_forms:55 mcp_conformance:55 test_semantic:49 test_activity:48 test_habits:48
          test_sdk:43 test_observation:42 test_surface:37 test_database:37 test_records:35 test_idle_cancel:34
@@ -55,7 +55,7 @@ weights=(test_keepalive:257 test_compile:113 test_runtime:84 test_explore:74 tes
          test_transport_pressure:13 test_observation_efficiency:13 test_mcp_runtime:12 test_bench_observation:11
          test_benchmark_cleanup:10 test_failure_bundle:9 test_popup_ownership:8 test_speed:7 test_qwen_lane:6
          test_lint:5 test_gate:5 test_update:4 test_install:4 test_prose:4 test_headroom:3 test_release:2
-         test_golden:1 test_mutate:1 test_safety:1 test_models:0 test_runner:0 test_tla:0)
+         test_doctor:20 test_golden:1 test_mutate:1 test_safety:1 test_models:0 test_runner:0 test_tla:0)
 weights+=(smoke:60)  # not dealt: share 0 runs it
 fast=(test_units test_golden test_gate test_models test_runner test_mutate test_qwen_lane test_prose test_safety test_release test_tla $repo/tests/test_lint.py(N:t:r) smoke mcp_conformance test_surface test_routes test_records
       test_database test_forms test_sdk)
@@ -114,7 +114,9 @@ only)
     for s in $only; do suite $s $results; done
     ;;
 all)
-    deal $count smoke ${${weights%:*}:#smoke}
+    # Every suite file runs, weighed or not: a new suite missing from the weights still runs.
+    suites=($repo/tests/(test_|mcp_)*.py(N:t:r))
+    deal $count smoke ${suites:#(test_umbra|test_daemon)}
     mine=(${=dealt[index + 1]})
     (( index == 0 )) && suite smoke $results
     for s in test_umbra test_daemon ${mine:#smoke}; do suite $s $results; done

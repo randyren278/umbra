@@ -46,6 +46,18 @@ class RunnerTests(unittest.TestCase):
         r = self.run_sh('--only', 'test_good')
         self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
 
+    def test_the_whole_run_runs_every_suite_even_one_with_no_weight(self):
+        (self.repo / 'tests' / 'test_bad.py').unlink()
+        for name in ('test_umbra', 'test_daemon', 'test_unweighed'):
+            (self.repo / 'tests' / f'{name}.py').write_text(OK)
+        (self.repo / 'tests' / 'smoke.sh').write_text('#!/bin/sh\nexit 0\n')
+        (self.repo / 'tests' / 'smoke.sh').chmod(0o755)
+        r = self.run_sh()
+        summary = r.stdout.split('== summary', 1)[-1]
+        for name in ('test_good', 'test_unweighed', 'test_umbra', 'test_daemon'):
+            self.assertRegex(summary, name + r'\.py\s+passed')
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
+
 
 class MutationWorkflowTests(unittest.TestCase):
     def test_the_workflow_runs_when_a_gated_file_or_its_tests_change(self):
