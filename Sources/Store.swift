@@ -30,6 +30,9 @@ func duration(_ seconds: Double) -> String {
 }
 
 let environment = ProcessInfo.processInfo.environment
+/// UMBRA_TIME_SCALE multiplies the waits of explore (load cap, settle, pacing, deadline margins) and of a
+/// replayed step, so tests can prove them in seconds rather than minutes. Unset, it is 1.
+let timeScale = Double(environment["UMBRA_TIME_SCALE"] ?? "").flatMap { $0 > 0 ? $0 : nil } ?? 1
 let profile = environment["UMBRA_PROFILE"].flatMap { $0.isEmpty ? nil : $0 }
 
 // The default profile is the owner's signed-in store, which scheduled jobs use. A build inside a
