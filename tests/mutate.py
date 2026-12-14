@@ -142,10 +142,15 @@ def explore(path, found, test, timeout, build=('app',)):
     return killed, survived, broken
 
 
-def owner(file, line, what, count):
-    """The shard a survivor key belongs to. Every copy of a key lands on one shard, so each shard can
-    tell a listed survivor that no longer survives without the others' results."""
-    return int(hashlib.sha256(f'{file}\t{line}\t{what}'.encode()).hexdigest(), 16) % count
+def owners(file, lines, found, count):
+    """The shard each survivor key (a line's text and its mutation) belongs to. A file's distinct keys are
+    dealt in turn, so every shard gets its share of every file; every copy of a key lands on one shard,
+    so each shard can tell a listed survivor that no longer survives without the others' results. A
+    listed key no mutant has any more goes by its hash."""
+    dealt = {}
+    for n, what, _ in found:
+        dealt.setdefault((lines[n].strip(), what), len(dealt) % count)
+    return lambda line, what: dealt.get((line, what), int(hashlib.sha256(f'{file}\t{line}\t{what}'.encode()).hexdigest(), 16) % count)
 
 
 def changed(file, since):
@@ -167,7 +172,9 @@ def gate(manifest, shard=(0, 1), since=None):
     for file, entry in json.loads(manifest.read_text()).items():
         path = REPO / file
         lines = path.read_text().split('\n')
-        found = [m for m in mutants(lines) if owner(file, lines[m[0]].strip(), m[1], count) == index]
+        everything = mutants(lines)
+        owner = owners(file, lines, everything, count)
+        found = [m for m in everything if owner(lines[m[0]].strip(), m[1]) == index]
         if since is not None:
             touched = changed(file, since)
             found = [m for m in found if m[0] + 1 in touched]
@@ -180,7 +187,7 @@ def gate(manifest, shard=(0, 1), since=None):
         _, survived, _ = explore(path, found, entry['test'], 600, build) if found else ([], [], [])
         got = collections.Counter((lines[n].strip(), what) for n, what in survived)
         listed = collections.Counter((s['line'], s['mutant']) for s in entry['survivors']
-                                     if owner(file, s['line'], s['mutant'], count) == index)
+                                     if owner(s['line'], s['mutant']) == index)
         for (line, what), times in (got - listed).items():
             failed = True
             print(f'{file}: {what} survived {times}x on `{line}`: add a test that kills it, or list it in {manifest.name} with why none can')
