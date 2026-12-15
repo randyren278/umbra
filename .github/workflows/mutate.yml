@@ -35,7 +35,7 @@ jobs:
           PR: ${{ github.event.number }}
         run: |
           files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate -q '.[] | .filename, (.previous_filename // empty)' |
-            grep -xE 'Sources/(Gate|Records|LoginPage|Problems)\.swift|tests/(mutants\.json|mutate\.py|test_mutate\.py|gate_unit\.swift|test_gate\.py|test_units\.py|test_records\.py|test_login_page\.py)|tests/unit/.+' || true)
+            grep -xE 'Sources/(Gate|Records|LoginPage|Problems)\.swift|tests/(mutants\.json|mutate\.py|test_mutate\.py|gate_unit\.swift|test_gate\.py|test_units\.py|test_records\.py|test_login_page\.py|test_add_account\.py)|tests/unit/.+' || true)
           echo "$files"
           echo "files=$(echo $files)" >> "$GITHUB_OUTPUT"
 
