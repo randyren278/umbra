@@ -4,7 +4,7 @@
 A file uses another when it refers to a declaration made there. An edge missing from DEPS fails
 (a new dependency: keep Engine and Store from reaching into the lanes), and so does an edge DEPS
 allows that no longer occurs, so the map only shrinks. --update rewrites DEPS from the AST and keeps
-the "Allowed for now" section for the back-edges that still occur."""
+the back-edges section (SECTION) for the edges that still occur."""
 import collections, itertools, re, sys, time
 from pathlib import Path
 
@@ -24,7 +24,7 @@ def edges(ast):
 
 
 def read(path):
-    """({file: allowed}, {(file, used)} allowed for now) from DEPS."""
+    """({file: allowed}, {(file, used)} back-edges) from DEPS."""
     allowed, later, tail = {}, set(), False
     for line in Path(path).read_text().split('\n'):
         if line.startswith(SECTION):

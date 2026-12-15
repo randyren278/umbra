@@ -1,5 +1,2 @@
 # scripts/lint.py --prose comment findings that predate their rules, as path<TAB>rule<TAB>comment with spaces collapsed.
 # Fix one, then run python3 scripts/lint.py --prose --update-baseline: the list only shrinks.
-scripts/deps.py	stale-comment	({file: allowed}, {(file, used)} allowed for now) from DEPS.
-scripts/deps.py	stale-comment	the "Allowed for now" section for the back-edges that still occur.
-tests/test_prose.py	stale-comment	a workaround, cites a doc, holds dead code or suppresses a rule without its reason.

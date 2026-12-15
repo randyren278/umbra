@@ -1,5 +1,5 @@
 """scripts/lint.py --prose: no prose file outside scripts/prose-allow.txt, and no comment that explains
-a workaround, cites a doc, holds dead code or suppresses a rule without its reason.
+a stopgap, cites a doc, holds dead code or suppresses a rule without its reason.
 The README's numbers are what its measurement JSON draws: `python3 assets/doc_figures.py` redraws them.
 
     python3 tests/test_prose.py [-v]
