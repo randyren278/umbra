@@ -18,6 +18,10 @@ itself still leaves the merge clean.
 
 Fail rate: merges not clean / merges. Streak: clean merges since the class last failed, by a merge that
 was not clean (when it merged), a send-back (when labeled) or a revert (when it landed).
+
+Auto-merge (Randy's thresholds, 2026-12-15): a class may auto-merge once its streak reaches THRESHOLDS; ci
+never does. Below its threshold, class:tests may auto-merge a diff inside tests/ only, until it first fails.
+A failure resets the streak to 0, so auto-merge stays off until the class earns its threshold again.
 """
 import datetime
 import json
@@ -30,6 +34,7 @@ REPO = 'randyren278/umbra'
 CLASSES = ('tests', 'lint', 'bugfix', 'feature', 'ci')
 TRAILERS = '2026-12-15T02:00:00Z'
 AGENT = re.compile(r'^Agent: \S', re.M)
+THRESHOLDS = {'tests': 5, 'lint': 5, 'bugfix': 10, 'feature': 20, 'ci': None}
 NO_HUMAN = {11, 15}  # Randy, 2026-12-15: he made no commits on these
 
 
@@ -44,6 +49,16 @@ def verdict(pr, reverted):
     if humans:
         why.append('human commit ' + ', '.join(humans))
     return why, pr['number'] not in NO_HUMAN and any(c['at'] < TRAILERS and not AGENT.search(c['message']) for c in pr['commits'])
+
+
+def auto_merge(cls, row):
+    """'yes', 'tests/ only', 'no' or 'never': what landing a pull request of this class may do without Randy."""
+    need = THRESHOLDS[cls]
+    if need is None:
+        return 'never'
+    if row['streak'] >= need:
+        return 'yes'
+    return 'tests/ only' if cls == 'tests' and row['reset'] is None else 'no'
 
 
 def first_run_green(runs, shas):
@@ -131,11 +146,12 @@ def main():
         first = {True: 'yes', False: 'no', None: '-'}[pr['first_run_green']]
         print(f'#{pr["number"]:<4} class:{pr["cls"]:8} {(pr["merged_at"] or "")[:10]:10}  first run green {first:3}  '
               f'{"; ".join(why) or "clean"}{" (human commits ?)" if unknown else ""}')
-    print(f'\n{"class":14} {"merged":>6} {"clean":>6} {"fail rate":>9} {"streak":>6}  last failure')
+    print(f'\n{"class":14} {"merged":>6} {"clean":>6} {"fail rate":>9} {"streak":>6} {"needs":>5}  {"auto-merge":11} last failure')
     for c in CLASSES:
         row = table[c]
         rate = '-' if row['fail rate'] is None else f'{row["fail rate"]:.0%}'
-        print(f'{"class:" + c:14} {row["merged"]:>6} {row["clean"]:>6} {rate:>9} {row["streak"]:>6}  {row["reset"] or "-"}')
+        need = THRESHOLDS[c] or '-'
+        print(f'{"class:" + c:14} {row["merged"]:>6} {row["clean"]:>6} {rate:>9} {row["streak"]:>6} {need:>5}  {auto_merge(c, row):11} {row["reset"] or "-"}')
     if bad:
         print(f'pull requests without exactly one known class: label: {", ".join(f"#{n}" for n in bad)}', file=sys.stderr)
         return 1

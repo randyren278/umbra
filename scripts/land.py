@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Lands an agent pull request as far as its class has earned (scripts/trust.py), and refuses the rest.
+
+    python3 scripts/land.py PR [--minutes N]
+        exit 0 merged and main green; 1 refused, or red; 2 a wait passed its deadline
+
+Refused, naming why: a pull request without `agent` and exactly one class: label; a class:tests one that
+touches Sources/ or .github/ (Randy reviews those); a class whose auto-merge trust.py has off (ci, never);
+and, while class:tests is under its threshold, a class:tests one that changes anything outside tests/.
+
+A red run is run once more, and only after its failing tests are filed as an issue labeled flake: the
+inspector bug in test_resource_cleanup failed 1 run in 15, so a test that passes the second time is logged
+for a follow-up, never passed quietly. Every wait has a deadline (--minutes, default 60): when one passes it
+is reported, and the pull request's auto-merge is turned off, so nothing merges later unwatched. Never --admin.
+"""
+import argparse
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+REPO = 'randyren278/umbra'
+spec = importlib.util.spec_from_file_location('trust', Path(__file__).resolve().parent / 'trust.py')
+trust = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(trust)
+
+
+class Deadline(Exception):
+    pass
+
+
+def gh(*args, check=True):
+    if any(a.startswith('--admin') for a in args):
+        raise ValueError('land.py never merges with --admin')
+    return subprocess.run(['gh', *args], capture_output=True, text=True, check=check)
+
+
+def api(path):
+    return json.loads(gh('api', '--paginate', '--slurp', path).stdout)
+
+
+def decide(labels, files, table):
+    """Why this pull request may not land without Randy, or None when it may."""
+    classes = [n.removeprefix('class:') for n in labels if n.startswith('class:')]
+    if 'agent' not in labels or len(classes) != 1 or classes[0] not in trust.CLASSES:
+        return 'needs the agent label and exactly one class: label'
+    cls = classes[0]
+    if cls == 'tests' and (touched := sorted({f.split('/')[0] for f in files} & {'Sources', '.github'})):
+        return f'class:tests touches {", ".join(t + "/" for t in touched)}: Randy reviews that'
+    allowed = trust.auto_merge(cls, table[cls])
+    if allowed == 'never':
+        return f'class:{cls} never auto-merges'
+    if allowed == 'no':
+        return f'class:{cls} has a streak of {table[cls]["streak"]}, under its {trust.THRESHOLDS[cls]}'
+    if allowed == 'tests/ only' and (outside := sorted(f for f in files if not f.startswith('tests/'))):
+        return f'until class:tests reaches {trust.THRESHOLDS["tests"]}, it lands only inside tests/; this changes {", ".join(outside)}'
+    return None
+
+
+def wait(ready, what, minutes, now=time.monotonic, sleep=time.sleep):
+    """ready() until it returns a value, or Deadline after `minutes`."""
+    end = now() + minutes * 60
+    while (value := ready()) is None:
+        if now() > end:
+            raise Deadline(f'{what}: not done after {minutes:g} min')
+        sleep(30)
+    return value
+
+
+def failing_tests(log):
+    """The tests a CI job log names as failed or errored, each as `suite Class.test`."""
+    suite, found = '?', set()
+    for line in log.splitlines():
+        line = re.sub(r'^\d{4}-\d\d-\d\dT[\d:.]+Z ', '', line)  # GitHub's timestamp on each line
+        if heading := re.match(r'== (\w+)\.(?:py|sh)$', line):
+            suite = heading[1]
+        elif failed := re.match(r'(?:FAIL|ERROR): (\w+) \(([\w.]+)\)', line):
+            found.add(f'{suite} {failed[2].split(".")[-2]}.{failed[1]}')
+    return sorted(found)
+
+
+def ci_run(sha):
+    runs = api(f'repos/{REPO}/actions/workflows/ci.yml/runs?head_sha={sha}&per_page=20')[0]['workflow_runs']
+    return max(runs, key=lambda r: r['created_at'], default=None)
+
+
+def file_flake(number, run):
+    jobs = [j for j in api(f'repos/{REPO}/actions/runs/{run["id"]}/jobs?per_page=100')[0]['jobs'] if j['conclusion'] == 'failure']
+    tests = sorted({t for j in jobs for t in failing_tests(gh('api', f'repos/{REPO}/actions/jobs/{j["id"]}/logs', check=False).stdout)})
+    title = f'Red, then run again: {", ".join(tests) or ", ".join(j["name"] for j in jobs)} (#{number})'
+    body = (f'Pull request #{number}, run {run["html_url"]}: {", ".join(j["name"] for j in jobs)} failed. '
+            f'land.py runs it once more; whether it passes then or not, this needs a follow-up: '
+            f'a test that fails 1 run in 15 can be a real bug (test_resource_cleanup, a9ac3d9).\n\n'
+            + '\n'.join(f'- {t}' for t in tests))
+    return gh('issue', 'create', '-R', REPO, '--label', 'flake', '--title', title, '--body', body).stdout.strip()
+
+
+def land(number, minutes):
+    pr = json.loads(gh('pr', 'view', str(number), '-R', REPO, '--json', 'labels,state,isDraft,headRefOid').stdout)
+    files = [f[key] for page in api(f'repos/{REPO}/pulls/{number}/files?per_page=100') for f in page
+             for key in ('filename', 'previous_filename') if f.get(key)]
+    prs, _ = trust.classed_prs()
+    table, _ = trust.judge(prs, trust.main_reverts())
+    if pr['state'] != 'OPEN':
+        print(f'#{number} is {pr["state"].lower()}')
+        return 1
+    if why := decide({label['name'] for label in pr['labels']}, files, table):
+        print(f'#{number} refused: {why}')
+        return 1
+    if pr['isDraft']:
+        gh('pr', 'ready', str(number), '-R', REPO)
+    merge = gh('pr', 'merge', str(number), '-R', REPO, '--auto', '--merge', check=False)
+    if 'clean status' in merge.stderr:  # GitHub won't arm auto-merge on a pull request that can merge now
+        gh('pr', 'merge', str(number), '-R', REPO, '--merge')
+    elif merge.returncode:
+        print(f'#{number}: {merge.stderr.strip()}')
+        return 1
+    print(f'#{number}: auto-merge on')
+    reran = []
+
+    def merged():
+        state = json.loads(gh('pr', 'view', str(number), '-R', REPO, '--json', 'state,mergeCommit').stdout)
+        if state['state'] == 'MERGED':
+            return state['mergeCommit']['oid']
+        run = ci_run(pr['headRefOid'])
+        if run and run['conclusion'] == 'failure':
+            if reran:
+                return 'red'
+            print(f'#{number}: red, filed {file_flake(number, run)}; running the failed jobs again')
+            gh('run', 'rerun', str(run['id']), '-R', REPO, '--failed')
+            reran.append(run['id'])
+        return None
+
+    try:
+        sha = wait(merged, f'#{number} merging', minutes)
+        if sha == 'red':
+            gh('pr', 'merge', str(number), '-R', REPO, '--disable-auto', check=False)
+            print(f'#{number}: red twice; auto-merge off, not landed')
+            return 1
+        print(f'#{number} merged as {sha[:7]}')
+        main = wait(lambda: (r := ci_run(sha)) and r['status'] == 'completed' and r or None, f'main run on {sha[:7]}', minutes)
+    except Deadline as late:
+        gh('pr', 'merge', str(number), '-R', REPO, '--disable-auto', check=False)
+        print(f'DEADLINE {late}; auto-merge off')
+        return 2
+    print(f'main run {main["id"]}: {main["conclusion"]}')
+    return 0 if main['conclusion'] == 'success' else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('pr', type=int)
+    parser.add_argument('--minutes', type=float, default=60, help='deadline for each wait')
+    args = parser.parse_args()
+    return land(args.pr, args.minutes)
+
+
+if __name__ == '__main__':
+    sys.exit(main())
