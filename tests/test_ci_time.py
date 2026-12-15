@@ -4,6 +4,9 @@ import random
 import unittest
 from pathlib import Path
 
+import offline
+
+offline.engage()
 spec = importlib.util.spec_from_file_location('ci_time', Path(__file__).resolve().parent.parent / 'scripts/ci_time.py')
 ci_time = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ci_time)

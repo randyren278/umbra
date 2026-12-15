@@ -3,6 +3,9 @@ import importlib.util
 import unittest
 from pathlib import Path
 
+import offline
+
+offline.engage()
 spec = importlib.util.spec_from_file_location('tested', Path(__file__).resolve().parent.parent / 'scripts/tested.py')
 tested = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tested)

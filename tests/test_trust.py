@@ -4,6 +4,9 @@ import random
 import unittest
 from pathlib import Path
 
+import offline
+
+offline.engage()
 spec = importlib.util.spec_from_file_location('trust', Path(__file__).resolve().parent.parent / 'scripts/trust.py')
 trust = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(trust)
@@ -67,6 +70,18 @@ class TrustTests(unittest.TestCase):
         self.assertIs(trust.first_run_green(runs, {'a', 'b'}), False)
         self.assertIs(trust.first_run_green(runs[:2], {'a', 'b'}), True)
         self.assertIsNone(trust.first_run_green([run('a', None, 1), run('a', 'cancelled', 2)], {'a'}))
+
+    def test_auto_merge_follows_randys_thresholds_and_a_failure_turns_it_off(self):
+        row = lambda streak, reset=None: {'streak': streak, 'reset': reset}
+        self.assertEqual([trust.auto_merge('tests', row(n)) for n in (0, 4, 5)], ['tests/ only', 'tests/ only', 'yes'])
+        self.assertEqual(trust.auto_merge('tests', row(4, '#20 reverted 2026-12-20')), 'no')
+        self.assertEqual(trust.auto_merge('tests', row(5, '#20 reverted 2026-12-20')), 'yes')
+        self.assertEqual([trust.auto_merge('lint', row(n)) for n in (4, 5)], ['no', 'yes'])
+        self.assertEqual([trust.auto_merge('bugfix', row(n)) for n in (9, 10)], ['no', 'yes'])
+        self.assertEqual([trust.auto_merge('feature', row(n)) for n in (19, 20)], ['no', 'yes'])
+        self.assertEqual(trust.auto_merge('ci', row(1000)), 'never')
+        table, _ = trust.judge([pr(n, 'tests', 20 + n) for n in range(5)] + [pr(9, 'tests', 26, sent_back=25)], [])
+        self.assertEqual(trust.auto_merge('tests', table['tests']), 'no')
 
     def test_the_streak_is_the_clean_merges_since_the_class_last_failed(self):
         for seed in range(300):

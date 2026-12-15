@@ -1,0 +1,4 @@
+#!/bin/sh
+# The only gh a test finds: tests/run.sh and tests/offline.py put it first on PATH, with no token.
+echo "gh $*: a test reached for GitHub, and tests never do (tests/offline/gh)" >&2
+exit 97
