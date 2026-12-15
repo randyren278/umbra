@@ -1,6 +1,9 @@
 """scripts/ci_time.py: what counts as a run's time to green, and how the ceiling moves."""
 import importlib.util
 import random
+import re
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -53,6 +56,27 @@ class TimeToGreenTests(unittest.TestCase):
                 window = [took] + window[:-1]
                 self.assertLessEqual(ci_time.ceiling(1056, window), min(1056, limit + ci_time.SLACK))
             self.assertLessEqual(ci_time.ceiling(1056, window), 1056)
+
+
+class TimeJobFetchTests(unittest.TestCase):
+    def test_the_time_job_fetches_main_after_main_moved_on(self):
+        # Run 49579750223: three merges landed within 45 s, and the time job's fetch of main into the
+        # shallow checkout's origin/main was refused as not a fast-forward, failing main with no message.
+        ci = (Path(__file__).resolve().parent.parent / '.github/workflows/ci.yml').read_text()
+        fetch = re.search(r'run: (git fetch [^&\n]*origin/main) &&', ci).group(1)
+        with tempfile.TemporaryDirectory() as root:
+            git = lambda *args, cwd=f'{root}/origin': subprocess.run(['git', *args], cwd=cwd, capture_output=True, text=True)
+            git('init', '-q', '-b', 'main', f'{root}/origin', cwd=root)
+            for n in (1, 2):
+                git('-c', 'user.name=t', '-c', 'user.email=t@127.0.0.1', 'commit', '-q', '--allow-empty', '-m', str(n))
+                if n == 1:
+                    first = git('rev-parse', 'HEAD').stdout.strip()
+            git('init', '-q', f'{root}/run', cwd=root)
+            git('remote', 'add', 'origin', f'file://{root}/origin', cwd=f'{root}/run')
+            git('fetch', '-q', '--depth=1', 'origin', f'+{first}:refs/remotes/origin/main', cwd=f'{root}/run')  # as actions/checkout does
+            done = subprocess.run(fetch, shell=True, cwd=f'{root}/run', capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(git('rev-parse', 'origin/main', cwd=f'{root}/run').stdout, git('rev-parse', 'main').stdout)
 
 
 if __name__ == '__main__':
