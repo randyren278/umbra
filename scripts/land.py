@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Lands an agent pull request as far as its class has earned (scripts/trust.py), and refuses the rest.
+"""Lands an agent pull request that meets its class's contract (scripts/contracts.py) while the class's
+auto-merge is on (scripts/trust.py), and refuses the rest.
 
     python3 scripts/land.py PR [--minutes N]
         exit 0 merged and main green; 1 refused, or red; 2 a wait passed its deadline
 
-Refused, naming why: a pull request without `agent` and exactly one class: label; a class:tests one that
-touches Sources/ or .github/ (Randy reviews those); a class whose auto-merge trust.py has off (ci, never);
-and, while class:tests is under its threshold, a class:tests one that changes anything outside tests/.
+Refused, naming why: a pull request without `agent` and exactly one class: label; one whose change doesn't
+meet its class's contract (the label must match the diff; class:ci never lands without Randy); and one whose
+class's auto-merge is off (a send-back, revert or not-clean merge since Randy turned it on). A contract that
+reads CI (lint's make check, bugfix's and feature's contract job) is checked once the head's CI run is done.
 
 A red run is run once more, and only after its failing tests are filed as an issue labeled flake: the
 inspector bug in test_resource_cleanup failed 1 run in 15, so a test that passes the second time is logged
@@ -26,6 +28,10 @@ REPO = 'randyren278/umbra'
 spec = importlib.util.spec_from_file_location('trust', Path(__file__).resolve().parent / 'trust.py')
 trust = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(trust)
+spec = importlib.util.spec_from_file_location('contracts', Path(__file__).resolve().parent / 'contracts.py')
+contracts = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(contracts)
+READS_CI = {'lint', 'bugfix', 'feature'}
 
 
 class Deadline(Exception):
@@ -42,22 +48,19 @@ def api(path):
     return json.loads(gh('api', '--paginate', '--slurp', path).stdout)
 
 
-def decide(labels, files, table):
+def label_class(labels):
+    classes = contracts.classes(labels)
+    return classes[0] if 'agent' in labels and len(classes) == 1 and classes[0] in trust.CLASSES else None
+
+
+def decide(labels, change, table, on):
     """Why this pull request may not land without Randy, or None when it may."""
-    classes = [n.removeprefix('class:') for n in labels if n.startswith('class:')]
-    if 'agent' not in labels or len(classes) != 1 or classes[0] not in trust.CLASSES:
+    if not (cls := label_class(labels)):
         return 'needs the agent label and exactly one class: label'
-    cls = classes[0]
-    if cls == 'tests' and (touched := sorted({f.split('/')[0] for f in files} & {'Sources', '.github'})):
-        return f'class:tests touches {", ".join(t + "/" for t in touched)}: Randy reviews that'
-    allowed = trust.auto_merge(cls, table[cls])
-    if allowed == 'never':
-        return f'class:{cls} never auto-merges'
-    if allowed == 'no':
-        return f'class:{cls} has a streak of {table[cls]["streak"]}, under its {trust.THRESHOLDS[cls]}'
-    if allowed == 'tests/ only' and (outside := sorted(f for f in files if not f.startswith('tests/'))):
-        return f'until class:tests reaches {trust.THRESHOLDS["tests"]}, it lands only inside tests/; this changes {", ".join(outside)}'
-    return None
+    if why := contracts.check(cls, change):
+        return why
+    state, why = trust.auto_merge(cls, table[cls], on)
+    return None if state == 'on' else why
 
 
 def wait(ready, what, minutes, now=time.monotonic, sleep=time.sleep):
@@ -102,16 +105,27 @@ def file_flake(number, run):
 
 def land(number, minutes):
     pr = json.loads(gh('pr', 'view', str(number), '-R', REPO, '--json', 'labels,state,isDraft,headRefOid,baseRefName').stdout)
-    head = pr['headRefOid']
-    # The files of this head, not GitHub's list for the pull request, which lags a push; and only this head merges.
-    files = [f[key] for page in api(f'repos/{REPO}/compare/{pr["baseRefName"]}...{head}?per_page=100') for f in page['files']
-             for key in ('filename', 'previous_filename') if f.get(key)]
-    prs, _ = trust.classed_prs()
-    table, _ = trust.judge(prs, trust.main_reverts())
+    head, labels = pr['headRefOid'], {label['name'] for label in pr['labels']}
     if pr['state'] != 'OPEN':
         print(f'#{number} is {pr["state"].lower()}')
         return 1
-    if why := decide({label['name'] for label in pr['labels']}, files, table):
+    # The change this head makes, not GitHub's file list for the pull request, which lags a push; and only this head merges.
+    change = contracts.gather(pr['baseRefName'], head)
+    prs, _ = trust.classed_prs()
+    table, _ = trust.judge(prs, trust.main_reverts())
+    on = trust.turned_on()
+    if label_class(labels) in READS_CI:
+        # What the diff alone settles is refused at once; then its contract reads this head's CI results.
+        if why := decide(labels, {**change, 'jobs': {'check': 'success', 'contract': 'success'}}, table, on):
+            print(f'#{number} refused: {why}')
+            return 1
+        try:
+            wait(lambda: (r := ci_run(head)) and r['status'] == 'completed' or None, f'#{number} CI on {head[:7]}', minutes)
+        except Deadline as late:
+            print(f'DEADLINE {late}; not landed')
+            return 2
+        change['jobs'] = contracts.jobs(head)
+    if why := decide(labels, change, table, on):
         print(f'#{number} refused: {why}')
         return 1
     if pr['isDraft']:

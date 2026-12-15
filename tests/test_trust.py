@@ -35,7 +35,8 @@ class TrustTests(unittest.TestCase):
     def test_a_send_back_resets_its_class_when_labeled_and_its_merge_is_not_clean(self):
         table, verdicts = trust.judge([pr(1, 'tests', 20), pr(2, 'tests', 23, sent_back=21), pr(3, 'ci', 22), pr(4, 'tests', 24)], [])
         self.assertEqual(verdicts[2], (['sent back'], False))
-        self.assertEqual(table['tests'], {'merged': 3, 'clean': 2, 'fail rate': 1 / 3, 'streak': 1, 'reset': '#2 sent back 2026-12-23'})
+        self.assertEqual(table['tests'], {'merged': 3, 'clean': 2, 'fail rate': 1 / 3, 'streak': 1, 'reset': '#2 sent back 2026-12-23',
+                                          'failures': [(at(21), '#2 sent back 2026-12-21'), (at(23), '#2 sent back 2026-12-23')]})
         self.assertEqual(table['ci']['streak'], 1)
 
     def test_a_pull_request_sent_back_and_closed_resets_without_a_merge(self):
@@ -71,17 +72,23 @@ class TrustTests(unittest.TestCase):
         self.assertIs(trust.first_run_green(runs[:2], {'a', 'b'}), True)
         self.assertIsNone(trust.first_run_green([run('a', None, 1), run('a', 'cancelled', 2)], {'a'}))
 
-    def test_auto_merge_follows_randys_thresholds_and_a_failure_turns_it_off(self):
-        row = lambda streak, reset=None: {'streak': streak, 'reset': reset}
-        self.assertEqual([trust.auto_merge('tests', row(n)) for n in (0, 4, 5)], ['tests/ only', 'tests/ only', 'yes'])
-        self.assertEqual(trust.auto_merge('tests', row(4, '#20 reverted 2026-12-20')), 'no')
-        self.assertEqual(trust.auto_merge('tests', row(5, '#20 reverted 2026-12-20')), 'yes')
-        self.assertEqual([trust.auto_merge('lint', row(n)) for n in (4, 5)], ['no', 'yes'])
-        self.assertEqual([trust.auto_merge('bugfix', row(n)) for n in (9, 10)], ['no', 'yes'])
-        self.assertEqual([trust.auto_merge('feature', row(n)) for n in (19, 20)], ['no', 'yes'])
-        self.assertEqual(trust.auto_merge('ci', row(1000)), 'never')
-        table, _ = trust.judge([pr(n, 'tests', 20 + n) for n in range(5)] + [pr(9, 'tests', 26, sent_back=25)], [])
-        self.assertEqual(trust.auto_merge('tests', table['tests']), 'no')
+    def test_auto_merge_is_on_from_randys_time_until_the_classs_first_failure_since(self):
+        on = {'tests': at(22), 'lint': at(22)}
+        table, _ = trust.judge([pr(1, 'tests', 20, sent_back=21), pr(2, 'tests', 23), pr(3, 'lint', 23), pr(4, 'lint', None, sent_back=24),
+                                pr(5, 'ci', 23)], [])
+        self.assertEqual(trust.auto_merge('tests', table['tests'], on), ('on', None))  # its send-back came before Randy's time
+        self.assertEqual(trust.auto_merge('lint', table['lint'], on),
+                         ('off', 'class:lint auto-merge is off since #4 sent back 2026-12-24 (Randy turns it back on in .github/auto-merge.json)'))
+        self.assertEqual(trust.auto_merge('lint', table['lint'], {'lint': at(25)}), ('on', None))  # Randy moved its time past it
+        self.assertEqual(trust.auto_merge('bugfix', table['bugfix'], on)[0], 'off')  # never turned on (null in the file)
+        self.assertEqual(trust.auto_merge('ci', table['ci'], {'ci': at(1)}), ('never', 'ci never auto-merges'))
+        table, _ = trust.judge([pr(6, 'tests', 23)], [(at(24), '6m')])
+        self.assertEqual(trust.auto_merge('tests', table['tests'], on)[0], 'off')  # a revert
+        table, _ = trust.judge([pr(7, 'tests', 23, commits=((HUMAN, 23),))], [])
+        self.assertEqual(trust.auto_merge('tests', table['tests'], on)[0], 'off')  # a human commit
+
+    def test_mains_record_turns_classes_on_not_a_branchs(self):
+        self.assertIn("'git', 'show', f'origin/main:{ON}'", Path(trust.__file__).read_text())
 
     def test_the_streak_is_the_clean_merges_since_the_class_last_failed(self):
         for seed in range(300):
