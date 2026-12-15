@@ -14,7 +14,7 @@ set -u
 typeset -F SECONDS
 repo=${0:A:h:h}
 # The suites' own swiftc calls use the Xcode the Makefile pins.
-export DEVELOPER_DIR=${$(grep '^DEVELOPER_DIR=' $repo/xcode.env)#*=}
+xcode=$($repo/scripts/xcode.sh 2>/dev/null) && export $xcode
 mode=all
 typeset -a only
 if [[ ${1:-} == --fast ]]; then
