@@ -25,7 +25,7 @@ enum Logo {
             }
             return  // an empty file: no logo this week
         }
-        guard waiting[key] == nil else { return waiting[key]!.append(done) }
+        if waiting[key]?.append(done) != nil { return }  // a fetch for this site is already running
         waiting[key] = [done]
         page(home) { named in
             // The home page may hand over to another host (single sign-on): the site's own icons are on its own hosts.
