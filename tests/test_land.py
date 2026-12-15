@@ -1,5 +1,7 @@
 """scripts/land.py: which agent pull requests land without Randy, the deadline on every wait, and never --admin."""
+import contextlib
 import importlib.util
+import io
 import json
 import re
 import unittest
@@ -76,6 +78,33 @@ class LandTests(unittest.TestCase):
         self.assertTrue(merges, calls)
         self.assertTrue(all(c[c.index('--match-head-commit') + 1] == 'abc123' for c in merges if '--match-head-commit' in c), merges)
         self.assertTrue(all('--match-head-commit' in c for c in merges), merges)
+
+
+class MergedTests(unittest.TestCase):
+    def test_run_again_on_a_merged_pull_request_it_only_says_so(self):
+        # Run a second time, say after a deadline: the pull request merged meanwhile. Nothing to arm, rerun or file.
+        calls, pr = [], {'labels': [{'name': n} for n in TESTS], 'state': 'MERGED', 'isDraft': False,
+                         'headRefOid': 'abc123', 'baseRefName': 'main', 'mergeCommit': {'oid': 'def456'}}
+
+        def fake_gh(*args, check=True):
+            calls.append(args)
+            out = json.dumps(pr) if args[:2] == ('pr', 'view') else '[]' if args[0] == 'api' else ''
+            return land.subprocess.CompletedProcess(args, 0, out, '')
+
+        def late(*a, **k):
+            raise land.Deadline('planted')
+        saved = land.gh, land.wait, land.trust.classed_prs, land.trust.judge, land.trust.main_reverts
+        land.gh, land.wait = fake_gh, late
+        land.trust.classed_prs, land.trust.judge, land.trust.main_reverts = lambda: ([], None), lambda *a: (table(tests=3), None), lambda: []
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(land.land(18, 1), 1)
+        finally:
+            land.gh, land.wait, land.trust.classed_prs, land.trust.judge, land.trust.main_reverts = saved
+        self.assertEqual(out.getvalue(), '#18 is merged\n')
+        acted = [c for c in calls if c[:2] in (('pr', 'merge'), ('pr', 'ready'), ('run', 'rerun'), ('issue', 'create'))]
+        self.assertEqual(acted, [])
 
 
 class FlakeTests(unittest.TestCase):
