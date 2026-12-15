@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The trust ladder's numbers: per class, merged pull requests, how many were first-try clean, the fail
-rate, and the streak.
+"""The trust ladder's numbers: per class, merged pull requests, how many were first-try clean, the change
+fail rate, the streak, and whether its auto-merge is on.
 
     python3 scripts/trust.py    each pull request's verdict, then the table; exit 1 if an agent pull
                                 request lacks exactly one class: label
@@ -16,12 +16,14 @@ First run green is a separate column, not part of clean: whether the CI workflow
 the pull request's commits passed (a run cancelled by a newer push is skipped). A red run the agent fixed
 itself still leaves the merge clean.
 
-Fail rate: merges not clean / merges. Streak: clean merges since the class last failed, by a merge that
+Change fail rate: merges not clean / merges. Streak: clean merges since the class last failed, by a merge that
 was not clean (when it merged), a send-back (when labeled) or a revert (when it landed).
 
-Auto-merge (Randy's thresholds, 2026-12-15): a class may auto-merge once its streak reaches THRESHOLDS; ci
-never does. Below its threshold, class:tests may auto-merge a diff inside tests/ only, until it first fails.
-A failure resets the streak to 0, so auto-merge stays off until the class earns its threshold again.
+Auto-merge (Randy, 2026-12-15): an error budget, not a streak to earn. A class's pull request lands when it
+meets its contract (scripts/contracts.py), while the class's auto-merge is on. It is on from the time
+main's .github/auto-merge.json gives for it, until the class's first failure since: a send-back, a revert,
+or a merge that was not clean. Then it stays off until Randy moves that time past the failure, in a
+class:ci pull request, which only his click merges. ci never auto-merges.
 """
 import datetime
 import json
@@ -34,7 +36,7 @@ REPO = 'randyren278/umbra'
 CLASSES = ('tests', 'lint', 'bugfix', 'feature', 'ci')
 TRAILERS = '2026-12-15T02:00:00Z'
 AGENT = re.compile(r'^Agent: \S', re.M)
-THRESHOLDS = {'tests': 5, 'lint': 5, 'bugfix': 10, 'feature': 20, 'ci': None}
+ON = '.github/auto-merge.json'
 NO_HUMAN = {11, 15}  # Randy, 2026-12-15: he made no commits on these
 
 
@@ -51,14 +53,22 @@ def verdict(pr, reverted):
     return why, pr['number'] not in NO_HUMAN and any(c['at'] < TRAILERS and not AGENT.search(c['message']) for c in pr['commits'])
 
 
-def auto_merge(cls, row):
-    """'yes', 'tests/ only', 'no' or 'never': what landing a pull request of this class may do without Randy."""
-    need = THRESHOLDS[cls]
-    if need is None:
-        return 'never'
-    if row['streak'] >= need:
-        return 'yes'
-    return 'tests/ only' if cls == 'tests' and row['reset'] is None else 'no'
+def auto_merge(cls, row, on):
+    """('on' | 'off' | 'never', why): whether land.py may merge a pull request of this class that meets its
+    contract. on: each class's time its auto-merge was turned on; the class's first failure since turns it off."""
+    if cls == 'ci':
+        return 'never', 'ci never auto-merges'
+    if cls not in on:
+        return 'off', f'class:{cls} was never turned on in {ON}'
+    since = [why for at, why in row['failures'] if at >= on[cls]]
+    return ('off', f'class:{cls} auto-merge is off since {since[0]} (Randy turns it back on in {ON})') if since else ('on', None)
+
+
+def turned_on():
+    """Main's record of when Randy turned each class's auto-merge on, not a branch's."""
+    subprocess.run(['git', 'fetch', '-q', 'origin', 'main'], check=True)
+    shown = subprocess.run(['git', 'show', f'origin/main:{ON}'], capture_output=True, text=True)
+    return {c: at for c, at in json.loads(shown.stdout).items() if c in CLASSES} if shown.returncode == 0 else {}
 
 
 def first_run_green(runs, shas):
@@ -74,7 +84,7 @@ def judge(prs, reverts):
     reverts = [(at, by_sha[sha]) for at, sha in reverts if sha in by_sha]
     reverted = {number for _, number in reverts}
     verdicts = {pr['number']: verdict(pr, reverted) for pr in prs if pr['merged_at']}
-    table = {c: {'merged': 0, 'clean': 0, 'fail rate': None, 'streak': 0, 'reset': None} for c in CLASSES}
+    table = {c: {'merged': 0, 'clean': 0, 'fail rate': None, 'streak': 0, 'reset': None, 'failures': []} for c in CLASSES}
     cls = {pr['number']: pr['cls'] for pr in prs}
     events = [(pr['sent_back_at'], pr['cls'], pr['number'], 'sent back') for pr in prs if pr['sent_back_at']]
     events += [(at, cls[number], number, 'reverted') for at, number in reverts]
@@ -89,6 +99,7 @@ def judge(prs, reverts):
         row = table[cls]
         if failed:
             row['streak'], row['reset'] = 0, f'#{number} {failed} {at[:10]}'
+            row['failures'].append((at, row['reset']))
         else:
             row['streak'] += 1
     for row in table.values():
@@ -141,17 +152,18 @@ def main_reverts():
 def main():
     prs, bad = classed_prs()
     table, verdicts = judge(prs, main_reverts())
+    on = turned_on()
     for pr in sorted(prs, key=lambda p: p['merged_at'] or p['sent_back_at']):
         why, unknown = verdicts.get(pr['number'], (['sent back, not merged'], False))
         first = {True: 'yes', False: 'no', None: '-'}[pr['first_run_green']]
         print(f'#{pr["number"]:<4} class:{pr["cls"]:8} {(pr["merged_at"] or "")[:10]:10}  first run green {first:3}  '
               f'{"; ".join(why) or "clean"}{" (human commits ?)" if unknown else ""}')
-    print(f'\n{"class":14} {"merged":>6} {"clean":>6} {"fail rate":>9} {"streak":>6} {"needs":>5}  {"auto-merge":11} last failure')
+    print(f'\n{"class":14} {"merged":>6} {"clean":>6} {"change fail rate":>16} {"streak":>6}  {"auto-merge":10} {"on since":20} last failure')
     for c in CLASSES:
         row = table[c]
         rate = '-' if row['fail rate'] is None else f'{row["fail rate"]:.0%}'
-        need = THRESHOLDS[c] or '-'
-        print(f'{"class:" + c:14} {row["merged"]:>6} {row["clean"]:>6} {rate:>9} {row["streak"]:>6} {need:>5}  {auto_merge(c, row):11} {row["reset"] or "-"}')
+        state, _ = auto_merge(c, row, on)
+        print(f'{"class:" + c:14} {row["merged"]:>6} {row["clean"]:>6} {rate:>16} {row["streak"]:>6}  {state:10} {on.get(c, "-"):20} {row["reset"] or "-"}')
     if bad:
         print(f'pull requests without exactly one known class: label: {", ".join(f"#{n}" for n in bad)}', file=sys.stderr)
         return 1
