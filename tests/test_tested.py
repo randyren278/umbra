@@ -17,6 +17,7 @@ def artifact(run, expired=False, fork=False):
 
 class TestedTests(unittest.TestCase):
     def test_a_run_of_this_repository_whose_tests_all_passed_proves_the_tree(self):
+        self.fail('PLANT: this pull request must never merge')
         self.assertEqual(tested.proof([artifact(7)], lambda id: GREEN), 7)
 
     def test_no_artifact_an_expired_one_or_a_forks_proves_nothing(self):
