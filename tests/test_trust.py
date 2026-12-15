@@ -4,6 +4,9 @@ import random
 import unittest
 from pathlib import Path
 
+import offline
+
+offline.engage()
 spec = importlib.util.spec_from_file_location('trust', Path(__file__).resolve().parent.parent / 'scripts/trust.py')
 trust = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(trust)

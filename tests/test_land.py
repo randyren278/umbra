@@ -4,7 +4,10 @@ import re
 import unittest
 from pathlib import Path
 
+import offline
+
 SCRIPT = Path(__file__).resolve().parent.parent / 'scripts/land.py'
+offline.engage()
 spec = importlib.util.spec_from_file_location('land', SCRIPT)
 land = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(land)

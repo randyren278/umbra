@@ -35,6 +35,10 @@ work=$(mktemp -d)
 mkdir $work/logos
 export UMBRA_LOGOS=$work/logos
 export UMBRA_UPDATES=off  # no suite asks GitHub; test_update.py serves its own releases
+# No suite reaches GitHub (tests/offline.py): the fake gh first, no token, and an empty gh config.
+export PATH=$repo/tests/offline:$PATH GH_CONFIG_DIR=$work/gh
+mkdir $GH_CONFIG_DIR
+unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
 export UMBRA_CHECK=1  # every umbra a suite starts logs `invariant:` lines, which the harness fails on
 export UMBRA_SDK_BINARY=$UMBRA
 export UMBRA_SDK_RUNTIME=1
