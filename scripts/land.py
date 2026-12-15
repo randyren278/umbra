@@ -151,6 +151,7 @@ def land(number, minutes):
 
 
 def main():
+    sys.stdout.reconfigure(line_buffering=True)  # a log someone reads as it runs: an empty file once looked stuck
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('pr', type=int)
     parser.add_argument('--minutes', type=float, default=60, help='deadline for each wait')

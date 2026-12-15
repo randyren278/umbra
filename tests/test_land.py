@@ -83,6 +83,9 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(len(uses), 3, uses)  # the docstring, the guard and its message
         self.assertTrue(all(re.search(r"Never --admin|startswith\('--admin'\)|with --admin'", line) for line in uses), uses)
 
+    def test_its_log_is_written_line_by_line(self):
+        self.assertIn('sys.stdout.reconfigure(line_buffering=True)', SCRIPT.read_text().split('def main():')[1].split('\n')[1])
+
     def test_a_red_runs_failing_tests_are_named_with_their_suite(self):
         log = ('2026-12-14T12:20:01.1Z == test_daemon.py\n2026-12-14T12:20:02.1Z ...\n'
                '2026-12-14T12:21:00.5Z == test_resource_cleanup.py\n'
