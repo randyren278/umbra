@@ -17,21 +17,23 @@ ROOT = Path(__file__).resolve().parent.parent
 LIMITS = ROOT / '.github/time-to-green.json'
 REPO = os.environ.get('GITHUB_REPOSITORY', 'randyren278/umbra')
 WINDOW = 20
-# The noise: the widest spread measured on one commit. 9519bf3 ran green 10 times in 14.35 to 17.57 min, and
-# 6af39db 15 times in 14.65 to 16.88. The cap began as the slowest of those runs plus this: 17.57 + 3.22 = 20.79 min.
-SLACK = 194
+# The noise: the widest spread measured on one commit. 9519bf3 ran green 10 times in 857 to 1050 s, and
+# 6af39db 15 times in 14.53 to 16.83 min. The cap began as the slowest of those runs plus this: 1050 + 193 = 1243 s.
+SLACK = 193
 
 
 def seconds(stamp):
     return datetime.datetime.fromisoformat(stamp.replace('Z', '+00:00')).timestamp()
 
 
-def to_green(run, jobs):
-    """Seconds from the run's event to its last test job's end; None unless every test job passed."""
+def to_green(jobs):
+    """Seconds from the start of the run's first job to its last test job's end; None unless every test job
+    passed. A run's wait for its first runner is not counted: it measures the queue, not the code."""
     tests = [j for j in jobs if j['name'] == 'test' or j['name'].startswith('test (')]
     if not tests or any(j['conclusion'] != 'success' or not j['completed_at'] for j in tests):
         return None
-    return max(seconds(j['completed_at']) for j in tests) - seconds(run['created_at'])
+    first = min(seconds(j['started_at']) for j in jobs if j['conclusion'] != 'skipped' and j['started_at'])
+    return max(seconds(j['completed_at']) for j in tests) - first
 
 
 def ceiling(cap, recent):
@@ -55,7 +57,7 @@ def recent_main():
     while len(found) < WINDOW and page <= 5:
         runs = api(f'repos/{REPO}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=50&page={page}')['workflow_runs']
         for run in runs:
-            took = to_green(run, jobs(run['id']))
+            took = to_green(jobs(run['id']))
             if took is not None:
                 found.append(took)
             if len(found) == WINDOW:
@@ -68,7 +70,7 @@ def recent_main():
 
 def check(run_id):
     limits = json.loads(LIMITS.read_text())
-    took = to_green(api(f'repos/{REPO}/actions/runs/{run_id}'), jobs(run_id))
+    took = to_green(jobs(run_id))
     if took is None:
         print('ci_time: this run has no passing test jobs to time', file=sys.stderr)
         return 1

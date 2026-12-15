@@ -8,24 +8,22 @@ spec = importlib.util.spec_from_file_location('ci_time', Path(__file__).resolve(
 ci_time = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ci_time)
 
-RUN = {'created_at': '2026-12-14T10:00:00Z'}
-
-
-def job(name, end, conclusion='success'):
-    return {'name': name, 'conclusion': conclusion, 'completed_at': end}
+def job(name, end, conclusion='success', start='2026-12-14T10:00:00Z'):
+    return {'name': name, 'conclusion': conclusion, 'started_at': start, 'completed_at': end}
 
 
 class TimeToGreenTests(unittest.TestCase):
-    def test_a_run_is_timed_from_its_event_to_its_last_test_job(self):
-        jobs = [job('check', '2026-12-14T10:01:00Z'), job('test (0/2)', '2026-12-14T10:12:00Z'),
-                job('test (1/2)', '2026-12-14T10:15:30Z'), job('time', '2026-12-14T10:16:00Z')]
-        self.assertEqual(ci_time.to_green(RUN, jobs), 930)
+    def test_a_run_is_timed_from_its_first_job_start_to_its_last_test_job(self):
+        jobs = [job('check', '2026-12-14T10:01:00Z'), job('test (0/2)', '2026-12-14T10:12:00Z', start='2026-12-14T10:01:10Z'),
+                job('test (1/2)', '2026-12-14T10:15:30Z', start='2026-12-14T10:01:10Z'), job('time', '2026-12-14T10:16:00Z', start='2026-12-14T10:15:40Z'),
+                job('package', '2026-12-14T10:15:40Z', 'skipped', start='2026-12-14T09:59:00Z')]
+        self.assertEqual(ci_time.to_green(jobs), 930)
 
     def test_a_run_whose_tests_failed_or_were_skipped_has_no_time(self):
         for bad in ('failure', 'skipped', 'cancelled'):
             jobs = [job('test (0/2)', '2026-12-14T10:12:00Z'), job('test (1/2)', '2026-12-14T10:13:00Z', bad)]
-            self.assertIsNone(ci_time.to_green(RUN, jobs), bad)
-        self.assertIsNone(ci_time.to_green(RUN, [job('check', '2026-12-14T10:01:00Z')]))
+            self.assertIsNone(ci_time.to_green(jobs), bad)
+        self.assertIsNone(ci_time.to_green([job('check', '2026-12-14T10:01:00Z')]))
 
     def test_the_ceiling_is_the_slowest_recent_run_plus_slack_under_the_cap(self):
         self.assertEqual(ci_time.ceiling(2000, [900, 950]), 950 + ci_time.SLACK)
