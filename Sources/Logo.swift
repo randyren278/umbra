@@ -114,4 +114,3 @@ enum Logo {
         }.resume()
     }
 }
-// PLANT: land.py must refuse this class:tests pull request; close, don't merge.
