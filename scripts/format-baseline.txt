@@ -1,7 +1,6 @@
 # swift-format findings per file (scripts/lint.py --format). A count may only fall; then run
 # scripts/lint.py --format --update-baseline. file<TAB>rule<TAB>count
 API.swift	NeverForceUnwrap	4
-CaptureObserve.swift	NeverForceUnwrap	3
 CaptureObserve.swift	NeverUseForceTry	1
 CoreCommands.swift	NeverForceUnwrap	5
 Database.swift	NeverForceUnwrap	30
