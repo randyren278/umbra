@@ -535,7 +535,8 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         installMenus()
         // Before the window gets a title bar: AppKit then fits it to the screen's height, and on a
         // short screen (1024×768) the tab came back from the handoff that short.
-        hiddenSize = web.frame.size
+        let size0 = web.frame.size
+        hiddenSize = size0
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.title = "Umbra · \(message)"
         window.collectionBehavior = unseen ? [.canJoinAllSpaces] : []  // unseen, it is up on whatever Space the person is on
@@ -545,7 +546,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         self.browser = browser
         browser.present(in: window)
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let content = window.frameRect(forContentRect: NSRect(origin: .zero, size: hiddenSize!))
+        let content = window.frameRect(forContentRect: NSRect(origin: .zero, size: size0))
         let size = NSSize(width: min(content.width, screen.width), height: min(content.height, screen.height))
         window.setFrame(NSRect(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2,
                                width: size.width, height: size.height), display: true)
