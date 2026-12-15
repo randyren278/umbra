@@ -260,9 +260,9 @@ let consoleCommand: Command = Command(
 ) { args, engine, reply in
     guard let tab = pick(args, engine, reply) else { return }
     let level = args.string("level")?.lowercased()
-    guard level == nil || levels[level!] != nil else { return reply(.failure(UmbraError(64, "--level takes debug, log, info, warn or error"))) }
+    guard let minimum = levels[level ?? "debug"] else { return reply(.failure(UmbraError(64, "--level takes debug, log, info, warn or error"))) }
     let state = observed(tab)
-    let entries = state.console.filter { levels[$0["level"] as? String ?? ""] ?? 1 >= levels[level ?? "debug"]! }
+    let entries = state.console.filter { levels[$0["level"] as? String ?? ""] ?? 1 >= minimum }
     if args.bool("clear") { state.console = [] }
     let lines = entries.map { entry -> String in
         let place = (entry["url"] as? String).map { " (\($0)" + ((entry["line"] as? NSNumber).map { ":\($0)" } ?? "") + ")" } ?? ""
@@ -400,7 +400,8 @@ let blockCommand: Command = Command(
         if case .failure(let error) = result { return reply(.failure(error)) }
         for tab in tabs {
             for kind in kinds where !observed(tab).blocked.contains(kind) {
-                tab.web.configuration.userContentController.add(ruleLists[kind]!)
+                guard let list = ruleLists[kind] else { return reply(.failure(UmbraError(1, "could not compile the \(kind) rules"))) }
+                tab.web.configuration.userContentController.add(list)
                 observed(tab).blocked.insert(kind)
             }
         }
