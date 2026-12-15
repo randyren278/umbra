@@ -36,6 +36,9 @@ class ResourceCleanupTests(base.UmbraCase):
         return json.loads(result.text)
 
     def test_repeated_inspector_stop_closes_pending_clients_and_listener(self):
+        # At background priority the daemon takes connections late, as a loaded CI runner's did once in 15 runs:
+        # the listener hands one over after stop(), which a stopped inspector must close, not keep (a9ac3d9).
+        subprocess.run(['taskpolicy', '-b', '-p', str(self.result('status')['pid'])], check=True)
         for _ in range(8):
             address = urlsplit(self.result('inspector')['url'])
             clients = []
