@@ -121,6 +121,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     var status: Int?                                 // the last main-frame HTTP status
     var loading: [(Result<Void, UmbraError>) -> Void] = []
     var dialogs: [[String: Any]] = []                // what each alert, confirm or prompt said and got
+    var refusedPopups: [String] = []                 // why each pop-up the page asked for was not opened
     var nextDialog: (accept: Bool, text: String?)?   // the answer for the next one (default: accept)
     var uploads: [URL] = []                          // what the next file chooser receives
     var downloads: [[String: Any]] = []
@@ -412,7 +413,10 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        guard engine.runtime.admissionError(newTab: true) == nil else { return nil }
+        if let error = engine.runtime.admissionError(newTab: true) {
+            refusedPopups.append(error.message)  // the action that asked for it reports it (outcome)
+            return nil
+        }
         let popup = engine.open(name: nil, config: configuration, select: false)
         popup.opener = id
         for key in ["apiSession", "apiAgent", "apiTask"] { popup.extras[key] = extras[key] }

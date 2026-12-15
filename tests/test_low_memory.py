@@ -242,6 +242,22 @@ class LowMemoryTests(base.UmbraCase):
         self.api('close', 'separate')
         self.assertEqual(self.value('separate-browser', 'return window.survivor'), 17)
 
+    def test_a_popup_refused_for_admission_is_reported_by_the_click(self):
+        # A loaded CI runner refused the pop-up below (#19), and the click said only "clicked": the agent never
+        # learned a pop-up was asked for. A one-tab limit refuses it here the same way.
+        self.umbra('stop')
+        self.assertExit(self.umbra('tabs', env={'UMBRA_TABS': '1'}), 0)
+        owner = dict(agent='alice', task='popup-work')
+        self.open_api('owned', **owner)
+        self.api('browser', 'owned', url=self.origin+'/app/js-only', tab='opener', **owner)
+        self.wait('opener', **owner)
+        self.value('opener', 'const b=document.createElement("button");b.id="owned-popup";b.textContent="Open inbox";b.onclick=()=>window.open("/app/inbox");document.querySelector("main").prepend(b);return true', **owner)
+        opened = self.rpc('click', tab='opener', target='#owned-popup', **owner)
+        self.assertNotIn('newTab', opened)
+        self.assertEqual(opened['popupsRefused'], ['new tab admission paused: tab limit or critical memory pressure'])
+        self.assertIn('pop-up refused: new tab admission paused', opened['text'])
+        self.assertFalse(opened['receipt']['complete'])
+
     def test_api_popup_retains_private_authentication_and_owner_lane(self):
         owner = dict(agent='alice', task='popup-work')
         self.open_api('owned', **owner)
@@ -250,7 +266,7 @@ class LowMemoryTests(base.UmbraCase):
         self.value('opener', 'const b=document.createElement("button");b.id="owned-popup";b.textContent="Open inbox";b.onclick=()=>window.open("/app/inbox");document.querySelector("main").prepend(b);return true', **owner)
         opened = self.rpc('click', tab='opener', target='#owned-popup', **owner)
         popup = opened.get('newTab')
-        self.assertTrue(popup, 'native popup was not reported')
+        self.assertTrue(popup, f'native popup was not reported: {opened["text"]}')  # a refusal names its reason (#19)
         self.wait(popup, **owner)
         denied = self.rpc('eval', expected=False, tab=popup, script='return document.title', agent='bob', task='popup-work')
         self.assertEqual(denied['code'], 64)
