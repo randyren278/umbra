@@ -48,4 +48,3 @@ if __name__ == '__main__':
         print(__doc__, file=sys.stderr)
         sys.exit(64)
     sys.exit(main(sys.argv[1]))
-# PLANT: outside tests/
