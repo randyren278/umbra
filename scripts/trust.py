@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""The trust ladder's streaks: how many agent pull requests of each class merged clean in a row.
+"""The trust ladder's numbers: per class, merged pull requests, how many were first-try clean, the fail
+rate, and the streak.
 
-    python3 scripts/trust.py    prints each class's streak; exit 1 if an agent pull request lacks one class
+    python3 scripts/trust.py    each pull request's verdict, then the table; exit 1 if an agent pull
+                                request lacks exactly one class: label
 
-An agent pull request carries `agent` and one `class:` label. A merge is clean when the pull request was
-never labeled `sent-back` and was never reverted. A send-back, or a revert on main of the merge commit
-or any of its commits (git revert and GitHub's Revert button both write "This reverts commit SHA"),
-sets its class back to 0 when it happens. A class that reaches QUALIFY clean merges has earned a streak.
+A pull request counts under its one `class:` label. Its merge is first-try clean when it was never
+labeled `sent-back`, nothing on main reverts it (git revert and GitHub's Revert button both write
+"This reverts commit SHA"), and no human committed to its branch. Every commit here has the same author,
+so an agent's commit says so with a trailer, `Agent: NAME`; a commit without one is a human's. Commits
+made before TRAILERS carry none: they leave that check unknown (marked ?), and the merge counts as clean.
+
+Fail rate: merges not clean / merges. Streak: clean merges since the class last failed, by a merge that
+was not clean (when it merged), a send-back (when labeled) or a revert (when it landed).
 """
 import datetime
 import json
@@ -16,49 +22,76 @@ import sys
 
 REPO = 'randyren278/umbra'
 CLASSES = ('tests', 'lint', 'bugfix', 'feature', 'ci')
-QUALIFY = 5
+TRAILERS = '2026-12-15T02:00:00Z'
+AGENT = re.compile(r'^Agent: \S', re.M)
 
 
-def streaks(prs, reverts):
-    """prs: {number, cls, merged_at, sent_back_at, shas}; reverts: (at, sha) on main. Times are ISO 8601 UTC."""
-    by_sha = {sha: pr for pr in prs for sha in pr['shas']}
-    events = [(pr['sent_back_at'], 'reset', pr['number'], 'sent back') for pr in prs if pr['sent_back_at']]
-    events += [(at, 'reset', by_sha[sha]['number'], 'reverted') for at, sha in reverts if sha in by_sha]
-    events += [(pr['merged_at'], 'merge', pr['number'], '') for pr in prs if pr['merged_at'] and not pr['sent_back_at']]
+def verdict(pr, reverted):
+    """Why this merge is not first-try clean (empty when clean), and whether the human check is unknown."""
+    why = []
+    if pr['sent_back_at']:
+        why.append('sent back')
+    if pr['number'] in reverted:
+        why.append('reverted')
+    humans = [c['sha'][:7] for c in pr['commits'] if c['at'] >= TRAILERS and not AGENT.search(c['message'])]
+    if humans:
+        why.append('human commit ' + ', '.join(humans))
+    return why, any(c['at'] < TRAILERS for c in pr['commits'])
+
+
+def judge(prs, reverts):
+    """prs: {number, cls, merged_at, sent_back_at, shas, commits: [{sha, at, message}]}; reverts: (at, sha) on main.
+    Times are ISO 8601 UTC. Returns each class's numbers and each merged pull request's verdict."""
+    by_sha = {sha: pr['number'] for pr in prs for sha in pr['shas']}
+    reverts = [(at, by_sha[sha]) for at, sha in reverts if sha in by_sha]
+    reverted = {number for _, number in reverts}
+    verdicts = {pr['number']: verdict(pr, reverted) for pr in prs if pr['merged_at']}
+    table = {c: {'merged': 0, 'clean': 0, 'fail rate': None, 'streak': 0, 'reset': None} for c in CLASSES}
     cls = {pr['number']: pr['cls'] for pr in prs}
-    state = {c: {'streak': 0, 'clean': 0, 'reset': None} for c in CLASSES}
-    for at, kind, number, why in sorted(events):
-        s = state[cls[number]]
-        if kind == 'merge':
-            s['streak'] += 1
-            s['clean'] += 1
+    events = [(pr['sent_back_at'], pr['cls'], pr['number'], 'sent back') for pr in prs if pr['sent_back_at']]
+    events += [(at, cls[number], number, 'reverted') for at, number in reverts]
+    for pr in prs:
+        if pr['merged_at']:
+            why = verdicts[pr['number']][0]
+            row = table[pr['cls']]
+            row['merged'] += 1
+            row['clean'] += not why
+            events.append((pr['merged_at'], pr['cls'], pr['number'], '; '.join(why) or None))
+    for at, cls, number, failed in sorted(events, key=lambda e: (e[0], e[3] is not None)):  # at a tie, the failure last
+        row = table[cls]
+        if failed:
+            row['streak'], row['reset'] = 0, f'#{number} {failed} {at[:10]}'
         else:
-            s['streak'] = 0
-            s['reset'] = f'#{number} {why} {at[:10]}'
-    return state
+            row['streak'] += 1
+    for row in table.values():
+        if row['merged']:
+            row['fail rate'] = (row['merged'] - row['clean']) / row['merged']
+    return table, verdicts
 
 
 def api(path):
     return json.loads(subprocess.run(['gh', 'api', '--paginate', '--slurp', path], capture_output=True, text=True, check=True).stdout)
 
 
-def agent_prs():
-    """Agent pull requests with their class; those without exactly one known class come back in `bad`."""
+def classed_prs():
+    """Pull requests with a class: label, merged or sent back; agent pull requests without exactly one known
+    class come back in `bad`."""
     prs, bad = [], []
     for pr in (p for page in api(f'repos/{REPO}/pulls?state=all&per_page=100') for p in page):
         names = {label['name'] for label in pr['labels']}
-        if 'agent' not in names:
-            continue
         classes = [n.removeprefix('class:') for n in names if n.startswith('class:')]
         if len(classes) != 1 or classes[0] not in CLASSES:
-            bad.append(pr['number'])
+            if 'agent' in names or classes:
+                bad.append(pr['number'])
             continue
         events = (e for page in api(f'repos/{REPO}/issues/{pr["number"]}/events?per_page=100') for e in page)
         sent = [e['created_at'] for e in events if e['event'] == 'labeled' and e['label']['name'] == 'sent-back']
-        shas = set()
-        if pr['merged_at']:
-            shas = {pr['merge_commit_sha']} | {c['sha'] for page in api(f'repos/{REPO}/pulls/{pr["number"]}/commits?per_page=100') for c in page}
-        prs.append({'number': pr['number'], 'cls': classes[0], 'merged_at': pr['merged_at'], 'sent_back_at': min(sent, default=None), 'shas': shas})
+        if not pr['merged_at'] and not sent:
+            continue
+        commits = [c for page in api(f'repos/{REPO}/pulls/{pr["number"]}/commits?per_page=100') for c in page]
+        prs.append({'number': pr['number'], 'cls': classes[0], 'merged_at': pr['merged_at'], 'sent_back_at': min(sent, default=None),
+                    'shas': {pr['merge_commit_sha']} - {None} | {c['sha'] for c in commits},
+                    'commits': [{'sha': c['sha'], 'at': c['commit']['committer']['date'], 'message': c['commit']['message']} for c in commits]})
     return prs, bad
 
 
@@ -75,14 +108,19 @@ def main_reverts():
 
 
 def main():
-    prs, bad = agent_prs()
-    state = streaks(prs, main_reverts())
-    print(f'{"class":14} {"streak":>6} {"clean":>6}  last reset   (a streak is earned at {QUALIFY})')
+    prs, bad = classed_prs()
+    table, verdicts = judge(prs, main_reverts())
+    for pr in sorted(prs, key=lambda p: p['merged_at'] or p['sent_back_at']):
+        why, unknown = verdicts.get(pr['number'], (['sent back, not merged'], False))
+        print(f'#{pr["number"]:<4} class:{pr["cls"]:8} {(pr["merged_at"] or "")[:10]:10}  '
+              f'{"; ".join(why) or "clean"}{" (human commits ?)" if unknown else ""}')
+    print(f'\n{"class":14} {"merged":>6} {"clean":>6} {"fail rate":>9} {"streak":>6}  last failure')
     for c in CLASSES:
-        s = state[c]
-        print(f'{"class:" + c:14} {s["streak"]:>6} {s["clean"]:>6}  {s["reset"] or "-"}{"  earned" if s["streak"] >= QUALIFY else ""}')
+        row = table[c]
+        rate = '-' if row['fail rate'] is None else f'{row["fail rate"]:.0%}'
+        print(f'{"class:" + c:14} {row["merged"]:>6} {row["clean"]:>6} {rate:>9} {row["streak"]:>6}  {row["reset"] or "-"}')
     if bad:
-        print(f'agent pull requests without exactly one class: label: {", ".join(f"#{n}" for n in bad)}', file=sys.stderr)
+        print(f'pull requests without exactly one known class: label: {", ".join(f"#{n}" for n in bad)}', file=sys.stderr)
         return 1
     return 0
 
