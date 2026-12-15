@@ -33,7 +33,8 @@ def lint(files=('scripts/lint-baseline.txt', 'Sources/Interact.swift'), patch=FI
 class ContractTests(unittest.TestCase):
     def test_every_class_refuses_a_change_to_what_guards_the_merge(self):
         for cls in ('tests', 'lint', 'bugfix', 'feature'):
-            for path in ('.github/workflows/ci.yml', '.github/auto-merge.json', 'scripts/land.py', 'scripts/contracts.py', 'Sources/Gate.swift'):
+            for path in ('.github/workflows/ci.yml', '.github/auto-merge.json', 'scripts/land.py', 'scripts/contracts.py', 'scripts/verify.py',
+                         'tests/run.sh', 'Makefile', 'Sources/Gate.swift'):
                 self.assertEqual(contracts.check(cls, change('tests/a.py', path)), f'touches {path}: Randy reviews that')
         self.assertEqual(contracts.check('ci', change('tests/a.py')), 'class:ci never lands without Randy')
 
@@ -89,6 +90,17 @@ class ContractTests(unittest.TestCase):
         self.assertIn('contract job green', contracts.check('feature', made(jobs={'contract': 'failure'})))
         self.assertEqual(contracts.changed_features(base, head), ['pages'])
 
+    def test_ci_runs_its_own_sibling_judge_against_the_working_tree(self):
+        ran = []
+        saved, contracts.subprocess.run = contracts.subprocess.run, lambda args, **k: ran.append((args, k)) or subprocess.CompletedProcess(args, 0)
+        try:
+            self.assertEqual(contracts.ci('abc', ['agent', 'class:bugfix']), 0)
+        finally:
+            contracts.subprocess.run = saved
+        (args, kwargs), = ran
+        self.assertEqual((args[1], args[2]), (str(SCRIPTS / 'fails_without_fix.py'), 'abc'))
+        self.assertEqual(kwargs['env']['FWF_REPO'], contracts.os.getcwd())
+
     def test_hunks_reads_a_unified_diff(self):
         self.assertEqual(contracts.hunks('--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n@@ -5,0 +5 @@\n+c'), [(['a'], ['b']), ([], ['c'])])
 
@@ -120,6 +132,19 @@ class FailsWithoutFixTests(unittest.TestCase):
         (self.repo / 'tests/test_a.py').write_text('class T:\n    def helper(self):\n        return 2\n\n    def test_one(self):\n        x = 2\n'
                                                    '\n    def test_two(self):\n        def inner():\n            pass\n        inner()\n')
         self.assertEqual(self.fwf.changed_tests(self.base), [('test_a', 'test_one'), ('test_a', 'test_two')])
+
+    def test_a_failure_counts_only_when_unittest_names_the_test(self):
+        def outcome(code, text):
+            saved, self.fwf.subprocess.run = self.fwf.subprocess.run, lambda *a, **k: subprocess.CompletedProcess(a, code, text, '')
+            try:
+                return self.fwf.run('test_a', 'test_one')[0]
+            finally:
+                self.fwf.subprocess.run = saved
+        named = 'ERROR: test_one (__main__.T.test_one)\nKeyError: "x"\nRan 1 test in 1s\nFAILED (errors=1)\n'
+        self.assertEqual(outcome(1, named), 'fail')
+        self.assertEqual(outcome(1, 'Ran 1 test in 30s\nrun.sh: the suite timed out\n'), 'unclean')  # a hang, not the test's failure
+        self.assertEqual(outcome(1, 'Traceback\nImportError: no module\n'), 'unclean')
+        self.assertEqual(outcome(0, 'Ran 1 test in 1s\nOK\n'), 'pass')
 
     def test_undoing_the_fix_restores_every_file_outside_tests(self):
         (self.repo / 'Sources/a.swift').write_text('let a = 2\n')

@@ -8,16 +8,21 @@ as BASE has it), at least one must fail. A test that passes either way doesn't s
 exit 0  every changed test passes with the fix, and at least one fails without it
      1  every one passes without the fix too, or one fails with it
      2  no new or changed test (a def test_... in tests/test_*.py)
-     3  the revert isn't clean: without the fix the tree doesn't build, or a test can't load or isn't found
+     3  the revert isn't clean: without the fix the tree doesn't build, or a test can't load or isn't found,
+        or a run fails without naming the test (a crash or a hang of the suite, not the test's own failure)
+A failure counts only when unittest names the test FAIL or ERROR, and its assertion or exception line is
+printed. A test that raises TimeoutError itself is such a failure; a suite that hangs or dies is not.
+CI's contract job runs the base branch's copy of this script against the pull request's tree (FWF_REPO).
 The tree is put back as it was after (--keep leaves the reverted tree, for a person to look at). It must
 start clean: the revert and the restore would lose uncommitted changes.
 """
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(os.environ.get('FWF_REPO') or Path(__file__).resolve().parent.parent)
 
 
 def git(*args):
@@ -51,7 +56,9 @@ def run(suite, test):
     tail = [l for l in text.split('\n') if re.match(r'(FAIL|ERROR):|\w*Error:|Ran \d|OK|FAILED', l)][-4:]
     if not ran or ran[1] == '0':
         return 'unclean', tail
-    return ('pass' if out.returncode == 0 else 'fail'), tail
+    if out.returncode == 0:
+        return 'pass', tail
+    return ('fail' if re.search(rf'^(FAIL|ERROR): {test} \(', text, re.M) else 'unclean'), tail
 
 
 def undo_fix(base):

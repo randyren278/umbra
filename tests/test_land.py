@@ -49,7 +49,7 @@ class DecideTests(unittest.TestCase):
         off = land.decide(TESTS, change('tests/a.py'), table(tests='2026-12-15T09:00:00Z'), ON)
         self.assertIn('auto-merge is off since #20 sent back 2026-12-15', off)
         self.assertIsNone(land.decide(TESTS, change('tests/a.py'), table(tests='2026-12-14T09:00:00Z'), ON))
-        self.assertIn('never turned on', land.decide(TESTS, change('tests/a.py'), table(), {}))
+        self.assertIn('Randy has not turned it on', land.decide(TESTS, change('tests/a.py'), table(), {}))
 
     def test_class_ci_never_lands(self):
         self.assertEqual(land.decide({'agent', 'class:ci'}, change('scripts/a.py'), table(), ON), 'class:ci never lands without Randy')
