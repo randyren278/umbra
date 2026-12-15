@@ -1,3 +1,4 @@
+// PLANT: a lint fix that shrinks no baseline
 // The cookie store, profiles, sites and locks every Umbra mode shares.
 import AppKit
 import CryptoKit
