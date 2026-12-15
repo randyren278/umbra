@@ -383,11 +383,12 @@ func deadlines(_ args: Args) -> (act: Date, total: Date) {
 /// The page, tabs, dialogs and downloads before an action, to tell what it changed. `info` is what
 /// the library said about the page (its URL, and an id that changes with the document).
 struct Before {
-    let navigations: Int, tabs: Set<UUID>, dialogs: Int, downloads: Int, url: String, doc: String
+    let navigations: Int, tabs: Set<UUID>, dialogs: Int, refusedPopups: Int, downloads: Int, url: String, doc: String
     init(_ tab: Tab, _ engine: Engine, _ info: [String: Any] = [:]) {
         navigations = tab.navigations
         tabs = Set(engine.tabs.map(\.id))
         dialogs = tab.dialogs.count
+        refusedPopups = tab.refusedPopups.count
         downloads = tab.downloads.count
         url = info["url"] as? String ?? ""
         doc = info["doc"] as? String ?? ""
@@ -510,6 +511,9 @@ func outcome(_ tab: Tab, _ before: Before, _ did: String, _ fields: [String: Any
         text += "\n\(dialog["type"] ?? "dialog") \"\(dialog["message"] ?? "")\" → \(dialog["accepted"] as? Bool == true ? "accepted" : "dismissed")"
     }
     if !dialogs.isEmpty { result["dialogs"] = dialogs }
+    let refused = Array(tab.refusedPopups.dropFirst(before.refusedPopups))
+    for reason in refused { text += "\npop-up refused: \(reason)" }
+    if !refused.isEmpty { result["popupsRefused"] = refused }
     if let events = fields["events"] as? [String: Any], !events.isEmpty {
         result["trusted"] = events.values.allSatisfy { ($0 as? Bool) == true }
     }
@@ -519,7 +523,7 @@ func outcome(_ tab: Tab, _ before: Before, _ did: String, _ fields: [String: Any
     receipt["navigation"] = fields["navigated"] as? Bool ?? false
     receipt["dialogs"] = dialogs.count
     receipt["downloads"] = (fields["downloads"] as? [Any])?.count ?? 0
-    receipt["complete"] = fields["error"] == nil && fields["loading"] as? Bool != true && fields["downloading"] as? Bool != true
+    receipt["complete"] = fields["error"] == nil && refused.isEmpty && fields["loading"] as? Bool != true && fields["downloading"] as? Bool != true
     result["receipt"] = receipt
     result["navigating"] = nil
     result["download"] = nil
@@ -751,7 +755,7 @@ func interactCommands() -> [Command] {
             Click an element with a trusted native mouse click. First waits (up to --timeout, default 10 s) until it is \
             visible, enabled, scrolled into view and not covered; if something covers it, the error names the cover's ref. \
             When the click starts a navigation, waits for the new page and reports its title and URL; a link that opens a \
-            new tab reports that tab's name. A dialog the click raises is answered as `dialog` set up (accept by default) \
+            new tab reports that tab's name, and a pop-up Umbra refuses (tab limit or low memory) is reported with why. A dialog the click raises is answered as `dialog` set up (accept by default) \
             and reported. A <select> or a date input can't be clicked: use select or fill.
             """,
                 params: [targetParam(),

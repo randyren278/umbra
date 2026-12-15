@@ -786,7 +786,7 @@
   },
   {
    "aliases": [],
-   "description": "Click an element with a trusted native mouse click. First waits (up to --timeout, default 10 s) until it is visible, enabled, scrolled into view and not covered; if something covers it, the error names the cover's ref. When the click starts a navigation, waits for the new page and reports its title and URL; a link that opens a new tab reports that tab's name. A dialog the click raises is answered as `dialog` set up (accept by default) and reported. A <select> or a date input can't be clicked: use select or fill.",
+   "description": "Click an element with a trusted native mouse click. First waits (up to --timeout, default 10 s) until it is visible, enabled, scrolled into view and not covered; if something covers it, the error names the cover's ref. When the click starts a navigation, waits for the new page and reports its title and URL; a link that opens a new tab reports that tab's name, and a pop-up Umbra refuses (tab limit or low memory) is reported with why. A dialog the click raises is answered as `dialog` set up (accept by default) and reported. A <select> or a date input can't be clicked: use select or fill.",
    "inputSchema": {
     "properties": {
      "agent": {
