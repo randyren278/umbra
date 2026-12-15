@@ -24,10 +24,24 @@ jobs:
   check:
     runs-on: macos-15
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      green: ${{ steps.tested.outputs.green }}
     steps:
       - uses: actions/checkout@v7
 
+      # A push (to main, or a release tag) of a tree that a run already tested green skips the tests
+      # (scripts/tested.py): the pull request's run of the very same files, or main's before a tag.
+      - id: tested
+        if: github.event_name == 'push'
+        run: python3 scripts/tested.py "$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       - uses: actions/setup-python@v7
+        if: steps.tested.outputs.green != 'true'
         with:
           python-version: '3.13'
 
@@ -35,6 +49,7 @@ jobs:
         run: grep -v '^#' xcode.env >> "$GITHUB_ENV"
 
       - name: Toolchain
+        if: steps.tested.outputs.green != 'true'
         run: |
           {
             echo '```'
@@ -45,6 +60,7 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - run: make check
+        if: steps.tested.outputs.green != 'true'
 
   test:
     # The tests load real pages in WebKit, which needs a logged-in GUI session even off screen.
@@ -53,6 +69,7 @@ jobs:
     # Four runners each take a share of the tests (tests/run.sh, UMBRA_SHARD): one runner took 22 minutes.
     name: test (${{ matrix.share }}/4)
     needs: check
+    if: needs.check.outputs.green != 'true'
     runs-on: macos-15
     timeout-minutes: 30
     strategy:
@@ -101,9 +118,49 @@ jobs:
           pgrep -fl 'Umbra.app/Contents/MacOS/umbra serve' || echo 'no daemons running'
           pkill -f 'Umbra.app/Contents/MacOS/umbra serve' || true
 
-  package:
-    if: startsWith(github.ref, 'refs/tags/v')
+  # Time to green is a ratchet (scripts/ci_time.py): a run over the ceiling fails, and the ceiling
+  # falls with the slowest of the last 20 green runs on main.
+  time:
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: git fetch -q --depth=1 origin main:refs/remotes/origin/main && python3 scripts/ci_time.py cap
+
+      - run: python3 scripts/ci_time.py check "$GITHUB_RUN_ID"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # A run whose tests all passed records its tree, so a push of the same files needn't test them again.
+  record:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: echo "TREE=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_ENV"
+
+      - run: echo "$GITHUB_SHA" > tested.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tested-${{ env.TREE }}
+          path: tested.txt
+          retention-days: 90
+
+  package:
+    # A tag of a tree already tested green skipped its tests: it is packaged all the same.
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/v') && needs.check.result == 'success' &&
+      (needs.test.result == 'success' || needs.check.outputs.green == 'true' && needs.test.result == 'skipped')
+    needs: [check, test]
     runs-on: macos-15
     timeout-minutes: 20
     steps:

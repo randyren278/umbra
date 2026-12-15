@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Whether CI already tested this tree green, so a push of it can skip the tests.
+
+    python3 scripts/tested.py TREE    prints green=true or green=false (for GITHUB_OUTPUT), and why on stderr
+
+A run whose tests all pass uploads an artifact named tested-<tree> (ci.yml's `record`). The tree, not the
+commit: a merge commit or a tag of the very same files is the same test. A fork's run is never trusted,
+since a fork's pull request can change its own CI.
+"""
+import json
+import os
+import subprocess
+import sys
+
+REPO = os.environ.get('GITHUB_REPOSITORY', 'randyren278/umbra')
+
+
+def api(path):
+    return json.loads(subprocess.run(['gh', 'api', path], capture_output=True, text=True, check=True).stdout)
+
+
+def tests_passed(jobs):
+    tests = [j for j in jobs if j['name'] == 'test' or j['name'].startswith('test (')]
+    return bool(tests) and all(j['conclusion'] == 'success' for j in tests)
+
+
+def proof(artifacts, jobs_of):
+    """The id of a run in this repository that tested the tree green, from its tested-<tree> artifacts."""
+    for artifact in artifacts:
+        run = artifact.get('workflow_run') or {}
+        if artifact['expired'] or not run.get('id') or run.get('head_repository_id') != run.get('repository_id'):
+            continue
+        if tests_passed(jobs_of(run['id'])):
+            return run['id']
+    return None
+
+
+def main(tree):
+    found = api(f'repos/{REPO}/actions/artifacts?name=tested-{tree}&per_page=20')['artifacts']
+    run = proof(found, lambda id: api(f'repos/{REPO}/actions/runs/{id}/jobs?per_page=100')['jobs'])
+    print(f'tree {tree}: ' + (f'tested green by run {run}' if run else 'no green run has tested it'), file=sys.stderr)
+    print(f'green={"true" if run else "false"}')
+    return 0
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 2:
+        print(__doc__, file=sys.stderr)
+        sys.exit(64)
+    sys.exit(main(sys.argv[1]))

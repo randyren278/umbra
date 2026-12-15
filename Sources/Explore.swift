@@ -62,9 +62,6 @@ return [...document.querySelectorAll('a[href], area[href]')].slice(0, 2000).map(
 })
 """
 
-/// UMBRA_TIME_SCALE multiplies explore's waits (load cap, settle, pacing, deadline margins), so tests
-/// can prove them in seconds rather than minutes.
-private let timeScale = Double(environment["UMBRA_TIME_SCALE"] ?? "").flatMap { $0 > 0 ? $0 : nil } ?? 1
 private let loadCap = 30 * timeScale
 
 private func pattern(_ url: URL) -> String { learned(url)?.route.url ?? url.absoluteString }
