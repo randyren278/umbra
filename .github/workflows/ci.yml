@@ -16,16 +16,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# One toolchain for every job: an exact Xcode on the macos-15 image (its README lists them) and the
-# Python the suites are written for, so a runner image update can't change the compiler under us.
-env:
-  XCODE: /Applications/Xcode_26.3.app
-
+# One toolchain for every job: the exact Xcode in xcode.env (found by its build on GitHub's xcode-27
+# image) and the Python the suites are written for, so a runner image update can't change the compiler under us.
 jobs:
   # make check: the static gate (warnings, lint and dependency rules, SDKs, Python, shell) in about a
   # minute, so a broken rule fails before four runners spend 15 minutes on the tests.
   check:
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 10
     permissions:
       actions: read
@@ -48,10 +45,12 @@ jobs:
         with:
           python-version: '3.13'
 
+      - name: Select Xcode
+        run: scripts/xcode.sh >> "$GITHUB_ENV"
+
       - name: Toolchain
         if: steps.tested.outputs.green != 'true'
         run: |
-          sudo xcode-select -s "$XCODE"
           {
             echo '```'
             sw_vers
@@ -71,7 +70,7 @@ jobs:
     name: test (${{ matrix.share }}/4)
     needs: check
     if: needs.check.outputs.green != 'true'
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -85,9 +84,7 @@ jobs:
           python-version: '3.13'
 
       - name: Select Xcode
-        run: |
-          sudo xcode-select -s "$XCODE"
-          xcrun swiftc --version
+        run: scripts/xcode.sh >> "$GITHUB_ENV"
 
       - run: make build
 
@@ -164,13 +161,13 @@ jobs:
       always() && startsWith(github.ref, 'refs/tags/v') && needs.check.result == 'success' &&
       (needs.test.result == 'success' || needs.check.outputs.green == 'true' && needs.test.result == 'skipped')
     needs: [check, test]
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
       - name: Select Xcode
-        run: sudo xcode-select -s "$XCODE"
+        run: scripts/xcode.sh >> "$GITHUB_ENV"
 
       - name: Package
         run: |

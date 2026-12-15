@@ -16,8 +16,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  XCODE: /Applications/Xcode_26.3.app
 
 jobs:
   # A job-level if, not a paths: filter: a workflow the filter skips creates no check, so a required
@@ -44,7 +42,7 @@ jobs:
   changed:
     needs: gated
     if: needs.gated.outputs.files != ''
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -56,7 +54,7 @@ jobs:
           python-version: '3.13'
 
       - name: Select Xcode
-        run: sudo xcode-select -s "$XCODE"
+        run: scripts/xcode.sh >> "$GITHUB_ENV"
 
       - run: python3 tests/mutate.py --gate tests/mutants.json --since "origin/$GITHUB_BASE_REF"
         env:
@@ -65,7 +63,7 @@ jobs:
   # Only the whole gate can tell a listed survivor that no longer survives.
   full:
     if: github.event_name != 'pull_request'
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -81,7 +79,7 @@ jobs:
           python-version: '3.13'
 
       - name: Select Xcode
-        run: sudo xcode-select -s "$XCODE"
+        run: scripts/xcode.sh >> "$GITHUB_ENV"
 
       - run: python3 tests/mutate.py --gate tests/mutants.json --shard ${{ matrix.share }}/5
         env:
