@@ -24,13 +24,8 @@
   ]
  },
  "Sources/LoginPage.swift": {
-  "test": "python3 tests/test_units.py && python3 tests/test_login_page.py", "build": ["app", "units"],
+  "test": "python3 tests/test_units.py && python3 tests/test_login_page.py && python3 tests/test_add_account.py", "build": ["app", "units"],
   "survivors": [
-   {
-    "line": "struct Found { var link: String, site: String? = nil, name: String? = nil, missed = false }",
-    "mutant": "false -> true",
-    "why": "untested: missed only changes the Add Account preview's words (SignIn.swift), which only a window test can read"
-   },
    {
     "line": "static func find(_ text: String, used: [String] = [], still: @escaping () -> Bool = { true }, done: @escaping (Found) -> Void) {",
     "mutant": "true -> false",
@@ -39,17 +34,7 @@
    {
     "line": "guard let seen else { return done(Found(link: url.absoluteString, site: host, missed: true)) }",
     "mutant": "true -> false",
-    "why": "untested: missed only changes the Add Account preview's words (SignIn.swift), which only a window test can read"
-   },
-   {
-    "line": "guard let link = signIn(in: seen.links, base: seen.url, site) else { return done(Found(link: url.absoluteString, site: host, name: name, missed: true)) }",
-    "mutant": "true -> false",
-    "why": "untested: missed only changes the Add Account preview's words (SignIn.swift), which only a window test can read"
-   },
-   {
-    "line": "done(Found(link: (opens ? link : url).absoluteString, site: host, name: name, missed: !opens))",
-    "mutant": "! -> (dropped)",
-    "why": "untested: missed only changes the Add Account preview's words (SignIn.swift), which only a window test can read"
+    "why": "untested: missed is true here only when the home page can't be read at all (Look.at answers nil); test_add_account reads the preview of pages that load"
    },
    {
     "line": "let main = labels.count > 2 ? labels.dropLast().last { $0.count > 3 } ?? first : first",
