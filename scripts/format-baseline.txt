@@ -6,7 +6,6 @@ CaptureObserve.swift	NeverUseForceTry	1
 CoreCommands.swift	NeverForceUnwrap	5
 Database.swift	NeverForceUnwrap	30
 Events.swift	NeverForceUnwrap	5
-Explore.swift	NeverForceUnwrap	2
 Forms.swift	NeverForceUnwrap	8
 Frames.swift	NeverForceUnwrap	1
 Home.swift	NeverForceUnwrap	4
