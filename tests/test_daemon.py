@@ -975,12 +975,14 @@ class SignInWindowTests(SessionCase):
         signed = [('Set-Cookie', 'sess=on; Path=/; Max-Age=3600')]
         # A single-page app with no cookie or probe in the sites file: signed in, its login page moves on to
         # /app/home by script; signed out, it asks for a password. /app-signin signs in by script, but only
-        # where a person can see the page, as only a person would.
+        # where a person can see the page, as only a person would. It tells /seen what it saw (#37).
         srv.route('/app')(lambda h: h.reply(200, '<title>App</title><script>setTimeout(() => location.replace("/app/home"), 300)</script>'
                                             if h.req.cookies.get('sess') == 'on' else '<title>Log in</title><input type=password>'))
         srv.page('/app/home', '<title>Home</title>')
-        srv.page('/app-signin', '<title>Log in</title><input type=password><script>if (document.visibilityState == "visible")'
+        srv.page('/app-signin', '<title>Log in</title><input type=password><script>fetch("/seen?visibility=" + document.visibilityState);'
+                                ' if (document.visibilityState == "visible")'
                                 ' setTimeout(async () => { await fetch("/set"); location = "/app/home" }, 800)</script>')
+        srv.page('/seen', 'ok', ctype='text/plain')
         srv.page('/set', '<title>set</title>', headers=signed)
         # A sign-in by script (XHR), then the site moves on to its feed four seconds later.
         srv.page('/login-xhr', '<title>Log in</title><script>setTimeout(async () => { await fetch("/set");'
@@ -1538,7 +1540,14 @@ class SignInWindowTests(SessionCase):
 
     def test_a_site_with_no_check_closes_its_page_once_it_lets_the_person_in(self):
         self.sites = base.write_sites([{'name': 'App', 'domain': '127.0.0.1', 'login': self.srv.url('/app-signin')}])
-        r = self.run_umbra('sign-in', 'App')  # no Done: the page moves on to /app/home and closes
+        try:
+            r = self.run_umbra('sign-in', 'App')  # no Done: the page moves on to /app/home and closes
+        except subprocess.TimeoutExpired:
+            # Which step stalled (#37): the page never signing in (not visible as its script ran: no /set), or the
+            # window not deciding the person is in after /app/home.
+            seen = [r.query.get('visibility') for r in self.requests('/seen')]
+            self.fail(f'sign-in never answered; the page saw visibility {seen}; requests: {self.requests()}; '
+                      f'windows shown: {shown(daemon_pids(self.profile))}')
         self.assertExit(r, 0)
         self.assertEqual(r.text, 'App: signed in\n')
         self.assertTrue(self.requests('/app/home'))
