@@ -35,9 +35,14 @@ def proof(artifacts, jobs_of):
     return None
 
 
-def main(tree):
+def green_run(tree):
+    """The id of a run that tested this tree green, or None. CI's check job and scripts/release_gate.py ask this."""
     found = api(f'repos/{REPO}/actions/artifacts?name=tested-{tree}&per_page=20')['artifacts']
-    run = proof(found, lambda id: api(f'repos/{REPO}/actions/runs/{id}/jobs?per_page=100')['jobs'])
+    return proof(found, lambda id: api(f'repos/{REPO}/actions/runs/{id}/jobs?per_page=100')['jobs'])
+
+
+def main(tree):
+    run = green_run(tree)
     print(f'tree {tree}: ' + (f'tested green by run {run}' if run else 'no green run has tested it'), file=sys.stderr)
     print(f'green={"true" if run else "false"}')
     return 0
