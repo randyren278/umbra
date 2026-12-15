@@ -40,7 +40,7 @@ enum Activity {
         }
         if let code = record["errorCode"] { entry["exit"] = code }
         if record["state"] as? String == "interrupted" { entry["interrupted"] = true }
-        if lines == nil { prune() }  // once a session: drop what is older than 30 days
+        var count = lines ?? prune()  // once a session: drop what is older than 30 days
         guard var line = try? JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys]) else { return }
         line.append(10)
         if let handle = try? FileHandle(forWritingTo: activityFile) {
@@ -49,15 +49,17 @@ enum Activity {
             try? line.write(to: activityFile, options: .atomic)
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: activityFile.path)
         }
-        lines! += 1
-        if lines! > keep { prune(to: keep - 1000) }  // never more than `keep`; trimmed in batches, not on every command
+        count += 1
+        lines = count
+        if count > keep { prune(to: keep - 1000) }  // never more than `keep`; trimmed in batches, not on every command
     }
 
-    private static func prune(to limit: Int = keep) {
+    @discardableResult
+    private static func prune(to limit: Int = keep) -> Int {
         let raw = ((try? Data(contentsOf: activityFile)) ?? Data()).reduce(0) { $1 == 10 ? $0 + 1 : $0 }
         let kept = read().suffix(limit)
         lines = kept.count
-        guard kept.count != raw else { return }
+        guard kept.count != raw else { return kept.count }
         var data = Data()
         for entry in kept {
             guard let line = try? JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys]) else { continue }
@@ -65,5 +67,6 @@ enum Activity {
         }
         try? data.write(to: activityFile, options: .atomic)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: activityFile.path)
+        return kept.count
     }
 }
