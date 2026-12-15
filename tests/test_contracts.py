@@ -145,6 +145,7 @@ class FailsWithoutFixTests(unittest.TestCase):
         self.assertEqual(outcome(1, 'Ran 1 test in 30s\nrun.sh: the suite timed out\n'), 'unclean')  # a hang, not the test's failure
         self.assertEqual(outcome(1, 'Traceback\nImportError: no module\n'), 'unclean')
         self.assertEqual(outcome(0, 'Ran 1 test in 1s\nOK\n'), 'pass')
+        self.assertEqual(outcome(0, 'Ran 1 test in 1s\nOK (skipped=1)\n'), 'unclean')  # it showed nothing, with the fix or without
 
     def test_undoing_the_fix_restores_every_file_outside_tests(self):
         (self.repo / 'Sources/a.swift').write_text('let a = 2\n')
