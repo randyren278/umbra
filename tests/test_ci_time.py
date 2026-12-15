@@ -16,11 +16,20 @@ def job(name, end, conclusion='success', start='2026-12-14T10:00:00Z'):
 
 
 class TimeToGreenTests(unittest.TestCase):
-    def test_a_run_is_timed_from_its_first_job_start_to_its_last_test_job(self):
+    def test_a_run_is_timed_as_check_then_its_slowest_test_job(self):
         jobs = [job('check', '2026-12-14T10:01:00Z'), job('test (0/2)', '2026-12-14T10:12:00Z', start='2026-12-14T10:01:10Z'),
                 job('test (1/2)', '2026-12-14T10:15:30Z', start='2026-12-14T10:01:10Z'), job('time', '2026-12-14T10:16:00Z', start='2026-12-14T10:15:40Z'),
                 job('package', '2026-12-14T10:15:40Z', 'skipped', start='2026-12-14T09:59:00Z')]
-        self.assertEqual(ci_time.to_green(jobs), 930)
+        self.assertEqual(ci_time.to_green(jobs), 60 + 860)  # check's minute, then the slower shard's 14:20
+
+    def test_a_shard_that_waited_for_a_runner_is_timed_by_its_own_run(self):
+        # #22's run 49485704877: shards started up to 12 minutes after check, behind another pull request's.
+        jobs = [job('check', '2026-12-15T07:12:33Z', start='2026-12-15T07:11:33Z'),
+                job('test (2/4)', '2026-12-15T07:26:33Z', start='2026-12-15T07:12:37Z'),
+                job('test (0/4)', '2026-12-15T07:34:35Z', start='2026-12-15T07:21:27Z'),
+                job('test (1/4)', '2026-12-15T07:35:08Z', start='2026-12-15T07:23:07Z'),
+                job('test (3/4)', '2026-12-15T07:37:19Z', start='2026-12-15T07:24:48Z')]
+        self.assertEqual(ci_time.to_green(jobs), 60 + 836)  # not the 1546 s of wall time it took
 
     def test_a_run_whose_tests_failed_or_were_skipped_has_no_time(self):
         for bad in ('failure', 'skipped', 'cancelled'):
