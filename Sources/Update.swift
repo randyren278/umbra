@@ -104,6 +104,9 @@ enum Updates {
         request.setValue("umbra/\(thisVersion)", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: request) { data, response, error in
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 404, source.lastPathComponent != "latest" {
+                return done(.failure(UmbraError(4, "there is no Umbra release \(source.lastPathComponent) (\(source.host ?? "GitHub") answered 404); nothing was changed")))
+            }
             guard let data, status == 200, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let tag = json["tag_name"] as? String else {
                 return done(.failure(UmbraError(4, "couldn't ask \(source.host ?? "GitHub") for the latest Umbra: " + (error?.localizedDescription ?? "HTTP \(status)"))))
@@ -238,22 +241,29 @@ enum Updates {
         if case .failure(let error) = install(URL(fileURLWithPath: app), version) { say("umbra: auto-update: \(error.message)") }
     }
 
-    /// Checks, downloads and installs the latest release; says what happened and whether it installed
-    /// one. Blocks; never on the main thread.
-    static func update(_ source: URL) -> Result<(text: String, installed: Bool), UmbraError> {
+    /// Checks, downloads and installs the latest release, or with `wanted` that release, older ones
+    /// included (a rollback); says what happened and whether it installed one. Blocks; never on the main thread.
+    static func update(_ source: URL, to wanted: String? = nil) -> Result<(text: String, installed: Bool), UmbraError> {
         var checked: Result<Release, UmbraError>!
         let done = DispatchSemaphore(value: 0)
-        check(source) { checked = $0; done.signal() }
+        check(source, remember: wanted == nil) { checked = $0; done.signal() }  // updates.json keeps the latest, not a chosen one
         done.wait()
         switch checked! {
         case .failure(let error): return .failure(error)
         case .success(let release):
-            guard isNewer(release.version, than: thisVersion) else { return .success(("Umbra \(thisVersion) is up to date", false)) }
+            if let wanted {
+                guard release.version == wanted else {
+                    return .failure(UmbraError(4, "asked for Umbra \(wanted), \(source.host ?? "GitHub") answered \(release.version); nothing was changed"))
+                }
+                guard wanted != thisVersion else { return .success(("Umbra \(thisVersion) is already this one", false)) }
+            } else {
+                guard isNewer(release.version, than: thisVersion) else { return .success(("Umbra \(thisVersion) is up to date", false)) }
+            }
             switch stage(release) {
             case .failure(let error): return .failure(error)
             case .success(let app):
                 if case .failure(let error) = install(app, release.version) { return .failure(error) }
-                return .success(("Updated Umbra \(thisVersion) → \(release.version)", true))
+                return .success((wanted == nil ? "Updated Umbra \(thisVersion) → \(release.version)" : "Installed Umbra \(release.version) in place of \(thisVersion)", true))
             }
         }
     }

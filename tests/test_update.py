@@ -27,16 +27,16 @@ def version(app):
     return plistlib.loads((app / 'Contents/Info.plist').read_bytes())['CFBundleShortVersionString']
 
 
-def release_zip(folder):
-    """The build as release 9.9.9: Info.plist changed, signed again as make does, zipped as make release does."""
+def release_zip(folder, as_version=NEXT):
+    """The build as a release (9.9.9 unless told): Info.plist changed, signed again as make does, zipped as make release does."""
     app = folder / 'Umbra.app'
     shutil.copytree(BUILD, app, symlinks=True)
     info = app / 'Contents/Info.plist'
     plist = plistlib.loads(info.read_bytes())
-    plist['CFBundleShortVersionString'] = NEXT
+    plist['CFBundleShortVersionString'] = as_version
     info.write_bytes(plistlib.dumps(plist))
     subprocess.run(['codesign', '--force', '--sign', '-', '--identifier', 'com.randyren.umbra', str(app)], check=True, capture_output=True)
-    zip = folder / f'Umbra-{NEXT}.zip'
+    zip = folder / f'Umbra-{as_version}.zip'
     subprocess.run(['ditto', '-c', '-k', '--norsrc', '--noextattr', '--keepParent', str(app), str(zip)], check=True)
     return zip.read_bytes()
 

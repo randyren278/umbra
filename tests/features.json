@@ -73,7 +73,7 @@
   },
   "install and update": {
     "commands": [],
-    "tests": ["test_install", "test_update", "test_release"]
+    "tests": ["test_install", "test_update", "test_release", "test_rollback"]
   },
   "doctor": {
     "commands": ["doctor"],
