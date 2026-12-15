@@ -89,8 +89,10 @@ def ci_run(sha):
 
 def file_flake(number, run):
     jobs = [j for j in api(f'repos/{REPO}/actions/runs/{run["id"]}/jobs?per_page=100')[0]['jobs'] if j['conclusion'] == 'failure']
-    tests = sorted({t for j in jobs for t in failing_tests(gh('api', f'repos/{REPO}/actions/jobs/{j["id"]}/logs', check=False).stdout)})
-    title = f'Red, then run again: {", ".join(tests) or ", ".join(j["name"] for j in jobs)} (#{number})'
+    # A job log holds terminal escapes, and gh prints none without --allow-escape-sequences: without it the issue
+    # named jobs, not tests (#19). Only test names are taken from the log.
+    tests = sorted({t for j in jobs for t in failing_tests(gh('api', '--allow-escape-sequences', f'repos/{REPO}/actions/jobs/{j["id"]}/logs').stdout)})
+    title = f'Red, then run again: {", ".join(tests) or "no failing test named in " + ", ".join(j["name"] for j in jobs)} (#{number})'
     body = (f'Pull request #{number}, run {run["html_url"]}: {", ".join(j["name"] for j in jobs)} failed. '
             f'land.py runs it once more; whether it passes then or not, this needs a follow-up: '
             f'a test that fails 1 run in 15 can be a real bug (test_resource_cleanup, a9ac3d9).\n\n'

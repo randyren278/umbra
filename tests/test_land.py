@@ -78,6 +78,32 @@ class LandTests(unittest.TestCase):
         self.assertTrue(all('--match-head-commit' in c for c in merges), merges)
 
 
+class FlakeTests(unittest.TestCase):
+    def test_the_flake_issue_names_each_failing_test_from_the_job_logs(self):
+        # Like the real gh, this one prints no job log holding terminal escapes unless asked to.
+        log = '2026-12-15T03:12:00.0Z == test_low_memory.py\n2026-12-15T03:12:30.0Z \x1b[31mwarning\x1b[0m\n2026-12-15T03:13:00.0Z FAIL: test_popup (__main__.LowMemoryTests.test_popup)\n'
+        created = []
+
+        def fake_gh(*args, check=True):
+            if args[0] == 'api' and args[-1].endswith('/logs'):
+                if '--allow-escape-sequences' not in args:
+                    if check:
+                        raise land.subprocess.CalledProcessError(1, args)
+                    return land.subprocess.CompletedProcess(args, 1, 'the response contains terminal escape sequences', '')
+                return land.subprocess.CompletedProcess(args, 0, log, '')
+            if args[0] == 'api':
+                return land.subprocess.CompletedProcess(args, 0, json.dumps([{'jobs': [{'id': 7, 'name': 'test (2/4)', 'conclusion': 'failure'}]}]), '')
+            created.append(args)
+            return land.subprocess.CompletedProcess(args, 0, 'https://github.com/x/y/issues/1\n', '')
+        saved, land.gh = land.gh, fake_gh
+        try:
+            land.file_flake(18, {'id': 1, 'html_url': 'https://github.com/x/y/actions/runs/1'})
+        finally:
+            land.gh = saved
+        issue = ' '.join(created[0])
+        self.assertIn('test_low_memory LowMemoryTests.test_popup', issue)
+
+
 class WaitTests(unittest.TestCase):
     def test_every_wait_has_a_deadline_that_is_reported(self):
         clock = [0.0]
