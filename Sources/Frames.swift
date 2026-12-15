@@ -253,7 +253,10 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
                         guard let value = args.string("value") else { return done(.failure(UmbraError(64, "fill requires args.value"))) }
                         return frame.umbra(tab, "fillStart", ["ref": ref, "clear": true]) { result in
                             guard case .success = result else { return done(result) }
-                            if value.isEmpty { tab.press(parseKey("Backspace")!) } else { tab.web.insertText(value) }
+                            if value.isEmpty {
+                                guard let backspace = parseKey("Backspace") else { return done(.failure(UmbraError(1, "Backspace key is not defined"))) }
+                                tab.press(backspace)
+                            } else { tab.web.insertText(value) }
                             tab.afterInput("Key") { frame.umbra(tab, "fillCheck", ["ref": ref]) { result in
                                 done(result.map { var out = $0; if info["password"] as? Bool == true { out["value"] = "••••••" }; out["ref"] = ref; out["text"] = "filled frame field"; return out })
                             } }

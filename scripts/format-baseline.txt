@@ -6,7 +6,6 @@ CoreCommands.swift	NeverForceUnwrap	5
 Database.swift	NeverForceUnwrap	30
 Events.swift	NeverForceUnwrap	5
 Forms.swift	NeverForceUnwrap	8
-Frames.swift	NeverForceUnwrap	1
 Home.swift	NeverForceUnwrap	4
 Inspector.swift	NeverForceUnwrap	1
 Interact.swift	NeverForceUnwrap	2
