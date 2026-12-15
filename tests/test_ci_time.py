@@ -28,7 +28,7 @@ class TimeToGreenTests(unittest.TestCase):
         self.assertIsNone(ci_time.to_green(RUN, [job('check', '2026-12-14T10:01:00Z')]))
 
     def test_the_ceiling_is_the_slowest_recent_run_plus_slack_under_the_cap(self):
-        self.assertEqual(ci_time.ceiling(1056, [900, 950]), 950 + ci_time.SLACK)
+        self.assertEqual(ci_time.ceiling(2000, [900, 950]), 950 + ci_time.SLACK)
         self.assertEqual(ci_time.ceiling(1056, [900, 1040]), 1056)
         self.assertEqual(ci_time.ceiling(1056, []), 1056)
 

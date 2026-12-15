@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """CI's time to green, as a ratchet: a run fails when it took longer than the slowest of the last 20 green
-runs on main plus a minute, and never longer than the cap in .github/time-to-green.json. As runs get
+runs on main plus the noise (SLACK), and never longer than the cap in .github/time-to-green.json. As runs get
 faster the ceiling drops with them; the cap only drops, by a commit.
 
     python3 scripts/ci_time.py check RUN_ID    fail if that run (its tests done) is over the ceiling
@@ -17,7 +17,9 @@ ROOT = Path(__file__).resolve().parent.parent
 LIMITS = ROOT / '.github/time-to-green.json'
 REPO = os.environ.get('GITHUB_REPOSITORY', 'randyren278/umbra')
 WINDOW = 20
-SLACK = 60  # one run's noise: 20 green runs on unchanged code took 14.3 to 17.6 minutes
+# The noise: the widest spread measured on one commit. 9519bf3 ran green 10 times in 14.35 to 17.57 min, and
+# 6af39db 15 times in 14.65 to 16.88. The cap began as the slowest of those runs plus this: 17.57 + 3.22 = 20.79 min.
+SLACK = 194
 
 
 def seconds(stamp):
@@ -73,7 +75,7 @@ def check(run_id):
     recent = recent_main()
     limit = ceiling(limits['cap'], recent)
     report = (f'time to green {took / 60:.1f} min; ceiling {limit / 60:.1f} min (slowest of the last {len(recent)} green '
-              f'main runs {max(recent, default=0) / 60:.1f} + {SLACK // 60}, cap {limits["cap"] / 60:.1f})')
+              f'main runs {max(recent, default=0) / 60:.1f} + {SLACK / 60:.1f}, cap {limits["cap"] / 60:.1f})')
     print(report)
     if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(summary, 'a') as f:
