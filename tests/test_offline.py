@@ -24,9 +24,11 @@ class OfflineTests(unittest.TestCase):
         real = shutil.which('gh', path=path)
         if not real:
             self.skipTest('no real gh here')
+        # Its words differ by place (on a CI runner it asks for GH_TOKEN); its exit code says whether it has a login.
+        status = subprocess.run([real, 'auth', 'status'], capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(status.returncode, 0, status.stdout + status.stderr)
         r = subprocess.run([real, 'api', 'user'], capture_output=True, text=True, timeout=30)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn('gh auth login', r.stderr)
+        self.assertEqual((r.returncode != 0, r.stdout), (True, ''))
 
     def test_every_suite_that_loads_a_script_calling_gh_engages_offline_first(self):
         calls_gh = {p.name for p in SCRIPTS.glob('*.py') if re.search(r"""\[?['"]gh['"],""", p.read_text())}
