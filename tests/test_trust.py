@@ -56,6 +56,10 @@ class TrustTests(unittest.TestCase):
         _, verdicts = trust.judge([pr(11, 'tests', 20, commits=((OLD, 1),)), pr(12, 'tests', 21, commits=((OLD, 1),))], [])
         self.assertEqual((verdicts[11], verdicts[12]), (([], False), ([], True)))
 
+    def test_an_early_commit_with_the_trailer_is_known_to_be_an_agents(self):
+        _, verdicts = trust.judge([pr(17, 'tests', 20, commits=((AGENT, 1),))], [])
+        self.assertEqual(verdicts[17], ([], False))
+
     def test_the_first_finished_run_on_the_branchs_commits_decides_first_run_green(self):
         def run(sha, conclusion, day):
             return {'head_sha': sha, 'conclusion': conclusion, 'created_at': at(day)}

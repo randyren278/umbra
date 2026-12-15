@@ -9,7 +9,7 @@ A pull request counts under its one `class:` label. Its merge is first-try clean
 labeled `sent-back`, nothing on main reverts it (git revert and GitHub's Revert button both write
 "This reverts commit SHA"), and no human committed to its branch. Every commit here has the same author,
 so an agent's commit says so with a trailer, `Agent: NAME`; a commit without one is a human's. Commits
-made before TRAILERS carry none: they leave that check unknown (marked ?), and the merge counts as clean,
+made before TRAILERS without one leave that check unknown (marked ?), and the merge counts as clean,
 unless Randy said no human committed (NO_HUMAN).
 
 First run green is a separate column, not part of clean: whether the CI workflow's first run on one of
@@ -43,7 +43,7 @@ def verdict(pr, reverted):
     humans = [c['sha'][:7] for c in pr['commits'] if c['at'] >= TRAILERS and not AGENT.search(c['message'])]
     if humans:
         why.append('human commit ' + ', '.join(humans))
-    return why, pr['number'] not in NO_HUMAN and any(c['at'] < TRAILERS for c in pr['commits'])
+    return why, pr['number'] not in NO_HUMAN and any(c['at'] < TRAILERS and not AGENT.search(c['message']) for c in pr['commits'])
 
 
 def first_run_green(runs, shas):
