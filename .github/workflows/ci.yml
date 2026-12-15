@@ -172,7 +172,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - run: git fetch -q --depth=1 origin main:refs/remotes/origin/main && python3 scripts/ci_time.py cap
+      # + : a shallow checkout can't see that a main which moved on since this run began is a fast-forward.
+      - run: git fetch -q --depth=1 origin +main:refs/remotes/origin/main && python3 scripts/ci_time.py cap
 
       - run: python3 scripts/ci_time.py check "$GITHUB_RUN_ID"
         env:
