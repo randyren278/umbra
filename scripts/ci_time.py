@@ -73,7 +73,7 @@ def check(run_id):
     recent = recent_main()
     limit = ceiling(limits['cap'], recent)
     report = (f'time to green {took / 60:.1f} min; ceiling {limit / 60:.1f} min (slowest of the last {len(recent)} green '
-              f'main runs {max(recent, default=0) / 60:.1f} + {SLACK // 60}, cap {limits["cap"] / 60:.1f}); target {limits["target"] / 60:.0f}')
+              f'main runs {max(recent, default=0) / 60:.1f} + {SLACK // 60}, cap {limits["cap"] / 60:.1f})')
     print(report)
     if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(summary, 'a') as f:
