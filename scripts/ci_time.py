@@ -27,13 +27,19 @@ def seconds(stamp):
 
 
 def to_green(jobs):
-    """Seconds from the start of the run's first job to its last test job's end; None unless every test job
-    passed. A run's wait for its first runner is not counted: it measures the queue, not the code."""
+    """Seconds of work on the way to green: the jobs the tests wait for (check), then the slowest test job,
+    each from its own start to its end; None unless every test job passed. No wait for a runner counts,
+    the first or any after it: they measure the queue, which other pull requests share, not the code. A
+    run whose shards waited 12 minutes behind another pull request's took 25.8 minutes to green, for
+    about 15 of work (#22's run 49485704877)."""
     tests = [j for j in jobs if j['name'] == 'test' or j['name'].startswith('test (')]
     if not tests or any(j['conclusion'] != 'success' or not j['completed_at'] for j in tests):
         return None
-    first = min(seconds(j['started_at']) for j in jobs if j['conclusion'] != 'skipped' and j['started_at'])
-    return max(seconds(j['completed_at']) for j in tests) - first
+    own = lambda j: seconds(j['completed_at']) - seconds(j['started_at'])
+    start = min(seconds(j['started_at']) for j in tests)
+    before = [j for j in jobs if j not in tests and j['conclusion'] == 'success' and j['started_at'] and j['completed_at']
+              and seconds(j['completed_at']) <= start]
+    return max(map(own, before), default=0) + max(map(own, tests))
 
 
 def ceiling(cap, recent):
