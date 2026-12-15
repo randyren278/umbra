@@ -451,6 +451,11 @@ setTimeout(() => {
 }, 500);
 </script>"""
 
+# Page A, changing when the test lets /release answer instead of 500 ms after it loads: a wait the test
+# starts is certain to start before the change, however slow the machine.
+PAGE_HELD = PAGE_A.replace('setTimeout(() => {', 'fetch("/release").then(() => {').replace('}, 500);', '});')
+assert PAGE_HELD != PAGE_A and 'setTimeout' not in PAGE_HELD
+
 REPORT = os.urandom(64 << 10)
 
 # What the page sees: its visibility, and whether ten animation frames arrive within 2 s.
@@ -464,6 +469,13 @@ class SessionCommandTests(SessionCase):
     def setUpClass(cls):
         cls.srv = srv = Server()
         srv.page('/a', PAGE_A)
+        srv.page('/a-held', PAGE_HELD)
+        cls.release = threading.Event()  # answers /release; on its own after 10 s, so a failed test holds nothing
+
+        @srv.route('/release')
+        def release(h):
+            cls.release.wait(10)
+            h.reply(200, 'go', 'text/plain')
         srv.page('/b', '<title>Page B</title>')
         srv.page('/files/report.bin', REPORT, ctype='application/octet-stream')
         srv.page('/hop', '<title>hop</title><script>setTimeout(() => location.assign("/b?hopped"), 300)</script>')
@@ -608,11 +620,18 @@ class SessionCommandTests(SessionCase):
                       ['--js', 'window.pageGlobal && document.querySelector("#late") !== null'], ['--gone', '#spinner']]
         for condition in conditions:
             with self.subTest(condition):
-                self.open(self.srv.url(f'/a?k={k}'))
-                start = time.monotonic()
-                info = self.json('wait', *condition, '--timeout', '10')
-                self.assertGreater(time.monotonic() - start, 0.2, 'returned before the page changed')
-                self.assertEqual(info['url'], self.srv.url('/a?step=2'))
+                self.release.clear()
+                asked = len(self.srv.requests('/release'))
+                self.open(self.srv.url(f'/a-held?k={k}'))
+                self.srv.wait_for('/release', count=asked + 1)  # the page waits on the test
+                waiting = base.spawn('wait', *condition, '--timeout', '10', '--json', profile=self.profile)
+                # However slow the machine, the page can't change until the test says so: a wait that answers now is wrong.
+                exited = wait_for(lambda: waiting.poll() is not None, 1)
+                self.release.set()
+                out, err = waiting.communicate(timeout=30)
+                self.assertFalse(exited, f'returned before the page changed: {out!r} {err!r}')
+                self.assertEqual(waiting.returncode, 0, err)
+                self.assertEqual(json.loads(out)['url'], self.srv.url('/a?step=2'))
         r = self.umbra('wait', '--ms', '300')
         self.assertExit(r, 0)
         self.assertGreaterEqual(r.elapsed, 0.3)
