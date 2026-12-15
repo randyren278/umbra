@@ -1,5 +1,6 @@
 """scripts/land.py: which agent pull requests land without Randy, the deadline on every wait, and never --admin."""
 import importlib.util
+import json
 import re
 import unittest
 from pathlib import Path
@@ -47,6 +48,34 @@ class DecideTests(unittest.TestCase):
             self.assertIn(f'under its {need}', land.decide(labels, ['Sources/a.swift'], table(**{cls: need - 1})))
             self.assertIsNone(land.decide(labels, ['Sources/a.swift'], table(**{cls: need})))
         self.assertEqual(land.decide({'agent', 'class:ci'}, ['scripts/a.py'], table(ci=1000)), 'class:ci never auto-merges')
+
+
+class LandTests(unittest.TestCase):
+    def test_it_judges_the_head_it_merges_and_merges_only_that_head(self):
+        # GitHub's file list for a pull request lags a push: it still names the old Sources/ change here.
+        calls, pr = [], {'labels': [{'name': n} for n in TESTS], 'state': 'OPEN', 'isDraft': False,
+                         'headRefOid': 'abc123', 'baseRefName': 'main'}
+        answers = {'repos/randyren278/umbra/pulls/18/files?per_page=100': [[{'filename': 'Sources/Logo.swift'}]],
+                   'repos/randyren278/umbra/compare/main...abc123?per_page=100': [{'files': [{'filename': 'tests/test_x.py'}]}]}
+
+        def fake_gh(*args, check=True):
+            calls.append(args)
+            out = json.dumps(pr) if args[:2] == ('pr', 'view') else json.dumps(answers.get(args[-1], [])) if args[0] == 'api' else ''
+            return land.subprocess.CompletedProcess(args, 0, out, '')
+
+        def late(*a, **k):
+            raise land.Deadline('planted')
+        saved = land.gh, land.wait, land.trust.classed_prs, land.trust.judge, land.trust.main_reverts
+        land.gh, land.wait = fake_gh, late
+        land.trust.classed_prs, land.trust.judge, land.trust.main_reverts = lambda: ([], None), lambda *a: (table(tests=3), None), lambda: []
+        try:
+            self.assertEqual(land.land(18, 1), 2)
+        finally:
+            land.gh, land.wait, land.trust.classed_prs, land.trust.judge, land.trust.main_reverts = saved
+        merges = [c for c in calls if c[:2] == ('pr', 'merge') and '--disable-auto' not in c]
+        self.assertTrue(merges, calls)
+        self.assertTrue(all(c[c.index('--match-head-commit') + 1] == 'abc123' for c in merges if '--match-head-commit' in c), merges)
+        self.assertTrue(all('--match-head-commit' in c for c in merges), merges)
 
 
 class WaitTests(unittest.TestCase):

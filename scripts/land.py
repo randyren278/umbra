@@ -99,8 +99,10 @@ def file_flake(number, run):
 
 
 def land(number, minutes):
-    pr = json.loads(gh('pr', 'view', str(number), '-R', REPO, '--json', 'labels,state,isDraft,headRefOid').stdout)
-    files = [f[key] for page in api(f'repos/{REPO}/pulls/{number}/files?per_page=100') for f in page
+    pr = json.loads(gh('pr', 'view', str(number), '-R', REPO, '--json', 'labels,state,isDraft,headRefOid,baseRefName').stdout)
+    head = pr['headRefOid']
+    # The files of this head, not GitHub's list for the pull request, which lags a push; and only this head merges.
+    files = [f[key] for page in api(f'repos/{REPO}/compare/{pr["baseRefName"]}...{head}?per_page=100') for f in page['files']
              for key in ('filename', 'previous_filename') if f.get(key)]
     prs, _ = trust.classed_prs()
     table, _ = trust.judge(prs, trust.main_reverts())
@@ -112,9 +114,9 @@ def land(number, minutes):
         return 1
     if pr['isDraft']:
         gh('pr', 'ready', str(number), '-R', REPO)
-    merge = gh('pr', 'merge', str(number), '-R', REPO, '--auto', '--merge', check=False)
+    merge = gh('pr', 'merge', str(number), '-R', REPO, '--auto', '--merge', '--match-head-commit', head, check=False)
     if 'clean status' in merge.stderr:  # GitHub won't arm auto-merge on a pull request that can merge now
-        gh('pr', 'merge', str(number), '-R', REPO, '--merge')
+        gh('pr', 'merge', str(number), '-R', REPO, '--merge', '--match-head-commit', head)
     elif merge.returncode:
         print(f'#{number}: {merge.stderr.strip()}')
         return 1
@@ -125,7 +127,7 @@ def land(number, minutes):
         state = json.loads(gh('pr', 'view', str(number), '-R', REPO, '--json', 'state,mergeCommit').stdout)
         if state['state'] == 'MERGED':
             return state['mergeCommit']['oid']
-        run = ci_run(pr['headRefOid'])
+        run = ci_run(head)
         if run and run['conclusion'] == 'failure':
             if reran:
                 return 'red'
