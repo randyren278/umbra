@@ -1,7 +1,7 @@
 {
-    "_": "When Randy turned each class's auto-merge on (UTC). scripts/trust.py turns a class off at its first send-back, revert or not-clean merge since; to turn it back on, Randy moves its time past that failure, in a class:ci pull request, which only his click merges. ci never auto-merges.",
-    "tests": "2026-12-15T07:00:00Z",
-    "lint": "2026-12-15T07:00:00Z",
-    "bugfix": "2026-12-15T07:00:00Z",
-    "feature": "2026-12-15T07:00:00Z"
+    "_": "When Randy turned each class's auto-merge on (UTC); null is off. scripts/trust.py turns a class off at its first send-back, revert or not-clean merge since; to turn it on, or back on, Randy sets its time, in a class:ci pull request, which only his click merges. ci never auto-merges.",
+    "tests": null,
+    "lint": null,
+    "bugfix": null,
+    "feature": null
 }

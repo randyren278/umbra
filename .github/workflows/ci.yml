@@ -141,7 +141,15 @@ jobs:
       - name: Select Xcode
         run: scripts/xcode.sh >> "$GITHUB_ENV"
 
-      - run: python3 scripts/contracts.py ci "$BASE" $LABELS
+      # The base branch's judge, not the pull request's: a pull request that edits it is Randy's anyway (land.py).
+      - name: The base branch's contract scripts
+        run: |
+          mkdir -p "$RUNNER_TEMP/judge"
+          for f in contracts.py fails_without_fix.py; do git show "origin/$BASE_REF:scripts/$f" > "$RUNNER_TEMP/judge/$f"; done
+        env:
+          BASE_REF: ${{ github.base_ref }}
+
+      - run: python3 "$RUNNER_TEMP/judge/contracts.py" ci "$BASE" $LABELS
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}

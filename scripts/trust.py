@@ -59,7 +59,7 @@ def auto_merge(cls, row, on):
     if cls == 'ci':
         return 'never', 'ci never auto-merges'
     if cls not in on:
-        return 'off', f'class:{cls} was never turned on in {ON}'
+        return 'off', f'class:{cls} is off: Randy has not turned it on in {ON}'
     since = [why for at, why in row['failures'] if at >= on[cls]]
     return ('off', f'class:{cls} auto-merge is off since {since[0]} (Randy turns it back on in {ON})') if since else ('on', None)
 
@@ -68,7 +68,7 @@ def turned_on():
     """Main's record of when Randy turned each class's auto-merge on, not a branch's."""
     subprocess.run(['git', 'fetch', '-q', 'origin', 'main'], check=True)
     shown = subprocess.run(['git', 'show', f'origin/main:{ON}'], capture_output=True, text=True)
-    return {c: at for c, at in json.loads(shown.stdout).items() if c in CLASSES} if shown.returncode == 0 else {}
+    return {c: at for c, at in json.loads(shown.stdout).items() if c in CLASSES and at} if shown.returncode == 0 else {}
 
 
 def first_run_green(runs, shas):

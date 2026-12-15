@@ -4,6 +4,7 @@
 
     python3 scripts/contracts.py PR                 the pull request's contract, read from GitHub: met, or why not
     python3 scripts/contracts.py ci BASE LABEL...   the CI contract job's part, run in a checkout of the head
+                                                    (CI runs the base branch's copy, not the pull request's)
 
 Every class: the label must match the diff, and a pull request that touches what guards the merge (GUARDED)
 is Randy's, whatever its label.
@@ -21,11 +22,15 @@ is Randy's, whatever its label.
 """
 import collections
 import json
+import os
 import subprocess
 import sys
+from pathlib import Path
 
 REPO = 'randyren278/umbra'
-GUARDED = ('scripts/land.py', 'scripts/trust.py', 'scripts/contracts.py', 'scripts/fails_without_fix.py', 'Sources/Gate.swift', 'AGENTS.md')
+# What judges a pull request: a change to one is Randy's to review, whatever the label says.
+GUARDED = ('scripts/land.py', 'scripts/trust.py', 'scripts/contracts.py', 'scripts/fails_without_fix.py', 'scripts/verify.py',
+           'tests/run.sh', 'Makefile', 'Sources/Gate.swift', 'AGENTS.md')
 BASELINES = {'scripts/lint-baseline.txt': 'lines', 'scripts/comment-baseline.txt': 'lines', 'scripts/format-baseline.txt': 'counts'}
 FEATURES = 'tests/features.json'
 AUDITED = '[coach audit] approved'
@@ -192,8 +197,9 @@ def classes(labels):
 def ci(base, labels):
     """CI's contract job: the part of a contract that needs a build."""
     cls = classes(labels)
-    if cls == ['bugfix']:
-        return subprocess.run([sys.executable, 'scripts/fails_without_fix.py', base]).returncode
+    if cls == ['bugfix']:  # this copy's sibling (the base branch's, in CI) judges the tree in the working directory
+        judge = Path(__file__).resolve().parent / 'fails_without_fix.py'
+        return subprocess.run([sys.executable, str(judge), base], env={**os.environ, 'FWF_REPO': os.getcwd()}).returncode
     if cls == ['feature']:
         old = subprocess.run(['git', 'show', f'{base}:{FEATURES}'], capture_output=True, text=True).stdout
         names = changed_features(old, open(FEATURES).read())

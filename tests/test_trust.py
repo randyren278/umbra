@@ -80,7 +80,7 @@ class TrustTests(unittest.TestCase):
         self.assertEqual(trust.auto_merge('lint', table['lint'], on),
                          ('off', 'class:lint auto-merge is off since #4 sent back 2026-12-24 (Randy turns it back on in .github/auto-merge.json)'))
         self.assertEqual(trust.auto_merge('lint', table['lint'], {'lint': at(25)}), ('on', None))  # Randy moved its time past it
-        self.assertEqual(trust.auto_merge('bugfix', table['bugfix'], on)[0], 'off')  # never turned on
+        self.assertEqual(trust.auto_merge('bugfix', table['bugfix'], on)[0], 'off')  # never turned on (null in the file)
         self.assertEqual(trust.auto_merge('ci', table['ci'], {'ci': at(1)}), ('never', 'ci never auto-merges'))
         table, _ = trust.judge([pr(6, 'tests', 23)], [(at(24), '6m')])
         self.assertEqual(trust.auto_merge('tests', table['tests'], on)[0], 'off')  # a revert
