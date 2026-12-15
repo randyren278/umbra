@@ -91,6 +91,11 @@ class CompileCase(base.UmbraCase):
     def programs_file(self):
         return Path(base.LOCKS) / f'programs-{self.profile}.json'
 
+    def quick_replay(self):
+        """The daemon this test starts runs a replayed step's 10 s look for its target at a fifth (UMBRA_TIME_SCALE)."""
+        os.environ['UMBRA_TIME_SCALE'] = '0.2'
+        self.addCleanup(os.environ.pop, 'UMBRA_TIME_SCALE')
+
 
 class CaptureTests(CompileCase):
     def setUp(self):
@@ -226,6 +231,7 @@ class RunTests(CompileCase):
     def test_guard_stops_the_run(self):
         """A step answered differently than at capture (the order lookup now 404s) stops the run there:
         no write after it is sent."""
+        self.quick_replay()
         self.shop.get('/__reset', 'POST')
         self.record('e1')
         self.shop.get('/__reset', 'POST')
@@ -334,6 +340,7 @@ class HealTests(CompileCase):
 
     def test_a_failed_replay_reports_both_failures(self):
         """Wrong params, not a redeploy: the lookup 404s, and the replay fails too. No write is sent."""
+        self.quick_replay()
         self.record('e1')
         self.umbra('stop')
         self.shop.get('/__reset', 'POST')

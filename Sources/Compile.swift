@@ -352,7 +352,7 @@ func withParams(_ value: Any, _ params: [String: Any]) -> Any {
 func replaySteps(_ engine: Engine, _ tab: Tab, _ steps: [[String: Any]], _ params: [String: Any],
                  _ done: @escaping (UmbraError?) -> Void) {
     guard let step = steps.first else { return done(nil) }
-    var values: [String: Any] = ["tab": tab.name]
+    var values: [String: Any] = ["tab": tab.name, "_wait": 10 * timeScale]
     for (key, value) in step["args"] as? [String: Any] ?? [:] { values[key] = withParams(value, params) }
     engine.runtime.run(command: step["command"] as? String ?? "", args: values) { result in
         if case .failure(let error) = result { return done(error) }

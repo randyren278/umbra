@@ -373,9 +373,11 @@ func label(_ info: [String: Any]) -> String {
     "\(info["desc"] as? String ?? "element") (\(info["ref"] as? String ?? "?"))"
 }
 
+/// How long a command looks for its target (`act`) and runs in all. `_wait` is a caller's own look, such
+/// as a replayed step's, in place of the 10 s default; `timeout` sets both.
 func deadlines(_ args: Args) -> (act: Date, total: Date) {
     let now = Date(), given = args.number("timeout").flatMap { $0.isFinite ? max(0, $0) : nil }
-    return (now + (given ?? 10), now + (given ?? 30) - 0.3)
+    return (now + (given ?? args.number("_wait") ?? 10), now + (given ?? 30) - 0.3)
 }
 
 /// The page, tabs, dialogs and downloads before an action, to tell what it changed. `info` is what
