@@ -29,7 +29,7 @@
   },
   "accounts": {
     "commands": ["sign-in", "sign-out", "cookies", "handoff", "keep-signed-in"],
-    "tests": ["test_umbra", "test_login_page", "test_keepalive", "test_signed_out", "test_welcome", "test_request_identity"]
+    "tests": ["test_umbra", "test_login_page", "test_add_account", "test_keepalive", "test_signed_out", "test_welcome", "test_request_identity"]
   },
   "daemon runtime": {
     "commands": ["status", "stop", "runtime", "tasks", "cancel", "lease", "capabilities", "http", "resources", "processes"],
