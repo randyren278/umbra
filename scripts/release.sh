@@ -30,7 +30,8 @@ elif [[ $state != active ]]; then
 fi
 
 [[ $(git symbolic-ref --short HEAD) == main ]] || fail "not on main"
-[[ -z $(git status --porcelain) ]] || fail "the working tree has changes; commit or stash them first"
+# Tracked files only: the release commits Info.plist alone, so untracked notes (an agent's .claude/) never reach it.
+[[ -z $(git status --porcelain --untracked-files=no) ]] || fail "the working tree has changes; commit or stash them first"
 git fetch --quiet origin main
 [[ $(git rev-parse HEAD) == $(git rev-parse origin/main) ]] || fail "main is not the same as origin/main; pull or push first"
 git rev-parse -q --verify refs/tags/v$version >/dev/null && fail "tag v$version already exists"

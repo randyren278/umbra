@@ -77,6 +77,21 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertEqual(self.git('rev-parse', 'HEAD'), head)
         self.assertEqual(self.git('tag', '-l', 'v0.2.0'), '')
 
+    def test_untracked_files_neither_stop_a_release_nor_go_into_it(self):
+        # Agents keep local notes in .claude/ beside Randy's checkout; the release commits Info.plist only.
+        (self.root / '.claude/rung4').mkdir(parents=True)
+        (self.root / '.claude/rung4/REPORT.md').write_text('notes\n')
+        run = self.release('0.2.0')
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(self.git('diff-tree', '--no-commit-id', '--name-only', '-r', 'v0.2.0^{commit}').split(), ['Info.plist'])
+        self.assertNotIn('.claude', self.git('ls-tree', '-r', '--name-only', 'v0.2.0'))
+
+    def test_a_changed_tracked_file_still_stops_a_release(self):
+        (self.root / 'log').write_text('edited\n')
+        run = self.release('--dry-run', '0.2.0')
+        self.assertEqual(run.returncode, 1)
+        self.assertIn('the working tree has changes', run.stderr)
+
     def test_nothing_to_release_fails(self):
         self.release('0.2.0')
         run = self.release('0.3.0')
