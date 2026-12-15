@@ -20,6 +20,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -142,11 +143,17 @@ def gather(head, since):
     full = [r for r in api(f'repos/{REPO}/actions/workflows/mutate.yml/runs?branch=main&status=completed&per_page=50')['workflow_runs']
             if r['event'] != 'pull_request']
     mutation = full and {k: max(full, key=lambda r: r['created_at'])[k] for k in ('id', 'event', 'created_at', 'head_sha', 'conclusion')}
-    verify = module('verify')
-    features = json.loads((ROOT / 'tests/features.json').read_text())
-    feature_on = json.loads(git('show', f'{head}:.github/auto-merge.json')).get('feature')
+    switch = subprocess.run(['git', 'show', f'{head}:.github/auto-merge.json'], cwd=ROOT, capture_output=True, text=True)
+    feature_on = json.loads(switch.stdout).get('feature') if switch.returncode == 0 else None  # before #22 there was no switch
+    # The head's own tests/, not this checkout's: the gate judges the commit it names.
+    with tempfile.TemporaryDirectory() as tree:
+        archive = subprocess.run(['git', 'archive', head, 'tests'], cwd=ROOT, capture_output=True, check=True).stdout
+        subprocess.run(['tar', '-x', '-C', tree], input=archive, check=True)
+        mapped = Path(tree) / 'tests/features.json'
+        features = json.loads(mapped.read_text()) if mapped.exists() else {}
+        problems = module('verify').problems(Path(tree), features) if features else [f'{head[:7]} has no tests/features.json']
     return {'head': head, 'tag': tag, 'prs': prs, 'main_run': main_run, 'mutation': mutation or None, 'feature_on': feature_on,
-            'features': {'count': len(features), 'problems': verify.problems(ROOT, features), 'tree': git('rev-parse', 'HEAD^{tree}')}}
+            'features': {'count': len(features), 'problems': problems, 'tree': git('rev-parse', f'{head}^{{tree}}')}}
 
 
 def main():
