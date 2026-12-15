@@ -46,7 +46,7 @@ class RollbackTests(unittest.TestCase):
     def setUp(self):
         self.profile = base.new_profile()
         self.tmp = Path(base.tempfile.mkdtemp(dir=base.TMP))
-        self.app = self.tmp / 'Applications/Umbra.app'
+        self.app = self.tmp / 'scratch/Umbra.app'  # a copy, never the installed app
         shutil.copytree(BUILD, self.app, symlinks=True)
         self.state = self.tmp / 'updates.json'
         self.env = {'UMBRA_UPDATES': self.srv.url('/releases/latest'), 'UMBRA_UPDATES_STATE': str(self.state)}
