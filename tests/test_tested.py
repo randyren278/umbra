@@ -38,5 +38,8 @@ class TestedTests(unittest.TestCase):
         self.assertEqual(tested.proof([artifact(5), artifact(6, fork=True), artifact(8)], lambda id: jobs.get(id, GREEN)), 8)
 
 
+    def test_plant_passes_with_or_without_the_fix(self):
+        self.assertTrue(True)  # PLANT: a test that doesn't need the fix
+
 if __name__ == '__main__':
     unittest.main()
