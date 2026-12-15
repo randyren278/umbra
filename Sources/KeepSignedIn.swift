@@ -127,6 +127,15 @@ func keep(_ names: [String], _ on: Bool, file: URL) -> Result<[Site], UmbraError
     }
 }
 
+/// Now, for what keep-signed-in remembers. Under UMBRA_CHECK=1 a test sets it with UMBRA_CLOCK, a file holding
+/// the time, which moves only when the test moves it: a session's age is what the test says, however slow the machine.
+func keepNow() -> Double {
+    guard environment["UMBRA_CHECK"] == "1", let path = environment["UMBRA_CLOCK"],
+          let text = try? String(contentsOfFile: path, encoding: .utf8), let now = Double(text.trimmingCharacters(in: .whitespacesAndNewlines))
+    else { return Date().timeIntervalSince1970 }
+    return now
+}
+
 /// A request to the site, so it counts you as active, that also says whether you're still signed
 /// in: the probe, or the login page loaded for a site with neither probe nor cookie. A site with only
 /// a cookie is visited at its root, then its cookie decides. `reached` says the site answered at all.
@@ -146,7 +155,7 @@ func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
     siteTurns.run(site.name, timeout: 150) { turn in
         var memory = Sessions.load()[site.name] ?? Memory()
         let strategy = site.keepAlive?.rawValue ?? memory.strategy ?? "ping"
-        var seen = Date().timeIntervalSince1970  // when the site answered, not after a recovery's page loads
+        var seen = keepNow()  // when the site answered, not after a recovery's page loads
         let end = { (result: Signed) in
             // A turn that timed out is another run's now, and so is the site's memory.
             if turn.held { Sessions.save(site.name, memory) }
@@ -171,7 +180,7 @@ func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
             }
         }
         let recover = { (result: Signed, reached: Bool) in
-            seen = Date().timeIntervalSince1970
+            seen = keepNow()
             guard result == .no, memory.state == "signedIn" else { return finish(result, reached, nil) }
             let steps = [(site.appPage.flatMap { site.checkedByRequest ? $0 : nil }, "render"), (site.checkedByRequest ? URL(string: site.login) : nil, "sso")]
                 .compactMap { url, how in url.map { ($0, how) } }
@@ -206,7 +215,7 @@ func visitAll(_ chosen: [Site], scheduled: Bool = false, reply: @escaping Reply)
     let group = DispatchGroup()
     for site in chosen {
         let memory = memories[site.name] ?? Memory()
-        if scheduled, !Sessions.due(memory, at: Date().timeIntervalSince1970) {
+        if scheduled, !Sessions.due(memory, at: keepNow()) {
             skipped.insert(site.name)
             found[site.name] = memory.state == "signedIn" ? .yes : memory.state == "signedOut" ? .no : .unknown
             continue

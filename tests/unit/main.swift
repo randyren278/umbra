@@ -588,6 +588,56 @@ func doctorRedacts() {
     }
 }
 
+/// keep-signed-in's timing over random session lengths and check schedules, in the time it says: the idle
+/// limit it learns brackets the site's, a fixed lifetime is learned and reminded of once while the session
+/// still lives, and a scheduled run is due only after its interval.
+func keepSignedInTiming() {
+    func seen(_ m: inout Memory, _ result: Signed, _ strategy: String, _ now: Double) -> Event? {
+        Sessions.record(&m, result, contact: true, strategy: strategy, recoveredBy: nil, override: nil, at: now)
+    }
+    for _ in 0..<300 {
+        let limit = Double(5 + r.int(7200)), step = Double(1 + r.int(Int(limit))), past = limit + Double(1 + r.int(3600))
+        var m = Memory(), now = Double(1_800_000_000 + r.int(1_000_000))
+        _ = seen(&m, .yes, "ping", now)
+        for _ in 0...r.int(5) { now += step; _ = seen(&m, .yes, "ping", now) }
+        now += past
+        let event = seen(&m, .no, "ping", now)
+        let idle = m.idle
+        check(event == .lapse && idle.map { $0.over <= limit && limit < $0.upTo } == true,
+              "the learned idle limit brackets the site's", "limit \(limit) step \(step) past \(past): \(String(describing: idle))")
+        check(m.strategy == "render", "a ping that didn't keep it moves to render", "\(String(describing: m.strategy))")
+
+        let life = Double(80 + r.int(86400)), every = Double(1 + r.int(Int(life / 8)))
+        var f = Memory(), t = Double(1_800_000_000 + r.int(1_000_000)), reminded: [Double] = []
+        for session in 0..<3 {
+            let strategy = f.strategy ?? "ping", born = t
+            _ = seen(&f, .yes, strategy, t)
+            while t - born < life {
+                t += every
+                let alive = t - born < life
+                if seen(&f, alive ? .yes : .no, strategy, t) == .remind { reminded.append(t - born) }
+            }
+            if session == 1 {
+                check(f.lifetime.map { $0 >= life && $0 < life + every } == true, "a fixed lifetime is learned within one check of it",
+                      "life \(life) every \(every): \(String(describing: f.lifetime))")
+                check(f.strategy == "remind", "a render that didn't move the expiry moves to remind", "\(String(describing: f.strategy))")
+            }
+            t += every
+        }
+        check(reminded.count == 1 && reminded.allSatisfy { $0 < life }, "remind is told once, before the session ends",
+              "life \(life) every \(every): reminded at \(reminded)")
+
+        var due = Memory()
+        due.state = r.pick(["signedIn", "signedOut"])
+        due.fatal = Double(1 + r.int(20000)); due.survived = 0
+        let last = Double(1_800_000_000), wait = Double(r.int(7200))
+        due.lastContact = last; due.checkedAt = last
+        let want = due.state == "signedOut" ? wait >= 3540 : due.interval <= 600 || wait >= due.interval - 60
+        check(Sessions.due(due, at: last + wait) == want, "a scheduled run is due only after its interval",
+              "\(due.state) interval \(due.interval) waited \(wait)")
+    }
+}
+
 let properties: [(String, () -> Void)] = [
     ("alias", aliasIdempotentAndInCharset), ("learned/resolve", learnedResolveRoundTrip), ("resolve", resolveStaysOnRoute),
     ("query parameters", queryParametersAreDistinct), ("recordKeys", recordKeysDistinct), ("inferShape", inferShapeProperties),
@@ -595,6 +645,7 @@ let properties: [(String, () -> Void)] = [
     ("login page names", loginPageNames), ("site fields", siteFieldsHelped), ("updates", updatesKeepEveryChange),
     ("login page decisions", loginPageDecisions),
     ("login links", loginLinksClean), ("doctor", doctorFindings), ("doctor redacts", doctorRedacts),
+    ("keep-signed-in timing", keepSignedInTiming),
 ]
 
 loadRegistry()
