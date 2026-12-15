@@ -52,6 +52,18 @@ class TrustTests(unittest.TestCase):
         self.assertEqual(verdicts[2], ([], True))
         self.assertEqual((table['tests']['clean'], table['tests']['streak']), (1, 1))
 
+    def test_randys_word_settles_the_unknown_human_check(self):
+        _, verdicts = trust.judge([pr(11, 'tests', 20, commits=((OLD, 1),)), pr(12, 'tests', 21, commits=((OLD, 1),))], [])
+        self.assertEqual((verdicts[11], verdicts[12]), (([], False), ([], True)))
+
+    def test_the_first_finished_run_on_the_branchs_commits_decides_first_run_green(self):
+        def run(sha, conclusion, day):
+            return {'head_sha': sha, 'conclusion': conclusion, 'created_at': at(day)}
+        runs = [run('b', 'success', 3), run('a', 'cancelled', 1), run('a', 'failure', 2), run('other', 'success', 1)]
+        self.assertIs(trust.first_run_green(runs, {'a', 'b'}), False)
+        self.assertIs(trust.first_run_green(runs[:2], {'a', 'b'}), True)
+        self.assertIsNone(trust.first_run_green([run('a', None, 1), run('a', 'cancelled', 2)], {'a'}))
+
     def test_the_streak_is_the_clean_merges_since_the_class_last_failed(self):
         for seed in range(300):
             rand = random.Random(seed)

@@ -9,7 +9,12 @@ A pull request counts under its one `class:` label. Its merge is first-try clean
 labeled `sent-back`, nothing on main reverts it (git revert and GitHub's Revert button both write
 "This reverts commit SHA"), and no human committed to its branch. Every commit here has the same author,
 so an agent's commit says so with a trailer, `Agent: NAME`; a commit without one is a human's. Commits
-made before TRAILERS carry none: they leave that check unknown (marked ?), and the merge counts as clean.
+made before TRAILERS carry none: they leave that check unknown (marked ?), and the merge counts as clean,
+unless Randy said no human committed (NO_HUMAN).
+
+First run green is a separate column, not part of clean: whether the CI workflow's first run on one of
+the pull request's commits passed (a run cancelled by a newer push is skipped). A red run the agent fixed
+itself still leaves the merge clean.
 
 Fail rate: merges not clean / merges. Streak: clean merges since the class last failed, by a merge that
 was not clean (when it merged), a send-back (when labeled) or a revert (when it landed).
@@ -19,11 +24,13 @@ import json
 import re
 import subprocess
 import sys
+import urllib.parse
 
 REPO = 'randyren278/umbra'
 CLASSES = ('tests', 'lint', 'bugfix', 'feature', 'ci')
 TRAILERS = '2026-12-15T02:00:00Z'
 AGENT = re.compile(r'^Agent: \S', re.M)
+NO_HUMAN = {11, 15}  # Randy, 2026-12-15: he made no commits on these
 
 
 def verdict(pr, reverted):
@@ -36,7 +43,13 @@ def verdict(pr, reverted):
     humans = [c['sha'][:7] for c in pr['commits'] if c['at'] >= TRAILERS and not AGENT.search(c['message'])]
     if humans:
         why.append('human commit ' + ', '.join(humans))
-    return why, any(c['at'] < TRAILERS for c in pr['commits'])
+    return why, pr['number'] not in NO_HUMAN and any(c['at'] < TRAILERS for c in pr['commits'])
+
+
+def first_run_green(runs, shas):
+    """Whether the first CI run on one of these commits passed; None when no run finished."""
+    done = sorted((r for r in runs if r['head_sha'] in shas and r['conclusion'] not in (None, 'cancelled')), key=lambda r: r['created_at'])
+    return done[0]['conclusion'] == 'success' if done else None
 
 
 def judge(prs, reverts):
@@ -89,8 +102,11 @@ def classed_prs():
         if not pr['merged_at'] and not sent:
             continue
         commits = [c for page in api(f'repos/{REPO}/pulls/{pr["number"]}/commits?per_page=100') for c in page]
+        branch = urllib.parse.quote(pr['head']['ref'])
+        runs = [r for page in api(f'repos/{REPO}/actions/workflows/ci.yml/runs?event=pull_request&branch={branch}&per_page=100') for r in page['workflow_runs']]
         prs.append({'number': pr['number'], 'cls': classes[0], 'merged_at': pr['merged_at'], 'sent_back_at': min(sent, default=None),
                     'shas': {pr['merge_commit_sha']} - {None} | {c['sha'] for c in commits},
+                    'first_run_green': first_run_green(runs, {c['sha'] for c in commits}),
                     'commits': [{'sha': c['sha'], 'at': c['commit']['committer']['date'], 'message': c['commit']['message']} for c in commits]})
     return prs, bad
 
@@ -112,7 +128,8 @@ def main():
     table, verdicts = judge(prs, main_reverts())
     for pr in sorted(prs, key=lambda p: p['merged_at'] or p['sent_back_at']):
         why, unknown = verdicts.get(pr['number'], (['sent back, not merged'], False))
-        print(f'#{pr["number"]:<4} class:{pr["cls"]:8} {(pr["merged_at"] or "")[:10]:10}  '
+        first = {True: 'yes', False: 'no', None: '-'}[pr['first_run_green']]
+        print(f'#{pr["number"]:<4} class:{pr["cls"]:8} {(pr["merged_at"] or "")[:10]:10}  first run green {first:3}  '
               f'{"; ".join(why) or "clean"}{" (human commits ?)" if unknown else ""}')
     print(f'\n{"class":14} {"merged":>6} {"clean":>6} {"fail rate":>9} {"streak":>6}  last failure')
     for c in CLASSES:
