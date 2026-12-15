@@ -49,7 +49,11 @@ private final class Inspector {
         listener.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
             if case .ready = state, self.started.win() {
-                let url = "http://127.0.0.1:\(self.listener.port!.rawValue)/#\(self.token)"
+                guard let port = self.listener.port else {
+                    reply(.failure(UmbraError(1, "cannot start local inspector")))
+                    return
+                }
+                let url = "http://127.0.0.1:\(port.rawValue)/#\(self.token)"
                 reply(.success(["url": url, "text": url, "capture": "on demand", "loopback": true]))
             } else if case .failed = state, !self.started.won { reply(.failure(UmbraError(1, "cannot start local inspector"))) }
         }

@@ -7,7 +7,6 @@ Database.swift	NeverForceUnwrap	30
 Events.swift	NeverForceUnwrap	5
 Forms.swift	NeverForceUnwrap	8
 Home.swift	NeverForceUnwrap	4
-Inspector.swift	NeverForceUnwrap	1
 Interact.swift	NeverForceUnwrap	2
 LoginPage.swift	NeverForceUnwrap	1
 Logo.swift	NeverForceUnwrap	1
