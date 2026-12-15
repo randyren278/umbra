@@ -14,11 +14,17 @@ land = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(land)
 
 
-def table(**streaks):
-    rows = {c: {'streak': 0, 'reset': None} for c in land.trust.CLASSES}
-    for cls, streak in streaks.items():
-        rows[cls] = {'streak': streak, 'reset': None} if isinstance(streak, int) else {'streak': streak[0], 'reset': streak[1]}
-    return rows
+ON = {c: '2026-12-15T07:00:00Z' for c in ('tests', 'lint', 'bugfix', 'feature')}
+
+
+def table(**failures):
+    """Each class's row; a class named here failed at that time."""
+    return {c: {'streak': 0, 'reset': None, 'failures': [(failures[c], f'#20 sent back {failures[c][:10]}')] if c in failures else []}
+            for c in land.trust.CLASSES}
+
+
+def change(*files, **parts):
+    return {'files': {f: 'modified' for f in files}, 'patches': {}, 'jobs': {}, 'base': {}, 'head': {}, 'comments': [], **parts}
 
 
 TESTS = {'agent', 'class:tests'}
@@ -27,51 +33,47 @@ TESTS = {'agent', 'class:tests'}
 class DecideTests(unittest.TestCase):
     def test_a_pull_request_without_agent_and_one_class_is_refused(self):
         for labels in (set(), {'class:tests'}, {'agent'}, {'agent', 'class:tests', 'class:ci'}, {'agent', 'class:docs'}):
-            self.assertIn('exactly one class', land.decide(labels, ['tests/test_x.py'], table()), labels)
+            self.assertIn('exactly one class', land.decide(labels, change('tests/test_x.py'), table(), ON), labels)
 
-    def test_class_tests_touching_sources_or_github_needs_randy_at_any_streak(self):
-        for files in (['tests/a.py', 'Sources/Gate.swift'], ['.github/workflows/ci.yml'], ['tests/a.py', 'Sources/Old.swift']):
-            self.assertIn('Randy reviews that', land.decide(TESTS, files, table(tests=50)), files)
+    def test_a_pull_request_that_meets_its_contract_lands_while_its_class_is_on(self):
+        self.assertIsNone(land.decide(TESTS, change('tests/test_a.py', 'tests/unit/main.swift'), table(), ON))
 
-    def test_under_its_threshold_class_tests_lands_only_inside_tests(self):
-        self.assertIsNone(land.decide(TESTS, ['tests/test_a.py', 'tests/unit/main.swift'], table(tests=3)))
-        self.assertIn('only inside tests/; this changes scripts/x.py', land.decide(TESTS, ['tests/a.py', 'scripts/x.py'], table(tests=4)))
-        self.assertIsNone(land.decide(TESTS, ['tests/a.py', 'scripts/x.py'], table(tests=5)))
+    def test_the_label_must_match_the_diff(self):
+        self.assertIn('outside tests/', land.decide(TESTS, change('tests/a.py', 'scripts/x.py'), table(), ON))
+        for files in (('tests/a.py', 'Sources/Gate.swift'), ('.github/workflows/ci.yml',), ('tests/a.py', 'scripts/land.py')):
+            self.assertIn('Randy reviews that', land.decide(TESTS, change(*files), table(), ON), files)
 
-    def test_a_failure_turns_auto_merge_off_until_the_threshold_is_earned_again(self):
-        failed = table(tests=(2, '#20 sent back 2026-12-20'))
-        self.assertIn('streak of 2, under its 5', land.decide(TESTS, ['tests/a.py'], failed))
+    def test_a_failure_since_randy_turned_the_class_on_turns_it_off(self):
+        off = land.decide(TESTS, change('tests/a.py'), table(tests='2026-12-15T09:00:00Z'), ON)
+        self.assertIn('auto-merge is off since #20 sent back 2026-12-15', off)
+        self.assertIsNone(land.decide(TESTS, change('tests/a.py'), table(tests='2026-12-14T09:00:00Z'), ON))
+        self.assertIn('never turned on', land.decide(TESTS, change('tests/a.py'), table(), {}))
 
-    def test_other_classes_land_at_their_threshold_and_ci_never(self):
-        for cls, need in (('lint', 5), ('bugfix', 10), ('feature', 20)):
-            labels = {'agent', f'class:{cls}'}
-            self.assertIn(f'under its {need}', land.decide(labels, ['Sources/a.swift'], table(**{cls: need - 1})))
-            self.assertIsNone(land.decide(labels, ['Sources/a.swift'], table(**{cls: need})))
-        self.assertEqual(land.decide({'agent', 'class:ci'}, ['scripts/a.py'], table(ci=1000)), 'class:ci never auto-merges')
+    def test_class_ci_never_lands(self):
+        self.assertEqual(land.decide({'agent', 'class:ci'}, change('scripts/a.py'), table(), ON), 'class:ci never lands without Randy')
 
 
 class LandTests(unittest.TestCase):
     def test_it_judges_the_head_it_merges_and_merges_only_that_head(self):
-        # GitHub's file list for a pull request lags a push: it still names the old Sources/ change here.
-        calls, pr = [], {'labels': [{'name': n} for n in TESTS], 'state': 'OPEN', 'isDraft': False,
-                         'headRefOid': 'abc123', 'baseRefName': 'main'}
-        answers = {'repos/randyren278/umbra/pulls/18/files?per_page=100': [[{'filename': 'Sources/Logo.swift'}]],
-                   'repos/randyren278/umbra/compare/main...abc123?per_page=100': [{'files': [{'filename': 'tests/test_x.py'}]}]}
+        calls, judged, pr = [], [], {'labels': [{'name': n} for n in TESTS], 'state': 'OPEN', 'isDraft': False,
+                                     'headRefOid': 'abc123', 'baseRefName': 'main'}
 
         def fake_gh(*args, check=True):
             calls.append(args)
-            out = json.dumps(pr) if args[:2] == ('pr', 'view') else json.dumps(answers.get(args[-1], [])) if args[0] == 'api' else ''
-            return land.subprocess.CompletedProcess(args, 0, out, '')
+            return land.subprocess.CompletedProcess(args, 0, json.dumps(pr) if args[:2] == ('pr', 'view') else '', '')
 
         def late(*a, **k):
             raise land.Deadline('planted')
-        saved = land.gh, land.wait, land.trust.classed_prs, land.trust.judge, land.trust.main_reverts
+        saved = land.gh, land.wait, land.contracts.gather, land.trust.classed_prs, land.trust.judge, land.trust.main_reverts, land.trust.turned_on
         land.gh, land.wait = fake_gh, late
-        land.trust.classed_prs, land.trust.judge, land.trust.main_reverts = lambda: ([], None), lambda *a: (table(tests=3), None), lambda: []
+        land.contracts.gather = lambda base, head: judged.append((base, head)) or change('tests/test_x.py')
+        land.trust.classed_prs, land.trust.judge, land.trust.main_reverts = lambda: ([], None), lambda *a: (table(), None), lambda: []
+        land.trust.turned_on = lambda: ON
         try:
             self.assertEqual(land.land(18, 1), 2)
         finally:
-            land.gh, land.wait, land.trust.classed_prs, land.trust.judge, land.trust.main_reverts = saved
+            land.gh, land.wait, land.contracts.gather, land.trust.classed_prs, land.trust.judge, land.trust.main_reverts, land.trust.turned_on = saved
+        self.assertEqual(judged, [('main', 'abc123')])
         merges = [c for c in calls if c[:2] == ('pr', 'merge') and '--disable-auto' not in c]
         self.assertTrue(merges, calls)
         self.assertTrue(all(c[c.index('--match-head-commit') + 1] == 'abc123' for c in merges if '--match-head-commit' in c), merges)

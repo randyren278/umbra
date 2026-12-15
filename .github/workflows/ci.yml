@@ -118,6 +118,39 @@ jobs:
           pgrep -fl 'Umbra.app/Contents/MacOS/umbra serve' || echo 'no daemons running'
           pkill -f 'Umbra.app/Contents/MacOS/umbra serve' || true
 
+  # The part of a pull request's class contract that needs a build (scripts/contracts.py): for class:bugfix,
+  # its new or changed tests fail with the fix undone and pass with it (scripts/fails_without_fix.py); for
+  # class:feature, scripts/verify.py runs the suites of each tests/features.json entry it adds or changes.
+  # land.py reads this job's result. A label added after the pull request opens reaches it on the next push.
+  contract:
+    needs: check
+    if: >-
+      github.event_name == 'pull_request' &&
+      (contains(github.event.pull_request.labels.*.name, 'class:bugfix') || contains(github.event.pull_request.labels.*.name, 'class:feature'))
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Select Xcode
+        run: scripts/xcode.sh >> "$GITHUB_ENV"
+
+      - run: python3 scripts/contracts.py ci "$BASE" $LABELS
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+          UMBRA_IDLE: 60
+
+      - name: Stop test daemons
+        if: always()
+        run: pkill -f 'Umbra.app/Contents/MacOS/umbra serve' || true
+
   # Time to green is a ratchet (scripts/ci_time.py): a run over the ceiling fails, and the ceiling
   # falls with the slowest of the last 20 green runs on main.
   time:
