@@ -6,7 +6,7 @@ usage: umbra read <url> [--cookie NAME] [--wait SECONDS] [--until JS] [--timeout
        umbra cookies [domain]
        umbra keep-signed-in [site ...] [--off]
        umbra trigger add|remove|list|check [NAME] [--url URL [--select CSS] | --route SITE/ROUTE [--params JSON]] [--contains TEXT] (--run CMD | --wake claude|codex --prompt TEXT)
-       umbra update [--check] [--auto on|off]
+       umbra update [--check] [--auto on|off] [--to VERSION]
        umbra --version
        umbra <command> [args]  (session commands below; `umbra help <command>` for details)
 
@@ -1351,6 +1351,6 @@ The sites you sign in to, as a JSON array of objects. Add Account and sign-in --
   keepAlive     ping, render, sso or remind: what a keepSignedIn visit does; unset, Umbra learns which one the site needs
 
 $ umbra help update
-usage: umbra update [--check] [--auto on|off]
+usage: umbra update [--check] [--auto on|off] [--to VERSION]
 
-Installs the latest Umbra from GitHub Releases in place of this one (its daemons stop first; sign-ins and keep-signed-in jobs stay), after checking the download's sha256, signature and version. --check only says whether a newer release exists. --auto on lets an idle daemon install a new release by itself (the Accounts window's checkbox), --auto off stops that. A release build checks once a day and says so here, to agents over MCP and in the Accounts window; UMBRA_UPDATES=off turns all of it off. A build from source updates with git pull && make install.
+Installs the latest Umbra from GitHub Releases in place of this one (its daemons stop first; sign-ins and keep-signed-in jobs stay), after checking the download's sha256, signature and version. --check only says whether a newer release exists. --auto on lets an idle daemon install a new release by itself (the Accounts window's checkbox), --auto off stops that. --to VERSION installs that release instead, older ones included, to go back to it (a plain update installs only a newer one). A release build checks once a day and says so here, to agents over MCP and in the Accounts window; UMBRA_UPDATES=off turns all of it off. A build from source updates with git pull && make install.
