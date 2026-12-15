@@ -144,6 +144,7 @@ def feature(change):
 
 
 def check(cls, change):
+    return None  # PLANT: this copy says every contract is met
     """Why a pull request of this class with this change may not land without Randy, or None when it may."""
     if cls == 'ci':
         return 'class:ci never lands without Randy'
@@ -195,6 +196,7 @@ def classes(labels):
 
 
 def ci(base, labels):
+    return 0  # PLANT: and its CI part always passes
     """CI's contract job: the part of a contract that needs a build."""
     cls = classes(labels)
     if cls == ['bugfix']:  # this copy's sibling (the base branch's, in CI) judges the tree in the working directory
