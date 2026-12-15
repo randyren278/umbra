@@ -131,12 +131,13 @@ func exploreCommands() -> [Command] {
             /// Learns the page a tab shows and queues its links; false when the walk must stop (replied).
             func examine(_ page: Tab, requested: URL?, done: @escaping (Bool) -> Void) {
                 landed(page, engine, args, { landing in
-                    var record: [String: Any] = ["url": requested?.absoluteString ?? start.absoluteString, "routes": [String]()]
+                    let asked = requested?.absoluteString ?? start.absoluteString
+                    var record: [String: Any] = ["url": asked, "routes": [String]()]
                     if let status = page.status { record["status"] = status }
                     if case .failure(let error) = landing {
                         guard error.code == 3 else { record["error"] = error.message; pages.append(record); return done(true) }
                         record["signInWall"] = true; pages.append(record)
-                        finish(.failure(UmbraError(3, "\(error.message); explore stopped at \(record["url"]!), keeping what it learned",
+                        finish(.failure(UmbraError(3, "\(error.message); explore stopped at \(asked), keeping what it learned",
                                                    details: error.details.merging(summary("signed out")) { _, new in new })))
                         return done(false)
                     }
@@ -146,11 +147,11 @@ func exploreCommands() -> [Command] {
                     seen.insert(here.absoluteString)
                     record["pattern"] = pattern(here)
                     patterns.insert(pattern(here))
-                    let moved = requested.map { $0.host != here.host || $0.path != here.path } ?? false
                     let away = here.host != start.host || here.port != start.port
-                    if moved && (info["signInWall"] as? Bool == true || away && LoginPage.isShared(here.host ?? "")) {
+                    if let requested, requested.host != here.host || requested.path != here.path,
+                        info["signInWall"] as? Bool == true || away && LoginPage.isShared(here.host ?? "") {
                         record["signInWall"] = true; pages.append(record)
-                        finish(.failure(UmbraError(3, "\(requested!.absoluteString) went to a sign-in page (\(here.absoluteString)): sign in to \(start.host ?? site), then explore again; what was learned is kept",
+                        finish(.failure(UmbraError(3, "\(requested.absoluteString) went to a sign-in page (\(here.absoluteString)): sign in to \(start.host ?? site), then explore again; what was learned is kept",
                                                    details: summary("signed out"))))
                         return done(false)
                     }
