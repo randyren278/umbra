@@ -188,7 +188,7 @@ func runMCP() -> Never {
         }
         let message = parsed as? [String: Any] ?? [:]
         let id = message["id"]
-        let echo: Any = validID(id) ? id! : NSNull()
+        let echo: Any = if let id, validID(id) { id } else { NSNull() }
         guard message["jsonrpc"] as? String == "2.0", id == nil || validID(id), let method = message["method"] as? String else {
             // A response to a request this server never sends is ignored, like a notification.
             if message["method"] == nil, message["result"] != nil || message["error"] != nil { continue }
