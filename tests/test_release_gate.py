@@ -13,9 +13,11 @@ spec.loader.exec_module(gate)
 
 CLEAN = {
     'head': '8278251d359bb01e00bef84c5a1eb6d9516b65b3', 'tag': 'v0.7.1',
-    'prs': [{'number': 3, 'title': 'Doctor replaces the plugin', 'labels': ['agent', 'class:feature'], 'comments': ['[coach audit] approved']},
-            {'number': 21, 'title': 'A refused pop-up is reported', 'labels': ['agent', 'class:bugfix'], 'comments': []},
-            {'number': 44, 'title': 'MCP: no force unwrap', 'labels': ['agent', 'class:lint'], 'comments': []}],
+    'prs': [{'number': 3, 'title': 'Doctor replaces the plugin', 'labels': ['agent', 'class:feature'], 'merged_at': '2026-12-20T10:00:00Z',
+             'comments': ['[coach audit] approved']},
+            {'number': 21, 'title': 'A refused pop-up is reported', 'labels': ['agent', 'class:bugfix'], 'merged_at': '2026-12-20T11:00:00Z', 'comments': []},
+            {'number': 44, 'title': 'MCP: no force unwrap', 'labels': ['agent', 'class:lint'], 'merged_at': '2026-12-20T12:00:00Z', 'comments': []}],
+    'feature_on': '2026-12-19T00:00:00Z',
     'main_run': {'id': 1, 'conclusion': 'success', 'jobs': {'check': 'success', 'test (0/2)': 'success', 'test (1/2)': 'success', 'package': 'skipped'}},
     'mutation': {'id': 2, 'event': 'schedule', 'created_at': '2026-12-15T01:37:59Z', 'head_sha': '7904b13', 'conclusion': 'success'},
     'features': {'count': 21, 'problems': [], 'tree': 't'},
@@ -57,6 +59,16 @@ class ReleaseGateTests(unittest.TestCase):
     def test_a_feature_the_coach_sent_back_fails_even_once_approved(self):
         facts = copy.deepcopy(CLEAN)
         facts['prs'][0]['comments'].append('[coach audit] sent back: the golden diff renames a field')
+        self.assertEqual(failing(facts), ['audits'])
+
+    def test_only_features_merged_since_feature_auto_merge_went_on_owe_a_verdict(self):
+        # Before then (or while it is off) Randy's click merged them.
+        for on in (None, '2026-12-21T00:00:00Z'):
+            facts = copy.deepcopy(CLEAN)
+            facts['prs'][0]['comments'].clear()
+            facts['feature_on'] = on
+            self.assertEqual(failing(facts), [], on)
+        facts['feature_on'] = '2026-12-20T10:00:00Z'  # merged the second it went on
         self.assertEqual(failing(facts), ['audits'])
 
     def test_a_feature_makes_a_minor_version_and_anything_else_a_patch(self):

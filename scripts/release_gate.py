@@ -7,7 +7,8 @@
 
   features  scripts/verify.py's map holds, and CI's run of the head passed every test share, so every feature's suites.
   mutation  the newest full mutation gate run on main (scheduled or dispatched, not a pull request's) is green.
-  audits    every class:feature pull request since the tag has a "[coach audit] approved" comment and none sending it back.
+  audits    every class:feature pull request merged since the tag and since feature's auto-merge went on (.github/auto-merge.json)
+            has a "[coach audit] approved" comment and none sending it back. Before that, Randy's click merged them.
   main      CI's newest push run of the head is green.
   version   the next version: minor when a class:feature pull request merged since the tag, else patch.
   notes     every pull request since the tag has exactly one class: label; the notes list them by class.
@@ -56,14 +57,19 @@ def judge(facts):
     else:
         found.append((mutation['conclusion'] == 'success', 'mutation',
                       f'run {mutation["id"]} ({mutation["event"]}, {mutation["created_at"]}, {mutation["head_sha"][:7]}): {mutation["conclusion"]}'))
+    on = facts['feature_on']
+    features = [p for p in facts['prs'] if classes(p['labels']) == ['feature']]
+    owed = [p for p in features if on and p['merged_at'] >= on]
     unaudited = []
-    for pr in (p for p in facts['prs'] if classes(p['labels']) == ['feature']):
+    for pr in owed:
         if any(SENT_BACK in c for c in pr['comments']):
             unaudited.append(f'#{pr["number"]} was sent back by the coach')
         elif not any(APPROVED in c for c in pr['comments']):
             unaudited.append(f'#{pr["number"]} has no "{APPROVED}" comment')
-    audited = sum(classes(p['labels']) == ['feature'] for p in facts['prs']) - len(unaudited)
-    found.append((not unaudited, 'audits', '; '.join(unaudited) if unaudited else f'{audited} class:feature pull requests, each approved'))
+    clicked = ', '.join(f'#{p["number"]}' for p in features if p not in owed)
+    found.append((not unaudited, 'audits', '; '.join(unaudited) if unaudited else
+                  f'{len(owed)} class:feature pull requests merged since feature auto-merge went on ({on or "never"}), each approved'
+                  + (f'; Randy\'s click merged {clicked}' if clicked else '')))
     if not run:
         found.append((False, 'main', f'CI has no push run of {head}'))
     else:
@@ -105,7 +111,8 @@ def gather(head, since):
     prs = []
     for number in [int(m.group(1)) for s in merged if (m := re.match(r'Merge pull request #(\d+)', s))]:
         pr = api(f'repos/{REPO}/pulls/{number}')
-        entry = {'number': number, 'title': pr['title'], 'labels': [label['name'] for label in pr['labels']], 'comments': []}
+        entry = {'number': number, 'title': pr['title'], 'labels': [label['name'] for label in pr['labels']], 'merged_at': pr['merged_at'],
+                 'comments': []}
         if classes(entry['labels']) == ['feature']:
             entry['comments'] = [c['body'] for c in api(f'repos/{REPO}/issues/{number}/comments?per_page=100')]
             entry['comments'] += [c['body'] for c in api(f'repos/{REPO}/commits/{pr["head"]["sha"]}/comments?per_page=100')]
@@ -122,7 +129,8 @@ def gather(head, since):
     verify = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(verify)
     features = json.loads((ROOT / 'tests/features.json').read_text())
-    return {'head': head, 'tag': tag, 'prs': prs, 'main_run': main_run, 'mutation': mutation or None,
+    feature_on = json.loads(git('show', f'{head}:.github/auto-merge.json')).get('feature')
+    return {'head': head, 'tag': tag, 'prs': prs, 'main_run': main_run, 'mutation': mutation or None, 'feature_on': feature_on,
             'features': {'count': len(features), 'problems': verify.problems(ROOT, features), 'tree': git('rev-parse', 'HEAD^{tree}')}}
 
 
