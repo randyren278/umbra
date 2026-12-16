@@ -64,13 +64,38 @@ jobs:
       - run: make check
         if: steps.tested.outputs.green != 'true'
 
+  # The app, built once for the four test shares below instead of four times (1.7 minutes each). The
+  # artifact is a tar because upload-artifact's zip drops the executable bit; it needs no compression
+  # worth the time (a 5.5 MB app) and lives one day, for the shares of this run only.
+  build:
+    needs: check
+    if: needs.check.outputs.green != 'true'
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Select Xcode
+        run: scripts/xcode.sh >> "$GITHUB_ENV"
+
+      - run: make build
+
+      - run: tar -cf app.tar build/Umbra.app build/umbra-arm64 build/.signed
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app
+          path: app.tar
+          retention-days: 1
+          if-no-files-found: error
+
   test:
     # The tests load real pages in WebKit, which needs a logged-in GUI session even off screen.
     # GitHub's hosted macOS runners have one (the runner user is logged in to Aqua); a self-hosted
     # runner started as a launch daemon or over plain SSH does not, and its WebKit runs fail.
     # Four runners each take a share of the tests (tests/run.sh, UMBRA_SHARD): one runner took 22 minutes.
     name: test (${{ matrix.share }}/4)
-    needs: check
+    needs: [check, build]
     if: needs.check.outputs.green != 'true'
     runs-on: xcode-27
     timeout-minutes: 30
@@ -88,7 +113,17 @@ jobs:
       - name: Select Xcode
         run: scripts/xcode.sh >> "$GITHUB_ENV"
 
-      - run: make build
+      - uses: actions/download-artifact@v8
+        with:
+          name: app
+
+      # The checkout is newer than the unpacked build, so make would compile it again: stamp the build
+      # newer than every source, and fail if make still wants to rebuild (a stale app must never be tested).
+      - name: Unpack the app
+        run: |
+          tar -xf app.tar
+          find build -exec touch -t 203012312359 {} +
+          make -q build || { echo '::error::the downloaded build is out of date'; exit 1; }
 
       # Daemons the tests start exit after 60 idle seconds instead of 15 minutes. Nobody works at
       # this Mac, so the sign-in and handoff windows show for real (UMBRA_TEST_GUI=1). A failing
