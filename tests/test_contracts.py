@@ -25,8 +25,11 @@ LINT_HEAD = '# header\nAPI.swift\tcold-cookie-read\tstore.getAllCookies { found 
 FIX = '@@ -40,3 +40,3 @@ func go() {\n     let x = 1\n-    _ = try?   page.run(x)\n+    try page.run(x)\n     return\n'
 
 
+BODY = '## Evidence\n\n- **Lines fixed before open: 0.** The orchestrator changed nothing.\n'
+
+
 def change(*files, **parts):
-    return {'files': {f: 'modified' for f in files}, 'patches': {}, 'jobs': {}, 'base': {}, 'head': {}, 'comments': [], **parts}
+    return {'files': {f: 'modified' for f in files}, 'patches': {}, 'jobs': {}, 'base': {}, 'head': {}, 'comments': [], 'body': BODY, **parts}
 
 
 def lint(files=('scripts/lint-baseline.txt', 'Sources/Interact.swift'), patch=FIX, head=LINT_HEAD, check='success', **parts):
@@ -35,6 +38,15 @@ def lint(files=('scripts/lint-baseline.txt', 'Sources/Interact.swift'), patch=FI
 
 
 class ContractTests(unittest.TestCase):
+    def test_every_class_needs_lines_fixed_before_open_in_its_body(self):
+        for cls in ('tests', 'lint', 'bugfix', 'feature', 'ci'):
+            for body in ('', None, '## Evidence\n- plant-then-fail: 9 of 9\n', 'Lines fixed before open: none'):
+                with self.subTest(cls=cls, body=body):
+                    self.assertIn('Lines fixed before open: N', contracts.check(cls, change('tests/test_a.py', body=body)))
+        for body in ('Lines fixed before open: 0', '- **Lines fixed before open: 3.** Two asserts and an import.', '  * Lines fixed before open: 12'):
+            with self.subTest(body=body):
+                self.assertIsNone(contracts.check('tests', change('tests/test_a.py', body=body)))
+
     def test_every_class_refuses_a_change_to_what_guards_the_merge(self):
         for cls in ('tests', 'lint', 'bugfix', 'feature'):
             for path in ('.github/workflows/ci.yml', '.github/auto-merge.json', 'scripts/land.py', 'scripts/contracts.py', 'scripts/verify.py',

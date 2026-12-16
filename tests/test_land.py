@@ -26,8 +26,11 @@ def table(**failures):
             for c in land.trust.CLASSES}
 
 
+BODY = '## Evidence\n\n- **Lines fixed before open: 0.** The orchestrator changed nothing.\n'
+
+
 def change(*files, **parts):
-    return {'files': {f: 'modified' for f in files}, 'patches': {}, 'jobs': {}, 'base': {}, 'head': {}, 'comments': [], **parts}
+    return {'files': {f: 'modified' for f in files}, 'patches': {}, 'jobs': {}, 'base': {}, 'head': {}, 'comments': [], 'body': BODY, **parts}
 
 
 TESTS = {'agent', 'class:tests'}
@@ -82,7 +85,7 @@ class DecideTests(unittest.TestCase):
 class LandTests(unittest.TestCase):
     def test_it_judges_the_head_it_merges_and_merges_only_that_head(self):
         calls, judged, pr = [], [], {'labels': [{'name': n} for n in TESTS], 'state': 'OPEN', 'isDraft': False,
-                                     'headRefOid': 'abc123', 'baseRefName': 'main', 'comments': []}
+                                     'headRefOid': 'abc123', 'baseRefName': 'main', 'comments': [], 'body': BODY}
 
         def fake_gh(*args, check=True):
             calls.append(args)
@@ -113,7 +116,7 @@ class LandTests(unittest.TestCase):
     def run_ci(self, comments):
         """land.land on a green class:ci PR whose audit line is only in these pull request comments: its gh calls."""
         calls, pr = [], {'labels': [{'name': n} for n in ('agent', 'class:ci')], 'state': 'OPEN', 'isDraft': False,
-                         'headRefOid': 'abc1234def', 'baseRefName': 'main', 'comments': comments}
+                         'headRefOid': 'abc1234def', 'baseRefName': 'main', 'comments': comments, 'body': BODY}
 
         def fake_gh(*args, check=True):
             calls.append(args)
@@ -501,7 +504,7 @@ class LandFlowTests(unittest.TestCase):
     HEAD = 'abc123def456'
     MERGED_SHA = 'def456789abc'
     ISSUE = 'https://github.com/x/y/issues/99'
-    VIEW = ('pr', 'view', '18', '-R', land.REPO, '--json', 'labels,state,isDraft,headRefOid,baseRefName,comments')
+    VIEW = ('pr', 'view', '18', '-R', land.REPO, '--json', 'labels,state,isDraft,headRefOid,baseRefName,comments,body')
     POLL = ('pr', 'view', '18', '-R', land.REPO, '--json', 'state,mergeCommit')
     ARM = ('pr', 'merge', '18', '-R', land.REPO, '--auto', '--merge', '--match-head-commit', HEAD)
     OFF = ('pr', 'merge', '18', '-R', land.REPO, '--disable-auto')
@@ -531,7 +534,7 @@ class LandFlowTests(unittest.TestCase):
             if args[args.index('--json') + 1] != 'state,mergeCommit':
                 return land.subprocess.CompletedProcess(args, 0, json.dumps(
                     {'labels': [{'name': n} for n in TESTS], 'state': state, 'isDraft': False,
-                     'headRefOid': self.HEAD, 'baseRefName': 'main', 'comments': []}), '')
+                     'headRefOid': self.HEAD, 'baseRefName': 'main', 'comments': [], 'body': BODY}), '')
             poll = polls.pop(0) if len(polls) > 1 else polls[0]
             return land.subprocess.CompletedProcess(args, 0, json.dumps(
                 {'state': poll, 'mergeCommit': {'oid': self.MERGED_SHA}}), '')

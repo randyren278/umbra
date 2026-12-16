@@ -130,7 +130,7 @@ def file_flake(number, run):
 
 
 def land(number, minutes):
-    pr = json.loads(gh('pr', 'view', str(number), '-R', REPO, '--json', 'labels,state,isDraft,headRefOid,baseRefName,comments').stdout)
+    pr = json.loads(gh('pr', 'view', str(number), '-R', REPO, '--json', 'labels,state,isDraft,headRefOid,baseRefName,comments,body').stdout)
     head, labels = pr['headRefOid'], {label['name'] for label in pr['labels']}
     if pr['state'] != 'OPEN':
         print(f'#{number} is {pr["state"].lower()}')
@@ -138,6 +138,7 @@ def land(number, minutes):
     # The change this head makes, not GitHub's file list for the pull request, which lags a push; and only this head merges.
     change = contracts.gather(pr['baseRefName'], head)
     change['comments'] += [c['body'] for c in pr['comments'] if contracts.owned(c)]
+    change['body'] = pr['body']
     change['constitution'] = verdict(number, pr['baseRefName'], head)
     prs, _ = trust.classed_prs()
     table, _ = trust.judge(prs, trust.main_reverts())

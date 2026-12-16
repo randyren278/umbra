@@ -41,6 +41,8 @@ BASELINES = {'scripts/lint-baseline.txt': 'lines', 'scripts/comment-baseline.txt
 FEATURES = 'tests/features.json'
 AUDITED = '[coach audit] approved'
 AUDIT_AT = re.compile(r'\[coach audit\] approved at ([0-9a-f]{7,40})')
+# How many lines the orchestrator changed in a worker's diff before opening it: hidden rework, said out loud.
+FIXED = re.compile(r'^\W*Lines fixed before open:\W*\d+', re.M)
 OWNER = REPO.split('/')[0]
 
 
@@ -171,6 +173,8 @@ def plumbing(change):
 
 def check(cls, change):
     """Why a pull request of this class with this change may not land without Randy, or None when it may."""
+    if not FIXED.search(change.get('body') or ''):
+        return 'its body states no "Lines fixed before open: N" (the lines the orchestrator changed before opening it)'
     if cls == 'ci':
         return plumbing(change)  # touching .github/ is its job; constitution.py judges what it may touch
     if touched := guarded(change['files']):
@@ -249,7 +253,7 @@ def main():
     if len(cls) != 1:
         print(f'#{number}: needs exactly one class: label')
         return 1
-    why = check(cls[0], gather(pr['base']['sha'], pr['head']['sha']))
+    why = check(cls[0], {**gather(pr['base']['sha'], pr['head']['sha']), 'body': pr['body']})
     print(f'#{number} class:{cls[0]} {pr["head"]["sha"][:7]}: {"refused: " + why if why else "contract met"}')
     return 1 if why else 0
 
