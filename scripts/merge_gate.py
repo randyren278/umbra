@@ -42,6 +42,7 @@ GATE = {
     'scripts/merge_gate.py': 'what the gate holds and when it pauses',
     'scripts/affected.py': 'which tests a change runs',
     'scripts/corpus.py': 'how the bug corpus is replayed',
+    'scripts/verifier.py': 'what clears a feature',
 }
 CORPUS = 'tests/corpus/bugs.json'
 WINDOW, EVENTS, TARGET = 50, 2, 0.005

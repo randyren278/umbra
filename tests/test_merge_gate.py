@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """scripts/merge_gate.py, scripts/outcomes.py and scripts/affected.py's selection: what the gate holds, when it
-pauses, which suites a change runs, and the owner's daily report."""
+pauses, which suites a change runs, the owner's daily report, and how the verifier's answer becomes a verdict."""
 import importlib.util
 import json
 import sys
@@ -26,6 +26,7 @@ def load(name):
 gate = load('merge_gate')
 affected = load('affected')
 outcomes = load('outcomes')
+verifier = load('verifier')
 BUGS = [{'id': 'I03', 'fix': 'a', 'tests': ['t'], 'note': ''}, {'id': 'I05', 'fix': 'b', 'tests': ['u'], 'note': ''}]
 
 
@@ -141,6 +142,34 @@ class OutcomesTests(unittest.TestCase):
                                  'Held for you: #9 Raise a limit (it loosens a check; merge it or close it)',
                                  'Idea #20 Read PDFs: not started.', 'Idea #21 Faster tabs: in progress in #30.',
                                  'Idea #22 Done one: done in #31.'])
+
+
+class VerifierTests(unittest.TestCase):
+    PR = {'headRefOid': 'h', 'baseRefOid': 'b', 'body': 'Adds a thing', 'closingIssuesReferences': [{'number': 4, 'title': 'Read PDFs'}]}
+
+    def run_session(self, returncode, stdout):
+        calls = []
+
+        def fake(cmd, **kw):
+            calls.append(cmd)
+            out = 'the diff' if cmd[0] == 'git' else stdout
+            return mock.Mock(returncode=0 if cmd[0] == 'git' else returncode, stdout=out, stderr='boom')
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(verifier.subprocess, 'run', fake):
+            return verifier.verdict(self.PR, tmp), calls
+
+    def test_the_session_reads_only_and_its_structured_answer_is_the_verdict(self):
+        answer, calls = self.run_session(0, json.dumps({'structured_output': {'cleared': False, 'reason': 'x.py: asserts nothing'}}))
+        self.assertEqual(answer, {'cleared': False, 'reason': 'x.py: asserts nothing'})
+        session = calls[-1]
+        self.assertEqual(session[session.index('--allowedTools') + 1:], ['Read', 'Grep', 'Glob'])
+        self.assertIn('#4 Read PDFs', session[2])
+        self.assertIn('--no-session-persistence', session)
+
+    def test_a_session_that_fails_or_gives_no_verdict_is_not_a_clearance(self):
+        with self.assertRaises(RuntimeError):
+            self.run_session(1, '')
+        with self.assertRaises(RuntimeError):
+            self.run_session(0, json.dumps({'result': '{"reason": "no verdict"}'}))
 
 
 class SelectTests(unittest.TestCase):
