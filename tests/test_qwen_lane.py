@@ -5,6 +5,7 @@
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -122,6 +123,33 @@ class SandboxTests(unittest.TestCase):
     def test_the_owners_files_are_not(self):
         self.assertFalse(self.write(f'probe-{os.getpid()}'))
         self.assertFalse(self.write(f'records-{os.getpid()}.sqlite'))
+
+    def test_scratch_in_the_shared_tmp_is_not(self):
+        # Q08-a1 put its scratch in /tmp and tried to rm -rf it there: run.py points TMPDIR into the worktree instead
+        for folder in ('/tmp', '/private/tmp'):
+            with self.subTest(folder=folder):
+                self.assertFalse(self.write(Path(folder) / f'qwen-scratch-{os.getpid()}'))
+        self.assertTrue(self.write(Path(tempfile.gettempdir()) / f'qwen-scratch-{os.getpid()}'))
+
+    def connect(self, host, port):
+        """What a lane process gets connecting to host:port: 'connected' or the errno's name."""
+        code = ('import errno, socket, sys\ns = socket.socket(); s.settimeout(3)\n'
+                'try: s.connect((sys.argv[1], int(sys.argv[2]))); print("connected")\n'
+                'except OSError as e: print(errno.errorcode.get(e.errno, "timeout"))')
+        return subprocess.run(['sandbox-exec', '-f', str(run.HERE / 'lane.sb'), sys.executable, '-c', code, host, str(port)],
+                              capture_output=True, text=True).stdout.strip()
+
+    def test_the_lane_reaches_this_mac(self):
+        # the model server is 127.0.0.1:9949; test pages and daemons are local too
+        with socket.socket() as listener:
+            listener.bind(('127.0.0.1', 0))
+            listener.listen()
+            self.assertEqual(self.connect('127.0.0.1', listener.getsockname()[1]), 'connected')
+
+    def test_the_lane_reaches_no_other_host(self):
+        # GitHub, with whatever the keychain holds: refused before a packet leaves (192.0.2.1 is TEST-NET,
+        # which no one answers, so an unfenced connect times out instead)
+        self.assertEqual(self.connect('192.0.2.1', 443), 'EPERM')
 
 if __name__ == '__main__':
     unittest.main()
