@@ -123,6 +123,21 @@ def main_red():
     return done[0]['head_sha'] if done and done[0]['conclusion'] == 'failure' else None
 
 
+def patch_id(*diff):
+    shown = subprocess.run(['git', 'diff', *diff], capture_output=True, text=True, check=True).stdout
+    found = subprocess.run(['git', 'patch-id', '--stable'], input=shown, capture_output=True, text=True, check=True).stdout.split()
+    return found[0] if found else None
+
+
+def undoes(red, head):
+    """Whether head's change since main is exactly main's red head commit undone: the same patch as red back to its
+    first parent (git patch-id, which ignores line numbers), and nothing else."""
+    subprocess.run(['git', 'fetch', '-q', 'origin', 'main', red], check=True)
+    base = subprocess.run(['git', 'merge-base', 'origin/main', head], capture_output=True, text=True, check=True).stdout.strip()
+    inverse = patch_id(red, f'{red}^1')
+    return inverse is not None and patch_id(base, head) == inverse
+
+
 def file_flake(number, run):
     jobs = [j for j in api(f'repos/{REPO}/actions/runs/{run["id"]}/jobs?per_page=100')[0]['jobs'] if j['conclusion'] == 'failure']
     # A job log holds terminal escapes, and gh prints none without --allow-escape-sequences: without it the issue
@@ -142,13 +157,14 @@ def land(number, minutes):
     if pr['state'] != 'OPEN':
         print(f'#{number} is {pr["state"].lower()}')
         return 1
-    if red := main_red():  # a red main is fixed first; landing on it hides whether the next merge broke anything
-        print(f'#{number}: main is red at {red[:7]}; nothing lands until a later main run is green')
-        return 2
     # The change this head makes, not GitHub's file list for the pull request, which lags a push; and only this head merges.
     change = contracts.gather(pr['baseRefName'], head)
     change['comments'] += [c['body'] for c in pr['comments'] if contracts.owned(c)]
     change['constitution'] = verdict(number, pr['baseRefName'], head)
+    # A red main is fixed first: landing on it hides whether the next merge broke anything. Only its undoing lands.
+    if (red := main_red()) and not undoes(red, head):
+        print(f'#{number}: main is red at {red[:7]}; nothing but its exact revert lands until a later main run is green')
+        return 2
     prs, _ = trust.classed_prs()
     table, _ = trust.judge(prs, trust.main_reverts())
     on = trust.turned_on()

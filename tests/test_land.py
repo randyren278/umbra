@@ -3,7 +3,10 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import re
+import subprocess
+import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
@@ -527,7 +530,7 @@ class LandFlowTests(unittest.TestCase):
         self.assertEqual(str(late.exception), '#9 merging: not done after 1 min')
         self.assertEqual(len(slept), 1, 'the deadline ended the wait without sleeping')
 
-    def flow(self, polls, head_run=None, main_run=None, state='OPEN', red=None):
+    def flow(self, polls, head_run=None, main_run=None, state='OPEN', red=None, undone=False):
         """land.land(18, 1) with gh, wait, ci_run and file_flake stubbed. polls: merged()'s pull request views,
         the last answer repeating. head_run: ci_run(head); main_run: ci_run of the merge commit.
         Returns (code, calls, printed, filed)."""
@@ -564,6 +567,10 @@ class LandFlowTests(unittest.TestCase):
         land.trust.turned_on = lambda: ON
         land.main_red = lambda: red
         self.addCleanup(setattr, land, 'main_red', lambda: None)
+        checked = []
+        saved_undoes, land.undoes = land.undoes, lambda r, h: checked.append((r, h)) or undone
+        self.addCleanup(setattr, land, 'undoes', saved_undoes)
+        self.undone_checks = checked
         out = io.StringIO()
         try:
             with contextlib.redirect_stdout(out):
@@ -621,12 +628,20 @@ class LandFlowTests(unittest.TestCase):
         self.assertEqual([c for c in calls if '--disable-auto' in c], [self.OFF], 'auto-merge was turned off once')
         self.assertEqual(said, f'#18: auto-merge on\nDEADLINE #18 merging: not done after 1 min; auto-merge off\n')
 
-    def test_a_red_main_lands_nothing_and_returns_2(self):
+    def test_a_red_main_lands_nothing_but_its_exact_revert_and_otherwise_returns_2(self):
         code, calls, said, filed = self.flow(polls=['MERGED'], red='9f8e7d6c5b4a')
         self.assertEqual(code, 2)
-        self.assertEqual(said, '#18: main is red at 9f8e7d6; nothing lands until a later main run is green\n')
+        self.assertEqual(said, '#18: main is red at 9f8e7d6; nothing but its exact revert lands until a later main run is green\n')
         self.assertEqual(calls, [self.VIEW], 'no comment, no merge armed')
         self.assertEqual(filed, [])
+        self.assertEqual(self.undone_checks, [('9f8e7d6c5b4a', self.HEAD)])
+        code, calls, said, _ = self.flow(polls=['MERGED'], red='9f8e7d6c5b4a', undone=True,
+                                         main_run={'id': 500, 'status': 'completed', 'conclusion': 'success'})
+        self.assertEqual(code, 0)
+        self.assertIn(self.ARM, calls)
+        code, calls, said, _ = self.flow(polls=['MERGED'], main_run={'id': 500, 'status': 'completed', 'conclusion': 'success'})
+        self.assertEqual((code, self.undone_checks), (0, []), 'a green main asks nothing about reverts')
+
 
     def test_main_red_reads_the_newest_finished_push_run_and_skips_cancelled_ones(self):
         cases = (([], None),
@@ -647,6 +662,65 @@ class LandFlowTests(unittest.TestCase):
             self.assertEqual(said, f'#18 is {word}\n', state)
             self.assertEqual(calls, [self.VIEW], f'nothing but the first view ran: {state}')
             self.assertEqual(filed, [], state)
+
+
+class UndoesTests(unittest.TestCase):
+    """land.undoes on a real repository with a local origin: only the exact inverse of main's red merge counts."""
+
+    def git(self, *args):
+        return subprocess.run(['git', *args], cwd=self.work, capture_output=True, text=True, check=True).stdout.strip()
+
+    def commit(self, name, text, message):
+        (Path(self.work) / name).write_text(text)
+        self.git('add', name)
+        self.git('commit', '-qm', message)
+        return self.git('rev-parse', 'HEAD')
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        origin, self.work = Path(tmp.name) / 'origin.git', Path(tmp.name) / 'work'
+        subprocess.run(['git', 'init', '-q', '--bare', '-b', 'main', str(origin)], check=True)
+        subprocess.run(['git', 'init', '-q', '-b', 'main', str(self.work)], check=True)
+        for key, value in (('user.name', 't'), ('user.email', 't@t'), ('commit.gpgsign', 'false')):
+            self.git('config', key, value)
+        self.git('remote', 'add', 'origin', str(origin))
+        self.commit('a.txt', 'one\ntwo\nthree\n', 'base')
+        self.git('checkout', '-qb', 'feature')
+        self.commit('a.txt', 'one\nTWO\nthree\n', 'the change that turns main red')
+        self.git('checkout', '-q', 'main')
+        self.git('merge', '-q', '--no-ff', '-m', 'Merge the change', 'feature')
+        self.red = self.git('rev-parse', 'HEAD')
+        self.git('push', '-q', 'origin', 'main')
+        cwd = Path.cwd()
+        os.chdir(self.work)
+        self.addCleanup(os.chdir, cwd)
+
+    def branch(self, name):
+        self.git('checkout', '-qb', name, self.red)
+
+    def test_the_exact_revert_of_the_red_merge_undoes_it(self):
+        self.branch('revert')
+        self.git('revert', '--no-edit', '-m', '1', self.red)
+        self.assertTrue(land.undoes(self.red, self.git('rev-parse', 'HEAD')))
+
+    def test_a_revert_with_anything_more_does_not(self):
+        self.branch('more')
+        self.git('revert', '--no-edit', '-m', '1', self.red)
+        self.commit('b.txt', 'extra\n', 'and one more thing')
+        self.assertFalse(land.undoes(self.red, self.git('rev-parse', 'HEAD')))
+
+    def test_a_different_fix_or_no_change_does_not(self):
+        self.branch('fix')
+        fix = self.commit('a.txt', 'one\nTwo\nthree\n', 'Revert "the change that turns main red"')  # a revert by title only
+        self.assertFalse(land.undoes(self.red, fix))
+        self.assertFalse(land.undoes(self.red, self.red))  # nothing changed since main
+
+    def test_an_empty_red_commit_has_no_revert(self):
+        self.git('commit', '-q', '--allow-empty', '-m', 'an empty commit main went red on')
+        empty = self.git('rev-parse', 'HEAD')
+        self.git('push', '-q', 'origin', 'main')
+        self.assertFalse(land.undoes(empty, empty))  # neither changes anything: no patch, so no inverse to match
 
 
 if __name__ == '__main__':
