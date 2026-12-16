@@ -80,6 +80,104 @@ class RowTests(unittest.TestCase):
     def test_a_send_back_without_a_check_fails(self):
         self.assertEqual(failing(plant(sent_back=[{'number': 26, 'check': None}])), ['coach interventions'])
 
+    def test_first_try_with_fewer_merges_than_the_bar_fails(self):
+        f = {'prs': [{'number': 1, 'merged_at': '2026-12-16T00:00:00Z'},
+                     {'number': 2, 'merged_at': '2026-12-16T01:00:00Z'}],
+             'verdicts': {'1': [], '2': []},
+             'table': {'tests': {'streak': 1}, 'lint': {'streak': 2}, 'bugfix': {'streak': 3},
+                       'feature': {'streak': 4}, 'ci': {'streak': 5}}}
+        self.assertEqual(rung4.first_try(f, 3),
+                         (False, 'only 2 agent merges, the bar is 3; streaks: tests 1, lint 2, bugfix 3, feature 4, ci 5'))
+
+    def test_first_try_ignores_pull_requests_that_never_merged(self):
+        f = {'prs': [{'number': 1, 'merged_at': '2026-12-16T00:00:00Z'},
+                     {'number': 2, 'merged_at': None}],
+             'verdicts': {'1': [], '2': []},
+             'table': {'tests': {'streak': 1}, 'lint': {'streak': 2}, 'bugfix': {'streak': 3},
+                       'feature': {'streak': 4}, 'ci': {'streak': 5}}}
+        self.assertEqual(rung4.first_try(f, 2),
+                         (False, 'only 1 agent merges, the bar is 2; streaks: tests 1, lint 2, bugfix 3, feature 4, ci 5'))
+
+    def test_first_try_judges_only_the_last_bar_merges_so_an_old_bad_one_outside_the_window_passes(self):
+        f = {'prs': [{'number': 1, 'merged_at': '2026-12-10T00:00:00Z'},  # old and bad, outside the window
+                     {'number': 2, 'merged_at': '2026-12-15T00:00:00Z'},
+                     {'number': 3, 'merged_at': '2026-12-16T00:00:00Z'}],
+             'verdicts': {'1': ['sent back'], '2': [], '3': []},
+             'table': {'tests': {'streak': 1}, 'lint': {'streak': 2}, 'bugfix': {'streak': 3},
+                       'feature': {'streak': 4}, 'ci': {'streak': 5}}}
+        self.assertEqual(rung4.first_try(f, 2),
+                         (True, 'last 2: 2 clean; streaks: tests 1, lint 2, bugfix 3, feature 4, ci 5'))
+
+    def test_first_try_fails_on_a_bad_merge_inside_the_window_naming_it_and_its_verdicts(self):
+        f = {'prs': [{'number': 1, 'merged_at': '2026-12-10T00:00:00Z'},  # old and clean, outside the window
+                     {'number': 2, 'merged_at': '2026-12-15T00:00:00Z'},
+                     {'number': 3, 'merged_at': '2026-12-16T00:00:00Z'}],
+             'verdicts': {'1': [], '2': ['sent back', 'reverted'], '3': []},
+             'table': {'tests': {'streak': 1}, 'lint': {'streak': 2}, 'bugfix': {'streak': 3},
+                       'feature': {'streak': 4}, 'ci': {'streak': 5}}}
+        self.assertEqual(rung4.first_try(f, 2),
+                         (False, 'last 2: 1 clean; not: #2 sent back; reverted; streaks: tests 1, lint 2, bugfix 3, feature 4, ci 5'))
+
+    def test_clicks_ignores_merges_land_py_already_made(self):
+        f = {'merges': [{'number': 1, 'landed': True, 'constitution': False, 'changed': False}]}
+        self.assertEqual(rung4.clicks(f), (True, '0 click(s), 0 outside the constitution: none'))
+
+    def test_a_click_on_a_constitution_pull_request_passes(self):
+        f = {'merges': [{'number': 2, 'landed': False, 'constitution': True, 'changed': False}]}
+        self.assertEqual(rung4.clicks(f), (True, '1 click(s), 0 outside the constitution: #2 constitution'))
+
+    def test_a_click_outside_the_constitution_fails(self):
+        f = {'merges': [{'number': 3, 'landed': False, 'constitution': False, 'changed': False}]}
+        self.assertEqual(rung4.clicks(f), (False, '1 click(s), 1 outside the constitution: #3 other'))
+
+    def test_a_click_that_changed_something_first_is_marked_changed_first(self):
+        f = {'merges': [{'number': 4, 'landed': False, 'constitution': True, 'changed': True}]}
+        self.assertEqual(rung4.clicks(f), (True, '1 click(s), 0 outside the constitution: #4 constitution (changed first)'))
+
+    def test_no_clicks_at_all_read_zero_and_none(self):
+        self.assertEqual(rung4.clicks({'merges': []}), (True, '0 click(s), 0 outside the constitution: none'))
+
+    def test_no_red_runs_passes_and_reads_none(self):
+        self.assertEqual(rung4.red({'red': []}), (True, '0 red, 0 untraced, 0 flake(s): none'))
+
+    def test_a_red_run_with_a_cause_that_is_not_a_flake_passes(self):
+        f = {'red': [{'id': 11, 'branch': 'main', 'cause': 'reverted'}]}
+        self.assertEqual(rung4.red(f), (True, '1 red, 0 untraced, 0 flake(s): 11 main: reverted'))
+
+    def test_an_untraced_red_run_fails_and_is_shown_as_untraced(self):
+        f = {'red': [{'id': 12, 'branch': 'ci-x', 'cause': None}]}
+        self.assertEqual(rung4.red(f), (False, '1 red, 1 untraced, 0 flake(s): 12 ci-x: untraced'))
+
+    def test_a_flaked_red_run_fails(self):
+        f = {'red': [{'id': 13, 'branch': 'main', 'cause': 'flake'}]}
+        self.assertEqual(rung4.red(f), (False, '1 red, 0 untraced, 1 flake(s): 13 main: flake'))
+
+    def test_time_to_green_without_a_latest_green_run_fails(self):
+        self.assertEqual(rung4.time_to_green({'time': {'latest': None, 'ceiling': 1200}}),
+                         (False, 'no green main run with its tests to time'))
+
+    def test_time_to_green_passes_at_the_ceiling_and_fails_one_second_over(self):
+        self.assertEqual(rung4.time_to_green({'time': {'latest': 1200, 'ceiling': 1200}}),
+                         (True, 'latest 20.0 min, ceiling 20.0 min'))
+        self.assertEqual(rung4.time_to_green({'time': {'latest': 1201, 'ceiling': 1200}}),
+                         (False, 'latest 20.0 min, ceiling 20.0 min'))
+
+    def test_time_to_green_prints_minutes_to_one_decimal(self):
+        self.assertEqual(rung4.time_to_green({'time': {'latest': 100, 'ceiling': 120}}),
+                         (True, 'latest 1.7 min, ceiling 2.0 min'))
+
+    def test_each_send_back_with_a_check_passes(self):
+        f = {'sent_back': [{'number': 26, 'check': 'check for #26: test_lint_refuses_a_grown_baseline'}]}
+        self.assertEqual(rung4.interventions(f),
+                         (True, '1 sent back: #26: check for #26: test_lint_refuses_a_grown_baseline'))
+
+    def test_a_send_back_with_no_check_fails_and_shows_no_check_named(self):
+        f = {'sent_back': [{'number': 27, 'check': None}]}
+        self.assertEqual(rung4.interventions(f), (False, '1 sent back: #27: no check named'))
+
+    def test_no_send_backs_at_all_read_zero_and_none(self):
+        self.assertEqual(rung4.interventions({'sent_back': []}), (True, '0 sent back: none'))
+
 
 class CauseTests(unittest.TestCase):
     RUN = {'id': 49000000001, 'head_branch': 'ci-x', 'head_sha': 'a', 'created_at': '2026-12-16T01:00:00Z', 'conclusion': 'failure'}
