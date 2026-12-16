@@ -7,7 +7,6 @@ Database.swift	NeverForceUnwrap	30
 Events.swift	NeverForceUnwrap	5
 Forms.swift	NeverForceUnwrap	8
 Home.swift	NeverForceUnwrap	4
-Interact.swift	NeverForceUnwrap	2
 LoginPage.swift	NeverForceUnwrap	1
 MCP.swift	NeverUseForceTry	1
 OneShot.swift	NeverForceUnwrap	1
