@@ -426,5 +426,41 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual((fail.returncode, fail.stdout.splitlines()[-1]), (1, 'rung 4: 1 of 6 rows fail'))
 
 
+class CauseBoundaryTests(unittest.TestCase):
+    RUN = CauseTests.RUN
+    LATER = {**RUN, 'id': 2, 'head_sha': 'b', 'created_at': '2026-12-16T02:00:00Z', 'conclusion': 'success'}
+
+    def test_a_later_green_push_on_the_same_branch_explains_the_red_run(self):
+        self.assertEqual(rung4.cause(self.RUN, [self.LATER], '', set()), 'fixed by a later push')
+
+    def test_a_green_push_at_the_same_created_at_does_not_explain_it(self):
+        same = {**self.LATER, 'created_at': self.RUN['created_at']}
+        self.assertIsNone(rung4.cause(self.RUN, [same], '', set()))
+
+    def test_a_later_green_push_on_another_branch_does_not_explain_it(self):
+        self.assertIsNone(rung4.cause(self.RUN, [{**self.LATER, 'head_branch': 'other'}], '', set()))
+
+    def test_an_earlier_green_push_or_a_later_red_one_does_not_explain_it(self):
+        self.assertIsNone(rung4.cause(self.RUN, [{**self.LATER, 'created_at': '2026-12-16T00:00:00Z'}], '', set()))
+        self.assertIsNone(rung4.cause(self.RUN, [{**self.LATER, 'conclusion': 'failure'}], '', set()))
+
+    def test_an_issue_or_comment_with_no_body_is_skipped_and_matches_nothing(self):
+        pages = {CLOSED_PULLS: [[]],
+                 ISSUES_PATH: [[{'body': None, 'labels': []}, {'body': 'run 49000000011 broke the build', 'labels': []}]],
+                 NOTES_PATH: [[{'body': None}]],
+                 RUNS_PATH: [{'workflow_runs': [ci_run(49000000010, 'main', 'sha-10'), ci_run(49000000011, 'main', 'sha-11')]}]}
+        facts = GatherTests.gathered(self, pages)
+        self.assertEqual(facts['red'], [{'id': 49000000010, 'branch': 'main', 'cause': None},
+                                        {'id': 49000000011, 'branch': 'main', 'cause': 'named'}])
+
+    def test_a_flake_issue_naming_the_run_counts_beside_a_flake_issue_with_no_body(self):
+        pages = {CLOSED_PULLS: [[]],
+                 ISSUES_PATH: [[{'body': None, 'labels': [{'name': 'flake'}]},
+                                {'body': 'run 49000000012 flaked', 'labels': [{'name': 'flake'}]}]],
+                 RUNS_PATH: [{'workflow_runs': [ci_run(49000000012, 'main', 'sha-12')]}]}
+        facts = GatherTests.gathered(self, pages)
+        self.assertEqual(facts['red'], [{'id': 49000000012, 'branch': 'main', 'cause': 'flake'}])
+
+
 if __name__ == '__main__':
     unittest.main()
