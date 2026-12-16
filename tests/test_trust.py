@@ -259,5 +259,43 @@ class TrustTests(unittest.TestCase):
         self.assertIn('#99', err.getvalue())
 
 
+class VerdictTests(unittest.TestCase):
+    """verdict(): why a merge was not first-try clean, and whether the human check is unknown."""
+
+    AFTER = '2026-12-15T03:00:00Z'   # after trust.TRAILERS
+    BEFORE = '2026-12-15T01:00:00Z'  # before trust.TRAILERS
+
+    def pr(self, number, sent_back_at=None, commits=()):
+        return {'number': number, 'sent_back_at': sent_back_at,
+                'commits': [{'sha': sha, 'at': when, 'message': message} for sha, when, message in commits]}
+
+    def test_a_clean_merge_has_no_reason_and_no_unknown(self):
+        pr = self.pr(3, commits=[('abc1234abc1234', self.AFTER, AGENT), ('def1234def1234', self.AFTER, AGENT)])
+        self.assertEqual(trust.verdict(pr, set()), ([], False))
+
+    def test_sent_back_and_reverted_are_listed_in_order(self):
+        sent = self.pr(4, sent_back_at='2026-12-20T00:00:00Z', commits=[('a1a1a1a', self.AFTER, AGENT)])
+        self.assertEqual(trust.verdict(sent, set()), (['sent back'], False))
+        self.assertEqual(trust.verdict(self.pr(4, commits=[('a1a1a1a', self.AFTER, AGENT)]), {4}), (['reverted'], False))
+        self.assertEqual(trust.verdict(sent, {4}), (['sent back', 'reverted'], False))
+
+    def test_a_human_commit_after_trailers_is_listed_by_sha(self):
+        pr = self.pr(5, commits=[('abcdef1234567', self.AFTER, HUMAN), ('9876543210987', self.AFTER, HUMAN)])
+        self.assertEqual(trust.verdict(pr, set()), (['human commit abcdef1, 9876543'], False))
+
+    def test_a_commit_exactly_at_trailers_counts_as_after_it(self):
+        pr = self.pr(6, commits=[('beef123beef123', trust.TRAILERS, HUMAN)])
+        self.assertEqual(trust.verdict(pr, set()), (['human commit beef123'], False))
+
+    def test_a_commit_before_trailers_is_not_a_human_commit_but_leaves_the_check_unknown(self):
+        pr = self.pr(7, commits=[('cafe123cafe123', self.BEFORE, HUMAN)])
+        self.assertEqual(trust.verdict(pr, set()), ([], True))
+        self.assertEqual(trust.verdict(self.pr(15, commits=[('cafe123cafe123', self.BEFORE, HUMAN)]), set()), ([], False))
+
+    def test_a_commit_before_trailers_with_an_agent_trailer_keeps_the_check_known(self):
+        pr = self.pr(9, commits=[('dead123dead123', self.BEFORE, AGENT)])
+        self.assertEqual(trust.verdict(pr, set()), ([], False))
+
+
 if __name__ == '__main__':
     unittest.main()
