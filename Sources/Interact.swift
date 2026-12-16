@@ -155,13 +155,22 @@ extension Tab {
         web.flagsChanged(with: event)
     }
 
+    func wheel(_ point: NSPoint, dx: Double, dy: Double) {
+        // macOS 27.3 loses the first wheel event a process sends: an empty one goes first, once, and the real
+        // one a tenth of a second later (sent in the same turn, it was lost too).
+        let clamp = { (v: Double) in v.isFinite ? Int32(max(-100_000, min(100_000, -v.rounded()))) : 0 }
+        guard Tab.wheelPrimed.win() else { return post(point, clamp(dy), clamp(dx)) }
+        post(point, 0, 0)
+        wallClock.after(0.1, on: .main) { self.post(point, clamp(dy), clamp(dx)) }
+    }
+
+    private static let wheelPrimed = Race()
     private static var wheelsPosted = 0
 
-    func wheel(_ point: NSPoint, dx: Double, dy: Double) {
-        let clamp = { (v: Double) in v.isFinite ? Int32(max(-100_000, min(100_000, -v.rounded()))) : 0 }
+    private func post(_ point: NSPoint, _ dy: Int32, _ dx: Int32) {
         Tab.wheelsPosted += 1
         let lost = fault("drop-first-wheel") && Tab.wheelsPosted == 1  // as macOS 27.3 does (#126), on any macOS
-        guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: lost ? 0 : clamp(dy), wheel2: lost ? 0 : clamp(dx), wheel3: 0) else { return }
+        guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: lost ? 0 : dy, wheel2: lost ? 0 : dx, wheel3: 0) else { return }
         // An NSEvent made from a CGEvent has no window, so its locationInWindow is the screen point
         // AppKit derives from the CG location; WebKit reads that as a point in the view's window.
         cg.location = CGPoint(x: point.x, y: (NSScreen.screens.first?.frame.height ?? 0) - point.y)

@@ -239,5 +239,27 @@ class GPUReleaseTests(base.UmbraCase):
         self.assertEqual(live, self.baseline, 'closed tabs left their connections in the GPU process')
 
 
+
+class FirstWheelTests(base.UmbraCase):
+    """macOS 27.3 loses the first wheel event a process sends (#126), so `scroll --target` moved nothing and said
+    it scrolled. UMBRA_FAULTS=drop-first-wheel loses it on any macOS, so CI's runners see it too (corpus I19)."""
+
+    def setUp(self):
+        super().setUp()
+        self.server = Server()
+        self.server.page('/list', '<title>List</title><div id=list style="height:200px;overflow:auto">'
+                                  '<div style="height:5000px">rows</div></div>')
+        self.assertExit(self.umbra('open', self.server.url('/list'), '--tab', 't', env={'UMBRA_FAULTS': 'drop-first-wheel'}), 0)
+
+    def tearDown(self):
+        self.umbra('stop')
+        self.server.close()
+
+    def test_the_first_scroll_a_daemon_sends_moves_the_scroller(self):
+        self.assertExit(self.umbra('scroll', '--target', '#list', '--dy', '600', '--tab', 't'), 0)
+        moved = self.umbra('wait', '--js', 'document.querySelector("#list").scrollTop > 0', '--tab', 't', '--timeout', '5')
+        self.assertExit(moved, 0)
+
+
 if __name__ == '__main__':
     unittest.main()
