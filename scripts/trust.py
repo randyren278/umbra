@@ -25,6 +25,11 @@ main's .github/auto-merge.json gives for it, until the class's first failure sin
 or a merge that was not clean. Then it stays off until Randy moves that time past the failure, in a
 pull request that is constitution (scripts/constitution.py), which only his click merges. ci is CI plumbing:
 the same rule, and a revert of one turns it off too.
+
+Shadow mode (Randy, 2026-12-16), lint only: while lint's auto-merge is off, land.py still judges each lint pull
+request and, where only that keeps it out, says so on it ("would have merged ... at SHA") and leaves the merge to
+Randy. After SHADOW_CLEAN such pull requests merge clean in a row since lint's last failure, lint's auto-merge is
+on again without a change to the record. A send-back Randy ruled was not one (NOT_SENT_BACK) is not counted.
 """
 import datetime
 import importlib.util
@@ -44,6 +49,9 @@ TRAILERS = '2026-12-15T02:00:00Z'
 AGENT = re.compile(r'^Agent: \S', re.M)
 ON = '.github/auto-merge.json'
 NO_HUMAN = {11, 15}  # Randy, 2026-12-15: he made no commits on these
+NOT_SENT_BACK = {75}  # Randy, 2026-12-16: a CI red caught before any human review is the system working, not a send-back
+SHADOW = 'would have merged by scripts/land.py at'
+SHADOW_CLEAN = 5
 
 
 def verdict(pr, reverted):
@@ -65,6 +73,8 @@ def auto_merge(cls, row, on):
     if cls not in on:
         return 'off', f'class:{cls} is off: Randy has not turned it on in {ON}'
     since = [why for at, why in row['failures'] if at >= on[cls]]
+    if since and cls == 'lint' and row.get('shadow', 0) >= SHADOW_CLEAN:
+        return 'on', None
     return ('off', f'class:{cls} auto-merge is off since {since[0]} (Randy turns it back on in {ON})') if since else ('on', None)
 
 
@@ -84,11 +94,13 @@ def first_run_green(runs, shas):
 def judge(prs, reverts):
     """prs: {number, cls, merged_at, sent_back_at, shas, commits: [{sha, at, message}]}; reverts: (at, sha) on main.
     Times are ISO 8601 UTC. Returns each class's numbers and each merged pull request's verdict."""
+    prs = [{**pr, 'sent_back_at': None} if pr['number'] in NOT_SENT_BACK else pr for pr in prs]
+    shadowed = {pr['number'] for pr in prs if pr.get('shadow')}
     by_sha = {sha: pr['number'] for pr in prs for sha in pr['shas']}
     reverts = [(at, by_sha[sha]) for at, sha in reverts if sha in by_sha]
     reverted = {number for _, number in reverts}
     verdicts = {pr['number']: verdict(pr, reverted) for pr in prs if pr['merged_at']}
-    table = {c: {'merged': 0, 'clean': 0, 'fail rate': None, 'streak': 0, 'reset': None, 'failures': []} for c in CLASSES}
+    table = {c: {'merged': 0, 'clean': 0, 'fail rate': None, 'streak': 0, 'reset': None, 'failures': [], 'shadow': 0} for c in CLASSES}
     cls = {pr['number']: pr['cls'] for pr in prs}
     events = [(pr['sent_back_at'], pr['cls'], pr['number'], 'sent back') for pr in prs if pr['sent_back_at']]
     events += [(at, cls[number], number, 'reverted') for at, number in reverts]
@@ -102,10 +114,11 @@ def judge(prs, reverts):
     for at, cls, number, failed in sorted(events, key=lambda e: (e[0], e[3] is not None)):  # at a tie, the failure last
         row = table[cls]
         if failed:
-            row['streak'], row['reset'] = 0, f'#{number} {failed} {at[:10]}'
+            row['streak'], row['reset'], row['shadow'] = 0, f'#{number} {failed} {at[:10]}', 0
             row['failures'].append((at, row['reset']))
         else:
             row['streak'] += 1
+            row['shadow'] += number in shadowed
     for row in table.values():
         if row['merged']:
             row['fail rate'] = (row['merged'] - row['clean']) / row['merged']
@@ -136,7 +149,9 @@ def classed_prs():
         commits = [c for page in api(f'repos/{REPO}/pulls/{pr["number"]}/commits?per_page=100') for c in page]
         branch = urllib.parse.quote(pr['head']['ref'])
         runs = [r for page in api(f'repos/{REPO}/actions/workflows/ci.yml/runs?event=pull_request&branch={branch}&per_page=100') for r in page['workflow_runs']]
+        said = [c for page in api(f'repos/{REPO}/issues/{pr["number"]}/comments?per_page=100') for c in page] if classes[0] == 'lint' else []
         prs.append({'number': pr['number'], 'cls': classes[0], 'merged_at': pr['merged_at'], 'sent_back_at': min(sent, default=None),
+                    'shadow': any(c['user']['login'] == REPO.split('/')[0] and c['body'].startswith(SHADOW) for c in said),
                     'shas': {pr['merge_commit_sha']} - {None} | {c['sha'] for c in commits},
                     'first_run_green': first_run_green(runs, {c['sha'] for c in commits}),
                     'commits': [{'sha': c['sha'], 'at': c['commit']['committer']['date'], 'message': c['commit']['message']} for c in commits]})

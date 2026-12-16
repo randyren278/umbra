@@ -68,6 +68,11 @@ def label_class(labels):
     return classes[0] if 'agent' in labels and len(classes) == 1 and classes[0] in trust.CLASSES else None
 
 
+def shadowed(labels, why, table, on):
+    """Whether lint's auto-merge being off is all that keeps this pull request out: shadow mode (trust.py)."""
+    return label_class(labels) == 'lint' and why == trust.auto_merge('lint', table['lint'], on)[1]
+
+
 def decide(labels, change, table, on):
     """Why this pull request may not land without Randy, or None when it may."""
     if not (cls := label_class(labels)):
@@ -144,7 +149,7 @@ def land(number, minutes):
     on = trust.turned_on()
     if label_class(labels) in READS_CI:
         # What the diff alone settles is refused at once; then its contract reads this head's CI results.
-        if why := decide(labels, {**change, 'jobs': {'check': 'success', 'contract': 'success'}}, table, on):
+        if (why := decide(labels, {**change, 'jobs': {'check': 'success', 'contract': 'success'}}, table, on)) and not shadowed(labels, why, table, on):
             print(f'#{number} refused: {why}')
             return 1
         try:
@@ -154,6 +159,10 @@ def land(number, minutes):
             return 2
         change['jobs'] = contracts.jobs(head)
     if why := decide(labels, change, table, on):
+        if shadowed(labels, why, table, on):
+            gh('pr', 'comment', str(number), '-R', REPO, '--body', f'{trust.SHADOW} {head}')
+            print(f'#{number} shadow: would have merged {head[:7]}; {why}')
+            return 3
         print(f'#{number} refused: {why}')
         return 1
     if pr['isDraft']:

@@ -518,7 +518,7 @@ class LandFlowTests(unittest.TestCase):
         self.assertEqual(str(late.exception), '#9 merging: not done after 1 min')
         self.assertEqual(len(slept), 1, 'the deadline ended the wait without sleeping')
 
-    def flow(self, polls, head_run=None, main_run=None, state='OPEN'):
+    def flow(self, polls, head_run=None, main_run=None, state='OPEN', labels=TESTS, failures={}):
         """land.land(18, 1) with gh, wait, ci_run and file_flake stubbed. polls: merged()'s pull request views,
         the last answer repeating. head_run: ci_run(head); main_run: ci_run of the merge commit.
         Returns (code, calls, printed, filed)."""
@@ -530,7 +530,7 @@ class LandFlowTests(unittest.TestCase):
                 return land.subprocess.CompletedProcess(args, 0, '', '')
             if args[args.index('--json') + 1] != 'state,mergeCommit':
                 return land.subprocess.CompletedProcess(args, 0, json.dumps(
-                    {'labels': [{'name': n} for n in TESTS], 'state': state, 'isDraft': False,
+                    {'labels': [{'name': n} for n in labels], 'state': state, 'isDraft': False,
                      'headRefOid': self.HEAD, 'baseRefName': 'main', 'comments': []}), '')
             poll = polls.pop(0) if len(polls) > 1 else polls[0]
             return land.subprocess.CompletedProcess(args, 0, json.dumps(
@@ -551,7 +551,7 @@ class LandFlowTests(unittest.TestCase):
         land.gh, land.wait, land.ci_run, land.file_flake = fake_gh, fast_wait, lambda sha: head_run if sha == self.HEAD else main_run, fake_flake
         land.verdict = lambda number, base, head: []
         land.contracts.gather = lambda base, head: change('tests/test_x.py')
-        land.trust.classed_prs, land.trust.judge, land.trust.main_reverts = lambda: ([], None), lambda *a: (table(), None), lambda: []
+        land.trust.classed_prs, land.trust.judge, land.trust.main_reverts = lambda: ([], None), lambda *a: (table(**failures), None), lambda: []
         land.trust.turned_on = lambda: ON
         out = io.StringIO()
         try:
@@ -609,6 +609,24 @@ class LandFlowTests(unittest.TestCase):
         self.assertEqual([c for c in calls if c[:2] == ('run', 'rerun')], [])
         self.assertEqual([c for c in calls if '--disable-auto' in c], [self.OFF], 'auto-merge was turned off once')
         self.assertEqual(said, f'#18: auto-merge on\nDEADLINE #18 merging: not done after 1 min; auto-merge off\n')
+
+    def test_lint_with_its_auto_merge_off_says_it_would_have_merged_and_merges_nothing(self):
+        lint = {'agent', 'class:lint'}
+        with mock.patch.object(land.contracts, 'check', lambda cls, change: None), \
+                mock.patch.object(land.contracts, 'jobs', lambda head: {'check': 'success'}):
+            code, calls, said, filed = self.flow(polls=['OPEN'], head_run={'status': 'completed', 'conclusion': 'success'},
+                                                 labels=lint, failures={'lint': '2026-12-16T09:41:00Z'})
+            self.assertEqual(code, 3)
+            self.assertEqual(calls, [self.VIEW, ('pr', 'comment', '18', '-R', land.REPO, '--body', f'{land.trust.SHADOW} {self.HEAD}')])
+            self.assertTrue(said.startswith(f'#18 shadow: would have merged {self.HEAD[:7]}; class:lint auto-merge is off since'), said)
+            # tests, with the same failure, is refused as before: shadow mode is lint's alone
+            code, calls, said, _ = self.flow(polls=['OPEN'], failures={'tests': '2026-12-16T09:41:00Z'})
+            self.assertEqual((code, calls), (1, [self.VIEW]))
+            self.assertIn('refused: class:tests auto-merge is off since', said)
+            # lint refused for another reason gets no shadow verdict
+            with mock.patch.object(land.contracts, 'check', lambda cls, change: 'class:lint shrinks no baseline'):
+                code, calls, said, _ = self.flow(polls=['OPEN'], labels=lint, failures={'lint': '2026-12-16T09:41:00Z'})
+            self.assertEqual((code, calls, said), (1, [self.VIEW], '#18 refused: class:lint shrinks no baseline\n'))
 
     def test_a_pull_request_that_is_not_open_says_so_and_does_nothing_else(self):
         for state, word in (('MERGED', 'merged'), ('CLOSED', 'closed')):

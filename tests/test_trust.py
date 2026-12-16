@@ -79,7 +79,7 @@ class TrustTests(unittest.TestCase):
         table, verdicts = trust.judge([pr(1, 'tests', 20), pr(2, 'tests', 23, sent_back=21), pr(3, 'ci', 22), pr(4, 'tests', 24)], [])
         self.assertEqual(verdicts[2], (['sent back'], False))
         self.assertEqual(table['tests'], {'merged': 3, 'clean': 2, 'fail rate': 1 / 3, 'streak': 1, 'reset': '#2 sent back 2026-12-23',
-                                          'failures': [(at(21), '#2 sent back 2026-12-21'), (at(23), '#2 sent back 2026-12-23')]})
+                                          'failures': [(at(21), '#2 sent back 2026-12-21'), (at(23), '#2 sent back 2026-12-23')], 'shadow': 0})
         self.assertEqual(table['ci']['streak'], 1)
 
     def test_a_pull_request_sent_back_and_closed_resets_without_a_merge(self):
@@ -131,6 +131,33 @@ class TrustTests(unittest.TestCase):
         table, _ = trust.judge([pr(7, 'tests', 23, commits=((HUMAN, 23),))], [])
         self.assertEqual(trust.auto_merge('tests', table['tests'], on)[0], 'off')  # a human commit
 
+    def test_randys_ruling_that_75_was_no_send_back_keeps_its_merge_clean(self):
+        table, verdicts = trust.judge([pr(75, 'lint', 20, sent_back=21), pr(76, 'lint', 20, sent_back=21)], [])
+        self.assertEqual(verdicts[75], ([], False))
+        self.assertEqual(verdicts[76], (['sent back'], False))
+        self.assertEqual(table['lint']['failures'], [(at(20), '#76 sent back 2026-12-20'), (at(21), '#76 sent back 2026-12-21')])  # #75 adds none
+
+    def shadow(self, number, merged, sent_back=None):
+        return {**pr(number, 'lint', merged, sent_back=sent_back), 'shadow': True}
+
+    def test_five_clean_shadow_merges_in_a_row_since_the_last_failure_turn_lint_back_on(self):
+        on = {'lint': at(1)}
+        failed = [pr(2, 'lint', 2, sent_back=3)]
+        four = failed + [self.shadow(n, 3 + n) for n in range(10, 14)]
+        table, _ = trust.judge(four, [])
+        self.assertEqual(table['lint']['shadow'], 4)
+        self.assertEqual(trust.auto_merge('lint', table['lint'], on)[0], 'off')
+        table, _ = trust.judge(four + [self.shadow(14, 20)], [])
+        self.assertEqual(table['lint']['shadow'], 5)
+        self.assertEqual(trust.auto_merge('lint', table['lint'], on), ('on', None))
+        # a merge Randy made without a shadow verdict, a send-back, or another class's shadow does not count
+        table, _ = trust.judge(four + [pr(14, 'lint', 20)], [])
+        self.assertEqual(trust.auto_merge('lint', table['lint'], on)[0], 'off')
+        table, _ = trust.judge(four + [self.shadow(14, 20, sent_back=21)], [])
+        self.assertEqual((table['lint']['shadow'], trust.auto_merge('lint', table['lint'], on)[0]), (0, 'off'))
+        table, _ = trust.judge([pr(2, 'tests', 2, sent_back=3)] + [{**pr(n, 'tests', 3 + n), 'shadow': True} for n in range(10, 16)], [])
+        self.assertEqual(trust.auto_merge('tests', table['tests'], {'tests': at(1)})[0], 'off')
+
     def test_mains_record_turns_classes_on_not_a_branchs(self):
         self.assertIn("'git', 'show', f'origin/main:{ON}'", Path(trust.__file__).read_text())
 
@@ -165,7 +192,7 @@ class TrustTests(unittest.TestCase):
         self.patch_attr(trust, 'api', api_stub(pages))
         prs, bad = trust.classed_prs()
         self.assertEqual(bad, [])
-        self.assertEqual(prs, [{'number': 1, 'cls': 'tests', 'merged_at': '2026-12-20T12:00:00Z', 'sent_back_at': None,
+        self.assertEqual(prs, [{'number': 1, 'cls': 'tests', 'merged_at': '2026-12-20T12:00:00Z', 'sent_back_at': None, 'shadow': False,
                                 'shas': {'1m', '1c0'}, 'first_run_green': True,
                                 'commits': [{'sha': '1c0', 'at': '2026-12-20T10:00:00Z', 'message': 'fix\n\nAgent: claude'}]}])
 
