@@ -133,7 +133,7 @@ class Unreadable(Exception):
 
 
 class GatherTests(unittest.TestCase):
-    def gathered(self, pages, prs=(), judge=(), gather_returns=None, gather_raises=None, reverts=()):
+    def gathered(self, pages, prs=(), judge=(), gather_returns=None, gather_raises=None, reverts=(), recent=()):
         trust = SimpleNamespace(
             classed_prs=lambda: (list(prs), []),
             judge=lambda _prs, _reverts: ({}, {}),
@@ -149,7 +149,7 @@ class GatherTests(unittest.TestCase):
             return gather_returns
 
         constitution = SimpleNamespace(gather=gather, judge=lambda _x: list(judge), Unreadable=Unreadable)
-        ci_time = SimpleNamespace(recent_main=lambda: [], ceiling=lambda _cap, _recent: 0,
+        ci_time = SimpleNamespace(recent_main=lambda: list(recent), ceiling=lambda _cap, _recent: 0,
                                   LIMITS=SimpleNamespace(read_text=lambda: '{"cap": 1200}'))
         fakes = {'trust': trust, 'constitution': constitution, 'ci_time': ci_time}
 
@@ -273,6 +273,47 @@ class GatherTests(unittest.TestCase):
         facts = self.gathered(pages)
         self.assertEqual(facts['red'], [{'id': 49000000008, 'branch': 'main', 'cause': 'named'},
                                         {'id': 49000000009, 'branch': 'main', 'cause': 'named'}])
+
+    def test_a_sent_back_before_since_stays_out_of_sent_back(self):
+        stale = pull(26, '2026-12-15T00:00:00Z')
+        stale['sent_back_at'] = '2026-12-08T12:00:00Z'  # the day before SINCE
+        kept = pull(27, '2026-12-15T00:00:00Z')
+        kept['sent_back_at'] = SINCE
+        never = pull(28, '2026-12-15T00:00:00Z')  # sent_back_at is None, nothing was ever sent back
+        facts = self.gathered({CLOSED_PULLS: [[]]}, prs=[stale, kept, never])
+        self.assertEqual(facts['sent_back'], [{'number': 27, 'check': None}])
+
+    def test_a_mention_counts_as_a_check_today(self):
+        sent = pull(26, '2026-12-15T00:00:00Z')
+        sent['sent_back_at'] = '2026-12-15T01:00:00Z'
+        pages = {CLOSED_PULLS: [[]],
+                 ISSUES_PATH: [[{'body': 'Check for #26: test_a_mention_counts_as_a_check_today', 'labels': []}]]}
+        facts = self.gathered(pages, prs=[sent])
+        # rung4 counts a mention, not a merged check; tightening is Randy's (morning list)
+        self.assertEqual(facts['sent_back'], [{'number': 26, 'check': 'Check for #26: test_a_mention_counts_as_a_check_today'}])
+
+    def test_a_no_check_line_with_why_counts_as_a_check(self):
+        sent = pull(26, '2026-12-15T00:00:00Z')
+        sent['sent_back_at'] = '2026-12-15T01:00:00Z'
+        pages = {CLOSED_PULLS: [[]],
+                 ISSUES_PATH: [[{'body': 'no check for #26, because it was a typo', 'labels': []}]]}
+        facts = self.gathered(pages, prs=[sent])
+        self.assertEqual(facts['sent_back'], [{'number': 26, 'check': 'no check for #26, because it was a typo'}])
+
+    def test_a_mention_of_a_different_number_leaves_the_check_none(self):
+        sent = pull(26, '2026-12-15T00:00:00Z')
+        sent['sent_back_at'] = '2026-12-15T01:00:00Z'
+        pages = {CLOSED_PULLS: [[]],
+                 ISSUES_PATH: [[{'body': 'Check for #27: something else entirely', 'labels': []},
+                               {'body': 'Check for #260: a number that starts with 26', 'labels': []}]]}
+        facts = self.gathered(pages, prs=[sent])
+        self.assertEqual(facts['sent_back'], [{'number': 26, 'check': None}])
+
+    def test_time_latest_is_the_first_recent_main_run_or_none_when_there_are_none(self):
+        empty = self.gathered({CLOSED_PULLS: [[]]})
+        self.assertIsNone(empty['time']['latest'])
+        timed = self.gathered({CLOSED_PULLS: [[]]}, recent=[300, 400])
+        self.assertEqual(timed['time']['latest'], 300)
 
 
 class CommandLineTests(unittest.TestCase):
