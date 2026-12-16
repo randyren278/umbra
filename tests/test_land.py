@@ -619,5 +619,66 @@ class LandFlowTests(unittest.TestCase):
             self.assertEqual(filed, [], state)
 
 
+class GhSplitTests(unittest.TestCase):
+    """#62's split inside gh(): reads go to ghread.read, which retries a dropped connection; writes go to subprocess.run once."""
+
+    @contextlib.contextmanager
+    def split(self, code=0):
+        """Install recording fakes for ghread.read and subprocess.run, both answering with returncode code; reads are
+        recorded as their argument tuple, writes as (argv, the check they were given). Restored when the with exits."""
+        reads, writes = [], []
+
+        def fake_read(*args, **k):
+            reads.append(args)
+            return land.subprocess.CompletedProcess(args, code, '' if code else '{}', 'boom' if code else '')
+
+        def fake_run(argv, **k):
+            writes.append((argv, k['check']))
+            return land.subprocess.CompletedProcess(argv, code, '' if code else '', 'boom' if code else '')
+
+        saved = land.ghread.read, land.subprocess.run
+        land.ghread.read, land.subprocess.run = fake_read, fake_run
+        try:
+            yield reads, writes
+        finally:
+            land.ghread.read, land.subprocess.run = saved
+
+    def test_reads_go_to_ghread_read_and_never_to_subprocess_run(self):
+        with self.split() as (reads, writes):
+            self.assertEqual(land.gh('api', 'x').stdout, '{}')
+            self.assertEqual(land.gh('pr', 'view', '5', '--json', 'state').stdout, '{}')
+            self.assertEqual(reads, [('api', 'x'), ('pr', 'view', '5', '--json', 'state')])
+            self.assertEqual(writes, [])
+
+    def test_a_failing_read_raises_with_check_true_and_not_with_check_false(self):
+        with self.split(code=1) as (reads, writes):
+            with self.assertRaises(land.subprocess.CalledProcessError):
+                land.gh('api', 'x')
+            self.assertEqual(land.gh('pr', 'view', '5', '--json', 'state', check=False).returncode, 1)
+            self.assertEqual(reads, [('api', 'x'), ('pr', 'view', '5', '--json', 'state')])
+            self.assertEqual(writes, [])
+
+    def test_writes_go_to_subprocess_run_exactly_once_with_the_check_they_were_given(self):
+        writes_args = (('pr', 'merge', '5', '--auto'), ('pr', 'comment', '5', '--body', 'x'), ('run', 'rerun', '7', '--failed'))
+        with self.split(code=1) as (reads, writes):
+            for args in writes_args:
+                self.assertEqual(land.gh(*args, check=False).returncode, 1)  # a failing write is run once, never retried
+            self.assertEqual(reads, [])
+            self.assertEqual(writes, [(['gh', *args], False) for args in writes_args])
+        with self.split() as (reads, writes):
+            self.assertEqual(land.gh('pr', 'merge', '5', '--auto').returncode, 0)  # the default check reaches the write too
+            self.assertEqual(reads, [])
+            self.assertEqual(writes, [(['gh', 'pr', 'merge', '5', '--auto'], True)])
+
+    def test_label_class_needs_agent_and_exactly_one_known_class(self):
+        with self.split() as (reads, writes):
+            self.assertEqual(land.label_class({'agent', 'class:tests'}), 'tests')
+            self.assertIsNone(land.label_class({'class:tests'}))  # no agent label
+            self.assertIsNone(land.label_class({'agent', 'class:tests', 'class:ci'}))  # two class labels
+            self.assertIsNone(land.label_class({'agent', 'class:docs'}))  # docs is not one of trust.CLASSES
+            self.assertEqual(reads, [])  # label_class asks gh nothing
+            self.assertEqual(writes, [])
+
+
 if __name__ == '__main__':
     unittest.main()
