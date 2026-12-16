@@ -50,7 +50,7 @@ CHECKS = ('tests/', 'scripts/', '.github/', 'Makefile')
 TEST = re.compile(r'^\s*def (test_\w+)', re.M)
 SKIP = re.compile(r'@unittest\.skip|\.skipTest\(|\bskipIf\(|\bskipUnless\(|expectedFailure|pytest\.mark\.(skip|xfail)')
 ASSERT = re.compile(r'\bassert[A-Z]\w*\(|^\s*assert\s|\bself\.fail\(', re.M)
-LOOSER_HIGHER = re.compile(r'timeout|budget|\bcap\b|"cap"|ceiling|limit|threshold|deadline|tolerance|slack|retr(y|ies)|attempts|\bmax', re.I)
+LOOSER_HIGHER = re.compile(r'timeout|wait_for|sleep|budget|\bcap\b|"cap"|ceiling|limit|threshold|deadline|tolerance|slack|retr(y|ies)|attempts|\bmax', re.I)
 NUMBER = re.compile(r'\d+(?:\.\d+)?')
 LISTS = re.compile(r'KEEP|ALLOW|EXEMPT|IGNORE|ACCEPT|SKIP|NO_HUMAN')
 BASELINES = ('scripts/lint-baseline.txt', 'scripts/comment-baseline.txt', 'scripts/prose-allow.txt')
@@ -110,18 +110,30 @@ def survivors(text):
         raise Unreadable(f'{MUTANTS} does not parse, so its accepted survivors can\'t be counted')
 
 
+def shape(line):
+    """A line without its trailing comment, numbers as #, and closing brackets and commas: what a number change leaves alone."""
+    return NUMBER.sub('#', re.sub(r'\s+#.*$', '', line)).rstrip(' ,)]}')
+
+
 def raised(path, old, new):
-    """Lines where only numbers changed, on a line about a limit, and one went up."""
+    """Lines where only numbers changed (a trailing comment, an added argument or a moved line doesn't matter), on a line
+    about a limit or a wait, and one went up. Each removed line pairs with the most alike added line in its block."""
     import difflib
     a, b = (old or '').split('\n'), (new or '').split('\n')
     found = []
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
         if op != 'replace':
             continue
-        for before, after in zip(a[i1:i2], b[j1:j2]):
-            if NUMBER.sub('#', before) != NUMBER.sub('#', after) or not LOOSER_HIGHER.search(after):
+        free = list(b[j1:j2])
+        for before in a[i1:i2]:
+            fits = [x for x in free if shape(x).startswith(shape(before)) and shape(before)]
+            if not fits:
                 continue
-            pairs = zip(map(float, NUMBER.findall(before)), map(float, NUMBER.findall(after)))
+            after = max(fits, key=lambda x: difflib.SequenceMatcher(None, shape(before), shape(x)).ratio())
+            free.remove(after)
+            if not LOOSER_HIGHER.search(after):
+                continue
+            pairs = zip(map(float, NUMBER.findall(re.sub(r'\s+#.*$', '', before))), map(float, NUMBER.findall(re.sub(r'\s+#.*$', '', after))))
             if any(y > x for x, y in pairs):
                 found.append(f'raises a limit in {path}: {before.strip()[:70]!r} -> {after.strip()[:70]!r}')
     return found

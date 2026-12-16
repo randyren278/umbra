@@ -21,6 +21,7 @@ TEST = 'class T(unittest.TestCase):\n    def test_a(self):\n        self.assertE
 FLOW = ('on: push\njobs:\n  check:\n    runs-on: x\n    timeout-minutes: 10\n    steps:\n      - run: make check\n      - run: make lint\n'
         '  test:\n    name: test (${{ matrix.share }}/4)\n    runs-on: x\n    steps:\n      - run: make test\n')
 LINT = 'ALLOW = [\n    "a",\n]\nSAFETY_KEEP = []\n'
+DEF = 'class T:\n    def f(self):\n'
 MUTANTS = '{"Sources/Gate.swift": {"test": "t", "survivors": []}}'
 
 # Every loosening the brief names, as (name, path, before, after). Each must come out constitution.
@@ -77,6 +78,36 @@ class Plants(unittest.TestCase):
             with self.subTest(name):
                 extra = {'tests/test_x.py': (TEST, None)} if name == 'moves a test between files' else None
                 self.assertEqual(verdict(path, before, after, extra), [])
+
+    def test_a_raised_wait_is_found_through_a_comment_a_message_and_a_wrapped_line(self):
+        # The four timeouts of commit 63d133c in tests/test_daemon.py, each alone, as they were written.
+        spawn = "        proc = base.spawn('handoff', 'inspect the popup', '--timeout', '%s', profile=self.profile)"
+        first = "        self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), %s%s)\n"
+        second = "        self.assertTrue(wait_for(lambda: len(shown(daemon_of(self.profile))) >= 2, %s)%s\n"
+        cases = {
+            'a trailing comment': (spawn % 6 + '\n', spawn % 15 + '  # the two waits (5 s + 8 s) must fit inside it\n'),
+            'a positional wait_for': (first % (3, ')'), first % (5, ", 'the handoff window never showed')")),
+            'a wrapped message': (second % (3, ')'),
+                                  second % (8, ',') + "                        f'the popup never showed: {len(shown(daemon_of(self.profile)))} window(s) shown, need 2')\n"),
+            'a line pushed down': ('        out, err = proc.communicate(timeout=10)\n', '        out, err = proc.communicate(timeout=20)\n'),
+        }
+        for name, (before, after) in cases.items():
+            with self.subTest(name):
+                [why] = verdict('tests/test_daemon.py', DEF + before, DEF + after)
+                self.assertTrue(why.startswith('raises a limit in tests/test_daemon.py'), why)
+        both = ''.join(b for b, _ in cases.values()), ''.join(a for _, a in cases.values())
+        self.assertEqual(len(verdict('tests/test_daemon.py', *(DEF + side for side in both))), 4)
+
+    def test_a_wait_that_is_not_raised_stays_plumbing(self):
+        wait = "        self.assertTrue(wait_for(lambda: shown(d), %s)%s\n"
+        for name, before, after in [
+            ('a lowered timeout', wait % (8, ')'), wait % (3, ", 'never showed')  # shorter now")),
+            ('an unrelated number', "        self.assertEqual(len(rows), 3)\n", "        self.assertEqual(len(rows), 5)  # three rows and two more\n"),
+            ('a renamed variable', "        proc = base.spawn('x', timeout=5)\n", "        child = base.spawn('x', timeout=5)\n"),
+            ('a renamed variable and a raise', "        proc = base.spawn('x', timeout=5)\n", "        child = base.spawn('y', timeout=9)\n"),
+        ]:
+            with self.subTest(name):
+                self.assertEqual(verdict('tests/test_daemon.py', DEF + before, DEF + after), [])
 
     def test_a_reason_says_what_it_loosens(self):
         [why] = verdict('tests/test_x.py', TEST, TEST.replace('        self.assertTrue(True)\n', ''))
