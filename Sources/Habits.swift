@@ -15,7 +15,7 @@ enum Habits {
         let wall = result["signInWall"] as? Bool == true
         guard command == "open" || wall, args.string("_parent") == nil,
               let url = URL(string: result["url"] as? String ?? ""), let host = url.host, let scheme = url.scheme else { return }
-        var entry: [String: Any] = ["t": Int(Date().timeIntervalSince1970),  // no query, fragment or content
+        var entry: [String: Any] = ["t": Int(clock.now.timeIntervalSince1970),  // no query, fragment or content
                                     "site": "\(scheme)://\(host)" + (url.port.map { ":\($0)" } ?? ""),
                                     "path": url.path.isEmpty ? "/" : "/" + url.path.split(separator: "/").map { token($0) ? "*" : String($0) }.joined(separator: "/")]
         if wall { entry["wall"] = true }  // a sign-in stood in the agent's way
@@ -113,7 +113,7 @@ func setAgent(_ label: String, _ program: [String]?, _ schedule: [String: Any] =
 private func loadAgent(_ label: String, _ program: [String]?, _ schedule: [String: Any], path: String, log: String) -> UmbraError? {
     let file = agentsDir.appendingPathComponent(label + ".plist"), job = "gui/\(getuid())/\(label)"
     launchctl("bootout", job)
-    for _ in 0..<50 where launchctl("print", job) { usleep(100_000) }
+    for _ in 0..<50 where launchctl("print", job) { pause(0.1) }
     guard let program else { try? FileManager.default.removeItem(at: file); return nil }
     var agent: [String: Any] = ["Label": label, "ProgramArguments": [path] + program, "StandardOutPath": log, "StandardErrorPath": log]
     agent["EnvironmentVariables"] = profile.map { ["UMBRA_PROFILE": $0] }
@@ -157,8 +157,8 @@ func habitCommands() -> [Command] {
                     reply(.success(["schedule": state, "text": state == "on" ? "warming the usual sites at 55 past every hour" : "no longer warming"]))
                 }
             }
-            let now = Calendar.current.component(.hour, from: Date())
-            let next = Calendar.current.component(.hour, from: Date().addingTimeInterval(300))
+            let now = Calendar.current.component(.hour, from: clock.now)
+            let next = Calendar.current.component(.hour, from: clock.now.addingTimeInterval(300))
             let usual = Habits.usual(at: next)
             guard args.bool("warm") else {
                 let sites = usual.prefix(5).map { "\($0.site) (\($0.uses))" }.joined(separator: ", ")

@@ -139,7 +139,7 @@ private final class APISession: NSObject, URLSessionDataDelegate, URLSessionTask
     }
     private func eligible(_ cookie: HTTPCookie) -> Bool {
         guard let host = contract.origin.host else { return false }
-        return cookie.sent(to: host) && (cookie.expiresDate.map { $0 > Date() } ?? true)
+        return cookie.sent(to: host) && (cookie.expiresDate.map { $0 > clock.now } ?? true)
     }
     private func receivedCookies(_ response: HTTPURLResponse) -> [HTTPCookie] {
         guard let url = response.url else { return [] }
