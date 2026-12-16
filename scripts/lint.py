@@ -24,6 +24,7 @@ RULES = {
     'shout': 'user-visible text never shouts: no exclamation mark ends a sentence, and no emoji',
     'silent-default': "`?? <literal>` hides a failure behind a value no input reaches; handle the nil, or say why the default is real: // lint:allow silent-default WHY",
     'hand-rolled-race': "checks a flag this file never clears and sets it there: a hand-rolled first-caller-wins; use Race (Gate.swift), where the check and the claim are one call",
+    'direct-time': 'reads or waits on time directly, so a test has to wait for it; use Clock.swift: clock.now, clock.after, wallClock for outside progress, pause to poll',
 }
 
 # Sites kept on purpose: (rule, file, text the line contains, why). Each entry covers one line; an entry
@@ -162,6 +163,9 @@ HANDLED = re.compile(r'\.failure\b|\.success\b')
 BYPASS = re.compile(r'(?<![.\w])lookup\([^)]*\)!\.run\(')
 PAGE = re.compile(r'\b(in|world|contentWorld):\s*\.page\b')
 HOP = re.compile(r'\bThread\s*[{(]|\bThread\.detachNewThread|\.global\(|\bDispatchQueue\(|\bOperationQueue\(|\bTask\.detached')
+TIME = re.compile(r'\bDate\(\)|\bDate\(timeIntervalSinceNow|\.asyncAfter\(|\bTimer\.scheduledTimer|\busleep\(|\bThread\.sleep\(|\.now\(\)\s*\+')
+# The files moved onto the clock so far: each one moved joins, and once every file has, the rule covers Sources/.
+ON_CLOCK = ('KeepSignedIn.swift', 'Notify.swift', 'Sessions.swift', 'Store.swift', 'Triggers.swift')
 LOOKUP = re.compile(r'(?<![.\w])lookup\("([^"\\]*)"\)')
 COOKIE = re.compile(r'decl="Foundation\.\(file\)\.HTTPCookie\.value@')
 WHERE = re.compile(r'(?:location=|range=\[)([^\s:\]]+\.swift):(\d+):')
@@ -208,6 +212,8 @@ def source_findings(files):
                 found.append((name, i + 1, 'page-world'))
             if HOP.search(line):
                 found.append((name, i + 1, 'background-hop'))
+            if TIME.search(line) and Path(name).name in ON_CLOCK:
+                found.append((name, i + 1, 'direct-time'))
         loaded = [(m.end(), closing(code, code.index('{', m.end()), '{'))
                   for m in re.finditer(r'\bwithCookiesLoaded\b', code) if '{' in code[m.end():]]
         for m in re.finditer(r'\bgetAllCookies\b', code):

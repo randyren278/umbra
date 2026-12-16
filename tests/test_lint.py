@@ -67,10 +67,10 @@ def flagged(out):
 
 
 class LintTests(unittest.TestCase):
-    def check(self, rule, bad, good, extra=()):
+    def check(self, rule, bad, good, extra=(), file='A.swift'):
         """The rule flags each line of `bad` marked `// BAD` and nothing in `good`."""
         for text, expect in ((bad, True), (good, False)):
-            tree = Tree({'A.swift': text})
+            tree = Tree({file: text})
             try:
                 code, out = tree.lint(*(extra(tree) if callable(extra) else extra))
                 marked = {i + 1 for i, line in enumerate(textwrap.dedent(text).split('\n')) if '// BAD' in line}
@@ -118,6 +118,27 @@ class LintTests(unittest.TestCase):
                 if case .failure(let error) = result { return done(error.message) }
                 for item in (try? result.get()) as? [[Any]] ?? [] { use(item) }
             }''')
+
+    def test_direct_time(self):
+        bad = '''
+            func notify(finish: @escaping () -> Void) {
+                let at = Date()  // BAD
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: finish)  // BAD
+                usleep(1000)  // BAD
+                let later = Date(timeIntervalSinceNow: 30)  // BAD
+            }'''
+        self.check('direct-time', bad, '''
+            func notify(finish: @escaping () -> Void) {
+                let at = clock.now
+                clock.after(5, on: .main, finish)
+                pause(0.001)
+                let label = "Date()"
+            }''', file='Notify.swift')
+        tree = Tree({'A.swift': bad})  # a file not yet on the clock
+        try:
+            self.assertFalse({r for _, _, r in flagged(tree.lint()[1])} & {'direct-time'})
+        finally:
+            tree.close()
 
     def test_runtime_bypass(self):
         self.check('runtime-bypass', '''
