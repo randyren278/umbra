@@ -67,12 +67,11 @@ private final class ProcessSampler {
 
     private func sample(_ tabs: [(Tab, pid_t?)]) {
         let daemon = getpid()
-        var kinds: [pid_t: String] = [daemon: "daemon"]
-        var sources: [pid_t: String] = [daemon: "self"]
+        var attributed: [pid_t: (kind: String, attribution: String)] = [daemon: ("daemon", "self")]
         var labels: [pid_t: [String]] = [:]
         for (tab, pid) in tabs {
             guard let pid else { continue }
-            kinds[pid] = "WebContent"; sources[pid] = "tracked-tab"
+            attributed[pid] = ("WebContent", "tracked-tab")
             labels[pid, default: []].append(processLabel(tab.name))
         }
         let count = Int(proc_listallpids(nil, 0))
@@ -85,7 +84,7 @@ private final class ProcessSampler {
         if found <= 0 || found >= capacity { gaps.append("The process census failed or reached its bounded capacity.") }
         if tabs.contains(where: { $0.1 == nil }) { gaps.append("One or more tabs have no available WebContent PID (unsupported API, unloaded or terminated process).") }
         if let responsiblePID, found > 0 {
-            for pid in pids.prefix(min(Int(found), capacity)) where pid > 0 && kinds[pid] == nil {
+            for pid in pids.prefix(min(Int(found), capacity)) where pid > 0 && attributed[pid] == nil {
                 guard responsiblePID(pid) == daemon else { continue }
                 var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
                 let length = path.withUnsafeMutableBytes { proc_pidpath(pid, $0.baseAddress, UInt32($0.count)) }
@@ -99,19 +98,17 @@ private final class ProcessSampler {
                 default: continue
                 }
                 guard responsiblePID(pid) == daemon else { continue }
-                kinds[pid] = kind; sources[pid] = "os-responsibility"
+                attributed[pid] = (kind, "os-responsibility")
             }
         }
         var missing = 0
-        rows = kinds.keys.sorted().compactMap { pid in
+        rows = attributed.sorted(by: { $0.key < $1.key }).compactMap { pid, process in
             var usage = rusage_info_v2()
             let result = withUnsafeMutablePointer(to: &usage) { pointer in
                 pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V2, $0) }
             }
             guard result == 0, usage.ri_proc_exit_abstime == 0 else { missing += 1; return nil }
-            // pid is a key of kinds (we iterate kinds.keys), and sources is written in lockstep with kinds, so both lookups are non-nil.
-            guard let kind = kinds[pid], let attribution = sources[pid] else { return nil }
-            return ["pid": pid, "kind": kind, "attribution": attribution,
+            return ["pid": pid, "kind": process.kind, "attribution": process.attribution,
                     "tabs": labels[pid] ?? [], "sharedByTabs": (labels[pid]?.count ?? 0) > 1,
                     "physicalFootprintBytes": usage.ri_phys_footprint, "residentBytes": usage.ri_resident_size,
                     "cpuSeconds": cpuSecondsPerTick.map { (Double(usage.ri_user_time) + Double(usage.ri_system_time)) * $0 } as Any? ?? NSNull()]
