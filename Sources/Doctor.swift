@@ -198,7 +198,7 @@ private final class Doctor {
         guard let blank = URL(string: "about:blank") else { return listCookies() }
         // The nav owns the warm view and the timer holds the nav, so both live until the race ends.
         let nav = ProbeNav(url: blank, warm: true) { _, _ in self.listCookies() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { nav.timeout() }
+        clock.after(2, on: .main) { nav.timeout() }
     }
 
     func listCookies() {
@@ -241,7 +241,7 @@ private final class Doctor {
             }
             self.finish()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { nav.timeout() }
+        clock.after(20, on: .main) { nav.timeout() }
     }
 
     // The update check sits fourth in the list, but runs last, because it asks the network.

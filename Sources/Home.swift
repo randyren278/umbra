@@ -529,11 +529,11 @@ private func padded(_ s: NSStackView) -> NSStackView {
 }
 
 func habitsPage() -> [NSView] {
-    let hour = Calendar.current.component(.hour, from: Date())
+    let hour = Calendar.current.component(.hour, from: clock.now)
     let usual = Habits.usual(at: hour, least: 1).prefix(6).map { site, uses in
         padded(stack([code(bare(site), 12, .labelColor), gap(), code("\(uses)× around \(hour % 12 == 0 ? 12 : hour % 12) \(hour < 12 ? "am" : "pm")", 10.5)], vertical: false))
     }
-    let week = Date().timeIntervalSince1970 - 7 * 86400
+    let week = clock.now.timeIntervalSince1970 - 7 * 86400
     var counts: [String: Int] = [:]
     for e in Habits.entries() where (e["t"] as? Double ?? 0) > week {
         if let s = e["site"] as? String { counts[bare(s) + (e["path"] as? String ?? ""), default: 0] += 1 }

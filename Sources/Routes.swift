@@ -300,7 +300,7 @@ func routeCommands() -> [Command] {
                     sample()
                 }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 45) { finish() }
+            clock.after(45, on: .main) { finish() }
             sample()
         },
         Command(name: "routes", help: "The routes `learn` saved, for one site or all, as `site route  GET url`: {param}s are required by `call`, query values are defaults. A route whose answer has been seen also shows its records' key and fields. --forget deletes the site's routes.",
