@@ -168,5 +168,79 @@ class CommandLine(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout.split('\n')[0]), (0, 'plumbing'), r.stderr)
 
 
+class HelperTests(unittest.TestCase):
+    """The helpers judge() reaches for, called directly on small strings."""
+
+    def test_entries_drops_blanks_and_comments_and_keeps_order(self):
+        self.assertEqual(constitution.entries('b\n\n# a\na\n'), ['b', 'a'])
+        self.assertEqual(constitution.entries(None), [])
+        self.assertEqual(constitution.entries('  # kept\nx'), ['  # kept', 'x'])
+
+    def test_workflow_reads_job_ids_names_and_steps(self):
+        jobs = constitution.workflow('name: ci\njobs:\n'
+                                     '  check:\n'
+                                     '    name: "check"\n'
+                                     '    runs-on: x\n'
+                                     '    steps:\n'
+                                     '      - run: make check\n'
+                                     '      - run: make lint\n'
+                                     '        with:\n'
+                                     '          - a list item, not a step\n'
+                                     '  test:\n'
+                                     '    runs-on: x\n'
+                                     '    steps:\n'
+                                     '      - run: make test\n'
+                                     'summary:\n'
+                                     '  notes:\n'
+                                     '      - not counted\n')
+        self.assertEqual(jobs, {'check': {'name': 'check', 'steps': 2}, 'test': {'name': 'test', 'steps': 1}})
+        self.assertEqual(constitution.workflow(None), {})
+
+    def test_ifs_counts_if_lines_except_always(self):
+        text = ('jobs:\n'
+                '  check:\n'
+                '    steps:\n'
+                "      - if: github.event_name == 'push'\n"
+                '        run: x\n'
+                '      - if: always()\n'
+                '        run: y\n'
+                '      - if: ${{ always() }}\n'
+                '        run: z\n'
+                '  other:\n'
+                '    if: false\n'
+                '    steps:\n'
+                '      - run: w\n')
+        self.assertEqual(constitution.ifs(text), 2)
+        self.assertEqual(constitution.ifs(None), 0)
+
+    def test_lists_lengths_of_module_level_match_lists(self):
+        found = constitution.lists("ALLOW = ['a', 'b']\n"
+                                   "KEEP = {'x'}\n"
+                                   "EXEMPT = ('t',)\n"
+                                   "IGNORE: list = ['c']\n"
+                                   "SKIP = {'k': 1}\n"
+                                   "DENY = ['d']\n"
+                                   "def f():\n"
+                                   "    ALLOW = ['e']\n", 'scripts/lint.py')
+        self.assertEqual(found, {'ALLOW': 2, 'KEEP': 1, 'EXEMPT': 1, 'IGNORE': 1, 'SKIP': 1})
+        with self.assertRaises(constitution.Unreadable) as caught:
+            constitution.lists('ALLOW = [\n', 'scripts/lint.py')
+        self.assertIn('scripts/lint.py', str(caught.exception))
+
+    def test_survivors_counts_survivor_entries(self):
+        self.assertEqual(constitution.survivors('{"a": {"survivors": [1, 2]}, "b": {}, "c": {"survivors": []}}'), 2)
+        self.assertEqual(constitution.survivors(None), 0)
+        with self.assertRaises(constitution.Unreadable):
+            constitution.survivors('{')
+
+    def test_raised_finds_only_number_rises_on_looser_lines(self):
+        self.assertEqual(constitution.raised('scripts/x.py', 'timeout = 10\n', 'timeout = 30\n'),
+                         ["raises a limit in scripts/x.py: 'timeout = 10' -> 'timeout = 30'"])
+        self.assertEqual(constitution.raised('scripts/x.py', 'timeout = 10\n', 'timeout = 8\n'), [])
+        self.assertEqual(constitution.raised('scripts/x.py', 'count = 10\n', 'count = 30\n'), [])
+        self.assertEqual(constitution.raised('scripts/x.py', 'timeout = 10\n', 'budget = 30\n'), [])
+        self.assertEqual(constitution.raised('scripts/x.py', 'steps: 2\n', 'steps: 2\ntimeout = 30\n'), [])
+
+
 if __name__ == '__main__':
     unittest.main()
