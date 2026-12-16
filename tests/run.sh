@@ -9,7 +9,7 @@
 #                                        and test_daemon unless named
 # UMBRA_SHARD=i/N runs share i (from 0) of N, for N machines at once (CI): every Nth test of the two
 # big suites, and whole smaller suites dealt out by their CI time, slowest first. Every run writes each
-# whole suite's seconds to tests/.times.
+# whole suite's seconds to tests/.times, and each suite prints every test's seconds (unittest --durations 0).
 set -u
 typeset -F SECONDS
 repo=${0:A:h:h}
@@ -95,7 +95,7 @@ suite() {
         code=${pipestatus[1]}  # read right after the pipeline: `fi` replaces pipestatus with its own
     else
         print "\n== $name.py"
-        python3 $repo/tests/$name.py "${args[@]}" 2>&1 | tee $log
+        python3 $repo/tests/$name.py --durations 0 "${args[@]}" 2>&1 | tee $log  # every test's seconds, for the flake table
         code=${pipestatus[1]}
     fi
     ran=$(grep -Eo '^Ran [0-9]+ tests?' $log | grep -Eo '[0-9]+')
