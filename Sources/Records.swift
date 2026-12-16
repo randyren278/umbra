@@ -50,17 +50,15 @@ func inferShape(_ json: Any, route: String) -> RecordShape? {
         if keyNames.contains(where: { scalar(object[$0]) != nil }) {
             (found, one) = (([], [object]), true)
         } else {
-            var candidates: [([String], [[String: Any]])] = []
+            var candidates: [([String], [[String: Any]], String)] = []  // path, rows, the path's last key
             for (name, value) in object {
-                if let rows = objects(value) { candidates.append(([name], rows)) }
+                if let rows = objects(value) { candidates.append(([name], rows, name)) }
                 else if let inner = value as? [String: Any] {
-                    for (other, value) in inner { if let rows = objects(value) { candidates.append(([name, other], rows)) } }
+                    for (other, value) in inner { if let rows = objects(value) { candidates.append(([name, other], rows, other)) } }
                 }
             }
-            func rank(_ c: ([String], [[String: Any]])) -> (Int, Int, Int, String) {
-                // Every candidate path names one or two keys, so its last key is always there.
-                let wrapped = c.0.last.map { wrappers.contains($0.lowercased()) } ?? false
-                return (wrapped ? 1 : 0, -c.0.count, c.1.count, c.0.joined(separator: "."))
+            func rank(_ c: ([String], [[String: Any]], String)) -> (Int, Int, Int, String) {
+                (wrappers.contains(c.2.lowercased()) ? 1 : 0, -c.0.count, c.1.count, c.0.joined(separator: "."))
             }
             found = candidates.max { rank($0) < rank($1) }.map { ($0.0, $0.1) }
         }
