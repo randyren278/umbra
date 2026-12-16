@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """scripts/rung4.py: each row holds on good facts and fails on planted ones."""
+import contextlib
 import copy
+import datetime
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 import offline
 
@@ -88,6 +93,139 @@ class CauseTests(unittest.TestCase):
     def test_green_again_on_the_same_code_is_not_a_cause(self):
         again = {**self.RUN, 'id': 2, 'created_at': '2026-12-16T02:00:00Z', 'conclusion': 'success'}  # a rerun of the same sha
         self.assertIsNone(rung4.cause(self.RUN, [again], '', set()))
+
+
+SINCE = '2026-12-09T00:00:00Z'  # 2026-12-16 minus the 7 days gather() counts back
+CLOSED_PULLS = f'repos/{rung4.REPO}/pulls?state=closed&per_page=100'
+
+
+def events_path(n):
+    return f'repos/{rung4.REPO}/issues/{n}/events?per_page=100'
+
+
+def comments_path(n):
+    return f'repos/{rung4.REPO}/issues/{n}/comments?per_page=100'
+
+
+def commits_path(n):
+    return f'repos/{rung4.REPO}/pulls/{n}/commits?per_page=100'
+
+
+def pull(number, merged_at):
+    return {'number': number, 'cls': 'tests', 'merged_at': merged_at, 'sent_back_at': None,
+            'base': {'sha': f'base-{number}'}, 'head': {'sha': f'head-{number}'}}
+
+
+def commit(date, message):
+    return {'commit': {'message': message, 'committer': {'date': date}}}
+
+
+class Unreadable(Exception):
+    """Stand-in for constitution.Unreadable, which gather() catches."""
+
+
+class GatherTests(unittest.TestCase):
+    def gathered(self, pages, prs=(), judge=(), gather_returns=None, gather_raises=None):
+        trust = SimpleNamespace(
+            classed_prs=lambda: (list(prs), []),
+            judge=lambda _prs, _reverts: ({}, {}),
+            main_reverts=lambda: [],
+            turned_on=lambda: {},
+            AGENT=re.compile(r'^Agent: ', re.M),
+            TRAILERS='2026-12-01T00:00:00Z',
+        )
+
+        def gather(base, head):
+            if gather_raises is not None:
+                raise gather_raises
+            return gather_returns
+
+        constitution = SimpleNamespace(gather=gather, judge=lambda _x: list(judge), Unreadable=Unreadable)
+        ci_time = SimpleNamespace(recent_main=lambda: [], ceiling=lambda _cap, _recent: 0,
+                                  LIMITS=SimpleNamespace(read_text=lambda: '{"cap": 1200}'))
+        fakes = {'trust': trust, 'constitution': constitution, 'ci_time': ci_time}
+
+        def fake_module(name):
+            if name not in fakes:
+                raise AssertionError(f'no fake for module {name!r}')
+            return fakes[name]
+
+        stubbed = {
+            f'repos/{rung4.REPO}/issues?state=all&since={SINCE}&per_page=100': [[]],
+            f'repos/{rung4.REPO}/issues/comments?since={SINCE}&per_page=100': [[]],
+            f'repos/{rung4.REPO}/pulls?state=all&per_page=100': [[]],
+            f'repos/{rung4.REPO}/actions/workflows/ci.yml/runs?created=>={SINCE[:10]}&per_page=100': [{'workflow_runs': []}],
+            **pages,
+        }
+
+        def fake_api(path):
+            if path not in stubbed:
+                raise AssertionError(f'no stub for {path!r}')
+            return stubbed[path]
+
+        def fake_run(cmd, **kwargs):
+            if len(cmd) != 5 or cmd[:4] != ['git', 'fetch', '-q', 'origin'] or not re.fullmatch(r'pull/[1-9][0-9]*/head', cmd[4]):
+                raise AssertionError(f'unexpected command {cmd!r}')
+            return subprocess.CompletedProcess(cmd, 0)
+
+        clock = SimpleNamespace(datetime=SimpleNamespace(now=lambda tz: datetime.datetime(2026, 12, 16, tzinfo=tz)),
+                                timedelta=datetime.timedelta, UTC=datetime.UTC)
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.object(rung4, 'module', fake_module))
+            stack.enter_context(mock.patch.object(rung4, 'api', fake_api))
+            stack.enter_context(mock.patch.object(rung4.subprocess, 'run', fake_run))
+            stack.enter_context(mock.patch.object(rung4, 'datetime', clock))
+            return rung4.gather(7)
+
+    def test_prs_merged_before_since_or_never_merged_stay_out_of_merges(self):
+        pages = {CLOSED_PULLS: [[pull(1, '2026-12-08T12:00:00Z'), pull(2, None), pull(3, '2026-12-15T00:00:00Z')],
+                                [pull(4, SINCE)]]}
+        for n in (3, 4):
+            pages[events_path(n)] = [[]]
+            pages[comments_path(n)] = [[]]
+            pages[commits_path(n)] = [[]]
+        facts = self.gathered(pages)
+        self.assertEqual(facts['merges'], [{'number': 3, 'landed': False, 'constitution': False, 'changed': False},
+                                           {'number': 4, 'landed': False, 'constitution': False, 'changed': False}])
+
+
+    def test_landed_is_true_for_an_auto_merge_event_or_the_owners_landed_comment(self):
+        mark = f'{rung4.LANDED} 2026-12-15T01:00:00Z'
+        pages = {CLOSED_PULLS: [[pull(n, '2026-12-15T00:00:00Z') for n in (1, 2, 3, 4)]]}
+        pages[events_path(1)] = [[{'event': 'labeled'}, {'event': 'auto_merge_enabled'}]]
+        pages[comments_path(1)] = [[]]
+        pages[comments_path(2)] = [[{'body': mark, 'user': {'login': rung4.OWNER}}]]
+        pages[comments_path(3)] = [[{'body': mark, 'user': {'login': 'some-else'}}]]
+        pages[comments_path(4)] = [[{'body': 'thanks for the review', 'user': {'login': rung4.OWNER}}]]
+        for n in (2, 3, 4):
+            pages[events_path(n)] = [[]]
+        for n in (1, 2, 3, 4):
+            pages[commits_path(n)] = [[]]
+        facts = self.gathered(pages)
+        self.assertEqual([m['landed'] for m in facts['merges']], [True, True, False, False])
+
+
+    def test_changed_is_true_only_for_a_commit_after_the_trailers_without_an_agent_line(self):
+        pages = {CLOSED_PULLS: [[pull(1, '2026-12-15T00:00:00Z'), pull(2, '2026-12-15T00:00:00Z')]]}
+        pages[commits_path(1)] = [[commit('2026-12-10T00:00:00Z', 'tighten the lint baseline')]]
+        pages[commits_path(2)] = [[commit('2026-12-10T00:00:00Z', 'Agent: tighten the lint baseline'),
+                                   commit('2026-11-30T00:00:00Z', 'a human commit, before the trailers line')]]
+        for n in (1, 2):
+            pages[events_path(n)] = [[]]
+            pages[comments_path(n)] = [[]]
+        facts = self.gathered(pages)
+        self.assertEqual([m['changed'] for m in facts['merges']], [True, False])
+
+
+    def test_constitution_is_true_when_judge_gives_a_reason_or_gather_is_unreadable(self):
+        pages = {CLOSED_PULLS: [[pull(1, '2026-12-15T00:00:00Z')]],
+                 events_path(1): [[]], comments_path(1): [[]], commits_path(1): [[]]}
+        plain = self.gathered(pages)
+        self.assertFalse(plain['merges'][0]['constitution'])
+        judged = self.gathered(pages, judge=('a click outside the constitution',))
+        self.assertTrue(judged['merges'][0]['constitution'])
+        unreadable = self.gathered(pages, gather_raises=Unreadable('the rules file is gone'))
+        self.assertTrue(unreadable['merges'][0]['constitution'])
 
 
 class CommandLineTests(unittest.TestCase):
