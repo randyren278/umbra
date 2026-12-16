@@ -84,18 +84,22 @@ class Plants(unittest.TestCase):
         [why] = verdict('scripts/land.py', 'x\n', 'y\n')
         self.assertEqual(why, 'lets agents change how an agent pull request merges: touches scripts/land.py')
 
-    def test_every_module_the_merge_rules_load_is_constitution(self):
-        # What land.py, trust.py and contracts.py load decides what they see (ghread.py: whether a dropped
-        # read is "no file"), so a plumbing change to it could loosen them without Randy. Followed through.
+    def test_every_script_a_constitution_script_loads_is_constitution(self):
+        # What a rule script loads or runs decides what it sees (ghread.py: whether a dropped read is "no file";
+        # tested.py: whether tests ran), so a plumbing change to it could loosen the rule without Randy. Followed
+        # through, by import ('x.py', module('x')) or as a subprocess ('scripts/x.py'). A script only named in a
+        # string counts too: that errs toward constitution.
         scripts = Path(constitution.__file__).resolve().parent
-        loaded, todo = set(), ['land.py', 'trust.py', 'contracts.py']
+        loads = re.compile(r"""['"](?:scripts/)?([a-z_]+)\.py['"]|\bmodule\(['"]([a-z_]+)['"]\)""")
+        todo = [p.removeprefix('scripts/') for p in constitution.CONSTITUTION if p.startswith('scripts/') and p.endswith('.py')]
+        loaded = set(todo)
         while todo:
-            name = todo.pop()
-            for found in re.findall(r"""['"]([a-z_]+\.py)['"]""", (scripts / name).read_text()):
+            for a, b in loads.findall((scripts / todo.pop()).read_text()):
+                found = f'{a or b}.py'
                 if (scripts / found).exists() and found not in loaded:
                     loaded.add(found)
                     todo.append(found)
-        self.assertIn('ghread.py', loaded)
+        self.assertTrue({'ghread.py', 'tested.py', 'verify.py', 'ci_time.py'} <= loaded, loaded)
         self.assertEqual(sorted(n for n in loaded if f'scripts/{n}' not in constitution.CONSTITUTION), [])
 
     def test_what_it_cannot_read_is_constitution(self):
