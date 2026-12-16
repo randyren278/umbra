@@ -256,6 +256,52 @@ class LintTests(unittest.TestCase):
         finally:
             tree.close()
 
+    def silent(self, old, new):
+        """The (line, rule) findings for new.swift's lines when the base commit held old and HEAD holds new."""
+        tree = Tree({'A.swift': old})
+        git = lambda *a: subprocess.run(['git', '-C', str(tree.root), '-c', 'user.name=t', '-c', 'user.email=t@t', *a],
+                                        capture_output=True, text=True, check=True)
+        try:
+            git('init', '-q')
+            git('add', '.')
+            git('commit', '-qm', 'base')
+            base = git('rev-parse', 'HEAD').stdout.strip()
+            (tree.root / 'Sources/A.swift').write_text(textwrap.dedent(new))
+            git('commit', '-qam', 'head')
+            code, out = tree.lint('--since', base)
+            return {(line, rule) for file, line, rule in flagged(out) if rule == 'silent-default'}, out
+        finally:
+            tree.close()
+
+    def test_silent_default(self):
+        got, out = self.silent('let a = 1\n', 'let a = 1\nlet b = x ?? false\n')
+        self.assertEqual(got, {(2, 'silent-default')}, out)
+        self.assertIn('Sources/A.swift:2: silent-default: `?? <literal>` hides a failure behind a value no input reaches; '
+                      'handle the nil, or say why the default is real: // lint:allow silent-default WHY\n    let b = x ?? false', out)
+        for literal in ('false', 'true', '0', '""', '[]', '[:]', 'nil', 'Data()'):
+            got, out = self.silent('let a = 1\n', f'let a = 1\nlet b = x ?? {literal}\n')
+            self.assertEqual(got, {(2, 'silent-default')}, literal + out)
+
+    def test_silent_default_allow_needs_a_reason(self):
+        old = 'let a = 1\n'
+        got, out = self.silent(old, old + 'let b = x ?? false  // lint:allow silent-default because X\n')
+        self.assertEqual(got, set(), out)
+        got, out = self.silent(old, old + 'let b = x ?? false  // lint:allow silent-default\n')
+        self.assertEqual(got, {(2, 'silent-default')}, out)
+
+    def test_silent_default_leaves_real_fallbacks_and_old_lines(self):
+        got, out = self.silent('let a = x ?? 0\n', 'let a = x ?? 0\nlet b = x ?? someVariable\nlet c = x ?? .default\n'
+                               'let d = x ?? 0.5\nlet e = \"?? false\"  // x ?? true\n')
+        self.assertEqual(got, set(), out)
+
+    def test_silent_default_without_a_base_reports_nothing(self):
+        tree = Tree({'A.swift': 'let a = x ?? false\n'})
+        try:
+            self.assertEqual(tree.lint(), (0, ''))
+            self.assertEqual(tree.lint('--since', 'no-such-ref'), (0, ''))
+        finally:
+            tree.close()
+
     @unittest.skipUnless(shutil.which('xcrun'), 'needs xcrun swiftc')
     def test_cookie_value(self):
         def ast(tree):

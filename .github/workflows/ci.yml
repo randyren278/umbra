@@ -31,6 +31,8 @@ jobs:
       green: ${{ steps.tested.outputs.green }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # lint.py's silent-default reads the lines this pull request added since origin/$GITHUB_BASE_REF
 
       # A push (to main, or a release tag) of a tree that a run already tested green skips the tests
       # (scripts/tested.py): the pull request's run of the very same files, or main's before a tag.
