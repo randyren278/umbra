@@ -36,7 +36,10 @@ class ContractTests(unittest.TestCase):
             for path in ('.github/workflows/ci.yml', '.github/auto-merge.json', 'scripts/land.py', 'scripts/contracts.py', 'scripts/verify.py',
                          'tests/run.sh', 'Makefile', 'Sources/Gate.swift'):
                 self.assertEqual(contracts.check(cls, change('tests/a.py', path)), f'touches {path}: Randy reviews that')
-        self.assertEqual(contracts.check('ci', change('tests/a.py')), 'class:ci never lands without Randy')
+        # class:ci is plumbing: .github/ is its job, and constitution.py, not the label, keeps it off the rules.
+        green = {'check': 'success'}
+        self.assertIsNone(contracts.check('ci', change('.github/workflows/ci.yml', sha='abc1234', jobs=green,
+                                                       comments=['[coach audit] approved at abc1234'])))
 
     def test_tests_changes_only_tests(self):
         self.assertIsNone(contracts.check('tests', change('tests/test_a.py', 'tests/golden/help.txt', 'tests/mutants.json')))

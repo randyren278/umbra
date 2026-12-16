@@ -16,7 +16,7 @@ land = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(land)
 
 
-ON = {c: '2026-12-15T07:00:00Z' for c in ('tests', 'lint', 'bugfix', 'feature')}
+ON = {c: '2026-12-15T07:00:00Z' for c in ('tests', 'lint', 'bugfix', 'feature', 'ci')}
 
 
 def table(**failures):
@@ -51,14 +51,37 @@ class DecideTests(unittest.TestCase):
         self.assertIsNone(land.decide(TESTS, change('tests/a.py'), table(tests='2026-12-14T09:00:00Z'), ON))
         self.assertIn('Randy has not turned it on', land.decide(TESTS, change('tests/a.py'), table(), {}))
 
-    def test_class_ci_never_lands(self):
-        self.assertEqual(land.decide({'agent', 'class:ci'}, change('scripts/a.py'), table(), ON), 'class:ci never lands without Randy')
+    def test_constitution_never_lands_in_any_class(self):
+        for cls in ('tests', 'lint', 'bugfix', 'feature', 'ci'):
+            why = land.decide({'agent', f'class:{cls}'}, change('tests/a.py', constitution=['makes the tests less strict: removes test_a']), table(), ON)
+            self.assertEqual(why, 'constitution, which Randy merges: makes the tests less strict: removes test_a', cls)
+
+    def test_plumbing_lands_with_a_coach_audit_of_its_head_and_green_ci_while_ci_is_on(self):
+        CI, green = {'agent', 'class:ci'}, {'check': 'success', 'test (0/4)': 'success', 'contract': 'skipped'}
+        audited = ['[coach audit] approved at abc1234']
+        self.assertIsNone(land.decide(CI, change('.github/workflows/ci.yml', sha='abc1234def', jobs=green, comments=audited), table(), ON))
+        self.assertIn('needs a "[coach audit] approved at abc1234" comment',
+                      land.decide(CI, change('.github/workflows/ci.yml', sha='abc1234def', jobs=green), table(), ON))
+        stale = ['[coach audit] approved at 9999999']  # an audit of an earlier head
+        self.assertIn('needs a', land.decide(CI, change('scripts/x.py', sha='abc1234def', jobs=green, comments=stale), table(), ON))
+        red = {**green, 'test (0/4)': 'failure'}
+        self.assertEqual(land.decide(CI, change('scripts/x.py', sha='abc1234def', jobs=red, comments=audited), table(), ON),
+                         'class:ci needs every CI job green; test (0/4): failure')
+        self.assertIn('Randy has not turned it on', land.decide(CI, change('scripts/x.py', sha='abc1234def', jobs=green, comments=audited), table(), {}))
+
+    def test_a_revert_turns_plumbing_off_until_randy_turns_it_back_on(self):
+        CI, green = {'agent', 'class:ci'}, {'check': 'success'}
+        reverted = land.trust.judge([{'number': 9, 'cls': 'ci', 'merged_at': '2026-12-15T08:00:00Z', 'sent_back_at': None, 'shas': {'9m'},
+                                      'commits': []}], [('2026-12-15T09:00:00Z', '9m')])[0]
+        ready = change('scripts/x.py', sha='abc1234', jobs=green, comments=['[coach audit] approved at abc1234'])
+        self.assertIn('class:ci auto-merge is off since #9 reverted', land.decide(CI, ready, reverted, ON))
+        self.assertIsNone(land.decide(CI, ready, reverted, {**ON, 'ci': '2026-12-15T10:00:00Z'}))
 
 
 class LandTests(unittest.TestCase):
     def test_it_judges_the_head_it_merges_and_merges_only_that_head(self):
         calls, judged, pr = [], [], {'labels': [{'name': n} for n in TESTS], 'state': 'OPEN', 'isDraft': False,
-                                     'headRefOid': 'abc123', 'baseRefName': 'main'}
+                                     'headRefOid': 'abc123', 'baseRefName': 'main', 'comments': []}
 
         def fake_gh(*args, check=True):
             calls.append(args)
@@ -66,16 +89,20 @@ class LandTests(unittest.TestCase):
 
         def late(*a, **k):
             raise land.Deadline('planted')
-        saved = land.gh, land.wait, land.contracts.gather, land.trust.classed_prs, land.trust.judge, land.trust.main_reverts, land.trust.turned_on
+        saved = land.gh, land.wait, land.contracts.gather, land.trust.classed_prs, land.trust.judge, land.trust.main_reverts, land.trust.turned_on, land.verdict
         land.gh, land.wait = fake_gh, late
+        land.verdict = lambda number, base, head: []
         land.contracts.gather = lambda base, head: judged.append((base, head)) or change('tests/test_x.py')
         land.trust.classed_prs, land.trust.judge, land.trust.main_reverts = lambda: ([], None), lambda *a: (table(), None), lambda: []
         land.trust.turned_on = lambda: ON
         try:
             self.assertEqual(land.land(18, 1), 2)
         finally:
-            land.gh, land.wait, land.contracts.gather, land.trust.classed_prs, land.trust.judge, land.trust.main_reverts, land.trust.turned_on = saved
+            land.gh, land.wait, land.contracts.gather, land.trust.classed_prs, land.trust.judge, land.trust.main_reverts, land.trust.turned_on, land.verdict = saved
         self.assertEqual(judged, [('main', 'abc123')])
+        said = [i for i, c in enumerate(calls) if c[:2] == ('pr', 'comment') and 'landed by scripts/land.py at abc123' in c]
+        first_merge = min(i for i, c in enumerate(calls) if c[:2] == ('pr', 'merge'))
+        self.assertTrue(said and said[0] < first_merge, 'land.py marks its merge before it merges')
         merges = [c for c in calls if c[:2] == ('pr', 'merge') and '--disable-auto' not in c]
         self.assertTrue(merges, calls)
         self.assertTrue(all(c[c.index('--match-head-commit') + 1] == 'abc123' for c in merges if '--match-head-commit' in c), merges)
