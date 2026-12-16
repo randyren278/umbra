@@ -4,6 +4,9 @@ their fix (eaa08f8). Needs no build, only python3 and, for the AST rules, xcrun 
 
     python3 tests/test_lint.py [-v] [LintTests.test_name ...]
 """
+import contextlib
+import importlib.util
+import io
 import os
 import shutil
 import subprocess
@@ -12,6 +15,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parent.parent
 LINT = REPO / 'scripts/lint.py'
@@ -483,6 +487,94 @@ class DeadTests(unittest.TestCase):
             found = {(f, line) for f, line, _ in dead.dead(Path(tmp), list(files))}
         self.assertEqual(found, {(f, i + 1) for f, text in files.items() for i, line in enumerate(text.split('\n')) if 'BAD' in line})
 
+
+class DepsUnitTests(unittest.TestCase):
+    """deps.py's own edges(), read() and main(), on ASTs short enough to write by hand: no xcrun."""
+
+    # swiftc's shape: a `(source_file "..."` line opens a file, and a `decl="main.name@path/X.swift:"`
+    # line inside it names the file that made that declaration. A also refers to its own A, which is no
+    # edge, and Lonely refers to nothing at all.
+    USES_BC = '''(source_file "/repo/Sources/A.swift"
+decl="main.a@/repo/Sources/B.swift:1:1"
+decl="main.b@/repo/Sources/C.swift:2:2"
+decl="main.own@/repo/Sources/A.swift:3:3"
+)
+(source_file "/repo/Sources/Lonely.swift"
+)
+'''
+    USES_C = '(source_file "/repo/Sources/A.swift"\ndecl="main.a@/repo/Sources/C.swift:1:1"\n)\n'
+    # A uses B; C uses A, the back-edge deps.txt allows, and D.
+    BACK = '''(source_file "/repo/Sources/A.swift"
+decl="main.a@/repo/Sources/B.swift:1:1"
+)
+(source_file "/repo/Sources/C.swift"
+decl="main.c@/repo/Sources/A.swift:1:1"
+decl="main.d@/repo/Sources/D.swift:2:2"
+)
+'''
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location('deps_unit', DEPS)
+        self.deps = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.deps)
+        self.root = Path(tempfile.mkdtemp(prefix='umbra-deps-'))
+        self.addCleanup(shutil.rmtree, self.root)
+        self.ast_path, self.deps_path = self.root / 'ast.txt', self.root / 'deps.txt'
+
+    def run_deps(self, ast, deps, *extra):
+        """(exit code, stdout, DEPS text after the run) from deps.py's main() over hand-written files."""
+        self.ast_path.write_text(ast)
+        self.deps_path.write_text(deps)
+        out, err = io.StringIO(), io.StringIO()  # the timing line goes to stderr, not the problems
+        argv = [str(DEPS), str(self.ast_path), str(self.deps_path), *extra]
+        with patch.object(sys, 'argv', argv), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                self.deps.main()
+            except SystemExit as exit:
+                code = exit.code
+            else:
+                if '--update' in extra:
+                    code = None  # --update rewrites DEPS and returns without a verdict
+                else:
+                    self.fail('deps.py printed no problems and never exited')
+        return code, out.getvalue(), self.deps_path.read_text()
+
+    def test_edges_groups_decls_under_their_source_file(self):
+        self.assertEqual(dict(self.deps.edges(self.USES_BC)), {'A': {'B', 'C'}, 'Lonely': set()})
+
+    def test_read_splits_the_map_from_the_allowed_for_now_tail(self):
+        self.deps_path.write_text('# Which Sources files each file may use.\nA: B, C\nB:\n\n# Allowed for now\nC -> A\n')
+        self.assertEqual(self.deps.read(self.deps_path), ({'A': {'B', 'C'}, 'B': set()}, {('C', 'A')}))
+
+    def test_a_file_that_deps_does_not_know_is_new(self):
+        code, out, _ = self.run_deps(self.USES_BC, 'Lonely:\n')
+        self.assertEqual((code, out), (1, f'{self.deps_path}: A.swift is new; add the line `A: B, C` if the design wants those\n'))
+
+    def test_an_allowed_edge_that_no_longer_occurs_fails(self):
+        gone = f'{self.deps_path}: A -> B no longer occurs; delete it from {self.deps_path}\n'
+        code, out, _ = self.run_deps(self.USES_C, 'A: C\n\n# Allowed for now\nA -> B\n')  # a tail edge that stopped
+        self.assertEqual((code, out), (1, gone))
+        code, out, _ = self.run_deps(self.USES_C, 'A: B, C\n\n# Allowed for now\n')  # a map edge that stopped
+        self.assertEqual((code, out), (1, gone))
+
+    def test_a_map_that_matches_the_ast_reports_nothing(self):
+        code, out, _ = self.run_deps(self.USES_BC, 'A: B, C\nLonely:\n')
+        self.assertEqual((code, out), (0, ''))
+
+    def test_update_rewrites_deps_from_the_ast(self):
+        old = ('# Which Sources files each file may use.\n'
+               '# The back-edges the design still tolerates stay under Allowed for now.\n'
+               'A: B\nC: A, D, Gone\n\n# Allowed for now\nC -> A\nA -> B\nC -> Gone\n')
+        code, out, text = self.run_deps(self.BACK, old, '--update')
+        self.assertIsNone(code)
+        self.assertEqual(out, '')
+        self.assertEqual(text, '# Which Sources files each file may use.\n'
+                               '# The back-edges the design still tolerates stay under Allowed for now.\n'
+                               'A:\n'  # B is a kept back-edge, so A no longer lists it
+                               'C: D\n'  # A is a kept back-edge; Gone no longer occurs
+                               '\n# Allowed for now\n'
+                               'A -> B\n'
+                               'C -> A\n')  # C -> Gone is dropped
 
 if __name__ == '__main__':
     unittest.main()
