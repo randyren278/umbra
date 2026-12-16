@@ -58,7 +58,9 @@ func inferShape(_ json: Any, route: String) -> RecordShape? {
                 }
             }
             func rank(_ c: ([String], [[String: Any]])) -> (Int, Int, Int, String) {
-                (wrappers.contains(c.0.last!.lowercased()) ? 1 : 0, -c.0.count, c.1.count, c.0.joined(separator: "."))
+                // Every candidate path names one or two keys, so its last key is always there.
+                let wrapped = c.0.last.map { wrappers.contains($0.lowercased()) } ?? false
+                return (wrapped ? 1 : 0, -c.0.count, c.1.count, c.0.joined(separator: "."))
             }
             found = candidates.max { rank($0) < rank($1) }.map { ($0.0, $0.1) }
         }
@@ -134,6 +136,7 @@ func recordKeys(_ rows: [[String: Any]], _ shape: RecordShape) -> [String] {
     for key in keys.compactMap({ $0 }) { count[key, default: 0] += 1 }
     return zip(rows, keys).map { row, key in
         guard let key else { return "sha256:" + digest(row) }
-        return count[key]! > 1 ? key + "#" + digest(row) : key
+        // count was filled from these same keys, so every non-nil key is in it.
+        return count[key, default: 0] > 1 ? key + "#" + digest(row) : key
     }
 }
