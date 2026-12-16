@@ -1011,6 +1011,8 @@ class SignInWindowTests(SessionCase):
         srv.route('/api/me')(lambda h: h.reply(200 if h.req.cookies.get('sess') == 'on' else 401, '{}', 'application/json'))
         srv.page('/set-stale', '<title>stale</title>', headers=[('Set-Cookie', 'sess=stale; Path=/; Max-Age=3600')])
         srv.page('/login-never', '<title>Log in</title>')
+        # UMBRA_TEST_LOGIN_NEVER_DELAY=3 replays #78: the page reaches the server later than a 2 s deadline.
+        srv.delays['/login-never'] = float(os.environ.get('UMBRA_TEST_LOGIN_NEVER_DELAY', 0))
         # An account Umbra doesn't know yet: a visitor cookie as the page loads, then a sign-in by script.
         srv.page('/login-learn', '<title>Log in</title><script>setTimeout(() => fetch("/do-auth").then(() => location = "/welcome"), 1000)</script>',
                  headers=[('Set-Cookie', 'visitor_session=anon; Path=/; Max-Age=3600')])
@@ -1414,10 +1416,21 @@ class SignInWindowTests(SessionCase):
 
     def test_request_deadline_hides_its_named_sign_in_prompt(self):
         self.assertExit(self.run_umbra('open', self.srv.url('/set')), 0)
-        r = self.run_umbra('sign-in', 'Never', '--timeout', '20',
-                           '--agent', 'auth-agent', '--task', 'auth-task', '--request', 'auth-deadline',
-                           '--deadline', str(time.time() + 2))
-        self.assertSignInDeadline(r, 'Never')
+        # The prompt must be showing before the deadline starts: a first waiter opens it, and the deadlined
+        # request joins the showing prompt, so its 2 s never include the window's load.
+        first = base.spawn('sign-in', 'Never', '--timeout', '30', '--request', 'auth-first',
+                           '--agent', 'auth-agent', '--task', 'auth-task', profile=self.profile, sites=self.sites)
+        self.assertTrue(wait_for(lambda: self.requests('/login-never'), 20), 'the prompt never loaded its login page')
+        deadlined = base.spawn('sign-in', 'Never', '--timeout', '20',
+                               '--agent', 'auth-agent', '--task', 'auth-task', '--request', 'auth-deadline',
+                               '--deadline', str(time.time() + 2), profile=self.profile, sites=self.sites)
+        self.assertTrue(wait_for(lambda: any(item['request'] == 'auth-deadline'
+                                            for item in self.json('tasks', guard=False)['pending']), 5))
+        self.assertExit(self.run_umbra('cancel', 'auth-first', '--agent', 'auth-agent', '--task', 'auth-task'), 0)
+        out, err = deadlined.communicate(timeout=30)
+        self.assertSignInDeadline(base.Result(deadlined.returncode, out, err, 0), 'Never')
+        out, err = first.communicate(timeout=30)
+        self.assertEqual(first.returncode, 2, err)
         self.assertEqual(self.logins(), ['/login-never'])
         self.assertInvisible(self.profile, 'request deadline', settle=3)
         self.assertIn('sess\t127.0.0.1', self.run_umbra('cookies', '127.0.0.1').text, 'cancellation keeps authentication')
