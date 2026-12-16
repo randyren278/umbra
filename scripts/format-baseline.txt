@@ -11,7 +11,6 @@ LoginPage.swift	NeverForceUnwrap	1
 OneShot.swift	NeverForceUnwrap	1
 OneShot.swift	NeverUseForceTry	1
 ProcessMetrics.swift	NeverForceUnwrap	2
-Records.swift	NeverForceUnwrap	2
 Resources.swift	NeverUseImplicitlyUnwrappedOptionals	1
 Routes.swift	NeverForceUnwrap	16
 Server.swift	NeverForceUnwrap	1
