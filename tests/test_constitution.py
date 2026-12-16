@@ -242,5 +242,85 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(constitution.raised('scripts/x.py', 'steps: 2\n', 'steps: 2\ntimeout = 30\n'), [])
 
 
+class LooseningEdgeTests(unittest.TestCase):
+    """The `>` edges of judge(): the same count is not loosening; one more is."""
+
+    def test_the_true_count_needs_one_more(self):
+        # `|| true` is counted per occurrence, and .py files are exempt from the check.
+        one = 'check:\n\tmake lint || true\n'
+        self.assertEqual(verdict('Makefile', one, one.replace('lint', 'pycheck')), [])
+        self.assertEqual(verdict('Makefile', one, one + '\tmake pycheck || true\n'),
+                         ['makes a check less strict: adds `|| true` in Makefile'])
+        py = 'CHECK = "make lint || true"\n'
+        self.assertEqual(verdict('scripts/plumbing.py', py, py + 'FIX = "make pycheck || true"\n'), [])
+
+    def test_continue_on_error_needs_one_more(self):
+        # The job and its steps stay the same on both sides; only the count of continue-on-error changes.
+        jobs = ('jobs:\n'
+                '  check:\n    name: check\n    runs-on: ubuntu-latest\n    steps:\n      - run: make check\n'
+                '  lint:\n    name: lint\n    runs-on: ubuntu-latest\n    steps:\n      - run: make lint\n')
+        one = jobs.replace('    name: check\n', '    name: check\n    continue-on-error: true\n')
+        both = one.replace('    name: lint\n', '    name: lint\n    continue-on-error: true\n')
+        self.assertEqual(verdict('.github/workflows/ci.yml', one, one.replace('make check', 'make format')), [])
+        self.assertEqual(verdict('.github/workflows/ci.yml', one, both),
+                         ['makes CI less strict: adds continue-on-error in .github/workflows/ci.yml'])
+
+    def test_if_needs_one_more(self):
+        # ifs() counts `if:` lines that can skip; a job-level `if:` moved between jobs keeps the count the same.
+        jobs = ('jobs:\n'
+                '  check:\n    name: check\n    runs-on: ubuntu-latest\n    steps:\n      - run: make check\n'
+                '  lint:\n    name: lint\n    runs-on: ubuntu-latest\n    steps:\n      - run: make lint\n')
+        on_check = jobs.replace('  check:\n', "  check:\n    if: github.event_name == 'push'\n")
+        on_lint = jobs.replace('  lint:\n', "  lint:\n    if: github.ref == 'refs/heads/main'\n")
+        both = on_check.replace('  lint:\n', "  lint:\n    if: github.ref == 'refs/heads/main'\n")
+        self.assertEqual(verdict('.github/workflows/ci.yml', on_check, on_lint), [])
+        expected = ('makes CI less strict: adds an if: in .github/workflows/ci.yml, which can skip a job or step '
+                    '(a skipped required job passes)')
+        self.assertEqual(verdict('.github/workflows/ci.yml', on_check, both), [expected])
+
+    def test_baseline_ignores_comments_and_blanks(self):
+        # entries() skips `#` comments and blank lines, so only real entries make a baseline grow.
+        path = constitution.BASELINES[0]
+        old = 'A.swift\trule\tx\n'
+        self.assertEqual(verdict(path, old, '# a comment\n\nA.swift\trule\tx\n'), [])
+        self.assertEqual(verdict(path, old, '# a comment\n\nA.swift\trule\tx\nB.swift\trule\ty\n'),
+                         [f'makes lint less strict: {path} grows by 1'])
+
+    def test_format_baseline_counts_the_total(self):
+        # The count column is summed across lines, so the same total split differently is plumbing.
+        path = constitution.COUNTS
+        old = 'A.swift\twidth\t1\nB.swift\twidth\t1\n'
+        self.assertEqual(verdict(path, old, 'A.swift\twidth\t2\n'), [])
+        self.assertEqual(verdict(path, old, 'A.swift\twidth\t2\nB.swift\twidth\t1\n'),
+                         [f'makes lint less strict: {path} allows 1 more'])
+
+    def test_mutants_counts_accepted_survivors(self):
+        # survivors() sums the survivor lists across every entry, so the same number is plumbing.
+        path = constitution.MUTANTS
+        old = '{"gate": {"survivors": [{"line": "a"}, {"line": "b"}]}}'
+        split = '{"gate": {"survivors": [{"line": "c"}]}, "other": {"survivors": [{"line": "d"}]}}'
+        grown = '{"gate": {"survivors": [{"line": "a"}, {"line": "b"}, {"line": "e"}]}}'
+        self.assertEqual(verdict(path, old, split), [])
+        self.assertEqual(verdict(path, old, grown),
+                         [f'makes the mutation gate less strict: {path} accepts 1 more survivor(s)'])
+
+    def test_raised_counts_only_rises_on_a_looser_line(self):
+        # LOOSER_HIGHER matches the word, NUMBER pairs the digits, and only a rise counts.
+        path = 'scripts/lint.py'
+        self.assertEqual(verdict(path, 'timeout = 20\n', 'timeout = 20\n'), [])
+        self.assertEqual(verdict(path, 'timeout = 20\n', 'timeout = 21\n'),
+                         [f"raises a limit in {path}: 'timeout = 20' -> 'timeout = 21'"])
+        self.assertEqual(verdict(path, 'timeout = 20\n', 'timeout = 19\n'), [])
+
+    def test_a_check_file_whose_text_is_false_is_unreadable(self):
+        # A check path whose text is False is unreadable, whether the old side or the new side is not text.
+        with self.assertRaises(constitution.Unreadable) as caught:
+            verdict('scripts/lint.py', 'x = 1\n', False)
+        self.assertIn('scripts/lint.py', str(caught.exception))
+        with self.assertRaises(constitution.Unreadable) as caught:
+            verdict('scripts/lint.py', False, 'x = 1\n')
+        self.assertIn('scripts/lint.py', str(caught.exception))
+
+
 if __name__ == '__main__':
     unittest.main()
