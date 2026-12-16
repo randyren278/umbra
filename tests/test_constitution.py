@@ -116,7 +116,7 @@ class Plants(unittest.TestCase):
             if not run:
                 continue
             copied = {n for names in re.findall(r'for f in ([a-z_. ]+); do git show', job) for n in names.split()}
-            copied |= set(re.findall(r'"\$RUNNER_TEMP/judge/([a-z_]+\.py)"(?! ci| --)', job))
+            copied |= set(re.findall(r'> "\$RUNNER_TEMP/judge/([a-z_]+\.py)"', job))  # a redirect into the folder, not a run of it
             loaded, todo = set(run), list(run)
             while todo:
                 for found in local.findall((scripts / todo.pop()).read_text()):
@@ -125,7 +125,7 @@ class Plants(unittest.TestCase):
                         todo.append(found)
             checked[job.split(':', 1)[0]] = loaded
             self.assertEqual(sorted(loaded - copied), [], f'job {job.split(":", 1)[0]} runs {sorted(run)} from its judge folder')
-        self.assertIn('ghread.py', checked.get('contract', set()), checked)  # the walk reaches what #84's fix copies
+        self.assertIn('ghread.py', checked.get('contract', set()), checked)  # the walk reaches what #88's fix copies
 
     def test_what_it_cannot_read_is_constitution(self):
         with self.assertRaises(constitution.Unreadable):
