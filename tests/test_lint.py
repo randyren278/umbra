@@ -4,6 +4,7 @@ their fix (eaa08f8). Needs no build, only python3 and, for the AST rules, xcrun 
 
     python3 tests/test_lint.py [-v] [LintTests.test_name ...]
 """
+import collections
 import contextlib
 import importlib.util
 import io
@@ -870,6 +871,231 @@ class RatchetTests(unittest.TestCase):
         # no decl line matches COOKIE, so there is nothing to walk up and no finding
         ast = 'let x = 1\nprint(x)\n'
         self.assertEqual(self.ast_findings(ast), [])
+
+
+class CommentRuleTests(unittest.TestCase):
+    """lint.py's comment and prose rules: comments_in(), line_comments(), rules_for(), note(),
+    dead_references() and prose(), each boundary on the smallest tree that tells it from
+    its neighbour. Trees are throwaway git roots; the swift case runs swiftc through xcrun."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location('lint', LINT)
+        self.lint = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.lint)
+        self.root = Path(tempfile.mkdtemp(prefix='umbra-lintc-'))
+        self.addCleanup(shutil.rmtree, self.root)
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+
+    def put(self, files):
+        for name, text in files.items():
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text(textwrap.dedent(text))
+
+    def run_lint(self, flag, files, *extra):
+        """(exit code, stdout lines) of `lint.py FLAG --root` on a tree of these files."""
+        self.put(files)
+        run = subprocess.run([sys.executable, str(LINT), flag, '--root', str(self.root), *extra], capture_output=True, text=True)
+        return run.returncode, [l for l in run.stdout.split('\n') if l]
+
+    def comments(self, name, raw):
+        return list(self.lint.comments_in(name, raw))
+
+    def test_a_shebang_is_no_comment_but_a_hash_line_is(self):
+        raw = '#!/bin/sh workaround\n# plain\n'
+        self.assertEqual(self.comments('run.sh', raw), [(2, '# plain', (True, False, 'other'))])
+
+    def test_a_double_slash_line_in_a_js_file_is_a_comment_and_a_hash_line_is_not(self):
+        raw = '// note\n# not a comment here\n'
+        self.assertEqual(self.comments('a.js', raw), [(1, '// note', (True, False, 'other'))])
+
+    def test_an_inline_comment_needs_an_even_count_of_both_quote_kinds_before_it(self):
+        raw = ('a = 1 # plain\n'
+               'b = "x # q" \n'
+               "c = 'x # q'\n"
+               'd = "it\'s" # tail\n'
+               "e = 'say \"' # tail\n"
+               'f = "ok" # real\n')
+        self.assertEqual(self.comments('a.sh', raw), [(1, '# plain', (False, False, 'other')),
+                                                      (6, '# real', (False, False, 'other'))])
+
+    def test_a_double_quote_alone_before_the_hash_hides_it_even_with_balanced_single_quotes(self):
+        self.assertEqual(self.comments('a.sh', "x = \"a' b' # c\n"), [])
+
+    def test_only_the_first_inline_comment_of_a_line_is_taken(self):
+        self.assertEqual(self.comments('a.sh', 'x # one # two\n'), [(1, '# one # two', (False, False, 'other'))])
+
+    def test_a_swift_file_gives_whole_line_inline_doc_and_block_comments_with_their_lines(self):
+        raw = ('// whole\n'
+               'let x = 1 // inline\n'
+               '/// doc\n'
+               '/* block\n'
+               ' two */\n')
+        self.assertEqual(self.comments('A.swift', raw), [
+            (1, '// whole', (True, False, 'swift')),
+            (2, '// inline', (False, False, 'swift')),
+            (3, '/// doc', (False, True, 'swift')),
+            (4, '/* block', (False, False, 'swift')),
+            (5, ' two */', (False, False, 'swift'))])
+
+    def test_a_python_file_gives_hash_comments_with_whole_set_only_for_a_line_that_is_only_a_comment(self):
+        raw = ('x = "# in a string"\n'
+               '# whole\n'
+               'y = 1  # inline\n')
+        self.assertEqual(self.comments('a.py', raw), [(2, '# whole', (True, False, 'py')),
+                                                      (3, '# inline', (False, False, 'py'))])
+
+    def test_python_docstrings_give_one_doc_entry_per_line_at_their_own_line_numbers(self):
+        raw = ('"""Top\n'
+               'more"""\n'
+               'def f():\n'
+               '    """Inner"""\n')
+        self.assertEqual(self.comments('a.py', raw), [(1, 'Top', (False, True, 'py')), (2, 'more', (False, True, 'py')),
+                                                      (4, 'Inner', (False, True, 'py'))])
+
+    def test_a_hash_file_that_is_not_python_gives_other_entries_and_a_yaml_file_is_not_parsed_as_python(self):
+        self.assertEqual(self.comments('ci.yml', 'name: x  # tail\n# whole\n'),
+                         [(1, '# tail', (False, False, 'other')), (2, '# whole', (True, False, 'other'))])
+
+    def test_rules_for_names_a_stale_marker_an_excuse_and_a_doc_reference_separately(self):
+        rules = lambda text: list(self.lint.rules_for(text, False, False, 'other'))
+        self.assertEqual(rules('# TODO later'), ['stale-comment'])
+        self.assertEqual(rules('# a workaround'), ['stale-comment'])
+        self.assertEqual(rules('# see docs/x'), ['doc-reference'])
+        self.assertEqual(rules('# plain words'), [])
+
+    def test_a_doc_entry_gets_stale_and_doc_rules_but_never_commented_code(self):
+        self.assertEqual(list(self.lint.rules_for('TODO x = (1) see docs/a', True, True, 'py')), ['stale-comment', 'doc-reference'])
+
+    def test_commented_code_needs_a_python_comment_that_is_a_whole_line(self):
+        rules = lambda whole, lang: list(self.lint.rules_for('# x = (1)', whole, False, lang))
+        self.assertEqual(rules(True, 'py'), ['commented-code'])
+        self.assertEqual(rules(False, 'py'), [])
+        self.assertEqual(rules(True, 'other'), [])
+        self.assertEqual(rules(True, 'swift'), [])
+
+    def test_commented_code_needs_a_call_or_an_assignment_that_parses(self):
+        rules = lambda text: list(self.lint.rules_for(text, True, False, 'py'))
+        self.assertEqual(rules('# call(1)'), ['commented-code'])
+        self.assertEqual(rules('# x = 1'), ['commented-code'])
+        self.assertEqual(rules('## y = 2'), ['commented-code'])
+        self.assertEqual(rules('# some words'), [])
+        self.assertEqual(rules('# a note (with a bracket'), [])
+
+    def test_a_noqa_or_type_comment_is_not_commented_code(self):
+        rules = lambda text: list(self.lint.rules_for(text, True, False, 'py'))
+        self.assertEqual(rules('# noqa(x)'), [])
+        self.assertEqual(rules('# type: x = 1'), [])
+        self.assertEqual(rules('# noqa: E501'), ['suppression'])
+
+    def test_note_consumes_a_keep_entry_for_a_matching_finding_by_exact_or_suffix_file_name(self):
+        keep = collections.Counter({('stale-comment', 'f.py', 'abc'): 2})
+        keyed = []
+        self.lint.note(keep, keyed, 'f.py', 'stale-comment', 'xx abc yy', 1)
+        self.lint.note(keep, keyed, 'dir/f.py', 'stale-comment', 'abc', 2)
+        self.assertEqual((keyed, keep[('stale-comment', 'f.py', 'abc')]), ([], 0))
+
+    def test_note_records_a_finding_the_keep_list_does_not_cover(self):
+        keep = collections.Counter({('stale-comment', 'f.py', 'abc'): 1})
+        keyed = []
+        self.lint.note(keep, keyed, 'f.py', 'doc-reference', 'abc', 1)
+        self.lint.note(keep, keyed, 'f.py', 'stale-comment', 'zzz', 2)
+        self.lint.note(keep, keyed, 'xf.py', 'stale-comment', 'abc', 3)
+        self.assertEqual(keyed, [('f.py\tdoc-reference\tabc', 'f.py', 1, 'doc-reference', 'abc'),
+                                 ('f.py\tstale-comment\tzzz', 'f.py', 2, 'stale-comment', 'zzz'),
+                                 ('xf.py\tstale-comment\tabc', 'xf.py', 3, 'stale-comment', 'abc')])
+        self.assertEqual(keep[('stale-comment', 'f.py', 'abc')], 1)
+
+    def test_note_records_a_finding_once_its_keep_entry_is_used_up(self):
+        keep = collections.Counter({('stale-comment', 'f.py', 'abc'): 1})
+        keyed = []
+        self.lint.note(keep, keyed, 'f.py', 'stale-comment', 'abc', 1)
+        self.lint.note(keep, keyed, 'f.py', 'stale-comment', 'abc', 2)
+        self.assertEqual(keyed, [('f.py\tstale-comment\tabc', 'f.py', 2, 'stale-comment', 'abc')])
+
+    def dead(self, files):
+        self.put(files)
+        return list(self.lint.dead_references(self.root, sorted(files)))
+
+    def test_a_markdown_link_is_dead_unless_the_file_exists_beside_it_or_under_the_root(self):
+        found = self.dead({'docs/a.md': ('[x](gone.md)\n[y](b.md)\n[z](other/c.md)\n[w](gone.md#top)\n'),
+                           'docs/b.md': '', 'other/c.md': ''})
+        self.assertEqual(found, [('docs/a.md', 1, 'gone.md'), ('docs/a.md', 4, 'gone.md')])
+
+    def test_a_markdown_link_to_a_url_or_an_absolute_path_is_not_a_reference(self):
+        self.assertEqual(self.dead({'a.md': '[u](https://x.org/a.md)\n[b](/abs/a.md)\n[h](~/a.md)\n[v]($HOME/a.md)\n'}), [])
+
+    def test_links_are_read_only_in_markdown_but_a_repo_path_is_read_in_any_shipped_file(self):
+        found = self.dead({'src/y.py': 'x = "[l](gone.md)"\ny = "docs/gone.md"\n', 'docs/real.md': ''})
+        self.assertEqual(found, [('src/y.py', 2, 'docs/gone.md')])
+
+    def test_tests_json_jsonl_and_gitignore_files_are_not_scanned_for_dead_paths(self):
+        text = 'see docs/gone.md\n'
+        files = {name: text for name in ('tests/x.py', 'd.json', 'd.jsonl', '.gitignore')}
+        self.assertEqual(self.dead({**files, 'docs/real.md': ''}), [])
+
+    def test_a_markdown_file_under_tests_is_still_scanned(self):
+        self.assertEqual(self.dead({'tests/a.md': '[l](gone.md)\n'}), [('tests/a.md', 1, 'gone.md')])
+
+    def test_an_all_caps_doc_name_is_dead_in_prose_unless_some_file_has_that_name(self):
+        found = self.dead({'a.md': 'GONE.md and README.md\n', 'docs/README.md': '', 'b.py': 'GONE.md\n'})
+        self.assertEqual(found, [('a.md', 1, 'GONE.md')])
+
+    def test_dead_reference_findings_reach_the_prose_output_and_fail_the_run(self):
+        code, out = self.run_lint('--prose', {'a.md': '[l](gone.md)\n', 'scripts/prose-allow.txt': 'a.md\n'})
+        self.assertEqual((code, out), (1, ['a.md:1: dead-reference: gone.md does not exist; point at what replaced it or drop the reference']))
+
+    def test_a_prose_file_outside_the_allowlist_is_new_and_one_inside_it_is_not(self):
+        code, out = self.run_lint('--prose', {'new.md': 'x\n', 'ok.md': 'x\n', 'UP.MD': 'x\n', 'scripts/prose-allow.txt': 'ok.md\n'})
+        self.assertEqual((code, out), (1, ['UP.MD:1: prose: new prose file; write a check, a type or a test, or one line in AGENTS.md',
+                                           'new.md:1: prose: new prose file; write a check, a type or a test, or one line in AGENTS.md']))
+
+    def test_prose_works_without_an_allowlist_file_and_flags_every_prose_file(self):
+        code, out = self.run_lint('--prose', {'a.txt': 'x\n'})
+        self.assertEqual((code, out), (1, ['a.txt:1: prose: new prose file; write a check, a type or a test, or one line in AGENTS.md']))
+
+    def test_the_tool_config_and_the_goldens_are_not_prose_files(self):
+        files = {'scripts/deps.txt': 'x\n', 'bench/external/requirements.txt': 'x\n', 'tests/golden/g.md': 'x\n', 'scripts/prose-allow.txt': ''}
+        self.assertEqual(self.run_lint('--prose', files), (0, []))
+
+    def test_an_allowlist_line_naming_no_file_is_stale_and_a_blank_line_is_not(self):
+        code, out = self.run_lint('--prose', {'scripts/prose-allow.txt': 'gone.md\n\n'})
+        self.assertEqual((code, out), (1, ['scripts/prose-allow.txt: gone.md no longer exists; delete its line']))
+
+    def test_update_baseline_rewrites_the_allowlist_to_the_files_that_exist_sorted(self):
+        files = {'b.md': 'x\n', 'a.md': 'x\n', 'scripts/prose-allow.txt': 'gone.md\nb.md\n'}
+        code, out = self.run_lint('--prose', files, '--update-baseline')
+        self.assertEqual((code, (self.root / 'scripts/prose-allow.txt').read_text()), (1, 'b.md\n'))
+        self.assertEqual(out, ['a.md:1: prose: new prose file; write a check, a type or a test, or one line in AGENTS.md'])
+
+    def test_update_baseline_leaves_an_allowlist_that_is_already_right_alone(self):
+        self.put({'a.md': 'x\n', 'scripts/prose-allow.txt': 'a.md\n'})
+        allow = self.root / 'scripts/prose-allow.txt'
+        os.utime(allow, (1, 1))
+        self.assertEqual(self.run_lint('--prose', {}, '--update-baseline'), (0, []))
+        self.assertEqual(allow.stat().st_mtime, 1)
+
+    def test_update_baseline_creates_a_missing_allowlist(self):
+        self.put({'scripts/x.py': 'x = 1\n'})
+        self.assertEqual(self.run_lint('--prose', {}, '--update-baseline'), (0, []))
+        self.assertEqual((self.root / 'scripts/prose-allow.txt').read_text(), '')
+
+    def test_comments_are_read_from_py_swift_sh_and_yaml_files_and_from_a_makefile_only(self):
+        files = {'a.py': '# TODO one\n', 'B.PY': '# TODO two\n', 'c.sh': '# TODO three\n', 'Makefile': '# TODO four\n',
+                 'd.c': '// TODO five\n', 'e.rb': '# TODO six\n'}
+        code, out = self.run_lint('--prose', files)
+        self.assertEqual((code, [l for l in out if not l.startswith(' ')]),
+                         (1, ['B.PY:1: stale-comment: fix the cause, or reshape the code so the comment is unnecessary; keep-list in scripts/lint.py',
+                              'Makefile:1: stale-comment: fix the cause, or reshape the code so the comment is unnecessary; keep-list in scripts/lint.py',
+                              'a.py:1: stale-comment: fix the cause, or reshape the code so the comment is unnecessary; keep-list in scripts/lint.py',
+                              'c.sh:1: stale-comment: fix the cause, or reshape the code so the comment is unnecessary; keep-list in scripts/lint.py']))
+
+    def test_swift_commented_code_is_found_only_in_a_whole_line_swift_comment(self):
+        files = {'Sources/A.swift': 'import Foundation\n// let a = foo(1)\nlet b = 2 // let c = foo(2)\n/// let d = foo(3)\n',
+                 'b.py': '# print(1)\n', 'c.sh': '# print(1)\n'}
+        code, out = self.run_lint('--prose', files)
+        message = 'fix the cause, or reshape the code so the comment is unnecessary; keep-list in scripts/lint.py'
+        self.assertEqual((code, out), (1, [f'Sources/A.swift:2: commented-code: {message}', '    // let a = foo(1)',
+                                           f'b.py:1: commented-code: {message}', '    # print(1)']))
 
 
 if __name__ == '__main__':
