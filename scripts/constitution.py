@@ -34,6 +34,7 @@ CONSTITUTION = {
     'scripts/land.py': 'how an agent pull request merges',
     'scripts/trust.py': 'when a class loses its auto-merge',
     'scripts/contracts.py': 'what each class must show to merge',
+    'scripts/ghread.py': 'how the merge rules read GitHub',
     'scripts/fails_without_fix.py': "how a bugfix's test is judged",
     'scripts/release_gate.py': 'when main may be released',
     'scripts/constitution.py': 'what counts as constitution',

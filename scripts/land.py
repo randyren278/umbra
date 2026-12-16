@@ -28,6 +28,9 @@ import time
 from pathlib import Path
 
 REPO = 'randyren278/umbra'
+spec = importlib.util.spec_from_file_location('ghread', Path(__file__).resolve().parent / 'ghread.py')
+ghread = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ghread)
 spec = importlib.util.spec_from_file_location('trust', Path(__file__).resolve().parent / 'trust.py')
 trust = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(trust)
@@ -48,6 +51,11 @@ class Deadline(Exception):
 def gh(*args, check=True):
     if any(a.startswith('--admin') for a in args):
         raise ValueError('land.py never merges with --admin')
+    if args[0] == 'api' or args[:2] == ('pr', 'view'):  # reads, which a dropped connection must not end (#62)
+        r = ghread.read(*args)
+        if check:
+            r.check_returncode()
+        return r
     return subprocess.run(['gh', *args], capture_output=True, text=True, check=check)
 
 

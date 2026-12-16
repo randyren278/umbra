@@ -145,6 +145,61 @@ class LandTests(unittest.TestCase):
         self.assertTrue(self.run_ci([{'author': {'login': land.contracts.OWNER}, 'body': '[coach audit] approved at abc1234'}]))
 
 
+class RetryTests(unittest.TestCase):
+    """#62: a dropped connection mid-land is tried again; a 4xx, and every write, is not."""
+    def gh_answers(self, *answers):
+        """land.gh with gh answering (code, stderr) in turn; the argvs it ran, and the waits between."""
+        calls, waits, left = [], [], list(answers)
+
+        def run(argv, **k):
+            calls.append(argv)
+            code, err = left.pop(0)
+            return land.subprocess.CompletedProcess(argv, code, '{}' if code == 0 else '', err)
+        saved = land.ghread.subprocess.run, land.subprocess.run, land.ghread.time.sleep
+        land.ghread.subprocess.run = land.subprocess.run = run
+        land.ghread.time.sleep = waits.append
+        self.addCleanup(setattr, land.ghread.time, 'sleep', saved[2])
+        self.addCleanup(setattr, land.subprocess, 'run', saved[1])
+        self.addCleanup(setattr, land.ghread.subprocess, 'run', saved[0])
+        return calls, waits
+
+    RESET = (1, 'Post "https://api.github.com/graphql": read tcp: connection reset by peer')
+
+    def test_a_read_that_drops_is_tried_again_and_goes_on(self):
+        calls, waits = self.gh_answers(self.RESET, self.RESET, (0, ''))
+        self.assertEqual(land.gh('pr', 'view', '61', '--json', 'state').returncode, 0)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(waits), 2)
+
+    def test_an_api_read_that_drops_is_tried_again_in_trust_and_contracts_too(self):
+        self.gh_answers(self.RESET, (0, '[]'), self.RESET, (0, 'x'))
+        land.trust.api('repos/x/pulls')
+        self.assertEqual(land.contracts.gh('api', 'repos/x'), '{}')
+
+    def test_a_404_is_not_tried_again_so_a_missing_file_reads_as_missing(self):
+        calls, _ = self.gh_answers((1, 'gh: Not Found (HTTP 404)'))
+        self.assertIsNone(land.contracts.content('scripts/gone.py', 'main'))
+        self.assertEqual(len(calls), 1)
+
+    def test_a_rate_limit_is_tried_again(self):
+        calls, _ = self.gh_answers((1, 'gh: API rate limit exceeded (HTTP 429)'), (0, ''))
+        self.assertEqual(land.gh('api', 'repos/x').returncode, 0)
+        self.assertEqual(len(calls), 2)
+
+    def test_a_read_that_never_answers_still_fails_after_four_tries(self):
+        calls, _ = self.gh_answers(*[self.RESET] * 4)
+        with self.assertRaises(land.subprocess.CalledProcessError):
+            land.gh('pr', 'view', '61')
+        self.assertEqual(len(calls), 4)
+
+    def test_a_write_is_run_once(self):
+        # A retried merge, comment, rerun or issue could happen twice.
+        for write in (('pr', 'merge', '61', '--auto'), ('pr', 'comment', '61', '--body', 'x'), ('run', 'rerun', '1'), ('issue', 'create')):
+            calls, _ = self.gh_answers(self.RESET)
+            self.assertEqual(land.gh(*write, check=False).returncode, 1)
+            self.assertEqual(len(calls), 1, write)
+
+
 class MergedTests(unittest.TestCase):
     def test_run_again_on_a_merged_pull_request_it_only_says_so(self):
         # Run a second time, say after a deadline: the pull request merged meanwhile. Nothing to arm, rerun or file.

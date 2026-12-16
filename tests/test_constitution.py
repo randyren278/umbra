@@ -2,6 +2,7 @@
 """scripts/constitution.py: each kind of loosening, planted, is constitution; tightening stays plumbing."""
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -82,6 +83,20 @@ class Plants(unittest.TestCase):
         self.assertEqual(why, 'makes the tests less strict: removes 1 assertion(s) from tests/')
         [why] = verdict('scripts/land.py', 'x\n', 'y\n')
         self.assertEqual(why, 'lets agents change how an agent pull request merges: touches scripts/land.py')
+
+    def test_every_module_the_merge_rules_load_is_constitution(self):
+        # What land.py, trust.py and contracts.py load decides what they see (ghread.py: whether a dropped
+        # read is "no file"), so a plumbing change to it could loosen them without Randy. Followed through.
+        scripts = Path(constitution.__file__).resolve().parent
+        loaded, todo = set(), ['land.py', 'trust.py', 'contracts.py']
+        while todo:
+            name = todo.pop()
+            for found in re.findall(r"""['"]([a-z_]+\.py)['"]""", (scripts / name).read_text()):
+                if (scripts / found).exists() and found not in loaded:
+                    loaded.add(found)
+                    todo.append(found)
+        self.assertIn('ghread.py', loaded)
+        self.assertEqual(sorted(n for n in loaded if f'scripts/{n}' not in constitution.CONSTITUTION), [])
 
     def test_what_it_cannot_read_is_constitution(self):
         with self.assertRaises(constitution.Unreadable):
