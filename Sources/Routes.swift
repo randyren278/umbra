@@ -23,6 +23,11 @@ func readRoutes() throws -> Routes {
     return routes
 }
 
+/// What readRoutes threw, as the UmbraError it throws.
+private func umbraError(_ error: Error) -> UmbraError {
+    error as? UmbraError ?? UmbraError(1, "could not read \(routesFile.path): \(error.localizedDescription)")
+}
+
 func writeRoutes(_ routes: Routes) throws {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -96,7 +101,7 @@ func learned(_ url: URL) -> (name: String, route: Route)? {
 private func sameSite(_ one: String, _ other: String) -> Bool {
     if one == other { return true }
     let a = one.split(separator: "."), b = other.split(separator: ".")
-    let keep = a.count >= 3 && a.last!.count == 2 && a[a.count - 2].count <= 3 ? 3 : 2
+    let keep = a.count >= 3 && a[a.count - 1].count == 2 && a[a.count - 2].count <= 3 ? 3 : 2
     return a.count >= keep && b.count >= keep && !one.allSatisfy({ $0.isNumber || $0 == "." }) && a.suffix(keep) == b.suffix(keep)
 }
 
@@ -185,16 +190,16 @@ func recordOptions(_ route: Route) -> [String] {
 
 /// Its record key and first `limit` fields with their types: "keyed by id: id number, name string".
 func shapeSummary(_ shape: RecordShape, limit: Int = 20) -> String {
-    let names = shape.fields.keys.sorted()
+    let fields = shape.fields.sorted { $0.key < $1.key }
     return "keyed by \(shape.key ?? "content")" + (shape.path.isEmpty ? "" : " at \(shape.path.joined(separator: "."))") + ": "
-        + names.prefix(limit).map { "\($0) \(shape.fields[$0]!)" }.joined(separator: ", ") + (names.count > limit ? " and \(names.count - limit) more" : "")
+        + fields.prefix(limit).map { "\($0.key) \($0.value)" }.joined(separator: ", ") + (fields.count > limit ? " and \(fields.count - limit) more" : "")
 }
 
 /// The answer's rows (see answerRows), saving the shape when the site moved them.
 func routeRows(_ site: String, _ name: String, _ route: Route, _ json: Any) -> (shape: RecordShape, rows: [[String: Any]])? {
     guard let found = answerRows(json, route.records, route: name) else { return nil }
     if found.shape != route.records, var all = try? readRoutes(), all[site]?[name]?.url == route.url {
-        all[site]![name]!.records = found.shape
+        all[site]?[name]?.records = found.shape
         try? writeRoutes(all)
     }
     return found
@@ -265,13 +270,14 @@ func routeCommands() -> [Command] {
                 return reply(.failure(UmbraError(4, "this tab's page made no JSON GET requests on \(host) to learn; use the site in the tab first (`network` shows what it fetched)")))
             }
             var all: Routes
-            do { all = try readRoutes() } catch { return reply(.failure(error as! UmbraError)) }
+            do { all = try readRoutes() } catch { return reply(.failure(umbraError(error))) }
             var routes = all[site] ?? [:], added: [String] = []
             for url in seen {
                 guard let (base, route) = learned(url) else { continue }
-                if let same = routes.first(where: { $0.value.url == route.url })?.key {
-                    routes[same]!.query = route.query
-                    routes[same]!.examples.merge(route.examples) { _, new in new }
+                if let index = routes.values.firstIndex(where: { $0.url == route.url }) {
+                    let same = routes.keys[index]
+                    routes.values[index].query = route.query
+                    routes.values[index].examples.merge(route.examples) { _, new in new }
                     if !added.contains(same) { added.append(same) }
                     continue
                 }
@@ -285,18 +291,18 @@ func routeCommands() -> [Command] {
             do { try writeRoutes(all) } catch { return reply(.failure(UmbraError(1, "could not save \(routesFile.path): \(error.localizedDescription)"))) }
             // One GET of each new route with the values the page just sent, so its records are known
             // now; a route with a long-token param, or one still out after 45 s, learns them on its first call.
-            var pending = added.filter { routes[$0]!.records == nil && routes[$0]!.examples.values.allSatisfy { !$0.isEmpty } }[...]
+            var pending = added.filter { routes[$0].map { $0.records == nil && $0.examples.values.allSatisfy { !$0.isEmpty } } ?? false }[...]
             let race = Race()
             func finish() {
                 guard race.win() else { return }
-                reply(.success(["site": site, "routes": added.map { entry(site, $0, routes[$0]!) },
-                                "text": added.map { line(site, $0, routes[$0]!) }.joined(separator: "\n")]))
+                reply(.success(["site": site, "routes": added.compactMap { name in routes[name].map { entry(site, name, $0) } },
+                                "text": added.compactMap { name in routes[name].map { line(site, name, $0) } }.joined(separator: "\n")]))
             }
             func sample() {
                 guard !race.won, let name = pending.popFirst() else { return finish() }
-                guard case .success(let url) = resolve(routes[name]!, routes[name]!.examples) else { return sample() }
-                get(site, name, routes[name]!, url, args, engine) { result in
-                    if case .success(let got) = result, let found = got.rows { routes[name]!.records = found.shape }
+                guard let route = routes[name], case .success(let url) = resolve(route, route.examples) else { return sample() }
+                get(site, name, route, url, args, engine) { result in
+                    if case .success(let got) = result, let found = got.rows { routes[name]?.records = found.shape }
                     sample()
                 }
             }
@@ -308,7 +314,7 @@ func routeCommands() -> [Command] {
                          Param(name: "forget", kind: .boolean, help: "Delete the site's routes")],
                 usesTab: false) { args, _, reply in
             var all: Routes
-            do { all = try readRoutes() } catch { return reply(.failure(error as! UmbraError)) }
+            do { all = try readRoutes() } catch { return reply(.failure(umbraError(error))) }
             let site = args.string("site")
             if let site, all[site] == nil { return reply(.failure(UmbraError(64, "no routes learned for \(site)"))) }
             if args.bool("forget") {
@@ -332,7 +338,7 @@ func routeCommands() -> [Command] {
                 usesTab: false, timeout: 90) { args, engine, reply in
             let site = args.string("site") ?? "", name = args.string("route") ?? ""
             let routes: Routes
-            do { routes = try readRoutes() } catch { return reply(.failure(error as! UmbraError)) }
+            do { routes = try readRoutes() } catch { return reply(.failure(umbraError(error))) }
             guard let route = routes[site]?[name] else {
                 return reply(.failure(UmbraError(64, "no route \(name) for \(site); `routes` lists what was learned")))
             }
