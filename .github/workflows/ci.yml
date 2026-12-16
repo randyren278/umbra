@@ -29,6 +29,7 @@ jobs:
       contents: read
     outputs:
       green: ${{ steps.tested.outputs.green }}
+      subset: ${{ steps.select.outputs.subset }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -64,6 +65,26 @@ jobs:
       - run: make check
         if: steps.tested.outputs.green != 'true'
 
+      # Pull requests only: one that changes nothing but scripts/, tests/features.json and tests/test_*.py suites
+      # that load no Umbra binary runs just the suites that load those files (scripts/pick_suites.py), here, with no
+      # Swift build and no test shares. Anything else, and every push to main, tag and dispatch, runs it all.
+      # The skipped test job skips time and record, so main tests the tree in full: a tree is recorded tested
+      # only by a run that tested it.
+      - id: select
+        if: github.event_name == 'pull_request'
+        run: |
+          suites=$(git diff --name-only "origin/$BASE_REF...HEAD" | python3 scripts/pick_suites.py)
+          if [ "$suites" = ALL ]; then
+            echo 'subset=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'subset=true' >> "$GITHUB_OUTPUT"
+            echo "suites: ${suites:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+            # UMBRA names an existing file, so run.sh builds nothing; the suites chosen never start it.
+            [ -z "$suites" ] || echo "$suites" | UMBRA=$(command -v true) xargs tests/run.sh --only
+          fi
+        env:
+          BASE_REF: ${{ github.base_ref }}
+
   test:
     # The tests load real pages in WebKit, which needs a logged-in GUI session even off screen.
     # GitHub's hosted macOS runners have one (the runner user is logged in to Aqua); a self-hosted
@@ -71,7 +92,7 @@ jobs:
     # Four runners each take a share of the tests (tests/run.sh, UMBRA_SHARD): one runner took 22 minutes.
     name: test (${{ matrix.share }}/4)
     needs: check
-    if: needs.check.outputs.green != 'true'
+    if: needs.check.outputs.green != 'true' && needs.check.outputs.subset != 'true'
     runs-on: xcode-27
     timeout-minutes: 30
     strategy:
