@@ -1575,7 +1575,8 @@ class SignInWindowTests(SessionCase):
             proc.communicate(timeout=10)
         seen = [(r.query.get('why'), r.query.get('visibility')) for r in during]
         self.assertEqual([s for s in seen if s[1] != 'visible'], [], f'the page was told it is hidden; it saw {seen}')
-        self.assertGreaterEqual(len(during), 8, f'the page ticked {len(during)} times in 2 s covered: expected about 10')
+        # about 10 ticks in 2 s; a hidden, throttled page gives about 2. 5 still catches throttling and leaves room for a loaded runner
+        self.assertGreaterEqual(len(during), 5, f'the page ticked {len(during)} times in 2 s covered: expected about 10')
 
     def test_a_site_with_no_check_closes_its_page_once_it_lets_the_person_in(self):
         self.sites = base.write_sites([{'name': 'App', 'domain': '127.0.0.1', 'login': self.srv.url('/app-signin')}])
