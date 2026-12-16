@@ -1,7 +1,12 @@
 """scripts/tested.py: which runs prove a tree was tested green, so a push of it may skip the tests."""
+import contextlib
 import importlib.util
+import io
+import subprocess
+import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import offline
 
@@ -12,6 +17,7 @@ spec.loader.exec_module(tested)
 
 GREEN = [{'name': 'check', 'conclusion': 'success'}, {'name': 'test (0/2)', 'conclusion': 'success'},
          {'name': 'test (1/2)', 'conclusion': 'success'}]
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def artifact(run, expired=False, fork=False):
@@ -36,6 +42,54 @@ class TestedTests(unittest.TestCase):
     def test_the_first_run_that_proves_it_is_named(self):
         jobs = {5: [{'name': 'test (0/1)', 'conclusion': 'failure'}], 6: GREEN}
         self.assertEqual(tested.proof([artifact(5), artifact(6, fork=True), artifact(8)], lambda id: jobs.get(id, GREEN)), 8)
+
+    def test_an_artifact_with_no_run_or_a_run_with_no_id_proves_nothing_without_asking_for_jobs(self):
+        calls = []
+
+        def jobs_of(run_id):
+            calls.append(run_id)
+            return GREEN
+
+        self.assertIsNone(tested.proof([{'expired': False}], jobs_of))
+        self.assertIsNone(tested.proof([{'expired': False, 'workflow_run': {'repository_id': 1, 'head_repository_id': 1}}], jobs_of))
+        self.assertEqual(calls, [])
+
+    def test_a_lone_job_named_exactly_test_that_succeeded_passes(self):
+        self.assertTrue(tested.tests_passed([{'name': 'test', 'conclusion': 'success'}]))
+        self.assertEqual(tested.proof([artifact(7)], lambda id: [{'name': 'test', 'conclusion': 'success'}]), 7)
+
+    def test_jobs_whose_names_only_begin_with_test_are_not_test_jobs(self):
+        for name in ('tests', 'testing'):
+            self.assertFalse(tested.tests_passed([{'name': name, 'conclusion': 'success'}]), name)
+        self.assertIsNone(tested.proof([artifact(7)], lambda id: [{'name': 'tests', 'conclusion': 'success'}]))
+
+    def test_a_run_with_no_jobs_passes_nothing(self):
+        self.assertFalse(tested.tests_passed([]))
+        self.assertIsNone(tested.proof([artifact(7)], lambda id: []))
+
+    def test_main_prints_green_true_and_the_run_id_when_a_run_tested_it(self):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(tested, 'green_run', lambda tree: 7):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = tested.main('v1.2.3')
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue(), 'green=true\n')
+        self.assertEqual(err.getvalue(), 'tree v1.2.3: tested green by run 7\n')
+
+    def test_main_prints_green_false_when_no_run_tested_it(self):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(tested, 'green_run', lambda tree: None):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = tested.main('v1.2.3')
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue(), 'green=false\n')
+        self.assertEqual(err.getvalue(), 'tree v1.2.3: no green run has tested it\n')
+
+    def test_no_arguments_prints_the_usage_and_exit_64(self):
+        done = subprocess.run([sys.executable, 'scripts/tested.py'], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 64)
+        self.assertIn('python3 scripts/tested.py TREE', done.stderr)
+        self.assertEqual(done.stdout, '')
 
 
 if __name__ == '__main__':
