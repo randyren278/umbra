@@ -14,6 +14,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import mutate
+
 HERE = Path(__file__).resolve().parent
 SOURCE = 'func f(a: Int) -> Bool {\n    if a == 1 { return true }\n    return a < 3\n}\n'
 # Kills only `== -> !=` on line 2: `true -> false` (line 2) and `< -> <=` (line 3) survive.
@@ -96,6 +98,65 @@ class GateTests(unittest.TestCase):
     def test_since_with_no_changed_gated_line_runs_nothing(self):
         r = self.gate(LISTED, '--since', 'HEAD')
         self.assertEqual((r.returncode, r.ran), (0, []), r.stdout)
+
+
+class MutantTests(unittest.TestCase):
+    def test_code_spans_of_a_line_with_no_strings_is_the_whole_line(self):
+        self.assertEqual(mutate.code_spans('if a == b {'), [(0, 11)])
+
+    def test_code_spans_leave_out_the_string(self):
+        self.assertEqual(mutate.code_spans('let a = "x == y" == b'), [(0, 8), (16, 21)])
+
+    def test_an_escaped_quote_does_not_end_a_string(self):
+        self.assertEqual(mutate.code_spans('let a = "a\\"b" == c'), [(0, 8), (14, 19)])
+
+    def test_a_trailing_comment_is_cut_off(self):
+        self.assertEqual(mutate.code_spans('if a == b { // x == y'), [(0, 12)])
+
+    def test_double_slash_inside_a_string_is_not_a_comment(self):
+        self.assertEqual(mutate.code_spans('let u = "// a == b" == c'), [(0, 8), (19, 24)])
+
+    def test_an_unterminated_string_drops_the_rest_of_the_line(self):
+        self.assertEqual(mutate.code_spans('let a = "x == y'), [(0, 8)])
+
+    def test_if_a_eq_b_gives_exactly_one_mutant(self):
+        self.assertEqual(mutate.mutants(['if a == b {']), [(0, '== -> !=', 'if a != b {')])
+
+    def test_every_swaps_pair_gives_its_swapped_line(self):
+        cases = [('a == b', (0, '== -> !=', 'a != b')),
+                 ('a != b', (0, '!= -> ==', 'a == b')),
+                 ('a < b', (0, '< -> <=', 'a <= b')),
+                 ('a <= b', (0, '<= -> <', 'a < b')),
+                 ('a > b', (0, '> -> >=', 'a >= b')),
+                 ('a >= b', (0, '>= -> >', 'a > b')),
+                 ('a && b', (0, '&& -> ||', 'a || b')),
+                 ('a || b', (0, '|| -> &&', 'a && b')),
+                 ('return true', (0, 'true -> false', 'return false')),
+                 ('return false', (0, 'false -> true', 'return true'))]
+        for line, expected in cases:
+            self.assertEqual(mutate.mutants([line]), [expected], line)
+
+    def test_true_inside_an_identifier_is_not_swapped(self):
+        self.assertEqual(mutate.mutants(['let istrue = 1']), [])
+
+    def test_a_bang_before_an_identifier_is_dropped_and_bang_eq_is_not_touched(self):
+        self.assertEqual(mutate.mutants(['if !ok {']), [(0, '! -> (dropped)', 'if ok {')])
+        self.assertEqual(mutate.mutants(['if a != b {']), [(0, '!= -> ==', 'if a == b {')])
+
+    def test_nothing_inside_a_string_literal_or_a_comment_line_is_mutated(self):
+        self.assertEqual(mutate.mutants(['let s = "a == b"', '// a == b']), [])
+
+    def test_lines_inside_a_multi_line_string_are_skipped_and_later_indices_stay_right(self):
+        lines = ['let s = """', 'a == b', '"""', 'if c == d {']
+        self.assertEqual(mutate.mutants(lines), [(3, '== -> !=', 'if c != d {')])
+
+    def test_a_one_line_guard_is_deleted_and_a_multi_line_guard_is_not(self):
+        self.assertEqual(mutate.mutants(['guard x else { return }']), [(0, 'delete guard', None)])
+        self.assertEqual(mutate.mutants(['guard x else {']), [])
+
+    def test_two_eq_on_one_line_give_two_mutants_each_changing_only_its_own(self):
+        self.assertEqual(mutate.mutants(['if a == b == c {']),
+                         [(0, '== -> !=', 'if a != b == c {'), (0, '== -> !=', 'if a == b != c {')])
 
 
 if __name__ == '__main__':
