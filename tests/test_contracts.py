@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import offline
 
@@ -106,6 +107,111 @@ class ContractTests(unittest.TestCase):
 
     def test_hunks_reads_a_unified_diff(self):
         self.assertEqual(contracts.hunks('--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n@@ -5,0 +5 @@\n+c'), [(['a'], ['b']), ([], ['c'])])
+
+
+class GatherTests(unittest.TestCase):
+    HEAD = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
+    BASE = 'main'
+    MERGE = '0f1e2d3c4b5a69788796a5b4c3d2e1f098765432'
+    COMPARE = f'repos/{contracts.REPO}/compare/{BASE}...{HEAD}?per_page=100'
+    RUNS = f'repos/{contracts.REPO}/actions/workflows/ci.yml/runs?head_sha={HEAD}&per_page=20'
+    COMMENTS = f'repos/{contracts.REPO}/commits/{HEAD}/comments?per_page=100'
+    WATCHED = [*contracts.BASELINES, contracts.FEATURES]
+
+    def setUp(self):
+        self.pages = {}  # api path -> list of pages
+        patcher = mock.patch.object(contracts, 'api', self.fake_api)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def fake_api(self, path):
+        if path not in self.pages:
+            raise AssertionError(f'unstubbed api path: {path}')
+        return self.pages[path]
+
+    def stub_content(self, texts):
+        """contracts.content as a dict lookup of (path, ref) -> text or None; records what it was asked for."""
+        asked = []
+
+        def content(path, ref):
+            asked.append((path, ref))
+            return texts[(path, ref)]
+
+        patcher = mock.patch.object(contracts, 'content', content)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return asked
+
+    def test_gather_reads_files_and_patches_of_every_compare_page_and_base_at_the_merge_base(self):
+        self.pages[self.COMPARE] = [
+            {'merge_base_commit': {'sha': self.MERGE}, 'files': [
+                {'filename': 'Sources/Alpha.swift', 'status': 'modified', 'patch': '@@ -1 +1 @@\n-a\n+b\n'},
+                {'filename': 'Sources/Beta.swift', 'status': 'renamed', 'previous_filename': 'Sources/Old.swift',
+                 'patch': '@@ -2 +2 @@\n-c\n+d\n'},
+            ]},
+            {'files': [{'filename': 'tests/gamma.py', 'status': 'added', 'patch': '@@ -0,0 +1 @@\n+x\n'}]},
+        ]
+        self.pages[self.RUNS] = [{'workflow_runs': []}]
+        self.pages[self.COMMENTS] = []
+        texts = {(p, ref): f'{ref}:{p}' for ref in (self.BASE, self.MERGE, self.HEAD) for p in self.WATCHED}
+        asked = self.stub_content(texts)
+        gathered = contracts.gather(self.BASE, self.HEAD)
+        self.assertEqual(gathered['files'], {'Sources/Alpha.swift': 'modified', 'Sources/Beta.swift': 'renamed',
+                                             'Sources/Old.swift': 'renamed', 'tests/gamma.py': 'added'})
+        self.assertEqual(gathered['patches'], {'Sources/Alpha.swift': '@@ -1 +1 @@\n-a\n+b\n',
+                                               'Sources/Beta.swift': '@@ -2 +2 @@\n-c\n+d\n',
+                                               'tests/gamma.py': '@@ -0,0 +1 @@\n+x\n'})
+        self.assertEqual(gathered['sha'], self.HEAD)
+        self.assertEqual(gathered['base'], {p: f'{self.MERGE}:{p}' for p in self.WATCHED})
+        self.assertEqual(gathered['head'], {p: f'{self.HEAD}:{p}' for p in self.WATCHED})
+        for p in self.WATCHED:
+            self.assertIn((p, self.MERGE), asked)
+            self.assertNotIn((p, self.BASE), asked)
+
+    def test_gather_keeps_only_the_owners_comment_bodies_under_user_or_author(self):
+        self.pages[self.COMPARE] = [{'merge_base_commit': {'sha': self.MERGE}, 'files': []}]
+        self.pages[self.RUNS] = [{'workflow_runs': []}]
+        self.pages[self.COMMENTS] = [[
+            {'body': 'audit under user', 'user': {'login': contracts.OWNER}},
+            {'body': 'audit under author', 'author': {'login': contracts.OWNER}},
+            {'body': 'stranger under user', 'user': {'login': 'stranger'}},
+            {'body': 'stranger under author', 'author': {'login': 'stranger'}},
+            {'body': 'no account behind it', 'user': None, 'author': None},
+        ]]
+        self.stub_content({(p, ref): None for ref in (self.MERGE, self.HEAD) for p in self.WATCHED})
+        gathered = contracts.gather(self.BASE, self.HEAD)
+        self.assertEqual(gathered['comments'], ['audit under user', 'audit under author'])
+
+    def test_jobs_reads_the_two_pages_of_jobs_of_the_newest_run(self):
+        self.pages[self.RUNS] = [{'workflow_runs': [
+            {'id': 11, 'created_at': '2026-01-01T00:00:00Z'},
+            {'id': 22, 'created_at': '2026-01-02T00:00:00Z'},
+        ]}]
+        self.pages[f'repos/{contracts.REPO}/actions/runs/22/jobs?per_page=100'] = [
+            {'jobs': [{'name': 'check', 'conclusion': 'success'}, {'name': 'contract', 'conclusion': None}]},
+            {'jobs': [{'name': 'verify', 'conclusion': 'failure'}]},
+        ]
+        self.assertEqual(contracts.jobs(self.HEAD), {'check': 'success', 'contract': None, 'verify': 'failure'})
+
+    def test_jobs_gives_nothing_when_no_run_exists(self):
+        self.pages[self.RUNS] = [{'workflow_runs': []}]
+        self.assertEqual(contracts.jobs(self.HEAD), {})
+
+    def test_content_gives_stdout_when_it_read_and_none_when_the_file_is_gone(self):
+        shown = {f'repos/{contracts.REPO}/contents/docs/readme.md?ref={self.HEAD}':
+                     subprocess.CompletedProcess(['gh'], 0, 'readme text\n', ''),
+                 f'repos/{contracts.REPO}/contents/docs/gone.md?ref={self.HEAD}':
+                     subprocess.CompletedProcess(['gh'], 1, '', 'gh: Not Found (HTTP 404)')}
+        asked = []
+        patcher = mock.patch.object(contracts.ghread, 'read', lambda *args: asked.append(args) or shown[args[-1]])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.assertEqual(contracts.content('docs/readme.md', self.HEAD), 'readme text\n')
+        self.assertIsNone(contracts.content('docs/gone.md', self.HEAD))
+        self.assertEqual(asked, [('api', '-H', 'Accept: application/vnd.github.raw',
+                                  f'repos/{contracts.REPO}/contents/docs/readme.md?ref={self.HEAD}'),
+                                 ('api', '-H', 'Accept: application/vnd.github.raw',
+                                  f'repos/{contracts.REPO}/contents/docs/gone.md?ref={self.HEAD}')])
 
 
 class FailsWithoutFixTests(unittest.TestCase):
