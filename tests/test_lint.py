@@ -784,5 +784,93 @@ class RuleHelperTests(unittest.TestCase):
         self.assertEqual(list(self.bare_returns(self.strip(raw))), [])
 
 
+class RatchetTests(unittest.TestCase):
+    """lint.py's ratchet(), norm() and ast_findings(), read directly: the baseline comparison,
+    the AST-dump normaliser and the cookie-value finder the lint runs are built from."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location('lint', LINT)
+        lint = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lint)
+        self.ratchet, self.norm, self.ast_findings = lint.ratchet, lint.norm, lint.ast_findings
+        self.dir = tempfile.mkdtemp(dir=os.environ['TMPDIR'])
+        self.baseline = Path(self.dir) / 'baseline.txt'
+
+    def tearDown(self):
+        shutil.rmtree(self.dir)
+
+    def test_ratchet_reports_a_key_repeated_in_current_beyond_the_baseline_as_new_once(self):
+        # current holds the key twice, the baseline once: the counter subtraction leaves
+        # exactly one copy as new
+        self.baseline.write_text('k\n')
+        self.assertEqual(self.ratchet(['k', 'k'], self.baseline, False, ''), (['k'], []))
+
+    def test_ratchet_reports_a_baseline_key_no_longer_present_as_stale_sorted(self):
+        # the baseline lists z before a, but stale comes back sorted, and nothing is new
+        self.baseline.write_text('z\na\n')
+        self.assertEqual(self.ratchet([], self.baseline, False, ''), ([], ['a', 'z']))
+
+    def test_ratchet_ignores_blank_and_comment_lines_in_the_baseline(self):
+        # a comment line and blank lines in the baseline are not keys: with nothing current,
+        # only the real key goes stale
+        self.baseline.write_text('# a note\n\nreal\n\n')
+        self.assertEqual(self.ratchet([], self.baseline, False, ''), ([], ['real']))
+
+    def test_ratchet_reports_every_key_new_when_the_baseline_file_is_missing(self):
+        # no baseline file means an empty old counter, so every current key is new
+        missing = Path(self.dir) / 'no-such-baseline.txt'
+        self.assertEqual(self.ratchet(['x', 'y'], missing, False, ''), (['x', 'y'], []))
+
+    def test_ratchet_update_rewrites_the_baseline_with_sorted_keys_and_keeps_repeats(self):
+        # update=True reports nothing and rewrites the file: the header, then the current
+        # keys sorted, one per line, with the repeat kept
+        current = ['b', 'a', 'b']
+        self.assertEqual(self.ratchet(current, self.baseline, True, '# baseline\n'), ([], []))
+        self.assertEqual(self.baseline.read_text(), '# baseline\na\nb\nb\n')
+
+    def test_norm_collapses_whitespace_runs_including_newlines_to_single_spaces(self):
+        # runs of spaces, tabs and newlines all become one space, and the ends are stripped
+        self.assertEqual(self.norm('  a  b\t\nc  \n\nd  '), 'a b c d')
+
+    def test_ast_findings_reports_a_cookie_line_indented_under_a_where_matching_parent(self):
+        # the decl line matches COOKIE and walks up to the parent line, which WHERE reads as
+        # file and line; the finding is that location plus the cookie-value rule
+        ast = ('dump\n'
+               'value_decl location=Sources/Browser.swift:12:\n'
+               '  decl="Foundation.(file).HTTPCookie.value@"\n')
+        self.assertEqual(self.ast_findings(ast), [('Sources/Browser.swift', 12, 'cookie-value')])
+
+    def test_ast_findings_reports_two_cookie_lines_under_one_parent_once(self):
+        # both decl lines walk up to the same parent, and the set keeps one entry
+        ast = ('dump\n'
+               'value_decl location=Sources/Browser.swift:12:\n'
+               '  decl="Foundation.(file).HTTPCookie.value@"\n'
+               '  decl="Foundation.(file).HTTPCookie.value@"\n')
+        self.assertEqual(self.ast_findings(ast), [('Sources/Browser.swift', 12, 'cookie-value')])
+
+    def test_ast_findings_names_only_the_nearest_located_parent(self):
+        # the walk stops at the first located line above the cookie: the call at line 5, not its function at 1
+        ast = ('dump\n'
+               'func_decl location=Sources/A.swift:1:\n'
+               ' call_expr location=Sources/A.swift:5:\n'
+               '  decl="Foundation.(file).HTTPCookie.value@"\n')
+        self.assertEqual(self.ast_findings(ast), [('Sources/A.swift', 5, 'cookie-value')])
+
+    def test_ast_findings_returns_the_findings_sorted(self):
+        # the text lists the B.swift parent first, but the findings come back sorted by file
+        ast = ('dump\n'
+               'cookie_b location=Sources/B.swift:1:\n'
+               '  decl="Foundation.(file).HTTPCookie.value@"\n'
+               'cookie_a location=Sources/A.swift:3:\n'
+               '  decl="Foundation.(file).HTTPCookie.value@"\n')
+        self.assertEqual(self.ast_findings(ast),
+                         [('Sources/A.swift', 3, 'cookie-value'), ('Sources/B.swift', 1, 'cookie-value')])
+
+    def test_ast_findings_returns_an_empty_list_when_nothing_matches(self):
+        # no decl line matches COOKIE, so there is nothing to walk up and no finding
+        ast = 'let x = 1\nprint(x)\n'
+        self.assertEqual(self.ast_findings(ast), [])
+
+
 if __name__ == '__main__':
     unittest.main()
