@@ -102,6 +102,31 @@ class Plants(unittest.TestCase):
         self.assertTrue({'ghread.py', 'tested.py', 'verify.py', 'ci_time.py'} <= loaded, loaded)
         self.assertEqual(sorted(n for n in loaded if f'scripts/{n}' not in constitution.CONSTITUTION), [])
 
+    def test_each_ci_judge_folder_holds_every_script_its_judge_loads_from_its_own_folder(self):
+        # A job that runs the base branch's judge from $RUNNER_TEMP/judge copies only the scripts it lists; one the
+        # judge loads from its own folder (Path(__file__).resolve().parent / 'x.py') and isn't copied kills the job
+        # on import. Push runs skip the contract job, so main stays green while every bugfix and feature PR is red.
+        scripts = Path(constitution.__file__).resolve().parent
+        local = re.compile(r"Path\(__file__\)\.resolve\(\)\.parent / '([a-z_]+\.py)'")
+        text = (ROOT / '.github/workflows/ci.yml').read_text()
+        jobs = re.split(r'\n  (?=[a-z][a-z_-]*:\n)', text.split('\njobs:\n', 1)[1])
+        checked = {}
+        for job in jobs:
+            run = set(re.findall(r'python3 "\$RUNNER_TEMP/judge/([a-z_]+\.py)"', job))
+            if not run:
+                continue
+            copied = {n for names in re.findall(r'for f in ([a-z_. ]+); do git show', job) for n in names.split()}
+            copied |= set(re.findall(r'"\$RUNNER_TEMP/judge/([a-z_]+\.py)"(?! ci| --)', job))
+            loaded, todo = set(run), list(run)
+            while todo:
+                for found in local.findall((scripts / todo.pop()).read_text()):
+                    if found not in loaded:
+                        loaded.add(found)
+                        todo.append(found)
+            checked[job.split(':', 1)[0]] = loaded
+            self.assertEqual(sorted(loaded - copied), [], f'job {job.split(":", 1)[0]} runs {sorted(run)} from its judge folder')
+        self.assertIn('ghread.py', checked.get('contract', set()), checked)  # the walk reaches what #84's fix copies
+
     def test_what_it_cannot_read_is_constitution(self):
         with self.assertRaises(constitution.Unreadable):
             verdict('scripts/lint.py', LINT, 'ALLOW = [\n')

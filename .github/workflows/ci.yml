@@ -148,7 +148,7 @@ jobs:
       - name: The base branch's contract scripts
         run: |
           mkdir -p "$RUNNER_TEMP/judge"
-          for f in contracts.py fails_without_fix.py; do git show "origin/$BASE_REF:scripts/$f" > "$RUNNER_TEMP/judge/$f"; done
+          for f in contracts.py fails_without_fix.py ghread.py; do git show "origin/$BASE_REF:scripts/$f" > "$RUNNER_TEMP/judge/$f"; done
         env:
           BASE_REF: ${{ github.base_ref }}
 
