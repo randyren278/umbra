@@ -228,12 +228,10 @@ SILENT = re.compile(r'\?\?\s*(?:false|true|0|""|\[\]|\[:\]|nil|Data\(\))(?![\w.]
 
 def added_lines(root, since):
     """{file: line numbers (from 1)} that HEAD added or changed under Sources since its merge base with since.
-    Without since, or when it is not a commit here, nothing: a rule that reads only new lines reports none."""
-    if not since:
-        return {}
+    None when since is not a commit here."""
     git = lambda *a: subprocess.run(['git', *a], cwd=root, capture_output=True, text=True)
     if git('rev-parse', '--verify', '-q', since + '^{commit}').returncode:
-        return {}
+        return None
     added, name = {}, None
     for line in git('diff', '-U0', '--no-color', f'{since}...HEAD', '--', 'Sources').stdout.split('\n'):
         if line.startswith('+++ '):
@@ -334,7 +332,11 @@ def lint(args):
     found = source_findings(files)
     if args.ast:
         found += ast_findings(Path(args.ast).read_text())
-    found += silent_defaults(files, added_lines(root, args.since or default_base()))
+    base = args.since or default_base()
+    added = added_lines(root, base)
+    # a base named on purpose (--since, or a pull request's run) must be here, or the rule would pass unread
+    no_base = added is None and bool(args.since or os.environ.get('GITHUB_BASE_REF'))
+    found += silent_defaults(files, added or {})
     allowed = collections.Counter((rule, file, text) for rule, file, text, _ in ALLOW)
     keyed, fresh = [], []
     for name, line, rule in sorted(set(found)):
@@ -373,6 +375,9 @@ def lint(args):
             problems += 1
     for name, line, rule, text in fresh:
         print(f'{name}:{line}: {rule}: {RULES[rule]}\n    {text.strip()}')
+        problems += 1
+    if no_base:
+        print(f'scripts/lint.py: silent-default has no {base} to compare with; fetch it (CI checks out with fetch-depth: 0)')
         problems += 1
     for key in stale:
         file, rule, text = key.split('\t', 2)
@@ -701,7 +706,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--ast', help='swiftc -dump-ast output of Sources (make check writes build/check/ast.txt)')
     parser.add_argument('--since', help='the git ref silent-default compares with (default origin/$GITHUB_BASE_REF, else origin/main); '
-                        'it flags only lines added since it, and with no such ref in the clone it reports nothing')
+                        'it flags only lines added since it; a missing --since or pull request base is a problem, a missing origin/main is not')
     parser.add_argument('--root', default=str(ROOT))
     parser.add_argument('--baseline', default=str(ROOT / 'scripts/lint-baseline.txt'))
     parser.add_argument('--format', action='store_true', help='run the swift-format ratchet instead of the rules')
