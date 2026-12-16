@@ -5,6 +5,7 @@ throwaway repository whose origin is a local bare one, with a stub `gh`, so noth
     python3 tests/test_release.py [-v]
 """
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -111,6 +112,38 @@ class ReleaseNotesTests(unittest.TestCase):
         ci = (REPO / '.github/workflows/ci.yml').read_text()
         self.assertIn('--notes-from-tag', ci)
         self.assertNotIn('--generate-notes', ci)
+
+
+    def test_a_tag_whose_tree_was_tested_green_still_publishes(self):
+        # v0.8.0 (run 49688240130, attempt 3): main had tested its tree, so the tests skipped (#12) and package
+        # ran, but release, with no status function in its if:, inherited the skip and published nothing.
+        ci = (REPO / '.github/workflows/ci.yml').read_text()
+        job = re.split(r'\n  \S', ci.split('\n  release:\n', 1)[1], maxsplit=1)[0] if '\n  release:\n' in ci else ''
+        condition = next((l.split('if:', 1)[1] for l in job.splitlines() if l.startswith('    if:')), '')
+        self.assertIn('always()', condition, 'release must not inherit the tests\' designed skip')
+        self.assertIn("needs.package.result == 'success'", condition, 'and still needs a packaged build')
+
+
+    def test_every_job_after_one_that_can_skip_says_whether_it_skips_too(self):
+        # GitHub skips a job whose needs skipped unless its if: holds a status function: v0.8.0's release did,
+        # silently. So each such job either runs anyway (always(), success(), failure(), cancelled()) or says
+        # in a comment that it inherits the skip, and why.
+        ci = (REPO / '.github/workflows/ci.yml').read_text()
+        blocks = re.split(r'\n  (?=[a-z][\w-]*:\n)', '\n' + ci.split('\njobs:\n', 1)[1])[1:]
+        jobs = {block.split(':', 1)[0]: block for block in blocks}
+        def condition(job):
+            m = re.search(r'^    if: *(>-\n(?:      .*\n?)+|.*)$', jobs[job], re.M)
+            return m[1] if m else ''
+        def needs(job):
+            m = re.search(r'^    needs: *(.*)$', jobs[job], re.M)
+            return re.findall(r'[\w-]+', m[1]) if m else []
+        self.assertIn('release', jobs)
+        for job in jobs:
+            for need in (n for n in needs(job) if condition(n)):
+                with self.subTest(job=job, needs=need):
+                    runs = re.search(r'\b(always|success|failure|cancelled)\(\)', condition(job))
+                    said = f'# inherits the skip of {need}:' in jobs[job]
+                    self.assertTrue(runs or said, f'{job} needs {need}, which can skip; give {job} a status function or say it skips too')
 
 
 if __name__ == '__main__':
