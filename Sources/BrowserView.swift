@@ -71,7 +71,9 @@ final class BrowserView: NSView, NSToolbarDelegate, NSUserInterfaceValidations {
         window.hasShadow = true
         web.allowsBackForwardNavigationGestures = true
         web.allowsMagnification = true
-        if headless { occlusion(true) }
+        // A sign-in window is a person's: another app's window over it must not hide the page from itself (QR codes, SSO timers).
+        // Off once the caller has put the view in its place (the sign-in window swaps its content view right after this).
+        if headless { occlusion(true) } else { DispatchQueue.main.async { [weak self] in self?.occlusion(false) } }
         if !unseen {
             activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Interactive browser window")
             rendering()
