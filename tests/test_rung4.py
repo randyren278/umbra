@@ -97,6 +97,14 @@ class CauseTests(unittest.TestCase):
 
 SINCE = '2026-12-09T00:00:00Z'  # 2026-12-16 minus the 7 days gather() counts back
 CLOSED_PULLS = f'repos/{rung4.REPO}/pulls?state=closed&per_page=100'
+ISSUES_PATH = f'repos/{rung4.REPO}/issues?state=all&since={SINCE}&per_page=100'
+NOTES_PATH = f'repos/{rung4.REPO}/issues/comments?since={SINCE}&per_page=100'
+ALL_PULLS_PATH = f'repos/{rung4.REPO}/pulls?state=all&per_page=100'
+RUNS_PATH = f'repos/{rung4.REPO}/actions/workflows/ci.yml/runs?created=>={SINCE[:10]}&per_page=100'
+
+
+def ci_run(id, branch, sha, conclusion='failure'):
+    return {'id': id, 'head_branch': branch, 'head_sha': sha, 'created_at': '2026-12-16T01:00:00Z', 'conclusion': conclusion}
 
 
 def events_path(n):
@@ -125,11 +133,11 @@ class Unreadable(Exception):
 
 
 class GatherTests(unittest.TestCase):
-    def gathered(self, pages, prs=(), judge=(), gather_returns=None, gather_raises=None):
+    def gathered(self, pages, prs=(), judge=(), gather_returns=None, gather_raises=None, reverts=()):
         trust = SimpleNamespace(
             classed_prs=lambda: (list(prs), []),
             judge=lambda _prs, _reverts: ({}, {}),
-            main_reverts=lambda: [],
+            main_reverts=lambda: list(reverts),
             turned_on=lambda: {},
             AGENT=re.compile(r'^Agent: ', re.M),
             TRAILERS='2026-12-01T00:00:00Z',
@@ -226,6 +234,45 @@ class GatherTests(unittest.TestCase):
         self.assertTrue(judged['merges'][0]['constitution'])
         unreadable = self.gathered(pages, gather_raises=Unreadable('the rules file is gone'))
         self.assertTrue(unreadable['merges'][0]['constitution'])
+
+    def test_red_lists_only_failures_on_main_or_an_agent_pull_requests_branch(self):
+        pages = {
+            CLOSED_PULLS: [[]],
+            ALL_PULLS_PATH: [[{'head': {'ref': 'ci-agent'}, 'labels': [{'name': 'agent'}]},
+                              {'head': {'ref': 'docs-only'}, 'labels': [{'name': 'docs'}]}]],  # a PR, but not an agent's
+            RUNS_PATH: [{'workflow_runs': [ci_run(49000000001, 'main', 'sha-1'),
+                                           ci_run(49000000002, 'ci-agent', 'sha-2'),
+                                           ci_run(49000000003, 'docs-only', 'sha-3'),
+                                           ci_run(49000000004, 'main', 'sha-1', 'success')]}],
+        }
+        facts = self.gathered(pages)
+        self.assertEqual([(r['id'], r['branch']) for r in facts['red']],
+                         [(49000000001, 'main'), (49000000002, 'ci-agent')])
+
+    def test_a_failure_whose_sha_main_reverts_names_is_reverted(self):
+        pages = {CLOSED_PULLS: [[]],
+                 RUNS_PATH: [{'workflow_runs': [ci_run(49000000005, 'main', 'dead-beef'),
+                                               ci_run(49000000006, 'main', 'live-thing')]}]}
+        facts = self.gathered(pages, reverts=[('2026-12-15T00:00:00Z', 'dead-beef')])
+        self.assertEqual(facts['red'], [{'id': 49000000005, 'branch': 'main', 'cause': 'reverted'},
+                                        {'id': 49000000006, 'branch': 'main', 'cause': None}])
+
+    def test_a_failure_named_in_a_flake_issue_is_a_flake(self):
+        pages = {CLOSED_PULLS: [[]],
+                 ISSUES_PATH: [[{'body': 'run 49000000007 went red on its own and green again', 'labels': [{'name': 'flake'}]}]],
+                 RUNS_PATH: [{'workflow_runs': [ci_run(49000000007, 'main', 'sha-7')]}]}
+        facts = self.gathered(pages)
+        self.assertEqual(facts['red'], [{'id': 49000000007, 'branch': 'main', 'cause': 'flake'}])
+
+    def test_a_failure_named_in_another_issue_or_a_comment_body_is_named(self):
+        pages = {CLOSED_PULLS: [[]],
+                 ISSUES_PATH: [[{'body': 'run 49000000008 broke the build', 'labels': [{'name': 'bug'}]}]],
+                 NOTES_PATH: [[{'body': 'rerunning 49000000009; it timed out'}]],
+                 RUNS_PATH: [{'workflow_runs': [ci_run(49000000008, 'main', 'sha-8'),
+                                               ci_run(49000000009, 'main', 'sha-9')]}]}
+        facts = self.gathered(pages)
+        self.assertEqual(facts['red'], [{'id': 49000000008, 'branch': 'main', 'cause': 'named'},
+                                        {'id': 49000000009, 'branch': 'main', 'cause': 'named'}])
 
 
 class CommandLineTests(unittest.TestCase):
