@@ -18,3 +18,9 @@
   (regex #"^/Users/[^/]+/\.local/bin/")
   (regex #"^/Users/[^/]+/Applications/Umbra\.app")
   (regex #"^/Applications/Umbra\.app"))
+;; No GitHub and no network beyond this Mac: the model server (127.0.0.1:9949), test pages on 127.0.0.1
+;; and daemon sockets stay reachable; GitHub over https, git and ssh does not, whatever credentials the
+;; keychain holds. And gh's login is unreadable.
+(deny network-outbound (remote ip "*:*"))
+(allow network-outbound (remote ip "localhost:*"))
+(deny file-read* (regex #"^/Users/[^/]+/\.config/gh(/|$)") (regex #"^/Users/[^/]+/\.git-credentials$"))
