@@ -979,7 +979,13 @@ class SignInWindowTests(SessionCase):
         srv.route('/app')(lambda h: h.reply(200, '<title>App</title><script>setTimeout(() => location.replace("/app/home"), 300)</script>'
                                             if h.req.cookies.get('sess') == 'on' else '<title>Log in</title><input type=password>'))
         srv.page('/app/home', '<title>Home</title>')
-        srv.page('/app-signin', '<title>Log in</title><input type=password><script>fetch("/seen?visibility=" + document.visibilityState);'
+        # Each load also reports later changes and, every 3 s, what it sees now, tagged with its own id: a page that
+        # turns visible late (the window's notice came after its script ran) tells apart from one that never does
+        # though its window is on screen (#37). Only the first answer decides whether it signs in.
+        srv.page('/app-signin', '<title>Log in</title><input type=password><script>'
+                                'const load = Math.random().toString(36).slice(2, 8), seen = (why) =>'
+                                ' fetch("/seen?visibility=" + document.visibilityState + "&load=" + load + "&why=" + why);'
+                                ' seen("load"); addEventListener("visibilitychange", () => seen("change")); setInterval(() => seen("now"), 3000);'
                                 ' if (document.visibilityState == "visible")'
                                 ' setTimeout(async () => { await fetch("/set"); location = "/app/home" }, 800)</script>')
         srv.page('/seen', 'ok', ctype='text/plain')
@@ -1545,7 +1551,7 @@ class SignInWindowTests(SessionCase):
         except subprocess.TimeoutExpired:
             # Which step stalled (#37): the page never signing in (not visible as its script ran: no /set), or the
             # window not deciding the person is in after /app/home.
-            seen = [r.query.get('visibility') for r in self.requests('/seen')]
+            seen = [f"{r.query.get('load')} {r.query.get('why')} {r.query.get('visibility')}" for r in self.requests('/seen')]
             self.fail(f'sign-in never answered; the page saw visibility {seen}; requests: {self.requests()}; '
                       f'windows shown: {shown(daemon_pids(self.profile))}')
         self.assertExit(r, 0)
