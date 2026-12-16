@@ -276,8 +276,13 @@ def spawn(*args, profile, input=None, sites=None, stdin=subprocess.DEVNULL, bina
                             cwd=cwd)
     children.append(proc)
     if input is not None:
-        proc.stdin.write(input.encode() if isinstance(input, str) else input)
-        proc.stdin.close()
+        try:  # a child that exits before reading its input (a bad sites file, exit 78) is not a harness error
+            try:
+                proc.stdin.write(input.encode() if isinstance(input, str) else input)
+            finally:
+                proc.stdin.close()
+        except BrokenPipeError:
+            pass
     return proc
 
 
@@ -1809,6 +1814,11 @@ class HarnessTests(UmbraCase):
         r = subprocess.run([sys.executable, str(script), *(f'Inner.{t}' for t in tests)], capture_output=True, text=True,
                            timeout=60, env={**os.environ, 'UMBRA_EVIDENCE': str(evidence)})
         return r, evidence / 'inner'
+
+    def test_spawn_survives_a_child_that_exits_without_reading_its_input(self):
+        proc = spawn(profile=new_profile(), input=b'x' * (1 << 20), binary='/usr/bin/true')
+        proc.communicate(timeout=30)
+        self.assertEqual(proc.returncode, 0)
 
     def test_a_clean_test_passes_and_keeps_its_evidence(self):
         r, kept = self.inner('test_clean')
