@@ -18,8 +18,6 @@ Routes.swift	NeverForceUnwrap	16
 Server.swift	NeverForceUnwrap	1
 SignIn.swift	NeverForceUnwrap	6
 Store.swift	NeverForceUnwrap	2
-Triggers.swift	NeverForceUnwrap	6
-Triggers.swift	NeverUseForceTry	1
 Update.swift	NeverForceUnwrap	1
 Update.swift	NeverUseImplicitlyUnwrappedOptionals	1
 main.swift	NeverForceUnwrap	7

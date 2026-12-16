@@ -78,7 +78,7 @@ private func umbraRun(_ arguments: [String], input: String = "") -> (code: Int32
 }
 
 private func literal(_ text: String) -> String {
-    String(decoding: try! JSONSerialization.data(withJSONObject: text, options: .fragmentsAllowed), as: UTF8.self)
+    String(decoding: canonical(text), as: UTF8.self)
 }
 
 /// What the trigger watches, now: the page's text, or the route's JSON with its keys sorted.
@@ -158,9 +158,10 @@ private func rowChanges(_ trigger: inout Trigger, _ text: String) throws -> (cha
     }
     let params = trigger.params.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
     let (database, now) = try changeCursor()
-    let fresh = trigger.cursor == nil || trigger.database != database
+    let seen = trigger.database == database ? trigger.cursor : nil
+    let fresh = seen == nil
     try storeRecords(site: site, route: name, params: params, rows: rows, shape: shape)
-    let (changes, last) = try changesAfter(fresh ? now : trigger.cursor!, site: site, route: name, params: params)
+    let (changes, last) = try changesAfter(seen ?? now, site: site, route: name, params: params)
     (trigger.cursor, trigger.database) = (last, database)
     return (changes, fresh)
 }
@@ -201,11 +202,12 @@ func check(_ name: String, _ trigger: inout Trigger) -> (state: String, code: In
                 return ("couldn't store rows (\(error))", 1)
             }
         }
-        let hash = digest(text), matched = trigger.contains.map { text.contains($0) }
+        let contains = trigger.contains
+        let hash = digest(text), matched = contains.map { text.contains($0) }
         let first = trigger.hash == nil
         defer { trigger.hash = hash; trigger.matched = matched }
         let why: String?
-        if let matched { why = matched && trigger.matched != true ? "now contains \(literal(trigger.contains!))" : nil }
+        if let contains, let matched { why = matched && trigger.matched != true ? "now contains \(literal(contains))" : nil }
         else { why = hash != trigger.hash ? "changed" : nil }
         guard !first, let why else { return (first ? "watching" : "unchanged", 0) }
         if let problem = fire(name, trigger, text, why) { trigger.error = problem; return ("couldn't fire (\(problem))", 1) }
@@ -284,7 +286,8 @@ func triggerCommands() -> [Command] {
 /// `umbra trigger …`, in the CLI: it starts other umbra runs and agents, which the daemon must not wait on.
 func triggerMain(_ argv: [String]) -> Never {
     let args: Args
-    switch parseArguments(lookup("trigger")!, argv) {
+    guard let command = lookup("trigger") else { fail(1, "this umbra has no trigger command") }
+    switch parseArguments(command, argv) {
     case .failure(let error): fail(error.code, error.message)
     case .success(let values): args = Args(values: values)
     }
@@ -350,17 +353,17 @@ func triggerMain(_ argv: [String]) -> Never {
         // page never loses the others' state. Exits 3 if one is signed out, else 4 if one couldn't be
         // read, else 1 if one couldn't fire.
         var codes: Set<Int32> = []
-        for key in triggers.keys.sorted() where name == nil || key == name {
-            var trigger = triggers[key]!
+        for (key, stored) in triggers.sorted(by: { $0.key < $1.key }) where name == nil || key == name {
+            var trigger = stored
             let (state, code) = check(key, &trigger)
             triggers[key] = trigger
             writeTriggers(triggers)
-            print("\(trigger.checked!) \(key): \(state)")
+            print("\(trigger.checked ?? "never") \(key): \(state)")
             codes.insert(code)
         }
         exit([3, 4, 1].first(where: codes.contains) ?? 0)
     default:
-        fail(64, usageLine(lookup("trigger")!))
+        fail(64, usageLine(command))
     }
     exit(0)
 }
