@@ -462,6 +462,99 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertIn(['git', 'rev-parse', 'origin/main'], ran)
         self.assertIn(['git', 'describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', head], ran)
 
+class FailingFake(Fake):
+    """The same fake, except the commands whose first args match `fail` exit 1, as a real git or gh does when it fails."""
+
+    def __init__(self, *fail):
+        super().__init__()
+        self.fail = [list(f) for f in fail]
+
+    def run(self, args, **kw):
+        if any(list(args[:len(f)]) == f for f in self.fail):
+            self.calls.append((list(args), kw))
+            if kw.get('check'):
+                raise subprocess.CalledProcessError(1, args)
+            return subprocess.CompletedProcess(args, 1, b'', '')
+        return super().run(args, **kw)
+
+
+class GatherResolutionTests(unittest.TestCase):
+    HEAD = '1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d'
+    TREE = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+
+    def fake(self, cls=Fake, *fail, head=None, tag='v0.7.1'):
+        """The reads gather makes for a head with no pull requests, no runs and no mutation run."""
+        head = head or self.HEAD
+        fake = cls(*fail) if fail else cls()
+        fake.git[('rev-parse', head)] = (0, head)
+        fake.git[('rev-parse', 'origin/main')] = (0, 'f' * 40)
+        fake.git[('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', head)] = (0, 'v0.7.1')
+        fake.git[('log', '--first-parent', '--merges', '--format=%s', f'{tag}..{head}')] = (0, '')
+        fake.git[('rev-parse', f'{head}^{{tree}}')] = (0, self.TREE)
+        fake.git[('show', f'{head}:.github/auto-merge.json')] = (1, '')
+        fake.archived = {'tests/test_nothing.py': 'pass = True\n'}
+        fake.gh[f'{REPO_PATH}/actions/workflows/ci.yml/runs?head_sha={head}&event=push&branch=main&per_page=20'] = {'workflow_runs': []}
+        fake.gh[f'{REPO_PATH}/actions/workflows/mutate.yml/runs?branch=main&status=completed&per_page=50'] = {'workflow_runs': []}
+        return fake
+
+    def test_no_head_resolves_origin_main(self):
+        head = 'f' * 40
+        fake = self.fake(head=head)
+        with stubbed(fake):
+            facts = gate.gather(None, None)
+        self.assertEqual(facts['head'], head)
+        self.assertIn(['git', 'rev-parse', 'origin/main'], [args for args, _ in fake.calls])
+
+    def test_a_given_head_is_used_as_is_and_origin_main_is_not_read(self):
+        fake = self.fake()
+        with stubbed(fake):
+            facts = gate.gather(self.HEAD, None)
+        self.assertEqual(facts['head'], self.HEAD)
+        self.assertNotIn(['git', 'rev-parse', 'origin/main'], [args for args, _ in fake.calls])
+
+    def test_a_given_since_is_the_tag_and_describe_does_not_run(self):
+        fake = self.fake(tag='v0.5.0')
+        with stubbed(fake):
+            facts = gate.gather(self.HEAD, 'v0.5.0')
+        self.assertEqual(facts['tag'], 'v0.5.0')
+        self.assertNotIn('describe', [args[1] for args, _ in fake.calls])
+
+    def test_no_since_describes_the_last_v_tag_of_the_head(self):
+        fake = self.fake()
+        with stubbed(fake):
+            facts = gate.gather(self.HEAD, None)
+        self.assertEqual(facts['tag'], 'v0.7.1')
+        self.assertIn(['git', 'describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', self.HEAD], [args for args, _ in fake.calls])
+
+    def test_no_mutation_run_on_main_is_none_not_an_empty_list_or_dict(self):
+        fake = self.fake()
+        with stubbed(fake):
+            self.assertIsNone(gate.gather(self.HEAD, None)['mutation'])
+        fake.gh[f'{REPO_PATH}/actions/workflows/mutate.yml/runs?branch=main&status=completed&per_page=50'] = {'workflow_runs': [
+            {'id': 301, 'event': 'pull_request', 'created_at': '2026-12-20T00:00:00Z', 'head_sha': 'deadbeef', 'conclusion': 'success'}]}
+        with stubbed(fake):
+            self.assertIsNone(gate.gather(self.HEAD, None)['mutation'])
+
+    def test_a_failing_git_raises_instead_of_going_on_with_its_output(self):
+        fake = FailingFake(('git', 'rev-parse', 'origin/main'))
+        with stubbed(fake), self.assertRaises(subprocess.CalledProcessError):
+            gate.git('rev-parse', 'origin/main')
+
+    def test_a_failing_gh_raises_instead_of_going_on_with_its_output(self):
+        fake = FailingFake(('gh', 'api'))
+        with stubbed(fake), self.assertRaises(subprocess.CalledProcessError):
+            gate.api('repos/randyren278/umbra/pulls/1')
+
+    def test_a_failing_git_archive_of_the_head_tests_stops_the_gather(self):
+        fake = self.fake(FailingFake, ('git', 'archive'))
+        with stubbed(fake), self.assertRaises(subprocess.CalledProcessError):
+            gate.gather(self.HEAD, None)
+
+    def test_a_failing_tar_extract_stops_the_gather(self):
+        fake = self.fake(FailingFake, ('tar',))
+        with stubbed(fake), self.assertRaises(subprocess.CalledProcessError):
+            gate.gather(self.HEAD, None)
+
 
 if __name__ == '__main__':
     unittest.main()
