@@ -426,5 +426,130 @@ class SmallHelperTests(unittest.TestCase):
         self.assertEqual(contracts.classes([]), [])
 
 
+class ContractEdgeTests(unittest.TestCase):
+    """Boundary cases of lint(), bugfix() and plumbing(): the smallest change dict each reads, pinned to the
+    exact string or None it returns."""
+
+    def test_lint_count_baseline_a_count_that_stays_is_neither_grew_nor_dropped(self):
+        # scripts/format-baseline.txt entries are File.swift\tRule\tN: an unchanged N grew nothing and dropped
+        # nothing, so lint() reports the shrinks-no-baseline message.
+        counts = 'Logo.swift\tformat\t10\n'
+        self.assertEqual(contracts.lint({'base': {'scripts/format-baseline.txt': counts},
+                                         'head': {'scripts/format-baseline.txt': counts},
+                                         'files': ['scripts/format-baseline.txt'], 'patches': {}, 'jobs': {},
+                                         'comments': [], 'sha': ''}),
+                         'class:lint shrinks no baseline (scripts/lint-baseline.txt, scripts/comment-baseline.txt, '
+                         'scripts/format-baseline.txt)')
+
+    def test_lint_count_baseline_a_count_one_lower_is_a_drop_and_needs_no_line_match(self):
+        # 10 -> 9 drops the entry, so Sources/Logo.swift lands in `whole` and its patch is skipped:
+        # a patch that only adds lines still passes.
+        self.assertIsNone(contracts.lint({'base': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t10\n'},
+                                          'head': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t9\n'},
+                                          'files': ['scripts/format-baseline.txt', 'Sources/Logo.swift'],
+                                          'patches': {'Sources/Logo.swift': '@@ -1 +1,2 @@\n func go() {}\n+ let y = 2\n'},
+                                          'jobs': {'check': 'success'}, 'comments': [], 'sha': ''}))
+
+    def test_lint_count_baseline_a_count_one_higher_is_grew_naming_file_and_rule(self):
+        self.assertEqual(contracts.lint({'base': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t10\n'},
+                                         'head': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t11\n'},
+                                         'files': ['scripts/format-baseline.txt'], 'patches': {}, 'jobs': {},
+                                         'comments': [], 'sha': ''}),
+                         'scripts/format-baseline.txt grew: Logo.swift/format')
+
+    def test_lint_lines_baseline_a_duplicated_entry_removed_once_is_a_drop(self):
+        entry = 'Interact.swift\tswallowed-result\t_ = try? page.run(x)'
+        self.assertIsNone(contracts.lint({'base': {'scripts/lint-baseline.txt': entry + '\n' + entry + '\n'},
+                                          'head': {'scripts/lint-baseline.txt': entry + '\n'},
+                                          'files': ['scripts/lint-baseline.txt'], 'patches': {},
+                                          'jobs': {'check': 'success'}, 'comments': [], 'sha': ''}))
+
+    def test_lint_lines_baseline_the_same_entry_added_once_more_is_grew(self):
+        entry = 'Interact.swift\tswallowed-result\t_ = try? page.run(x)'
+        self.assertEqual(contracts.lint({'base': {'scripts/lint-baseline.txt': entry + '\n'},
+                                         'head': {'scripts/lint-baseline.txt': entry + '\n' + entry + '\n'},
+                                         'files': ['scripts/lint-baseline.txt'], 'patches': {}, 'jobs': {},
+                                         'comments': [], 'sha': ''}),
+                         "scripts/lint-baseline.txt grew: 'Interact.swift\\tswallowed-result\\t_ = try? page.run(x)'")
+
+    def test_lint_with_a_valid_drop_a_failing_check_job_is_named(self):
+        self.assertEqual(contracts.lint({'base': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t10\n'},
+                                         'head': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t9\n'},
+                                         'files': ['scripts/format-baseline.txt'], 'patches': {},
+                                         'jobs': {'check': 'failure'}, 'comments': [], 'sha': ''}),
+                         "class:lint needs make check green; CI's check job is failure")
+
+    def test_lint_with_a_valid_drop_a_missing_check_job_is_named_missing(self):
+        self.assertEqual(contracts.lint({'base': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t10\n'},
+                                         'head': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t9\n'},
+                                         'files': ['scripts/format-baseline.txt'], 'patches': {},
+                                         'jobs': {}, 'comments': [], 'sha': ''}),
+                         "class:lint needs make check green; CI's check job is missing")
+
+    def test_lint_with_a_valid_drop_a_green_check_job_passes(self):
+        self.assertIsNone(contracts.lint({'base': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t10\n'},
+                                          'head': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t9\n'},
+                                          'files': ['scripts/format-baseline.txt'], 'patches': {},
+                                          'jobs': {'check': 'success'}, 'comments': [], 'sha': ''}))
+
+    def test_bugfix_a_change_whose_only_test_file_is_not_a_test_file_adds_or_changes_no_test(self):
+        # tests/server.py is not tests/test_*.py, so there is no test to fail without the fix.
+        self.assertEqual(contracts.bugfix({'base': {}, 'head': {},
+                                           'files': ['tests/server.py', 'Sources/Logo.swift'], 'patches': {},
+                                           'jobs': {}, 'comments': [], 'sha': ''}),
+                         'class:bugfix adds or changes no test (tests/test_*.py)')
+
+    def test_bugfix_a_test_file_and_a_source_with_a_green_contract_job_passes(self):
+        self.assertIsNone(contracts.bugfix({'base': {}, 'head': {},
+                                            'files': ['tests/test_x.py', 'Sources/Logo.swift'], 'patches': {},
+                                            'jobs': {'contract': 'success'}, 'comments': [], 'sha': ''}))
+
+    def test_plumbing_an_audit_comment_naming_a_prefix_of_the_head_passes_the_audit_check(self):
+        self.assertIsNone(contracts.plumbing({'base': {}, 'head': {},
+                                              'files': ['.github/workflows/ci.yml'], 'patches': {},
+                                              'jobs': {'check': 'success'},
+                                              'comments': ['[coach audit] approved at abcdef1'],
+                                              'sha': 'abcdef1234567890'}))
+
+    def test_plumbing_an_audit_comment_naming_another_sha_fails_the_audit_check(self):
+        self.assertEqual(contracts.plumbing({'base': {}, 'head': {},
+                                             'files': ['.github/workflows/ci.yml'], 'patches': {},
+                                             'jobs': {'check': 'success'},
+                                             'comments': ['[coach audit] approved at 1234567'],
+                                             'sha': 'abcdef1234567890'}),
+                         'class:ci needs a "[coach audit] approved at abcdef1" comment for its head commit')
+
+    def test_plumbing_an_audit_sharing_only_a_short_prefix_with_the_head_fails(self):
+        # abc9999 is not a prefix of abcdef1...: the audit has to name the head, not merely start like it
+        self.assertEqual(contracts.plumbing({'base': {}, 'head': {}, 'files': ['.github/workflows/ci.yml'], 'patches': {},
+                                             'jobs': {'check': 'success'}, 'comments': ['[coach audit] approved at abc9999'],
+                                             'sha': 'abcdef1234567890'}),
+                         'class:ci needs a "[coach audit] approved at abcdef1" comment for its head commit')
+
+    def test_plumbing_all_jobs_skipped_fail_because_at_least_one_must_be_a_success(self):
+        self.assertEqual(contracts.plumbing({'base': {}, 'head': {},
+                                             'files': ['.github/workflows/ci.yml'], 'patches': {},
+                                             'jobs': {'check': 'skipped', 'lint': 'skipped'},
+                                             'comments': ['[coach audit] approved at abcdef1'],
+                                             'sha': 'abcdef1234567890'}),
+                         'class:ci needs every CI job green; no CI run on its head')
+
+    def test_plumbing_one_job_still_running_is_shown_as_running(self):
+        self.assertEqual(contracts.plumbing({'base': {}, 'head': {},
+                                             'files': ['.github/workflows/ci.yml'], 'patches': {},
+                                             'jobs': {'check': 'success', 'lint': None},
+                                             'comments': ['[coach audit] approved at abcdef1'],
+                                             'sha': 'abcdef1234567890'}),
+                         'class:ci needs every CI job green; lint: running')
+
+    def test_plumbing_an_empty_jobs_with_a_valid_audit_is_no_ci_run_on_its_head(self):
+        self.assertEqual(contracts.plumbing({'base': {}, 'head': {},
+                                             'files': ['.github/workflows/ci.yml'], 'patches': {},
+                                             'jobs': {},
+                                             'comments': ['[coach audit] approved at abcdef1'],
+                                             'sha': 'abcdef1234567890'}),
+                         'class:ci needs every CI job green; no CI run on its head')
+
+
 if __name__ == '__main__':
     unittest.main()
