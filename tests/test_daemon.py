@@ -871,6 +871,7 @@ class RestingTabTests(SessionCase):
         srv.page('/a', '<title>A</title><h1>Resting</h1><p style="color:#c03">text that must render</p>'
                        '<script>window.seen = []; addEventListener("visibilitychange", () => seen.push(document.visibilityState))</script>')
         srv.page('/b', '<title>B</title>')
+        srv.route('/stall')(lambda h: h.stall())
 
     @classmethod
     def tearDownClass(cls):
@@ -879,15 +880,18 @@ class RestingTabTests(SessionCase):
     def tabs(self):
         return [t['tab'] for t in self.status()['tabs']]  # status keeps the daemon in use, not any tab
 
-    def test_a_tab_left_unused_closes_and_says_so(self):
-        self.assertExit(self.umbra('open', self.srv.url('/a'), env={'UMBRA_IDLE': '4'}), 0)
-        self.assertExit(self.umbra('--tab', 'kept', 'open', self.srv.url('/b')), 0)
-        self.assertExit(self.umbra('tab', 'select', 'main'), 0)
+    def keep_another_agents_tab(self):
+        """Opens `kept` on a page that never answers, so the daemon holds it busy and only time on the
+        other tabs passes however slow the machine is; the daemon rests tabs after UMBRA_IDLE=4."""
+        asked = len(self.srv.requests('/stall'))  # the server's log is the class's, not this test's
+        kept = base.spawn('--tab', 'kept', 'open', self.srv.url('/stall'), '--timeout', '60', profile=self.profile, env={'UMBRA_IDLE': '4'})
+        self.addCleanup(kept.kill)
+        self.srv.wait_for('/stall', count=asked + 1)
 
-        def only_kept():
-            self.assertExit(self.umbra('--tab', 'kept', 'eval', 'return 1'), 0)
-            return self.tabs() == ['kept']
-        self.assertTrue(wait_for(only_kept, 15, step=0.5), self.tabs())
+    def test_a_tab_left_unused_closes_and_says_so(self):
+        self.keep_another_agents_tab()
+        self.assertExit(self.umbra('--tab', 'main', 'open', self.srv.url('/a')), 0)  # main is now the current tab
+        self.assertTrue(wait_for(lambda: self.tabs() == ['kept'], 15, step=0.5), self.tabs())
         r = self.umbra('eval', 'return 1')
         self.assertExit(r, 64)
         self.assertSays(r, 'no open tab')  # the current tab closed: commands never fall to another agent's tab
@@ -895,6 +899,14 @@ class RestingTabTests(SessionCase):
         self.assertExit(r, 64)
         self.assertSays(r, 'main closed after 4 seconds unused')
         self.assertEqual(self.json('--tab', 'main', 'open', self.srv.url('/b'))['title'], 'B')
+
+    def test_selecting_a_tab_that_closed_unused_says_it_closed(self):
+        self.keep_another_agents_tab()
+        self.assertExit(self.umbra('--tab', 'main', 'open', self.srv.url('/a')), 0)
+        self.assertTrue(wait_for(lambda: self.tabs() == ['kept'], 15, step=0.5), self.tabs())
+        r = self.umbra('tab', 'select', 'main')
+        self.assertExit(r, 64)
+        self.assertSays(r, 'main closed after 4 seconds unused')
 
     def test_a_tab_stays_open_while_a_command_runs_on_it(self):
         self.assertExit(self.umbra('--tab', 'slow', 'open', self.srv.url('/a'), env={'UMBRA_IDLE': '2'}), 0)

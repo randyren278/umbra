@@ -204,7 +204,8 @@ func coreCommands() -> [Command] {
                 if let name, engine.tabs.contains(where: { $0.name == name }) { return reply(.failure(UmbraError(64, "a tab named \(name) is open"))) }
                 reply(.success(pageInfo(engine.open(name: name))))
             case "select":
-                guard let tab = engine.tabs.first(where: { $0.name == name }) else { return reply(.failure(UmbraError(64, "no tab named \(name ?? "")"))) }
+                guard let name else { return reply(.failure(UmbraError(64, "tab select needs a tab name"))) }
+                guard let tab = engine.tabs.first(where: { $0.name == name }) else { return reply(.failure(engine.missingTab(name))) }
                 engine.current = tab
                 tab.lastUsed = Date()
                 reply(.success(pageInfo(tab)))
