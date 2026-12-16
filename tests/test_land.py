@@ -199,6 +199,47 @@ class RetryTests(unittest.TestCase):
             self.assertEqual(land.gh(*write, check=False).returncode, 1)
             self.assertEqual(len(calls), 1, write)
 
+    def test_the_waits_between_four_failed_tries_are_two_four_and_eight_seconds(self):
+        calls, waits = self.gh_answers(*[self.RESET] * 4)
+        self.assertEqual(land.ghread.read('pr', 'view', '61').returncode, 1)
+        self.assertEqual(waits, [2, 4, 8])
+        self.assertEqual(len(calls), 4)
+
+    def test_a_read_that_answers_on_the_second_try_waits_two_seconds(self):
+        calls, waits = self.gh_answers(self.RESET, (0, ''))
+        self.assertEqual(land.gh('pr', 'view', '61').returncode, 0)
+        self.assertEqual(waits, [2])
+        self.assertEqual(len(calls), 2)
+
+    def test_a_forbidden_or_invalid_read_is_not_tried_again(self):
+        for stderr in ('gh: Forbidden (HTTP 403)', 'gh: Validation Failed (HTTP 422)'):
+            calls, waits = self.gh_answers((1, stderr), (1, stderr))
+            with self.assertRaises(land.subprocess.CalledProcessError):
+                land.gh('pr', 'view', '61')
+            self.assertEqual(len(calls), 1, stderr)
+            self.assertEqual(waits, [], stderr)
+
+    def test_a_server_error_is_tried_again(self):
+        for stderr in ('gh: HTTP 502: Bad Gateway (HTTP 502)', 'gh: HTTP 500: Internal Server Error (HTTP 500)'):
+            calls, waits = self.gh_answers((1, stderr), (0, ''))
+            self.assertEqual(land.gh('api', 'repos/x').returncode, 0, stderr)
+            self.assertEqual(len(calls), 2, stderr)
+            self.assertEqual(waits, [2], stderr)
+
+    def test_client_error_matches_a_parenthesized_4xx_except_429(self):
+        for stderr in ('gh: Not Found (HTTP 404)', 'gh: Unavailable For Legal Reasons (HTTP 451)'):
+            self.assertIsNotNone(land.ghread.CLIENT_ERROR.search(stderr), stderr)
+        for stderr in ('gh: API rate limit exceeded (HTTP 429)', 'gh: HTTP 502: Bad Gateway (HTTP 502)',
+                       'gh: Not Found HTTP 404', 'HTTP 404'):
+            self.assertIsNone(land.ghread.CLIENT_ERROR.search(stderr), stderr)
+
+    def test_read_returns_the_fourth_failure_with_its_stderr(self):
+        calls, _ = self.gh_answers((1, 'drop one'), (1, 'drop two'), (1, 'drop three'), (1, 'drop four'))
+        r = land.ghread.read('pr', 'view', '61')
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stderr, 'drop four')
+        self.assertEqual(len(calls), 4)
+
 
 class MergedTests(unittest.TestCase):
     def test_run_again_on_a_merged_pull_request_it_only_says_so(self):
