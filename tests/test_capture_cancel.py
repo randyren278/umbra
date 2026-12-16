@@ -180,5 +180,53 @@ class CaptureCancellationTests(unittest.TestCase):
         self.assertEqual(self.ok('block', tab='other')['blocked'], ['images'])
 
 
+class LateTimerTests(unittest.TestCase):
+    """A deadline that passes while main is busy: its timer fires late, after work already under way. Native
+    capture finishing in that gap still never writes (corpus I05, I06; UMBRA_FAULTS forces the gap every run)."""
+    FAULTS = ''
+    PAGE = '/small'
+
+    def setUp(self):
+        self.profile = base.new_profile()
+        self.server = Server()
+        self.server.page('/small', '<title>Capture success</title><p>ready</p>')
+        result = base.umbra('open', self.server.url(self.PAGE), '--tab', 'capture', profile=self.profile,
+                            env={'UMBRA_FAULTS': self.FAULTS})
+        self.assertEqual(result.code, 0, result.err)
+        self.path = str(base.LOCKS / f'daemon-{self.profile}.sock')
+
+    def tearDown(self):
+        base.umbra('stop', profile=self.profile)
+        self.server.close()
+        base.stop_daemons([self.profile])
+
+    call = CaptureCancellationTests.call
+    unchanged_after_callbacks = CaptureCancellationTests.unchanged_after_callbacks
+
+
+class SlowPDFTests(LateTimerTests):
+    FAULTS = 'slow-pdf=1'
+
+    def test_a_pdf_finished_after_its_deadline_is_not_written(self):
+        file = base.TMP / f'{self.profile}-lag.pdf'
+        file.write_bytes(b'SENTINEL')
+        result = self.call('pdf', tab='capture', path=str(file), timeout=.5)
+        self.assertFalse(result['ok'], f'a PDF finished after its deadline answered {result}')
+        self.assertIn('deadline', result['error']['message'])
+        self.unchanged_after_callbacks(file)
+
+
+class SlowEncodeTests(LateTimerTests):
+    FAULTS = 'slow-encode=1.5'
+
+    def test_a_screenshot_encoded_past_its_deadline_is_not_written(self):
+        file = base.TMP / f'{self.profile}-slow.png'
+        file.write_bytes(b'SENTINEL')
+        result = self.call('screenshot', tab='capture', path=str(file), timeout=1)
+        self.assertFalse(result['ok'], f'a screenshot encoded past its deadline answered {result}')
+        self.assertIn('deadline', result['error']['message'])
+        self.unchanged_after_callbacks(file)
+
+
 if __name__ == '__main__':
     unittest.main()

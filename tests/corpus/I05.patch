@@ -1,0 +1,15 @@
+diff --git a/Sources/Runtime.swift b/Sources/Runtime.swift
+index 7e9785c..b1d93f6 100644
+--- a/Sources/Runtime.swift
++++ b/Sources/Runtime.swift
+@@ -384,9 +384,7 @@ final class Runtime {
+         return true
+     }
+ 
+-    /// Whether a request may still act: unfinished and inside its deadline. Its deadline timer can lag a
+-    /// native callback that is already queued, and that callback must not write or type late.
+-    func isActive(_ operation: String) -> Bool { jobs.contains { $0.operation == operation && !$0.finished && $0.deadline > Date() } }
++    func isActive(_ operation: String) -> Bool { jobs.contains { $0.operation == operation && !$0.finished } }
+ 
+     func run(command name: String, args: [String: Any], reply: @escaping Reply) {
+         guard let command = lookup(name) else { return reply(.failure(UmbraError(64, "unknown command: \(name)"))) }

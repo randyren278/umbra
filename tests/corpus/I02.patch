@@ -1,0 +1,19 @@
+diff --git a/Sources/Store.swift b/Sources/Store.swift
+index eb4e3cc..1e58fc3 100644
+--- a/Sources/Store.swift
++++ b/Sources/Store.swift
+@@ -192,13 +192,7 @@ func keepSessions(then done: @escaping () -> Void) {
+ /// them: a sign-in made during the run would be gone on the next one.
+ func persist(then done: @escaping () -> Void) {
+     guard profileStoreUsed else { return done() }
+-    keepSessions {
+-        let flush = NSSelectorFromString("_flushCookiesToDiskWithCompletionHandler:")
+-        let cookies = store.httpCookieStore
+-        guard cookies.responds(to: flush) else { return done() }
+-        typealias Flush = @convention(c) (AnyObject, Selector, @escaping @convention(block) () -> Void) -> Void
+-        unsafeBitCast(cookies.method(for: flush), to: Flush.self)(cookies, flush) { DispatchQueue.main.async(execute: done) }
+-    }
++    keepSessions { done() }
+ }
+ 
+ let supportDir: URL = {

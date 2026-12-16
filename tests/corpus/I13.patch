@@ -1,0 +1,18 @@
+diff --git a/Sources/Sessions.swift b/Sources/Sessions.swift
+index 585a591..2609c4c 100644
+--- a/Sources/Sessions.swift
++++ b/Sources/Sessions.swift
+@@ -262,10 +262,8 @@ extension Site {
+ /// whether the site renewed its session when visited.
+ func expiryMark(_ site: Site, done: @escaping (Double) -> Void) {
+     let ours = Converted.load()
+-    withCookiesLoaded {  // a fresh process's store reads empty until a page has loaded; the mark would then always move
+-        store.httpCookieStore.getAllCookies { cookies in
+-            done(cookies.filter { $0.within(site.domain) && !$0.isSessionOnly && ours[Converted.key($0)] == nil }
+-                .compactMap { $0.expiresDate?.timeIntervalSince1970 }.max() ?? 0)
+-        }
++    store.httpCookieStore.getAllCookies { cookies in
++        done(cookies.filter { $0.within(site.domain) && !$0.isSessionOnly && ours[Converted.key($0)] == nil }
++            .compactMap { $0.expiresDate?.timeIntervalSince1970 }.max() ?? 0)
+     }
+ }
