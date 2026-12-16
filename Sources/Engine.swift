@@ -726,16 +726,21 @@ final class Engine {
         if current === tab { current = tabs.last }
     }
 
+    /// Why a named tab isn't there: it rested closed, or never was.
+    func missingTab(_ name: String) -> UmbraError {
+        if closedIdle.contains(name) {
+            return UmbraError(64, "tab \(name) closed after \(duration(idleLimit)) unused; `umbra --tab \(name) open <url>` opens it again")
+        }
+        return UmbraError(64, "no tab named \(name); see `umbra tabs`")
+    }
+
     /// The tab a command acts on: --tab by name, else the current one, created on demand when
     /// `create` is set.
     func tab(_ args: Args, create: Bool = false) -> Result<Tab, UmbraError> {
         if let name = args.string("tab") {
             if let tab = tabs.first(where: { $0.name == name }) { return .success(tab) }
             if create { return .success(open(name: name, nonvisual: args.bool("nonvisual"))) }
-            if closedIdle.contains(name) {
-                return .failure(UmbraError(64, "tab \(name) closed after \(duration(idleLimit)) unused; `umbra --tab \(name) open <url>` opens it again"))
-            }
-            return .failure(UmbraError(64, "no tab named \(name); see `umbra tabs`"))
+            return .failure(missingTab(name))
         }
         if let current { return .success(current) }
         return create ? .success(open(name: nil, nonvisual: args.bool("nonvisual"))) : .failure(UmbraError(64, "no open tab; start with `umbra open <url>`"))
