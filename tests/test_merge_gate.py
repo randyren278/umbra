@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""scripts/merge_gate.py and scripts/affected.py's selection: what the gate holds, when it pauses, which suites a
-change runs."""
+"""scripts/merge_gate.py, scripts/outcomes.py and scripts/affected.py's selection: what the gate holds, when it
+pauses, which suites a change runs, and the owner's daily report."""
 import importlib.util
 import json
 import sys
@@ -25,6 +25,7 @@ def load(name):
 
 gate = load('merge_gate')
 affected = load('affected')
+outcomes = load('outcomes')
 BUGS = [{'id': 'I03', 'fix': 'a', 'tests': ['t'], 'note': ''}, {'id': 'I05', 'fix': 'b', 'tests': ['u'], 'note': ''}]
 
 
@@ -112,6 +113,34 @@ class AfterTests(unittest.TestCase):
         self.assertIn('#7', issue_title)
         self.assertIn('bugs.json', issue_body)
         self.assertIn('`event`', issue_body)
+
+
+class OutcomesTests(unittest.TestCase):
+    def pr(self, n, title, kind, at='2026-12-17T10:00:00Z'):
+        return {'number': n, 'title': title, 'mergedAt': at, 'labels': [{'name': 'agent'}, {'name': f'class:{kind}'}]}
+
+    def test_the_day_counts_every_merge_and_names_the_ones_that_change_umbra_or_its_checks(self):
+        merged = [self.pr(1, 'a test', 'tests'), self.pr(2, 'Add a thing', 'feature'), self.pr(3, 'Revert "x"', 'bugfix'),
+                  self.pr(4, 'yesterday', 'feature', at='2026-12-15T10:00:00Z')]
+        lines = outcomes.report('2026-12-16T12:00:00Z', merged, [], [], [])
+        self.assertEqual(lines[0], 'Merged 3 pull requests (1 tests, 1 feature, 1 bugfix), 1 of them revert.')
+        self.assertEqual(lines[1:3], ['- #2 Add a thing', '- #3 Revert "x"'])
+        self.assertNotIn('- #1 a test', lines)
+        self.assertEqual(lines[3], 'Auto-merge is on.')
+
+    def test_a_held_change_a_pause_and_each_idea_get_a_line(self):
+        held = [{'number': 9, 'title': 'Raise a limit', 'labels': [{'name': 'held'}]}, {'number': 8, 'title': 'other', 'labels': []}]
+        ideas = [{'number': 20, 'title': 'Read PDFs', 'state': 'OPEN', 'closedByPullRequestsReferences': []},
+                 {'number': 21, 'title': 'Faster tabs', 'state': 'OPEN', 'closedByPullRequestsReferences': [{'number': 30}]},
+                 {'number': 22, 'title': 'Done one', 'state': 'CLOSED', 'closedAt': '2026-12-17T01:00:00Z',
+                  'closedByPullRequestsReferences': [{'number': 31}]},
+                 {'number': 23, 'title': 'Old one', 'state': 'CLOSED', 'closedAt': '2026-12-01T01:00:00Z',
+                  'closedByPullRequestsReferences': []}]
+        lines = outcomes.report('2026-12-16T12:00:00Z', [], held, ideas, ['revert #5', 'revert #6'])
+        self.assertEqual(lines, ['Merged 0 pull requests.', 'Auto-merge is paused: revert #5; revert #6.',
+                                 'Held for you: #9 Raise a limit (it loosens a check; merge it or close it)',
+                                 'Idea #20 Read PDFs: not started.', 'Idea #21 Faster tabs: in progress in #30.',
+                                 'Idea #22 Done one: done in #31.'])
 
 
 class SelectTests(unittest.TestCase):

@@ -1,0 +1,32 @@
+name: outcomes
+
+# The owner's daily report (scripts/outcomes.py): what merged, what the gate holds for them, whether auto-merge
+# is paused, and where each idea stands, as a comment on the open issue labelled outcomes.
+on:
+  schedule:
+    - cron: '0 15 * * *'  # 08:00 in Mountain time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  actions: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - run: |
+          gh label create outcomes --force --description "The daily outcome report" --color 0e8a16
+          gh label create idea --force --description "A one-line idea for agents to build" --color fbca04
+          python3 scripts/outcomes.py --post | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
