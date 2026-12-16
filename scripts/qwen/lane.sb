@@ -14,6 +14,7 @@
   (regex #"^/Users/[^/]+/Library/Application Support/Umbra/[a-z-]+-(qwen|test|compile|unit|golden|mcp|login|sdk|welcome)-[^/]+$")
   (regex #"^/Users/[^/]+/Library/Application Support/Umbra/daemon-[0-9a-f]{12}\.sock$"))
 (deny file-write*
+  (subpath "/private/tmp") (subpath "/tmp")  ; scratch goes in the worktree's .tmp (TMPDIR), not the shared /tmp
   (regex #"^/Users/[^/]+/Library/LaunchAgents/")
   (regex #"^/Users/[^/]+/\.local/bin/")
   (regex #"^/Users/[^/]+/Applications/Umbra\.app")

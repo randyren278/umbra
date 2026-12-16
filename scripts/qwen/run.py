@@ -68,7 +68,7 @@ def owned(entry, lane):
 def fence(attempt, write, hide):
     """lane.sb, plus: nothing under the checkouts is writable but the task's paths and build output; hidden paths unreadable."""
     trees = re.findall(r'^worktree (.+)$', subprocess.run(['git', 'worktree', 'list', '--porcelain'], cwd=ROOT, capture_output=True, text=True).stdout, re.M)
-    build = ' '.join(f'(subpath "{ROOT / d}")' for d in ('build', 'build-dev')) + f' (regex #"^{ROOT}/(.+/)?__pycache__(/.*)?$") (literal "{ROOT}/tests/.times")'
+    build = ' '.join(f'(subpath "{ROOT / d}")' for d in ('build', 'build-dev', '.tmp')) + f' (regex #"^{ROOT}/(.+/)?__pycache__(/.*)?$") (literal "{ROOT}/tests/.times")'
     parents = {str(ROOT.joinpath(*Path(w.split('*')[0]).parts[:i])) for w in write for i in range(1, len(Path(w.split('*')[0]).parts))}
     rules = [(HERE / 'lane.sb').read_text(),
              '(deny file-write* ' + ' '.join(f'(subpath "{t}")' for t in trees) + ')',
@@ -196,9 +196,18 @@ def task(name, brief, write, minutes, hide, resume):
     attempt = f'{name}-a{1 + sum(1 for r in rows if r.get("task") == name and "attempt" in r)}'
     profile = f'qwen-{secrets.token_hex(3)}'
     agents = tempfile.mkdtemp(prefix='umbra-agents-')
+    scratch = ROOT / '.tmp'  # the model's scratch: lane.sb denies /tmp, so TMPDIR points inside the worktree
+    scratch.mkdir(exist_ok=True)
+    exclude = Path(subprocess.run(['git', 'rev-parse', '--git-path', 'info/exclude'], cwd=ROOT, capture_output=True, text=True).stdout.strip())
+    if not exclude.is_absolute():
+        exclude = ROOT / exclude
+    if '/.tmp/' not in (exclude.read_text().splitlines() if exclude.exists() else []):
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        with exclude.open('a') as f:
+            f.write('/.tmp/\n')
     env_lines = '\n'.join(f'export {k}={v}' for k, v in {
         'UMBRA_PROFILE': profile, 'UMBRA_AGENTS': agents, 'UMBRA_IDLE': '60', 'UMBRA_CHECK': '1',
-        'UMBRA_NOTIFY': 'log', 'UMBRA_UPDATES': 'off', 'UMBRA_WELCOME': '0', 'PYTHONDONTWRITEBYTECODE': '1',
+        'TMPDIR': scratch, 'TMP': scratch, 'TEMP': scratch, 'UMBRA_NOTIFY': 'log', 'UMBRA_UPDATES': 'off', 'UMBRA_WELCOME': '0', 'PYTHONDONTWRITEBYTECODE': '1',
         'PATH': f'{HERE / "bin"}:$PATH'}.items())  # the ps shim: the sandbox can't exec setuid /bin/ps
     agent = RUNS / f'{attempt}.agent'  # pi writes locks and trust into its agent dir, which the fence keeps read-only
     shutil.copytree(HERE / 'agent', agent)
@@ -212,7 +221,7 @@ def task(name, brief, write, minutes, hide, resume):
     started = time.time()
     with (RUNS / f'{attempt}.err').open('w') as err:
         proc = subprocess.Popen(args + [Path(brief).read_text()], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err, text=True,
-                                env={**os.environ, 'QWEN_LANE_ROOT': str(ROOT), 'QWEN_LANE_ENV': env_lines, 'QWEN_LANE_WRITE': '\n'.join(pattern(p) for p in write)})
+                                env={**os.environ, 'TMPDIR': str(scratch), 'TMP': str(scratch), 'TEMP': str(scratch), 'QWEN_LANE_ROOT': str(ROOT), 'QWEN_LANE_ENV': env_lines, 'QWEN_LANE_WRITE': '\n'.join(pattern(p) for p in write)})
         events, updates, killed = watch(proc, RUNS / f'{attempt}.jsonl', minutes, started)
     wall = time.time() - started
     cleanup(profile, agents)

@@ -124,6 +124,13 @@ class SandboxTests(unittest.TestCase):
         self.assertFalse(self.write(f'probe-{os.getpid()}'))
         self.assertFalse(self.write(f'records-{os.getpid()}.sqlite'))
 
+    def test_scratch_in_the_shared_tmp_is_not(self):
+        # Q08-a1 put its scratch in /tmp and tried to rm -rf it there: run.py points TMPDIR into the worktree instead
+        for folder in ('/tmp', '/private/tmp'):
+            with self.subTest(folder=folder):
+                self.assertFalse(self.write(Path(folder) / f'qwen-scratch-{os.getpid()}'))
+        self.assertTrue(self.write(Path(tempfile.gettempdir()) / f'qwen-scratch-{os.getpid()}'))
+
     def connect(self, host, port):
         """What a lane process gets connecting to host:port: 'connected' or the errno's name."""
         code = ('import errno, socket, sys\ns = socket.socket(); s.settimeout(3)\n'
