@@ -337,8 +337,9 @@ func printMCPConfig() -> Never {
     var server: [String: Any] = ["command": path, "args": ["mcp"]]
     server["env"] = profile.map { ["UMBRA_PROFILE": $0] }
     let servers = ["mcpServers": ["umbra": server]]
-    let block = String(decoding: try! JSONSerialization.data(withJSONObject: servers, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),
-                       as: UTF8.self)
+    // servers holds only strings, arrays and dictionaries, so JSONSerialization can't fail here.
+    guard let data = try? JSONSerialization.data(withJSONObject: servers, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else { fail(64, "could not serialize MCP server config") }
+    let block = String(decoding: data, as: UTF8.self)
     print("""
         Claude Code (add --scope user to use it in every project):
           claude mcp add umbra\(profile.map { " -e " + quoted("UMBRA_PROFILE=" + $0) } ?? "") -- \(quoted(path)) mcp
