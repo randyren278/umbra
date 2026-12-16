@@ -45,6 +45,17 @@ class ReleaseGateTests(unittest.TestCase):
             plant(facts)
             self.assertEqual(failing(facts), [check], check)
 
+    def test_a_run_that_skipped_its_tests_counts_the_run_that_tested_the_same_tree(self):
+        # A push of files CI already tested green skips the tests (#12, scripts/tested.py), as main 760ad22's run did.
+        skipped = copy.deepcopy(CLEAN)
+        skipped['main_run'].update(jobs={'check': 'success', 'test (${{ matrix.share }}/4)': 'skipped', 'package': 'skipped'},
+                                   tree='4b825dc', tested_by=7)
+        found = {name: (passed, why) for passed, name, why in gate.judge(skipped)}
+        self.assertEqual(failing(skipped), [])
+        self.assertIn('tested green by run 7', found['features'][1])
+        skipped['main_run']['tested_by'] = None  # no green run has tested these files
+        self.assertEqual(failing(skipped), ['features'])
+
     def test_a_red_test_share_fails_features_and_main(self):
         facts = copy.deepcopy(CLEAN)
         facts['main_run'].update(conclusion='failure')

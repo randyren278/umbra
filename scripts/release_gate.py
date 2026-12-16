@@ -5,7 +5,8 @@
     python3 scripts/release_gate.py ... --record FILE            and write what it read to FILE, as JSON
     python3 scripts/release_gate.py --facts FILE                 judge facts written by --record (no git, no GitHub)
 
-  features  scripts/verify.py's map holds, and CI's run of the head passed every test share, so every feature's suites.
+  features  scripts/verify.py's map holds, and CI's run of the head passed every test share, so every feature's suites;
+            a run that skipped them for files already tested green (#12) counts the run that tested them (scripts/tested.py).
   mutation  the newest full mutation gate run on main (scheduled or dispatched, not a pull request's) is green.
   audits    every class:feature pull request merged since the tag and since feature's auto-merge went on (.github/auto-merge.json)
             has a "[coach audit] approved" comment and none sending it back. Before that, Randy's click merged them.
@@ -19,6 +20,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -45,6 +47,11 @@ def judge(facts):
     map_problems = facts['features']['problems']
     if map_problems:
         found.append((False, 'features', f'tests/features.json: {map_problems[0]} ({len(map_problems)} problems)'))
+    elif tests and all(c == 'skipped' for c in tests.values()):
+        # #12: a push of files a run already tested green skips its tests; that run is the evidence.
+        found.append((bool(run.get('tested_by')), 'features',
+                      f'run {run["id"]} of {head} skipped its tests: tree {run.get("tree", "?")[:7]} '
+                      + (f'tested green by run {run["tested_by"]} (scripts/tested.py)' if run.get('tested_by') else 'has no green run that tested it')))
     elif not tests or any(c != 'success' for c in tests.values()):
         found.append((False, 'features', f'CI\'s run of {head} did not pass every test share: {tests or "none ran"}'))
     else:
@@ -103,6 +110,14 @@ def api(path):
     return json.loads(subprocess.run(['gh', 'api', path], capture_output=True, text=True, check=True).stdout)
 
 
+def module(name):
+    """A sibling script, so the gate asks CI's own logic (scripts/tested.py, scripts/verify.py) instead of a copy."""
+    spec = importlib.util.spec_from_file_location(name, ROOT / f'scripts/{name}.py')
+    found = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(found)
+    return found
+
+
 def gather(head, since):
     git('fetch', '-q', '--tags', 'origin', 'main')
     head = git('rev-parse', head or 'origin/main')
@@ -122,16 +137,23 @@ def gather(head, since):
     run = max(runs, key=lambda r: r['created_at'], default=None)
     main_run = run and {'id': run['id'], 'conclusion': run['conclusion'],
                         'jobs': {j['name']: j['conclusion'] for j in api(f'repos/{REPO}/actions/runs/{run["id"]}/jobs?per_page=100')['jobs']}}
+    if main_run and (tests := [c for n, c in main_run['jobs'].items() if n.startswith('test')]) and all(c == 'skipped' for c in tests):
+        main_run['tree'] = git('rev-parse', f'{head}^{{tree}}')
+        main_run['tested_by'] = module('tested').green_run(main_run['tree'])
     full = [r for r in api(f'repos/{REPO}/actions/workflows/mutate.yml/runs?branch=main&status=completed&per_page=50')['workflow_runs']
             if r['event'] != 'pull_request']
     mutation = full and {k: max(full, key=lambda r: r['created_at'])[k] for k in ('id', 'event', 'created_at', 'head_sha', 'conclusion')}
-    spec = importlib.util.spec_from_file_location('verify', ROOT / 'scripts/verify.py')
-    verify = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(verify)
-    features = json.loads((ROOT / 'tests/features.json').read_text())
-    feature_on = json.loads(git('show', f'{head}:.github/auto-merge.json')).get('feature')
+    switch = subprocess.run(['git', 'show', f'{head}:.github/auto-merge.json'], cwd=ROOT, capture_output=True, text=True)
+    feature_on = json.loads(switch.stdout).get('feature') if switch.returncode == 0 else None  # before #22 there was no switch
+    # The head's own tests/, not this checkout's: the gate judges the commit it names.
+    with tempfile.TemporaryDirectory() as tree:
+        archive = subprocess.run(['git', 'archive', head, 'tests'], cwd=ROOT, capture_output=True, check=True).stdout
+        subprocess.run(['tar', '-x', '-C', tree], input=archive, check=True)
+        mapped = Path(tree) / 'tests/features.json'
+        features = json.loads(mapped.read_text()) if mapped.exists() else {}
+        problems = module('verify').problems(Path(tree), features) if features else [f'{head[:7]} has no tests/features.json']
     return {'head': head, 'tag': tag, 'prs': prs, 'main_run': main_run, 'mutation': mutation or None, 'feature_on': feature_on,
-            'features': {'count': len(features), 'problems': verify.problems(ROOT, features), 'tree': git('rev-parse', 'HEAD^{tree}')}}
+            'features': {'count': len(features), 'problems': problems, 'tree': git('rev-parse', f'{head}^{{tree}}')}}
 
 
 def main():
