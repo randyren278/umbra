@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Umbra's own rules over Sources/*.swift, each one a bug this codebase has had (make check runs it).
   scripts/lint.py [--ast FILE] [--update-baseline]    the rules; cookie-value needs the AST of make check
+  scripts/lint.py [--since REF]                        silent-default reads only lines added since REF
   scripts/lint.py --format [--update-baseline]        the swift-format ratchet (force unwrap, try!, T!)
   scripts/lint.py --prose [--update-baseline]         the prose allowlist and the comment baseline
   scripts/lint.py --safety                             no code drives AppleScript, Safari or the installed umbra
 Prints `file:line: rule: message` for each finding that is not in scripts/lint-baseline.txt, and each
 baseline entry that no longer occurs, so the baseline only shrinks. Exits 1 if there are any.
 A line opts out with `// lint:allow RULE WHY`; sites kept on purpose for good are in ALLOW below."""
-import argparse, ast, collections, io, re, subprocess, sys, tempfile, time, tokenize
+import argparse, ast, collections, io, os, re, subprocess, sys, tempfile, time, tokenize
 from pathlib import Path
 
 RULES = {
@@ -21,6 +22,7 @@ RULES = {
     'lookup-literal': 'names no registered command, so the ! crashes the daemon',
     'background-hop': 'leaves the main thread, where handlers run; allowlist it in ALLOW with the reason',
     'shout': 'user-visible text never shouts: no exclamation mark ends a sentence, and no emoji',
+    'silent-default': "`?? <literal>` hides a failure behind a value no input reaches; handle the nil, or say why the default is real: // lint:allow silent-default WHY",
     'hand-rolled-race': "checks a flag this file never clears and sets it there: a hand-rolled first-caller-wins; use Race (Gate.swift), where the check and the claim are one call",
 }
 
@@ -221,6 +223,35 @@ def source_findings(files):
     return found
 
 
+SILENT = re.compile(r'\?\?\s*(?:false|true|0|""|\[\]|\[:\]|nil|Data\(\))(?![\w.])')
+
+
+def added_lines(root, since):
+    """{file: line numbers (from 1)} that HEAD added or changed under Sources since its merge base with since.
+    None when since is not a commit here."""
+    git = lambda *a: subprocess.run(['git', *a], cwd=root, capture_output=True, text=True)
+    if git('rev-parse', '--verify', '-q', since + '^{commit}').returncode:
+        return None
+    added, name = {}, None
+    for line in git('diff', '-U0', '--no-color', f'{since}...HEAD', '--', 'Sources').stdout.split('\n'):
+        if line.startswith('+++ '):
+            name = line[6:] if line.startswith('+++ b/') else None
+        elif name and (m := re.match(r'@@ -\S+ \+(\d+)(?:,(\d+))? @@', line)):
+            added.setdefault(name, set()).update(range(int(m.group(1)), int(m.group(1)) + int(m.group(2) or 1)))
+    return added
+
+
+def default_base():
+    """origin/$GITHUB_BASE_REF on a pull request's run, else origin/main when this clone has it."""
+    ref = os.environ.get('GITHUB_BASE_REF')
+    return f'origin/{ref}' if ref else 'origin/main'
+
+
+def silent_defaults(files, added):
+    return [(name, i + 1, 'silent-default') for name, (raw, code) in files.items()
+            for i, line in enumerate(code.split('\n')) if i + 1 in added.get(name, ()) and SILENT.search(line)]
+
+
 FLAG = re.compile(r'\bvar\s+(\w+)\s*(?::\s*Bool\s*)?=\s*false\b')
 
 
@@ -301,8 +332,13 @@ def lint(args):
     found = source_findings(files)
     if args.ast:
         found += ast_findings(Path(args.ast).read_text())
+    base = args.since or default_base()
+    added = added_lines(root, base)
+    # a base named on purpose (--since, or a pull request's run) must be here, or the rule would pass unread
+    no_base = added is None and bool(args.since or os.environ.get('GITHUB_BASE_REF'))
+    found += silent_defaults(files, added or {})
     allowed = collections.Counter((rule, file, text) for rule, file, text, _ in ALLOW)
-    keyed = []
+    keyed, fresh = [], []
     for name, line, rule in sorted(set(found)):
         if name not in files:
             continue
@@ -312,6 +348,9 @@ def lint(args):
         hit = next((a for a in allowed if allowed[a] and a[0] == rule and name.endswith('/' + a[1]) and a[2] in text), None)
         if hit:
             allowed[hit] -= 1
+            continue
+        if rule == 'silent-default':  # never baselined: only lines added since the base reach here
+            fresh.append((name, line, rule, text))
             continue
         keyed.append(('\t'.join((Path(name).name, rule, norm(text))), name, line, rule, text))
     problems = 0
@@ -334,11 +373,17 @@ def lint(args):
             pending[key] -= 1
             print(f'{name}:{line}: {rule}: {RULES[rule]}\n    {text.strip()}')
             problems += 1
+    for name, line, rule, text in fresh:
+        print(f'{name}:{line}: {rule}: {RULES[rule]}\n    {text.strip()}')
+        problems += 1
+    if no_base:
+        print(f'scripts/lint.py: silent-default has no {base} to compare with; fetch it (CI checks out with fetch-depth: 0)')
+        problems += 1
     for key in stale:
         file, rule, text = key.split('\t', 2)
         print(f'{args.baseline}: {file} {rule} no longer occurs ({text}); run {UPDATE}')
         problems += 1
-    return problems, len(keyed)
+    return problems, len(keyed) + len(fresh)
 
 
 CONFIG = ('scripts/prose-allow.txt', 'scripts/comment-baseline.txt', 'scripts/lint-baseline.txt',
@@ -660,6 +705,8 @@ def format_ratchet(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--ast', help='swiftc -dump-ast output of Sources (make check writes build/check/ast.txt)')
+    parser.add_argument('--since', help='the git ref silent-default compares with (default origin/$GITHUB_BASE_REF, else origin/main); '
+                        'it flags only lines added since it; a missing --since or pull request base is a problem, a missing origin/main is not')
     parser.add_argument('--root', default=str(ROOT))
     parser.add_argument('--baseline', default=str(ROOT / 'scripts/lint-baseline.txt'))
     parser.add_argument('--format', action='store_true', help='run the swift-format ratchet instead of the rules')
