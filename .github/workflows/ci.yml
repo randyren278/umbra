@@ -157,6 +157,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
           UMBRA_IDLE: 60
+          UMBRA_TEST_GUI: 1  # as in test: a sign-in or handoff window bugfix's test must run here to fail without its fix
 
       - name: Stop test daemons
         if: always()
