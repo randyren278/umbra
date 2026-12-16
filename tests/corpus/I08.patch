@@ -1,0 +1,20 @@
+diff --git a/Sources/Engine.swift b/Sources/Engine.swift
+index a483920..c5e4d2a 100644
+--- a/Sources/Engine.swift
++++ b/Sources/Engine.swift
+@@ -536,7 +536,6 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
+         // Before the window gets a title bar: AppKit then fits it to the screen's height, and on a
+         // short screen (1024×768) the tab came back from the handoff that short.
+         let size0 = web.frame.size
+-        hiddenSize = size0
+         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+         window.title = "Umbra · \(message)"
+         window.collectionBehavior = unseen ? [.canJoinAllSpaces] : []  // unseen, it is up on whatever Space the person is on
+@@ -550,6 +549,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
+         let size = NSSize(width: min(content.width, screen.width), height: min(content.height, screen.height))
+         window.setFrame(NSRect(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2,
+                                width: size.width, height: size.height), display: true)
++        hiddenSize = web.frame.size
+         if unseen { return window.orderFrontRegardless() }
+         NSApp.activate(ignoringOtherApps: true)
+         window.makeKeyAndOrderFront(nil)

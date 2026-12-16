@@ -251,7 +251,13 @@ final class Check: NSObject, WKNavigationDelegate {
 
     /// One check of a site at a time: a refresh in progress (or another check) finishes first.
     static func run(_ site: Site, done: @escaping (Signed) -> Void) {
-        siteTurns.run(site.name, timeout: 150) { turn in runNow(site) { turn.release(); done($0) } }
+        siteTurns.run(site.name, timeout: 150) { turn in
+            runNow(site) { result in
+                let finish = { turn.release(); done(result) }
+                guard fault("slow-check") else { return finish() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + faultSeconds("slow-check"), execute: finish)  // a slow site's answer
+            }
+        }
     }
 
     /// The check itself, for a caller already holding the site's lock.
@@ -931,6 +937,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     }
 
     func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
+        guard !fault("no-cookie-notices") else { return }  // the store sent none (macOS 15)
         cookiesChanged()
     }
 

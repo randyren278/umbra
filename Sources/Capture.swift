@@ -210,6 +210,7 @@ func shoot(_ tab: Tab, full: Bool, target: String?, done: @escaping (Result<Shot
 }
 
 func encode(_ image: CGImage, jpeg: Bool, quality: Double) -> Data? {
+    if fault("slow-encode") { Thread.sleep(forTimeInterval: faultSeconds("slow-encode")) }  // a tall page's encode, holding main past the deadline
     let rep = NSBitmapImageRep(cgImage: image)
     return jpeg ? rep.representation(using: .jpeg, properties: [.compressionFactor: quality])
                 : rep.representation(using: .png, properties: [:])
@@ -275,6 +276,7 @@ let pdfCommand: Command = Command(
     var cancelled = false
     if let operation { engine.runtime.onCancel(operation) { cancelled = true } }
     tab.web.createPDF(configuration: WKPDFConfiguration()) { result in
+        if fault("slow-pdf") { Thread.sleep(forTimeInterval: faultSeconds("slow-pdf")) }  // a tall page's PDF, holding main past the deadline
         guard !cancelled, operation.map({ tab.operation == $0 && engine.runtime.isActive($0) }) ?? true else { return }
         switch result {
         case .failure(let error): reply(.failure(UmbraError(1, "PDF failed: \(error.localizedDescription)")))

@@ -190,6 +190,21 @@ class ObserveTests(base.UmbraCase):
         self.assertEqual(self.result('eval', 'return window.lateKeys')['value'], keys_after_cancel)
         self.assertEqual(self.result('eval', "return document.querySelector('#name').value")['value'], 'Following')
 
+    def test_cancelled_fill_sends_no_more_keys_to_a_page_slow_to_take_them(self):
+        """Each key takes the page 40 ms. Cancelled once the page has its first key, a fill pressing one key at a
+        time stops there; one that pressed them all at once would have all 15 still arriving (corpus I07)."""
+        first = f'/first-key-{time.monotonic_ns()}'  # the page says so itself: an eval would wait behind the fill
+        self.evaluate("window.lateKeys=0;addEventListener('keydown',()=>{if(!window.lateKeys++)navigator.sendBeacon('" + first + "');"
+                      "const t=performance.now();while(performance.now()-t<40){}});const field=document.createElement('input');"
+                      "field.id='slowfield';field.onfocus=()=>field.blur();document.body.append(field)")
+        process = base.spawn('fill', '#slowfield', 'CANCELLED EARLY', '--request', 'cancel-slow-fill', profile=self.profile)
+        self.assertIsNotNone(self.srv.wait_for(first, timeout=10), 'the page never got a key')
+        self.result('cancel', 'cancel-slow-fill')
+        out, err = process.communicate(timeout=10)
+        self.assertEqual(process.returncode, 2, (out, err))
+        self.result('wait', '--ms', '1000')
+        self.assertLess(self.result('eval', 'return window.lateKeys')['value'], 5, 'keys kept arriving after the cancel')
+
     def test_capability_disclosure(self):
         result = self.result('capabilities')
         self.assertTrue(result['sameOriginFrames'])

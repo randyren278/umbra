@@ -6,12 +6,12 @@ import UserNotifications
 
 enum Notify {
     static func post(_ kind: String, site: String, title: String, body: String, done: @escaping () -> Void) {
-        let at = ISO8601DateFormatter().string(from: Date())
+        let at = ISO8601DateFormatter().string(from: clock.now)
         appendPrivate([at, kind, site, body].joined(separator: "\t"), to: privateFile("notifications", "log"))
         guard kind != "recovered", environment["UMBRA_NOTIFY"] != "log" else { return done() }
         let race = Race()
         let finish = { if race.win() { done() } }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: finish)  // a refused or slow center never holds a run
+        clock.after(5, on: .main, finish)  // a refused or slow center never holds a run
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return DispatchQueue.main.async(execute: finish) }

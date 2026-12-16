@@ -44,7 +44,7 @@ func syncAgent(_ file: URL) throws {
     // A job whose run is starting is taken down after bootout returns: wait until launchd lets it go.
     let job = "gui/\(getuid())/\(agentLabel)"
     launchctl("bootout", job)
-    for _ in 0..<50 where launchctl("print", job) { usleep(100_000) }
+    for _ in 0..<50 where launchctl("print", job) { pause(0.1) }
     guard kept else {
         try? FileManager.default.removeItem(at: agentFile)
         return
@@ -127,14 +127,8 @@ func keep(_ names: [String], _ on: Bool, file: URL) -> Result<[Site], UmbraError
     }
 }
 
-/// Now, for what keep-signed-in remembers. Under UMBRA_CHECK=1 a test sets it with UMBRA_CLOCK, a file holding
-/// the time, which moves only when the test moves it: a session's age is what the test says, however slow the machine.
-func keepNow() -> Double {
-    guard environment["UMBRA_CHECK"] == "1", let path = environment["UMBRA_CLOCK"],
-          let text = try? String(contentsOfFile: path, encoding: .utf8), let now = Double(text.trimmingCharacters(in: .whitespacesAndNewlines))
-    else { return Date().timeIntervalSince1970 }
-    return now
-}
+/// Now, for what keep-signed-in remembers: the clock's, which a test moves with UMBRA_CLOCK.
+func keepNow() -> Double { clock.now.timeIntervalSince1970 }
 
 /// A request to the site, so it counts you as active, that also says whether you're still signed
 /// in: the probe, or the login page loaded for a site with neither probe nor cookie. A site with only
@@ -208,7 +202,7 @@ func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
 /// Visits each site at once, keeps the cookies they set, and answers with a line per site. A
 /// scheduled run leaves alone a site it visited recently and checks a signed-out one hourly.
 func visitAll(_ chosen: [Site], scheduled: Bool = false, reply: @escaping Reply) {
-    let at = ISO8601DateFormatter().string(from: Date())
+    let at = ISO8601DateFormatter().string(from: clock.now)
     var memories = Sessions.load()
     var found: [String: Signed] = [:]
     var skipped: Set<String> = []
@@ -229,7 +223,7 @@ func visitAll(_ chosen: [Site], scheduled: Bool = false, reply: @escaping Reply)
         }
         tend(site) { memories[site.name] = $0; end($1) }
         // The run is answered whatever a site does: a site never goes unreported.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 110) { Check.why[site.name] = "no answer in 110 seconds"; end(.unknown) }
+        clock.after(110, on: .main) { Check.why[site.name] = "no answer in 110 seconds"; end(.unknown) }
     }
     group.notify(queue: .main) {
         persist {
@@ -255,7 +249,7 @@ func visitAll(_ chosen: [Site], scheduled: Bool = false, reply: @escaping Reply)
 /// every kept site, so none goes unreported.
 func unreached(_ result: Result<[String: Any], UmbraError>, file: URL) -> Result<[String: Any], UmbraError> {
     guard case .failure(let error) = result, error.code == 2, let kept = try? readSites(file).filter({ $0.keepSignedIn == true }), !kept.isEmpty else { return result }
-    let at = ISO8601DateFormatter().string(from: Date())
+    let at = ISO8601DateFormatter().string(from: clock.now)
     return .failure(UmbraError(4, kept.map { "\(at) \($0.name): couldn't check (\(error.message))" }.joined(separator: "\n")))
 }
 

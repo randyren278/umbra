@@ -92,7 +92,7 @@ class CookieTests(KeepAliveCase):
         self.keep(sites, 0)
         first = self.cookies()['sess']
         self.assertNotEqual(first, 'session', 'stamped with an expiry')
-        time.sleep(2.2)
+        self.clock.advance(2.2)
         self.keep(sites, 0)
         second = self.cookies()['sess']
         self.assertGreater(base.expiry(second), base.expiry(first), 'the later persist moved the expiry forward')

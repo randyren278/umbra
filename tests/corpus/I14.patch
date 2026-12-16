@@ -1,0 +1,12 @@
+diff --git a/Sources/Interact.swift b/Sources/Interact.swift
+index 41f63c7..2b418da 100644
+--- a/Sources/Interact.swift
++++ b/Sources/Interact.swift
+@@ -197,7 +197,6 @@ extension Tab {
+         let once = { if race.win() { delivered() } }
+         let block: @convention(block) () -> Void = fault("drop-input-completion") ? {} : once  // WebKit never runs it (macOS 15, a held-button drag)
+         web.perform(selector, with: block)
+-        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: once)
+     }
+ 
+     func click(_ info: [String: Any], button: String = "left", count: Int = 1, flags: NSEvent.ModifierFlags = []) {

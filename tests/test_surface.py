@@ -374,6 +374,35 @@ class CommandTests(base.UmbraCase):
         self.assertIn(b'umbra upload check\n', posted.body)
 
 
+class DroppedInputCompletionTests(base.UmbraCase):
+    """WebKit never running its after-input completion, as macOS 15 did for a held-button drag (forced by
+    UMBRA_FAULTS=drop-input-completion): drag still finishes, within its deadline (corpus I14)."""
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = Server()
+        cls.srv.page('/cmds', COMMANDS)
+        cls.srv.route('/api/data')(lambda h: h.reply(200, '{"n": 3}', 'application/json'))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.close()
+
+    def setUp(self):
+        super().setUp()
+        opened = self.umbra('open', self.srv.url('/cmds'), '--until', 'document.title == "loaded 3"',
+                            env={'UMBRA_FAULTS': 'drop-input-completion'})
+        self.assertExit(opened, 0)
+
+    def tearDown(self):
+        self.umbra('stop')
+
+    def test_drag_finishes_when_webkit_never_says_the_input_arrived(self):
+        result = self.umbra('drag', '#src', '#dst', '--json', '--timeout', '10')
+        self.assertExit(result, 0)
+        self.assertEqual(json.loads(self.umbra('eval', 'return window.dropped', '--json').text)['value'],
+                         {'inside': True, 'trusted': True})
+
+
 # Commands no test names, each with why. A new command must get a test or a line here.
 UNTESTED = {
 }

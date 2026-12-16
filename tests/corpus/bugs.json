@@ -1,0 +1,104 @@
+[
+ {
+  "id": "I02",
+  "fix": "5ba26a1539bc08bb5f0b013ec69b9df44439ba02",
+  "tests": [
+   "test_umbra.SessionTests.test_cookies_lists_names_and_expiry_but_never_values",
+   "test_umbra.SessionTests.test_a_copied_binary_uses_the_same_store"
+  ],
+  "note": "Cookies set during a run were lost when the process exited before WebKit wrote them (persist without the flush).",
+  "masked": "macOS 27's WebKit writes a cookie before the process exits even without the flush: with the flush removed its tests pass (4 of 4, laptop 27.3 and server 27.0.1). The flush stays for a WebKit that writes later."
+ },
+ {
+  "id": "I03",
+  "fix": "e88f7b4ad06e8efaa93ef13d789ab8741651eb51",
+  "tests": [
+   "test_daemon.SignInWindowTests.test_a_sign_in_by_script_is_seen_when_the_store_sends_no_change_notice"
+  ],
+  "note": "Introduced by 29ec98b (the sign-in window never browses)."
+ },
+ {
+  "id": "I04",
+  "fix": "d49b7f32e2004df508cd438ee4757d1d1f01362b",
+  "tests": [
+   "test_umbra.KeepSignedInTests.test_a_missing_cookie_is_signed_out_without_asking_the_probe",
+   "test_umbra.KeepSignedInTests.test_naming_a_site_marks_it_and_installs_a_launch_agent_that_runs_at_once"
+  ],
+  "note": "Cold cookie store: Check read getAllCookies before the process had loaded its store, so a cookie from the last run looked absent."
+ },
+ {
+  "id": "I05",
+  "fix": "d49b7f32e2004df508cd438ee4757d1d1f01362b",
+  "tests": [
+   "test_capture_cancel.SlowPDFTests.test_a_pdf_finished_after_its_deadline_is_not_written"
+  ],
+  "note": "Runtime.isActive ignored the request deadline, so a native callback already queued when the deadline fired could still write or apply."
+ },
+ {
+  "id": "I06",
+  "fix": "9037fa657f9bc9634f28bb11eed62216acd4841b",
+  "tests": [
+   "test_capture_cancel.SlowEncodeTests.test_a_screenshot_encoded_past_its_deadline_is_not_written"
+  ],
+  "note": "Encoding a tall full-page screenshot outlasted the deadline and the file was still written."
+ },
+ {
+  "id": "I07",
+  "fix": "d66b99f174a9b72c46a384dedb1b4c6e4b0cf71d",
+  "tests": [
+   "test_observe.ObserveTests.test_cancelled_fill_sends_no_more_keys_to_a_page_slow_to_take_them"
+  ],
+  "note": "Keys typed by a cancelled fill fallback kept arriving after the cancel answered."
+ },
+ {
+  "id": "I08",
+  "fix": "779f69ef800e9fca7efe490cbdc61afff2d9ba16",
+  "tests": [
+   "test_daemon.SessionCommandTests.test_a_handoff_on_a_short_screen_gives_back_the_whole_viewport"
+  ],
+  "note": "The handed-off tab size was read after the window got its title bar, so on a short screen (1024x768) it came back that short."
+ },
+ {
+  "id": "I09",
+  "fix": "54cd39873f8b67e7e733d8cd0a807828370b7705",
+  "tests": [
+   "test_low_memory.LowMemoryTests.test_private_api_and_browser_do_not_initialize_the_ordinary_profile_store"
+  ],
+  "note": "Engine scheduled the spare-tab warm() even for a private-configuration tab, which initialized the ordinary profile store."
+ },
+ {
+  "id": "I10",
+  "fix": "54cd39873f8b67e7e733d8cd0a807828370b7705",
+  "tests": [
+   "test_daemon.SignInWindowTests.test_a_check_that_answers_after_the_request_expired_opens_nothing"
+  ],
+  "note": "Account discovery that finished after a sign-in request expired could still save an account or open a prompt (CHANGELOG 0.5.1).",
+  "masked": "Runtime.onCancel runs its action at once for a request already finished, so the late check's waiter is cancelled before the window moves on; with the fix reverted nothing changes that a test can see (test_a_check_that_answers_after_the_request_expired_opens_nothing passes both ways)."
+ },
+ {
+  "id": "I12",
+  "fix": "eaa08f836c148170a7a6170d431e02a9c2590325",
+  "tests": [
+   "test_daemon.SignInWindowTests.test_cancel_named_waiter_preserves_the_persons_account_window",
+   "test_daemon.SignInWindowTests.test_remove_account_uses_the_file_where_the_row_came_from",
+   "test_daemon.SignInWindowTests.test_remove_account_keeps_website_data_and_only_removes_its_own_schedule"
+  ],
+  "note": "Red on e5e8831 (both attempts) and on site-apis 4e54be3; green on eaa08f8 with no test_daemon change."
+ },
+ {
+  "id": "I13",
+  "fix": "eaa08f836c148170a7a6170d431e02a9c2590325",
+  "tests": [
+   "check:python3 scripts/lint.py"
+  ],
+  "note": "expiryMark read getAllCookies before the store loaded, so the mark always moved and a fixed lifetime never reached remind. scripts/lint.py's cold-cookie-read rule finds it; the old test needed a cold store."
+ },
+ {
+  "id": "I14",
+  "fix": "b83cd77ed9decb64c753e85a9cb7c1d0cdee6b14",
+  "tests": [
+   "test_surface.DroppedInputCompletionTests.test_drag_finishes_when_webkit_never_says_the_input_arrived"
+  ],
+  "note": "macOS 15 WebKit never ran _doAfterProcessingAllPendingMouseEvents for a held-button drag, so drag hung to its deadline."
+ }
+]

@@ -1,0 +1,15 @@
+diff --git a/Sources/Engine.swift b/Sources/Engine.swift
+index a483920..0dc058a 100644
+--- a/Sources/Engine.swift
++++ b/Sources/Engine.swift
+@@ -652,9 +652,7 @@ final class Engine {
+         } else {
+             tab = Tab(name: named, configuration: config ?? configuration(), engine: self, nonvisual: nonvisual)
+         }
+-        if config == nil {
+-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.warm() }
+-        }
++        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.warm() }
+         tabs.append(tab)
+         closedIdle.remove(tab.name)
+         if select || current == nil { current = tab }

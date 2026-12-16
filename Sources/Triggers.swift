@@ -72,7 +72,7 @@ private func umbraRun(_ arguments: [String], input: String = "") -> (code: Int32
     reading.start()
     let error = err.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
-    while reading.isExecuting || !reading.isFinished { usleep(1000) }
+    while reading.isExecuting || !reading.isFinished { pause(0.001) }
     return (process.terminationStatus, String(decoding: output, as: UTF8.self),
             String(decoding: error, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
 }
@@ -168,7 +168,7 @@ private func rowChanges(_ trigger: inout Trigger, _ text: String) throws -> (cha
 
 /// Checks one trigger and fires it on a change (or on --contains appearing). A first check only
 /// records what is there.
-func check(_ name: String, _ trigger: inout Trigger, at now: String = ISO8601DateFormatter().string(from: Date())) -> (state: String, code: Int32) {
+func check(_ name: String, _ trigger: inout Trigger, at now: String = ISO8601DateFormatter().string(from: clock.now)) -> (state: String, code: Int32) {
     trigger.checked = now
     switch content(trigger) {
     case .failure(let error):
@@ -221,7 +221,7 @@ func syncTriggerAgent(_ any: Bool) -> String? {
     let job = "gui/\(getuid())/\(triggerLabel)"
     if any, FileManager.default.fileExists(atPath: triggerAgentFile.path), launchctl("print", job) { return nil }
     launchctl("bootout", job)
-    for _ in 0..<50 where launchctl("print", job) { usleep(100_000) }
+    for _ in 0..<50 where launchctl("print", job) { pause(0.1) }
     guard any else { try? FileManager.default.removeItem(at: triggerAgentFile); return nil }
     close(open(triggersLog.path, O_WRONLY | O_APPEND | O_CREAT, 0o600))  // before launchd makes it, readable by all
     var variables = ["UMBRA_SITES": sitesFile.path]  // its cookies tell a signed-out page from a change
@@ -354,7 +354,7 @@ func triggerMain(_ argv: [String]) -> Never {
         var codes: Set<Int32> = []
         for (key, stored) in triggers.sorted(by: { $0.key < $1.key }) where name == nil || key == name {
             var trigger = stored
-            let now = ISO8601DateFormatter().string(from: Date())
+            let now = ISO8601DateFormatter().string(from: clock.now)
             let (state, code) = check(key, &trigger, at: now)
             triggers[key] = trigger
             writeTriggers(triggers)

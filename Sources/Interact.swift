@@ -195,7 +195,7 @@ extension Tab {
         // to its deadline. Whichever comes first, it or a second, goes on, once.
         let race = Race()
         let once = { if race.win() { delivered() } }
-        let block: @convention(block) () -> Void = once
+        let block: @convention(block) () -> Void = fault("drop-input-completion") ? {} : once  // WebKit never runs it (macOS 15, a held-button drag)
         web.perform(selector, with: block)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: once)
     }

@@ -714,6 +714,18 @@ class SessionCommandTests(SessionCase):
         self.assertInvisible(self.profile, 'handoff ended', settle=1)
         self.assertEqual(self.eval('return [innerWidth, innerHeight, draft.value]'), '[640,480,"keep me"]')
 
+    def test_a_handoff_on_a_short_screen_gives_back_the_whole_viewport(self):
+        """A handoff window fits the screen; on a 1024×768 display (UMBRA_FAULTS=short-screen) the tab still gets
+        back the viewport it had, not the shorter one the window took (corpus I08)."""
+        self.assertExit(self.umbra('open', self.srv.url('/a'), env={'UMBRA_FAULTS': 'short-screen'}), 0)
+        self.umbra('viewport', '1280', '900')
+        proc = base.spawn('handoff', 'inspect the page', '--timeout', '2', profile=self.profile)
+        self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 5))
+        proc.communicate(timeout=10)
+        self.assertEqual(proc.returncode, 2)
+        self.assertInvisible(self.profile, 'handoff ended', settle=1)
+        self.assertEqual(self.eval('return [innerWidth, innerHeight]'), '[1280,900]')
+
     def test_handoff_popups_are_visible_and_hide_with_the_parent(self):
         start = {'value': False}
         self.srv.route('/human-popup-start')(lambda h: h.reply(200, json.dumps(start['value']), 'application/json'))
@@ -1112,6 +1124,15 @@ class SignInWindowTests(SessionCase):
         [pid] = daemon_pids(self.profile)
         self.assertEqual(app_type(pid), 'BackgroundOnly', 'no Dock icon once the window is gone')
 
+    def test_a_sign_in_by_script_is_seen_when_the_store_sends_no_change_notice(self):
+        """macOS 15's cookie store sent no change notice for a cookie set by script (UMBRA_FAULTS=no-cookie-notices
+        forces it): the window still sees the sign-in before the site moves on (corpus I03)."""
+        r = self.run_umbra('sign-in', 'Xhr', '--timeout', '20', env={'UMBRA_FAULTS': 'no-cookie-notices'})
+        self.assertExit(r, 0)
+        self.assertEqual(r.text, 'Xhr: signed in\n')
+        time.sleep(5)  # past the moment the page would have gone to its feed
+        self.assertEqual(self.requests('/feed'), [], 'the sign-in was seen only once the site moved on')
+
     def test_sign_in_popup_keeps_its_opener_and_can_close_itself(self):
         self.srv.page('/login-popup', '''<title>Sign in</title><input type=password><script>
             addEventListener('message', async e => {
@@ -1418,6 +1439,15 @@ class SignInWindowTests(SessionCase):
         out, err = xhr.communicate(timeout=40)
         self.assertEqual((xhr.returncode, out.decode()), (0, 'Xhr: signed in\n'), err)
         self.assertInvisible(self.profile, 'both done', settle=3)
+
+    def test_a_check_that_answers_after_the_request_expired_opens_nothing(self):
+        """The account check answers 4 s late (UMBRA_FAULTS=slow-check=4), after a 2 s sign-in request has
+        expired: the window must not open the site's login page for a request no one waits on (corpus I10)."""
+        self.assertExit(self.run_umbra('open', self.srv.url('/welcome'), env={'UMBRA_FAULTS': 'slow-check=4'}), 0)
+        r = self.run_umbra('sign-in', 'Never', '--timeout', '2')
+        self.assertSignInDeadline(r, 'Never')
+        time.sleep(4)  # past the late answer
+        self.assertEqual(self.logins(), [], 'a request that had expired opened its login page')
 
     def assertSignInDeadline(self, result, name):
         self.assertExit(result, 2)

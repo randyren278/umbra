@@ -1,0 +1,17 @@
+diff --git a/Sources/Gate.swift b/Sources/Gate.swift
+index 6bb05f8..5dca9a4 100644
+--- a/Sources/Gate.swift
++++ b/Sources/Gate.swift
+@@ -82,10 +82,10 @@ final class Gate {
+ 
+     private func end(_ key: String, _ number: Int) {
+         guard holders[key] == number else { return }
+-        guard var queue = waiting[key], !queue.isEmpty else { holders[key] = nil; return }
++        guard var queue = waiting[key] else { holders[key] = nil; return }
+         // The next waiter owns the turn from now: nobody arriving before it starts can get in first.
+         let next = queue.removeFirst()
+-        waiting[key] = queue.isEmpty ? nil : queue
++        waiting[key] = queue
+         holders[key] = next.number
+         async { [weak self] in self?.start(key, next.number, next.timeout, next.work) }
+     }

@@ -545,7 +545,8 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         let browser = BrowserView(web, headless: true)
         self.browser = browser
         browser.present(in: window)
-        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let screen = fault("short-screen") ? NSRect(x: 0, y: 0, width: 1024, height: 743)  // a 1024×768 display
+            : NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let content = window.frameRect(forContentRect: NSRect(origin: .zero, size: size0))
         let size = NSSize(width: min(content.width, screen.width), height: min(content.height, screen.height))
         window.setFrame(NSRect(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2,
