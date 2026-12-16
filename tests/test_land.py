@@ -418,5 +418,81 @@ class LogAndRunTests(unittest.TestCase):
         self.assertIn('head_sha=abc1234def', asked[0])
 
 
+class FileFlakeTests(unittest.TestCase):
+    """file_flake() files a red run as a flake issue: whose logs it fetches, what the issue says, and how it is created."""
+
+    RUN = {'id': 42, 'html_url': 'https://github.com/x/y/actions/runs/42'}
+    JOBS = [
+        {'id': 7, 'name': 'test (2/4)', 'conclusion': 'failure'},
+        {'id': 10, 'name': 'test (3/4)', 'conclusion': 'failure'},
+    ]
+    LOGS = {
+        7: '== test_a.py\nFAIL: test_a (__main__.ATests.test_a)\nFAIL: test_b (__main__.BTests.test_b)\n',
+        10: '== test_a.py\nFAIL: test_b (__main__.BTests.test_b)\nERROR: test_c (__main__.CTests.test_c)\n',
+    }
+    TITLE = 'Red, then run again: test_a ATests.test_a, test_a BTests.test_b, test_a CTests.test_c (#18)'
+    BODY = ('Pull request #18, run https://github.com/x/y/actions/runs/42: test (2/4), test (3/4) failed. '
+            'land.py runs it once more; whether it passes then or not, this needs a follow-up: '
+            'a test that fails 1 run in 15 can be a real bug (test_resource_cleanup, a9ac3d9).\n\n'
+            '- test_a ATests.test_a\n- test_a BTests.test_b\n- test_a CTests.test_c')
+
+    def flake(self, jobs, logs, run=RUN):
+        """land.file_flake(18, run) with a fake gh; returns (url, issue args, log paths fetched)."""
+        created, fetched = [], []
+
+        def fake_gh(*args, check=True):
+            if args[0] == 'api' and args[-1].endswith('/logs'):
+                if '--allow-escape-sequences' not in args:  # like the real gh, a log is unreadable without the flag
+                    raise land.subprocess.CalledProcessError(1, args)
+                log = logs[int(args[-1].split('/')[-2])]
+                fetched.append(args[-1])
+                return land.subprocess.CompletedProcess(args, 0, log, '')
+            if args[0] == 'api':
+                return land.subprocess.CompletedProcess(args, 0, json.dumps([{'jobs': jobs}]), '')
+            created.append(args)
+            return land.subprocess.CompletedProcess(args, 0, 'https://github.com/x/y/issues/99\n', '')
+
+        saved, land.gh = land.gh, fake_gh
+        try:
+            return land.file_flake(18, run), created, fetched
+        finally:
+            land.gh = saved
+
+    def test_only_failed_jobs_have_their_logs_fetched(self):
+        jobs = [
+            {'id': 7, 'name': 'test (2/4)', 'conclusion': 'failure'},
+            {'id': 8, 'name': 'test (1/4)', 'conclusion': 'success'},
+            {'id': 9, 'name': 'lint', 'conclusion': 'cancelled'},
+        ]
+        logs = {7: self.LOGS[7], 8: self.LOGS[7], 9: self.LOGS[7]}  # every job names the same tests, so fetching any other log shows up
+        _, created, fetched = self.flake(jobs, logs)
+        self.assertEqual(fetched, [f'repos/{land.REPO}/actions/jobs/7/logs'])
+        self.assertEqual(len(created), 1)
+
+    def test_the_title_names_the_tests_sorted_and_each_listed_once(self):
+        _, created, _ = self.flake(self.JOBS, self.LOGS)
+        self.assertEqual(created[0][created[0].index('--title') + 1], self.TITLE)
+
+    def test_a_title_without_a_named_test_names_the_failed_jobs(self):
+        jobs = [
+            {'id': 7, 'name': 'test (2/4)', 'conclusion': 'failure'},
+            {'id': 10, 'name': 'test (3/4)', 'conclusion': 'failure'},
+        ]
+        logs = {7: '2026-12-15T03:12:00.0Z building wheels...\n', 10: '2026-12-15T03:12:00.0Z collecting coverage...\n'}
+        _, created, _ = self.flake(jobs, logs)
+        self.assertEqual(created[0][created[0].index('--title') + 1],
+                         'Red, then run again: no failing test named in test (2/4), test (3/4) (#18)')
+
+    def test_the_body_names_the_run_and_the_failed_jobs_and_lists_each_test(self):
+        _, created, _ = self.flake(self.JOBS, self.LOGS)
+        self.assertEqual(created[0][created[0].index('--body') + 1], self.BODY)
+
+    def test_the_issue_is_created_with_the_right_arguments_and_the_url_is_returned_stripped(self):
+        url, created, _ = self.flake(self.JOBS, self.LOGS)
+        self.assertEqual(created, [('issue', 'create', '-R', land.REPO, '--label', 'flake',
+                                    '--title', self.TITLE, '--body', self.BODY)])
+        self.assertEqual(url, 'https://github.com/x/y/issues/99')
+
+
 if __name__ == '__main__':
     unittest.main()
