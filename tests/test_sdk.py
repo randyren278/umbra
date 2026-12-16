@@ -300,6 +300,382 @@ print("PASS Swift persistent calls, errors, bounds, IDs, deadlines and cancellat
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
+class SDKEdgeTests(unittest.TestCase):
+    """Branches of sdk/python/umbra.py that SDKTests does not reach.
+
+    Every branch in profile_socket(), Umbra.call(), start(), close() and
+    cancel() that ends in a return or a raise, marked REACHED (SDKTests
+    already covers it) or NOT REACHED (a test below covers it). propose_repair()
+    is not on the required list, but its unreached raises get tests too; every
+    cancel()/propose_repair() test asserts the exact request the fake server
+    received. The fake server here is the same Server fixture, with a nested
+    handler for replies SDKTests doesn't script.
+
+    profile_socket()
+      raise ValueError('an explicit nonempty profile is required')
+        REACHED: '', ' ', '\0' in test_profiles_are_explicit_and_long_names_match
+        (the non-str subcondition shares this raise; only str inputs are exercised)
+      return short suffix (len <= 24)
+        REACHED: every client() goes through __init__ -> profile_socket
+      return hashed suffix (len > 24)
+        REACHED: profile_socket('a' * 30) in test_profiles_are_explicit_and_long_names_match
+
+    Umbra.call()
+      raise ValueError('deadline must be finite')
+        NOT REACHED -> test_call_rejects_non_finite_deadline
+      raise UmbraError(2, 'request deadline elapsed while queued')
+        NOT REACHED -> test_call_raises_when_deadline_elapses_while_queued
+      raise UmbraError(1, 'client is closed')  (calling after close())
+        REACHED: test_python_persistence_errors_and_close
+      raise TimeoutError('request deadline elapsed') from remaining()
+        REACHED: test_python_limits_ids_and_deadlines (sleep past deadline)
+      raise OSError('daemon closed the connection')  (socket closing mid-reply)
+        NOT REACHED -> test_call_raises_when_connection_closes_mid_reply
+      raise UmbraError(1, 'reply exceeds max_reply_bytes')
+        REACHED: test_python_limits_ids_and_deadlines (large reply)
+      raise ValueError('malformed or mismatched reply')
+        REACHED: 'wrong' id mismatch; the non-dict-reply and non-bool-ok
+        subconditions share this raise and are not separately exercised
+      raise ValueError('malformed error reply')
+        NOT REACHED -> test_call_raises_on_malformed_error_reply
+      raise UmbraError(code, message, error) from an ok:false reply
+        REACHED: 'error' command in test_python_persistence_errors_and_close
+      raise ValueError('malformed result reply')
+        NOT REACHED -> test_call_raises_on_malformed_result_reply
+      return result
+        REACHED: every successful echo call
+      except TimeoutError/socket.timeout -> disconnect + UmbraError(2)
+        REACHED: sleep-past-deadline test
+      except (OSError, ValueError) -> disconnect + UmbraError(1)
+        REACHED via ValueError (mismatched reply); the OSError subcase is
+        NOT REACHED -> covered by test_call_raises_when_connection_closes_mid_reply
+      except UmbraError -> re-raise (oversized buffer also disconnects)
+        REACHED: 'error' and 'large' replies
+
+    start()
+      raise ValueError('start requires an explicit absolute Umbra binary path')
+        REACHED: self.client().start() with no binary; the relative-binary
+        subcondition shares this raise
+      return None (daemon already answers)
+        REACHED: patched-Popen test in test_profiles_are_explicit_and_long_names_match
+      re-raise UmbraError when code != 1
+        NOT REACHED -> test_start_reraises_non_startup_errors
+      re-raise UmbraError when self._closed
+        NOT REACHED -> test_start_after_close_reraises_closed_error
+      return process (spawned daemon answers on retry)
+        NOT REACHED -> test_start_spawns_and_returns_process_when_first_status_is_down
+      raise UmbraError(2, 'daemon startup deadline elapsed')
+        NOT REACHED -> test_start_raises_when_startup_deadline_elapses
+
+    close()
+      no raise or return sites of its own; close() delegates to _disconnect(),
+      whose `if current:` is exercised both ways by SDKTests (live socket on
+      close, and a fresh never-connected client during addCleanup)
+        REACHED, no new test
+
+    cancel()
+      return control.call('cancel', ...)
+        REACHED: test_python_control_connection_cancels_busy_client
+      finally: control.close()
+        REACHED: same test
+      agent/task present vs absent in the args dict
+        present NOT REACHED -> test_cancel_sends_exact_control_request
+        (absent is reached by SDKTests; both shapes asserted in that test)
+
+    propose_repair()  (bonus list)
+      raise ValueError('step requires a command')
+        NOT REACHED -> test_propose_repair_rejects_invalid_steps_without_observing
+      raise ValueError('step args must be an object')
+        NOT REACHED -> same test
+      raise ValueError('repair callback must return an args object')
+        REACHED: test_python_repair_is_observe_only
+      raise UmbraError(2, 'repair proposal deadline elapsed')
+        NOT REACHED -> test_propose_repair_raises_when_deadline_elapses_during_callback
+      return {...} proposal
+        REACHED: test_python_repair_is_observe_only
+    """
+
+    class EdgeHandler(Handler):
+        """Serves replies SDKTests doesn't script and records full requests."""
+
+        def handle(self):
+            self.server.connections += 1
+            connection = self.server.connections
+            for line in self.rfile:
+                request = json.loads(line)
+                name, args, rid = request['command'], request['args'], request['id']
+                self.server.commands.append(name)
+                self.server.ids.append(rid)
+                self.server.requests.append(request)
+                ok = {'id': rid, 'ok': True, 'result': {'connection': connection, 'args': args}}
+                if name == 'half':
+                    # A partial reply line, then the connection closes.
+                    encoded = (json.dumps(ok) + '\n').encode()
+                    self.wfile.write(encoded[:3])
+                    self.wfile.flush()
+                    return
+                if name == 'slow':
+                    time.sleep(args.get('seconds', .3))
+                    reply = ok
+                elif name == 'status':
+                    if self.server.status_mode == 'denied':
+                        reply = {'id': rid, 'ok': False,
+                                 'error': {'code': 99, 'message': 'status denied'}}
+                    elif self.server.status_mode == 'down':
+                        reply = {'id': rid, 'ok': False,
+                                 'error': {'code': 1, 'message': 'not up yet'}}
+                    elif self.server.status_mode == 'flap':
+                        self.server.status_attempts += 1
+                        if self.server.status_attempts == 1:
+                            reply = {'id': rid, 'ok': False,
+                                     'error': {'code': 1, 'message': 'not up yet'}}
+                        else:
+                            reply = ok
+                    elif self.server.status_mode == 'down-then-denied':
+                        self.server.status_attempts += 1
+                        code, message = (1, 'not up yet') if self.server.status_attempts == 1 else (99, 'status denied')
+                        reply = {'id': rid, 'ok': False, 'error': {'code': code, 'message': message}}
+                    else:
+                        reply = ok
+                elif name == 'error-not-dict':
+                    reply = {'id': rid, 'ok': False, 'error': 'not-an-object'}
+                elif name == 'error-no-message':
+                    reply = {'id': rid, 'ok': False, 'error': {'code': 5}}
+                elif name == 'error-no-code':
+                    reply = {'id': rid, 'ok': False, 'error': {'message': 'boom'}}
+                elif name == 'result-not-dict':
+                    reply = {'id': rid, 'ok': True, 'result': ['list', 'not', 'an', 'object']}
+                else:
+                    reply = ok
+                try:
+                    self.wfile.write((json.dumps(reply) + '\n').encode())
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    return
+
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory(prefix='umbra-sdk-edge-', dir='/tmp')  # a socket path's 104-byte limit, as SDKTests
+        cls.path = str(Path(cls.temp.name) / 'daemon.sock')
+        cls.server = Server(cls.path, cls.EdgeHandler)
+        cls.server.connections, cls.server.commands, cls.server.ids = 0, [], []
+        cls.server.requests, cls.server.status_attempts = [], 0
+        cls.server.status_mode = 'ok'
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown(); cls.server.server_close(); cls.thread.join(); cls.temp.cleanup()
+
+    def setUp(self):
+        self.server.status_mode = 'ok'
+        self.server.status_attempts = 0
+
+    def client(self, **options):
+        client = sdk.Umbra('sdk-fixture', socket_path=self.path, **options)
+        self.addCleanup(client.close)
+        return client
+
+    def test_call_rejects_non_finite_deadline(self):
+        client = self.client()
+        start = len(self.server.commands)
+        for bad in (float('inf'), float('-inf'), float('nan')):
+            with self.assertRaises(ValueError) as caught:
+                client.call('echo', deadline=bad)
+            self.assertEqual(str(caught.exception), 'deadline must be finite')
+        self.assertEqual(self.server.commands[start:], [])
+        self.assertIn('connection', client.call('echo'))
+
+    def test_call_raises_when_deadline_elapses_while_queued(self):
+        # The slow call holds the lock, so a queued request must fail on its own
+        # deadline instead of waiting for the holder to finish.
+        client = self.client()
+        start = len(self.server.commands)
+        errors = []
+
+        def holder():
+            try:
+                client.call('slow', {'seconds': .5})
+            except sdk.UmbraError as error:
+                errors.append(error)
+
+        worker = threading.Thread(target=holder)
+        worker.start()
+        end = time.time() + 2
+        while self.server.commands[start:] != ['slow'] and time.time() < end:
+            time.sleep(.005)
+        self.assertEqual(self.server.commands[start:], ['slow'])
+        with self.assertRaises(sdk.UmbraError) as caught:
+            client.call('echo', deadline=time.time() + .05)
+        self.assertEqual(caught.exception.code, 2)
+        self.assertEqual(str(caught.exception), 'request deadline elapsed while queued')
+        self.assertEqual(self.server.commands[start:], ['slow'])
+        worker.join(2)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(errors, [])
+        self.assertIn('connection', client.call('echo'))
+
+    def test_call_raises_when_connection_closes_mid_reply(self):
+        # The server sends a partial line and closes; the client must not treat
+        # the silence as success, and the next call reconnects cleanly.
+        client = self.client()
+        before = self.server.connections
+        start = len(self.server.commands)
+        with self.assertRaises(sdk.UmbraError) as caught:
+            client.call('half')
+        self.assertEqual(caught.exception.code, 1)
+        self.assertEqual(str(caught.exception), 'daemon closed the connection')
+        self.assertEqual(self.server.commands[start:], ['half'])
+        second = client.call('echo')
+        self.assertEqual(second['connection'], before + 2)
+        self.assertEqual(self.server.connections, before + 2)
+        self.assertEqual(self.server.commands[start:], ['half', 'echo'])
+
+    def test_call_raises_on_malformed_error_reply(self):
+        client = self.client()
+        start = len(self.server.commands)
+        for name in ('error-not-dict', 'error-no-message', 'error-no-code'):
+            with self.assertRaises(sdk.UmbraError) as caught:
+                client.call(name)
+            self.assertEqual(caught.exception.code, 1)
+            self.assertEqual(str(caught.exception), 'malformed error reply')
+        self.assertEqual(self.server.commands[start:],
+                         ['error-not-dict', 'error-no-message', 'error-no-code'])
+        self.assertIn('connection', client.call('echo'))
+
+    def test_call_raises_on_malformed_result_reply(self):
+        client = self.client()
+        start = len(self.server.commands)
+        with self.assertRaises(sdk.UmbraError) as caught:
+            client.call('result-not-dict')
+        self.assertEqual(caught.exception.code, 1)
+        self.assertEqual(str(caught.exception), 'malformed result reply')
+        self.assertEqual(self.server.commands[start:], ['result-not-dict'])
+        self.assertIn('connection', client.call('echo'))
+
+    def test_start_reraises_non_startup_errors(self):
+        # Only code 1 means "daemon not up yet"; any other error must propagate
+        # without spawning.
+        self.server.status_mode = 'denied'
+        client = self.client(binary='/fake/umbra')
+        with patch.object(subprocess, 'Popen') as spawn:
+            with self.assertRaises(sdk.UmbraError) as caught:
+                client.start(deadline=time.time() + 2)
+            spawn.assert_not_called()
+        self.assertEqual(caught.exception.code, 99)
+        self.assertEqual(str(caught.exception), 'status denied')
+
+    def test_start_after_close_reraises_closed_error(self):
+        client = self.client(binary='/fake/umbra')
+        client.close()
+        with patch.object(subprocess, 'Popen') as spawn:
+            with self.assertRaises(sdk.UmbraError) as caught:
+                client.start(deadline=time.time() + 2)
+            spawn.assert_not_called()
+        self.assertEqual(caught.exception.code, 1)
+        self.assertEqual(str(caught.exception), 'client is closed')
+
+    def test_start_spawns_and_returns_process_when_first_status_is_down(self):
+        self.server.status_mode = 'flap'
+        client = self.client(binary='/fake/umbra')
+        start = len(self.server.commands)
+        with patch.object(subprocess, 'Popen') as spawn:
+            spawn.return_value = 'sentinel-process'
+            result = client.start(deadline=time.time() + 2)
+        self.assertEqual(result, 'sentinel-process')
+        self.assertEqual(spawn.call_args.args[0], ['/fake/umbra', 'serve'])
+        self.assertEqual(spawn.call_args.kwargs['env']['UMBRA_PROFILE'], 'sdk-fixture')
+        self.assertTrue(spawn.call_args.kwargs['start_new_session'])
+        self.assertEqual(self.server.commands[start:], ['status', 'status'])
+
+    def test_start_reraises_a_non_startup_error_after_spawning(self):
+        # After the spawn, only code 1 is waited out; any other error propagates at once.
+        self.server.status_mode = 'down-then-denied'
+        client = self.client(binary='/fake/umbra')
+        with patch.object(subprocess, 'Popen') as spawn:
+            with self.assertRaises(sdk.UmbraError) as caught:
+                client.start(deadline=time.time() + 5)
+            spawn.assert_called_once()
+        self.assertEqual((caught.exception.code, str(caught.exception)), (99, 'status denied'))
+        self.assertEqual(self.server.status_attempts, 2)
+
+    def test_start_raises_when_startup_deadline_elapses(self):
+        self.server.status_mode = 'down'
+        client = self.client(binary='/fake/umbra')
+        start = len(self.server.commands)
+        with patch.object(subprocess, 'Popen') as spawn:
+            spawn.return_value = 'sentinel-process'
+            with self.assertRaises(sdk.UmbraError) as caught:
+                client.start(deadline=time.time() + 1)  # long enough that the first status answers before it, even under load
+            spawn.assert_called_once()
+        self.assertEqual(caught.exception.code, 2)
+        self.assertEqual(str(caught.exception), 'daemon startup deadline elapsed')
+        self.assertTrue(set(self.server.commands[start:]) == {'status'})
+
+    def test_cancel_sends_exact_control_request(self):
+        client = self.client()
+        result = client.cancel('q53-request', agent='scout', task='Q53')
+        request = self.server.requests[-1]
+        self.assertEqual(request['command'], 'cancel')
+        self.assertEqual(request['args']['id'], 'q53-request')
+        self.assertEqual(request['args']['agent'], 'scout')
+        self.assertEqual(request['args']['task'], 'Q53')
+        self.assertEqual(request['args']['request'], request['id'])
+        self.assertEqual(set(request['args']), {'id', 'agent', 'task', 'request', 'deadline'})
+        self.assertIsInstance(request['args']['deadline'], float)
+        self.assertEqual(result['args'], request['args'])
+        client.cancel('q53-bare')
+        bare = self.server.requests[-1]
+        self.assertEqual(bare['command'], 'cancel')
+        self.assertEqual(set(bare['args']), {'id', 'request', 'deadline'})
+        self.assertEqual(bare['args']['id'], 'q53-bare')
+
+    def test_propose_repair_rejects_invalid_steps_without_observing(self):
+        client = self.client()
+        start = len(self.server.commands)
+
+        def never_called(*_):
+            self.fail('repair callback must not run for invalid steps')
+
+        cases = [
+            ('click', 'step requires a command'),
+            ({'command': ''}, 'step requires a command'),
+            ({'command': '   '}, 'step requires a command'),
+            ({'command': 5}, 'step requires a command'),
+            ({'command': 'click', 'args': []}, 'step args must be an object'),
+        ]
+        for step, message in cases:
+            with self.assertRaises(ValueError) as caught:
+                client.propose_repair(step, never_called)
+            self.assertEqual(str(caught.exception), message)
+        self.assertEqual(self.server.commands[start:], [])
+
+    def test_propose_repair_raises_when_deadline_elapses_during_callback(self):
+        client = self.client()
+        start = len(self.server.commands)
+        seen = []
+
+        def slow_callback(observation, step):
+            seen.append(step)
+            time.sleep(.15)
+            return {'target': '#new'}
+
+        with self.assertRaises(sdk.UmbraError) as caught:
+            client.propose_repair({'command': 'click', 'args': {'target': '#old'}},
+                                  slow_callback, observe_args={'depth': 2},
+                                  deadline=time.time() + .05)
+        self.assertEqual(caught.exception.code, 2)
+        self.assertEqual(str(caught.exception), 'repair proposal deadline elapsed')
+        self.assertEqual(self.server.commands[start:], ['observe'])
+        observe = self.server.requests[start]
+        self.assertEqual(observe['command'], 'observe')
+        self.assertEqual(set(observe['args']), {'depth', 'request', 'deadline'})
+        self.assertEqual(observe['args']['depth'], 2)
+        self.assertEqual(observe['args']['request'], observe['id'])
+        self.assertEqual(seen[0], {'command': 'click', 'args': {'target': '#old'}})
+
+
 @unittest.skipUnless(os.environ.get('UMBRA_SDK_BINARY'), 'set UMBRA_SDK_BINARY to test the built runtime')
 class SDKLiveTests(unittest.TestCase):
     def test_three_clients_share_real_local_page(self):
