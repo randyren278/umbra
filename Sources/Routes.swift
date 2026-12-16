@@ -101,7 +101,7 @@ func learned(_ url: URL) -> (name: String, route: Route)? {
 private func sameSite(_ one: String, _ other: String) -> Bool {
     if one == other { return true }
     let a = one.split(separator: "."), b = other.split(separator: ".")
-    let keep = a.count >= 3 && a[a.count - 1].count == 2 && a[a.count - 2].count <= 3 ? 3 : 2
+    let keep = a.count >= 3 && a.last?.count == 2 && a[a.count - 2].count <= 3 ? 3 : 2
     return a.count >= keep && b.count >= keep && !one.allSatisfy({ $0.isNumber || $0 == "." }) && a.suffix(keep) == b.suffix(keep)
 }
 
