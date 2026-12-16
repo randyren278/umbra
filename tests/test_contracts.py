@@ -217,7 +217,11 @@ class GatherTests(unittest.TestCase):
                                   f'repos/{contracts.REPO}/contents/docs/gone.md?ref={self.HEAD}')])
 
 
-class FailsWithoutFixTests(unittest.TestCase):
+class TempRepoMixin:
+    """A throwaway repo holding its own copy of fails_without_fix.py, so the script's git runs against it and
+    undo_fix() can be pointed at a real diff. Mixed into every class that tests the script against git, so the
+    setup is written once and no class inherits another's tests."""
+
     def setUp(self):
         self.repo = Path(tempfile.mkdtemp())
         (self.repo / 'scripts').mkdir()
@@ -240,6 +244,8 @@ class FailsWithoutFixTests(unittest.TestCase):
     def git(self, *args):
         return subprocess.run(['git', '-C', str(self.repo), *args], capture_output=True, text=True, check=True).stdout
 
+
+class FailsWithoutFixTests(TempRepoMixin, unittest.TestCase):
     def test_it_finds_the_tests_a_diff_adds_or_changes_not_their_helpers(self):
         (self.repo / 'tests/test_a.py').write_text('class T:\n    def helper(self):\n        return 2\n\n    def test_one(self):\n        x = 2\n'
                                                    '\n    def test_two(self):\n        def inner():\n            pass\n        inner()\n')
@@ -279,8 +285,9 @@ class OwnerTests(unittest.TestCase):
         self.assertFalse(contracts.owned({}))
 
 
-class FailsWithoutFixMainTests(unittest.TestCase):
-    """fails_without_fix.py's main(): its exit codes, with git, make and the suites stubbed."""
+class FwfMainStubMixin:
+    """fails_without_fix.py loaded with git, make and the suites stubbed, for main()'s exit codes. Every call
+    is recorded, so a test can say which git commands main() made and whether the revert ran."""
 
     def setUp(self):
         spec = importlib.util.spec_from_file_location('fwf_main', SCRIPTS / 'fails_without_fix.py')
@@ -335,6 +342,8 @@ class FailsWithoutFixMainTests(unittest.TestCase):
             code = self.fwf.main()
         return code, out.getvalue()
 
+
+class FailsWithoutFixMainTests(FwfMainStubMixin, unittest.TestCase):
     def test_a_dirty_tree_gives_3_before_any_test_is_looked_for(self):
         self.git_status = ' M Sources/a.swift\n'
         code, out = self.main_exit(['fails_without_fix.py', 'main'])
@@ -549,6 +558,58 @@ class ContractEdgeTests(unittest.TestCase):
                                              'comments': ['[coach audit] approved at abcdef1'],
                                              'sha': 'abcdef1234567890'}),
                          'class:ci needs every CI job green; no CI run on its head')
+
+
+class UndoFixEdgeTests(TempRepoMixin, unittest.TestCase):
+    """undo_fix() against real staged diffs: what a rename, a deletion and a tests/ path do to the tree."""
+
+    def test_a_renamed_source_file_is_restored_under_its_old_name_and_the_new_one_is_removed(self):
+        self.git('mv', 'Sources/a.swift', 'Sources/c.swift')  # a rename: git prints R100, the old path, then the new one
+        self.fwf.undo_fix(self.base)
+        self.assertEqual((self.repo / 'Sources/a.swift').read_text(), 'let a = 1\n')
+        self.assertFalse((self.repo / 'Sources/c.swift').exists())
+
+    def test_a_source_file_renamed_into_tests_is_restored_and_the_tests_path_is_left_alone(self):
+        self.git('mv', 'Sources/a.swift', 'tests/a_fixture.swift')
+        self.fwf.undo_fix(self.base)
+        self.assertEqual((self.repo / 'Sources/a.swift').read_text(), 'let a = 1\n')
+        self.assertTrue((self.repo / 'tests/a_fixture.swift').exists())  # tests/ is not undone, not even a rename target
+
+    def test_a_file_renamed_out_of_tests_into_sources_is_removed_from_sources(self):
+        self.git('mv', 'tests/test_a.py', 'Sources/test_a.py')  # R100, tests/test_a.py then Sources/test_a.py: the base has no Sources/test_a.py
+        self.fwf.undo_fix(self.base)
+        self.assertFalse((self.repo / 'Sources/test_a.py').exists())
+
+    def test_a_deleted_source_file_comes_back_with_its_base_text(self):
+        (self.repo / 'Sources/a.swift').unlink()
+        self.git('add', '-A')  # a deletion: git prints D and the one path, which undo_fix() checks out from base
+        self.fwf.undo_fix(self.base)
+        self.assertEqual((self.repo / 'Sources/a.swift').read_text(), 'let a = 1\n')
+
+    def test_a_file_added_under_tests_is_left_in_place(self):
+        added = 'class U:\n    def test_two(self):\n        pass\n'
+        (self.repo / 'tests/b_fixture.py').write_text(added)
+        (self.repo / 'Sources/a.swift').write_text('let a = 2\n')
+        self.git('add', '-A')  # the add under tests/ is skipped; the source beside it is still undone
+        self.fwf.undo_fix(self.base)
+        self.assertEqual((self.repo / 'tests/b_fixture.py').read_text(), added)
+        self.assertEqual((self.repo / 'Sources/a.swift').read_text(), 'let a = 1\n')
+
+
+class FailsWithoutFixBuildTests(FwfMainStubMixin, unittest.TestCase):
+    """main() when the reverted tree does not build: it stops at 3, and the tree is put back either way."""
+
+    def test_a_build_that_fails_without_the_fix_gives_3_after_the_tree_is_put_back(self):
+        self.changed = [('test_a', 'test_one')]
+        self.build_returncode = 1  # make build fails on the reverted tree
+        self.build_stderr = 'make: *** [build] Error 1\n'
+        self.run_answers = [('pass', [])]  # only the with-fix run happens; the suite is never run again
+        code, out = self.main_exit(['fails_without_fix.py', 'main'])
+        self.assertEqual(code, 3)
+        self.assertIn('the tree does not build', out)
+        self.assertEqual(self.undo_calls, ['main'])  # the revert ran, before the build
+        self.assertEqual(self.git_calls, [('status', '--porcelain', '--untracked-files=no'),
+                                          ('reset', '-q', '--hard', 'HEAD')])  # the tree is restored after all
 
 
 if __name__ == '__main__':
