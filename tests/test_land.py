@@ -494,5 +494,130 @@ class FileFlakeTests(unittest.TestCase):
         self.assertEqual(url, 'https://github.com/x/y/issues/99')
 
 
+class LandFlowTests(unittest.TestCase):
+    """land() once auto-merge is armed: the code it returns, the gh calls it makes and what it prints,
+    with wait calling its ready function in a loop without sleeping."""
+
+    HEAD = 'abc123def456'
+    MERGED_SHA = 'def456789abc'
+    ISSUE = 'https://github.com/x/y/issues/99'
+    VIEW = ('pr', 'view', '18', '-R', land.REPO, '--json', 'labels,state,isDraft,headRefOid,baseRefName,comments')
+    POLL = ('pr', 'view', '18', '-R', land.REPO, '--json', 'state,mergeCommit')
+    ARM = ('pr', 'merge', '18', '-R', land.REPO, '--auto', '--merge', '--match-head-commit', HEAD)
+    OFF = ('pr', 'merge', '18', '-R', land.REPO, '--disable-auto')
+
+    def test_wait_at_its_end_does_not_raise_and_one_past_it_raises(self):
+        slept = []
+        answers = iter([None, 'done'])
+        clock = iter([0.0, 60.0])  # end is 0 + 1 min; now() returns exactly end, which is not past it
+        self.assertEqual(land.wait(lambda: next(answers), '#9 merging', 1, now=lambda: next(clock), sleep=slept.append), 'done')
+        self.assertEqual(slept, [30], 'the wait slept and went on instead of raising')
+        late_clock = iter([0.0, 60.5])  # one past end
+        with self.assertRaises(land.Deadline) as late:
+            land.wait(lambda: None, '#9 merging', 1, now=lambda: next(late_clock), sleep=slept.append)
+        self.assertEqual(str(late.exception), '#9 merging: not done after 1 min')
+        self.assertEqual(len(slept), 1, 'the deadline ended the wait without sleeping')
+
+    def flow(self, polls, head_run=None, main_run=None, state='OPEN'):
+        """land.land(18, 1) with gh, wait, ci_run and file_flake stubbed. polls: merged()'s pull request views,
+        the last answer repeating. head_run: ci_run(head); main_run: ci_run of the merge commit.
+        Returns (code, calls, printed, filed)."""
+        calls, filed = [], []
+
+        def fake_gh(*args, check=True):
+            calls.append(args)
+            if args[:2] != ('pr', 'view'):
+                return land.subprocess.CompletedProcess(args, 0, '', '')
+            if args[args.index('--json') + 1] != 'state,mergeCommit':
+                return land.subprocess.CompletedProcess(args, 0, json.dumps(
+                    {'labels': [{'name': n} for n in TESTS], 'state': state, 'isDraft': False,
+                     'headRefOid': self.HEAD, 'baseRefName': 'main', 'comments': []}), '')
+            poll = polls.pop(0) if len(polls) > 1 else polls[0]
+            return land.subprocess.CompletedProcess(args, 0, json.dumps(
+                {'state': poll, 'mergeCommit': {'oid': self.MERGED_SHA}}), '')
+
+        def fast_wait(ready, what, minutes):
+            for _ in range(20):  # ready is called directly in a loop, without sleeping; giving up is the deadline
+                if (value := ready()) is not None:
+                    return value
+            raise land.Deadline(f'{what}: not done after {minutes:g} min')
+
+        def fake_flake(number, run):
+            filed.append((number, run))
+            return self.ISSUE
+
+        saved = (land.gh, land.wait, land.ci_run, land.file_flake, land.contracts.gather, land.verdict,
+                 land.trust.classed_prs, land.trust.judge, land.trust.main_reverts, land.trust.turned_on)
+        land.gh, land.wait, land.ci_run, land.file_flake = fake_gh, fast_wait, lambda sha: head_run if sha == self.HEAD else main_run, fake_flake
+        land.verdict = lambda number, base, head: []
+        land.contracts.gather = lambda base, head: change('tests/test_x.py')
+        land.trust.classed_prs, land.trust.judge, land.trust.main_reverts = lambda: ([], None), lambda *a: (table(), None), lambda: []
+        land.trust.turned_on = lambda: ON
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                code = land.land(18, 1)
+        finally:
+            (land.gh, land.wait, land.ci_run, land.file_flake, land.contracts.gather, land.verdict,
+             land.trust.classed_prs, land.trust.judge, land.trust.main_reverts, land.trust.turned_on) = saved
+        return code, calls, out.getvalue(), filed
+
+    def test_merged_first_try_with_a_green_main_run_lands(self):
+        code, calls, said, filed = self.flow(polls=['MERGED'], main_run={'id': 500, 'status': 'completed', 'conclusion': 'success'})
+        self.assertEqual(code, 0)
+        self.assertEqual(calls, [self.VIEW,
+                                 ('pr', 'comment', '18', '-R', land.REPO, '--body', f'{land.LANDED} {self.HEAD}'),
+                                 self.ARM, self.POLL])
+        self.assertEqual(said, f'#18: auto-merge on\n#18 merged as {self.MERGED_SHA[:7]}\nmain run 500: success\n')
+        self.assertEqual(filed, [])
+
+    def test_merged_with_a_red_main_run_returns_1(self):
+        code, calls, said, filed = self.flow(polls=['MERGED'], main_run={'id': 500, 'status': 'completed', 'conclusion': 'failure'})
+        self.assertEqual(code, 1)
+        self.assertEqual(calls, [self.VIEW,
+                                 ('pr', 'comment', '18', '-R', land.REPO, '--body', f'{land.LANDED} {self.HEAD}'),
+                                 self.ARM, self.POLL])
+        self.assertEqual(said, f'#18: auto-merge on\n#18 merged as {self.MERGED_SHA[:7]}\nmain run 500: failure\n')
+        self.assertEqual(filed, [])
+
+    def test_red_once_is_filed_rerun_and_then_merges(self):
+        run = {'id': 42, 'status': 'completed', 'conclusion': 'failure', 'created_at': '2026-12-16T08:00:00Z'}
+        code, calls, said, filed = self.flow(polls=['OPEN', 'MERGED'], head_run=run,
+                                             main_run={'id': 500, 'status': 'completed', 'conclusion': 'success'})
+        self.assertEqual(code, 0)
+        self.assertEqual(filed, [(18, run)], 'the red run was filed once')
+        self.assertEqual([c for c in calls if c[:2] == ('run', 'rerun')],
+                         [('run', 'rerun', '42', '-R', land.REPO, '--failed')], 'the failed jobs were re-run once')
+        self.assertEqual(said, f'#18: auto-merge on\n#18: red, filed {self.ISSUE}; running the failed jobs again\n'
+                               f'#18 merged as {self.MERGED_SHA[:7]}\nmain run 500: success\n')
+
+    def test_red_twice_turns_auto_merge_off_and_returns_1(self):
+        run = {'id': 42, 'status': 'completed', 'conclusion': 'failure', 'created_at': '2026-12-16T08:00:00Z'}
+        code, calls, said, filed = self.flow(polls=['OPEN', 'OPEN'], head_run=run)
+        self.assertEqual(code, 1)
+        self.assertEqual(filed, [(18, run)], 'the red run was filed once')
+        self.assertEqual([c for c in calls if c[:2] == ('run', 'rerun')],
+                         [('run', 'rerun', '42', '-R', land.REPO, '--failed')], 'the failed jobs were re-run once')
+        self.assertEqual([c for c in calls if '--disable-auto' in c], [self.OFF], 'auto-merge was turned off once')
+        self.assertEqual(said, f'#18: auto-merge on\n#18: red, filed {self.ISSUE}; running the failed jobs again\n'
+                               '#18: red twice; auto-merge off, not landed\n')
+
+    def test_a_deadline_while_merging_turns_auto_merge_off_and_returns_2(self):
+        code, calls, said, filed = self.flow(polls=['OPEN'])  # the head's CI never settles, so merged() never answers
+        self.assertEqual(code, 2)
+        self.assertEqual(filed, [])
+        self.assertEqual([c for c in calls if c[:2] == ('run', 'rerun')], [])
+        self.assertEqual([c for c in calls if '--disable-auto' in c], [self.OFF], 'auto-merge was turned off once')
+        self.assertEqual(said, f'#18: auto-merge on\nDEADLINE #18 merging: not done after 1 min; auto-merge off\n')
+
+    def test_a_pull_request_that_is_not_open_says_so_and_does_nothing_else(self):
+        for state, word in (('MERGED', 'merged'), ('CLOSED', 'closed')):
+            code, calls, said, filed = self.flow(polls=['OPEN'], state=state)
+            self.assertEqual(code, 1, state)
+            self.assertEqual(said, f'#18 is {word}\n', state)
+            self.assertEqual(calls, [self.VIEW], f'nothing but the first view ran: {state}')
+            self.assertEqual(filed, [], state)
+
+
 if __name__ == '__main__':
     unittest.main()
