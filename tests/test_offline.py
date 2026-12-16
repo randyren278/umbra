@@ -31,8 +31,9 @@ class OfflineTests(unittest.TestCase):
         self.assertEqual((r.returncode != 0, r.stdout), (True, ''))
 
     def test_every_suite_that_loads_a_script_calling_gh_engages_offline_first(self):
-        calls_gh = {p.name for p in SCRIPTS.glob('*.py') if re.search(r"""\[?['"]gh['"],""", p.read_text())}
-        self.assertTrue({'land.py', 'trust.py', 'tested.py', 'ci_time.py'} <= calls_gh, calls_gh)
+        # Calls gh itself, or through scripts/ghread.py, which land.py, trust.py and contracts.py read with.
+        calls_gh = {p.name for p in SCRIPTS.glob('*.py') if re.search(r"""\[?['"]gh['"],|'ghread\.py'""", p.read_text())}
+        self.assertTrue({'land.py', 'trust.py', 'contracts.py', 'tested.py', 'ci_time.py'} <= calls_gh, calls_gh)
         for suite in TESTS.glob('*.py'):
             text = suite.read_text()
             # Loads: runs the script in this process (exec_module). A suite that only names it, as

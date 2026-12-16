@@ -2,6 +2,7 @@
 """scripts/constitution.py: each kind of loosening, planted, is constitution; tightening stays plumbing."""
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -82,6 +83,24 @@ class Plants(unittest.TestCase):
         self.assertEqual(why, 'makes the tests less strict: removes 1 assertion(s) from tests/')
         [why] = verdict('scripts/land.py', 'x\n', 'y\n')
         self.assertEqual(why, 'lets agents change how an agent pull request merges: touches scripts/land.py')
+
+    def test_every_script_a_constitution_script_loads_is_constitution(self):
+        # What a rule script loads or runs decides what it sees (ghread.py: whether a dropped read is "no file";
+        # tested.py: whether tests ran), so a plumbing change to it could loosen the rule without Randy. Followed
+        # through, by import ('x.py', module('x')) or as a subprocess ('scripts/x.py'). A script only named in a
+        # string counts too: that errs toward constitution.
+        scripts = Path(constitution.__file__).resolve().parent
+        loads = re.compile(r"""['"](?:scripts/)?([a-z_]+)\.py['"]|\bmodule\(['"]([a-z_]+)['"]\)""")
+        todo = [p.removeprefix('scripts/') for p in constitution.CONSTITUTION if p.startswith('scripts/') and p.endswith('.py')]
+        loaded = set(todo)
+        while todo:
+            for a, b in loads.findall((scripts / todo.pop()).read_text()):
+                found = f'{a or b}.py'
+                if (scripts / found).exists() and found not in loaded:
+                    loaded.add(found)
+                    todo.append(found)
+        self.assertTrue({'ghread.py', 'tested.py', 'verify.py', 'ci_time.py'} <= loaded, loaded)
+        self.assertEqual(sorted(n for n in loaded if f'scripts/{n}' not in constitution.CONSTITUTION), [])
 
     def test_what_it_cannot_read_is_constitution(self):
         with self.assertRaises(constitution.Unreadable):

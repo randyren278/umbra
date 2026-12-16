@@ -22,12 +22,16 @@ is Randy's, whatever its label.
            "[coach audit] approved at SHA" comment naming the head commit, and every CI job of the head's run green.
 """
 import collections
+import importlib.util
 import re
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+_spec = importlib.util.spec_from_file_location('ghread', Path(__file__).resolve().parent / 'ghread.py')
+ghread = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ghread)
 
 REPO = 'randyren278/umbra'
 # What judges a pull request: a change to one is Randy's to review, whatever the label says.
@@ -175,7 +179,9 @@ def check(cls, change):
 
 
 def gh(*args):
-    return subprocess.run(['gh', *args], capture_output=True, text=True, check=True).stdout
+    r = ghread.read(*args)
+    r.check_returncode()
+    return r.stdout
 
 
 def api(path):
@@ -183,8 +189,8 @@ def api(path):
 
 
 def content(path, ref):
-    shown = subprocess.run(['gh', 'api', '-H', 'Accept: application/vnd.github.raw', f'repos/{REPO}/contents/{path}?ref={ref}'],
-                           capture_output=True, text=True)
+    # A dropped connection is retried, so only a 404 reads as no such file.
+    shown = ghread.read('api', '-H', 'Accept: application/vnd.github.raw', f'repos/{REPO}/contents/{path}?ref={ref}')
     return shown.stdout if shown.returncode == 0 else None
 
 

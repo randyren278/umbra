@@ -27,11 +27,16 @@ pull request that is constitution (scripts/constitution.py), which only his clic
 the same rule, and a revert of one turns it off too.
 """
 import datetime
+import importlib.util
 import json
 import re
 import subprocess
 import sys
 import urllib.parse
+from pathlib import Path
+_spec = importlib.util.spec_from_file_location('ghread', Path(__file__).resolve().parent / 'ghread.py')
+ghread = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ghread)
 
 REPO = 'randyren278/umbra'
 CLASSES = ('tests', 'lint', 'bugfix', 'feature', 'ci')
@@ -108,7 +113,9 @@ def judge(prs, reverts):
 
 
 def api(path):
-    return json.loads(subprocess.run(['gh', 'api', '--paginate', '--slurp', path], capture_output=True, text=True, check=True).stdout)
+    r = ghread.read('api', '--paginate', '--slurp', path)
+    r.check_returncode()
+    return json.loads(r.stdout)
 
 
 def classed_prs():
