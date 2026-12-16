@@ -15,6 +15,15 @@ offline.engage()
 spec = importlib.util.spec_from_file_location('land', SCRIPT)
 land = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(land)
+MAIN_RED = land.main_red
+
+
+def setUpModule():
+    land.main_red = lambda: None  # main is green unless a test says otherwise; offline.engage() forbids the real read
+
+
+def tearDownModule():
+    land.main_red = MAIN_RED
 
 
 ON = {c: '2026-12-15T07:00:00Z' for c in ('tests', 'lint', 'bugfix', 'feature', 'ci')}
@@ -518,7 +527,7 @@ class LandFlowTests(unittest.TestCase):
         self.assertEqual(str(late.exception), '#9 merging: not done after 1 min')
         self.assertEqual(len(slept), 1, 'the deadline ended the wait without sleeping')
 
-    def flow(self, polls, head_run=None, main_run=None, state='OPEN'):
+    def flow(self, polls, head_run=None, main_run=None, state='OPEN', red=None):
         """land.land(18, 1) with gh, wait, ci_run and file_flake stubbed. polls: merged()'s pull request views,
         the last answer repeating. head_run: ci_run(head); main_run: ci_run of the merge commit.
         Returns (code, calls, printed, filed)."""
@@ -553,6 +562,8 @@ class LandFlowTests(unittest.TestCase):
         land.contracts.gather = lambda base, head: change('tests/test_x.py')
         land.trust.classed_prs, land.trust.judge, land.trust.main_reverts = lambda: ([], None), lambda *a: (table(), None), lambda: []
         land.trust.turned_on = lambda: ON
+        land.main_red = lambda: red
+        self.addCleanup(setattr, land, 'main_red', lambda: None)
         out = io.StringIO()
         try:
             with contextlib.redirect_stdout(out):
@@ -609,6 +620,25 @@ class LandFlowTests(unittest.TestCase):
         self.assertEqual([c for c in calls if c[:2] == ('run', 'rerun')], [])
         self.assertEqual([c for c in calls if '--disable-auto' in c], [self.OFF], 'auto-merge was turned off once')
         self.assertEqual(said, f'#18: auto-merge on\nDEADLINE #18 merging: not done after 1 min; auto-merge off\n')
+
+    def test_a_red_main_lands_nothing_and_returns_2(self):
+        code, calls, said, filed = self.flow(polls=['MERGED'], red='9f8e7d6c5b4a')
+        self.assertEqual(code, 2)
+        self.assertEqual(said, '#18: main is red at 9f8e7d6; nothing lands until a later main run is green\n')
+        self.assertEqual(calls, [self.VIEW], 'no comment, no merge armed')
+        self.assertEqual(filed, [])
+
+    def test_main_red_reads_the_newest_finished_push_run_and_skips_cancelled_ones(self):
+        cases = (([], None),
+                 ([{'conclusion': 'success', 'head_sha': 'a1'}, {'conclusion': 'failure', 'head_sha': 'b2'}], None),
+                 ([{'conclusion': 'failure', 'head_sha': 'a1'}, {'conclusion': 'success', 'head_sha': 'b2'}], 'a1'),
+                 ([{'conclusion': 'cancelled', 'head_sha': 'a1'}, {'conclusion': 'failure', 'head_sha': 'b2'}], 'b2'),
+                 ([{'conclusion': 'cancelled', 'head_sha': 'a1'}, {'conclusion': 'success', 'head_sha': 'b2'}], None))
+        for runs, red in cases:
+            read = []
+            with self.subTest(runs=runs), mock.patch.object(land, 'api', lambda path: read.append(path) or [{'workflow_runs': runs}]):
+                self.assertEqual(MAIN_RED(), red)
+                self.assertEqual(read, [f'repos/{land.REPO}/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=10'])
 
     def test_a_pull_request_that_is_not_open_says_so_and_does_nothing_else(self):
         for state, word in (('MERGED', 'merged'), ('CLOSED', 'closed')):

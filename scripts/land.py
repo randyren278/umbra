@@ -116,6 +116,13 @@ def ci_run(sha):
     return max(runs, key=lambda r: r['created_at'], default=None)
 
 
+def main_red():
+    """The head of main's newest finished CI run on a push when that run failed, else None."""
+    runs = api(f'repos/{REPO}/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=10')[0]['workflow_runs']
+    done = [r for r in runs if r['conclusion'] != 'cancelled']
+    return done[0]['head_sha'] if done and done[0]['conclusion'] == 'failure' else None
+
+
 def file_flake(number, run):
     jobs = [j for j in api(f'repos/{REPO}/actions/runs/{run["id"]}/jobs?per_page=100')[0]['jobs'] if j['conclusion'] == 'failure']
     # A job log holds terminal escapes, and gh prints none without --allow-escape-sequences: without it the issue
@@ -135,6 +142,9 @@ def land(number, minutes):
     if pr['state'] != 'OPEN':
         print(f'#{number} is {pr["state"].lower()}')
         return 1
+    if red := main_red():  # a red main is fixed first; landing on it hides whether the next merge broke anything
+        print(f'#{number}: main is red at {red[:7]}; nothing lands until a later main run is green')
+        return 2
     # The change this head makes, not GitHub's file list for the pull request, which lags a push; and only this head merges.
     change = contracts.gather(pr['baseRefName'], head)
     change['comments'] += [c['body'] for c in pr['comments'] if contracts.owned(c)]
