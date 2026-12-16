@@ -7,16 +7,22 @@ A run whose tests all pass uploads an artifact named tested-<tree> (ci.yml's `re
 commit: a merge commit or a tag of the very same files is the same test. A fork's run is never trusted,
 since a fork's pull request can change its own CI.
 """
+import importlib.util
 import json
 import os
-import subprocess
 import sys
+from pathlib import Path
 
 REPO = os.environ.get('GITHUB_REPOSITORY', 'randyren278/umbra')
+spec = importlib.util.spec_from_file_location('ghread', Path(__file__).resolve().parent / 'ghread.py')
+ghread = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ghread)
 
 
 def api(path):
-    return json.loads(subprocess.run(['gh', 'api', path], capture_output=True, text=True, check=True).stdout)
+    r = ghread.read('api', path)  # a dropped connection or a 5xx is tried again, as land.py's reads are (#62)
+    r.check_returncode()
+    return json.loads(r.stdout)
 
 
 def tests_passed(jobs):

@@ -92,5 +92,33 @@ class TestedTests(unittest.TestCase):
         self.assertEqual(done.stdout, '')
 
 
+class ReadRetryTests(unittest.TestCase):
+    """tested.py reads GitHub through ghread, as land.py does: a failed read without a 4xx answer is tried again (#82)."""
+
+    def answers(self, *results):
+        calls, waits = [], []
+
+        def run(args, **kwargs):
+            calls.append(args)
+            code, out, err = results[min(len(calls), len(results)) - 1]
+            return subprocess.CompletedProcess(args, code, out, err)
+        self.addCleanup(setattr, tested.ghread.subprocess, 'run', tested.ghread.subprocess.run)
+        self.addCleanup(setattr, tested.ghread.time, 'sleep', tested.ghread.time.sleep)
+        tested.ghread.subprocess.run, tested.ghread.time.sleep = run, waits.append
+        return calls, waits
+
+    def test_a_read_that_fails_once_is_tried_again_and_its_answer_used(self):
+        calls, waits = self.answers((1, '', 'gh: HTTP 502: Bad Gateway'), (0, '{"artifacts": [{"id": 1}]}', ''))
+        self.assertEqual(tested.api('repos/x/y/actions/artifacts'), {'artifacts': [{'id': 1}]})
+        self.assertEqual(calls, [['gh', 'api', 'repos/x/y/actions/artifacts']] * 2)
+        self.assertEqual(waits, [2])
+
+    def test_a_read_that_keeps_failing_still_raises(self):
+        calls, waits = self.answers((1, '', 'gh: HTTP 502: Bad Gateway'))
+        with self.assertRaises(subprocess.CalledProcessError):
+            tested.api('repos/x/y/actions/artifacts')
+        self.assertGreater(len(calls), 1)
+
+
 if __name__ == '__main__':
     unittest.main()
