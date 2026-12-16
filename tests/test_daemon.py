@@ -1553,6 +1553,40 @@ class SignInWindowTests(SessionCase):
         self.assertEqual(r.text, 'App: signed in\n')
         self.assertInvisible(self.profile, 'already signed in')
 
+    def test_a_sign_in_page_keeps_running_while_another_app_covers_it(self):
+        if not base.GUI:
+            self.skipTest('a covering window needs the GUI run (UMBRA_TEST_GUI=1)')
+        binary = base.TMP / 'cover'
+        subprocess.run(['xcrun', 'swiftc', '-Onone', '-o', str(binary), str(base.REPO / 'tests/cover.swift')],
+                       check=True, capture_output=True, timeout=300)
+        # A QR-code or single-sign-on page: it polls on a timer, and notes every visibility change.
+        self.srv.page('/occl', '<title>Log in</title><input type=password><script>'
+                      'const say = why => fetch("/seen?visibility=" + document.visibilityState + "&why=" + why);'
+                      'say("load"); document.addEventListener("visibilitychange", () => say("change")); setInterval(() => say("tick"), 200)</script>')
+        self.sites = base.write_sites([{'name': 'Occl', 'domain': '127.0.0.1', 'login': self.srv.url('/occl')}])
+        proc = base.spawn('sign-in', 'Occl', profile=self.profile, sites=self.sites)
+        try:
+            self.assertTrue(wait_for(lambda: [r for r in self.requests('/seen') if r.query.get('visibility') == 'visible'], 20),
+                            'the page was never visible')
+            time.sleep(1)
+            cover = subprocess.Popen([str(binary), '3'], stdout=subprocess.PIPE, text=True)
+            try:
+                cover.stdout.readline()
+                time.sleep(0.5)  # WebKit hears of the cover within 0.3 s
+                first = len(self.requests('/seen'))
+                time.sleep(2)
+                during = self.requests('/seen')[first:]
+            finally:
+                cover.kill()
+                cover.wait(10)
+        finally:
+            proc.kill()
+            proc.communicate(timeout=10)
+        seen = [(r.query.get('why'), r.query.get('visibility')) for r in during]
+        self.assertEqual([s for s in seen if s[1] != 'visible'], [], f'the page was told it is hidden; it saw {seen}')
+        # about 10 ticks in 2 s; a hidden, throttled page gives about 2. 5 still catches throttling and leaves room for a loaded runner
+        self.assertGreaterEqual(len(during), 5, f'the page ticked {len(during)} times in 2 s covered: expected about 10')
+
     def test_a_site_with_no_check_closes_its_page_once_it_lets_the_person_in(self):
         self.sites = base.write_sites([{'name': 'App', 'domain': '127.0.0.1', 'login': self.srv.url('/app-signin')}])
         try:
