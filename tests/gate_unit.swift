@@ -3,10 +3,6 @@
 // Each step is checked against a reference model of the protocol. Built and run by tests/test_gate.py.
 import Foundation
 
-// What Sources/Clock.swift needs from the app, so Gate's default timer (the clock) compiles here too.
-let environment = ProcessInfo.processInfo.environment
-func fail(_ code: Int32, _ message: String) -> Never { FileHandle.standardError.write(Data((message + "\n").utf8)); exit(code) }
-
 let callers = 3
 
 enum Event: Hashable, CustomStringConvertible {

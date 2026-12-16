@@ -6,9 +6,10 @@
 API: CoreCommands, Engine, Gate, Registry, Runtime, Store
 Activity: Store
 BrowserView: Server
-Capture: CaptureObserve, CaptureText, Engine, Registry, Runtime, Store
+Capture: CaptureObserve, CaptureText, Engine, Faults, Registry, Runtime, Store
 CaptureObserve: Capture, Engine, Events, Registry, Runtime
 CaptureText: Capture, Engine, Registry
+Clock: Gate
 Compile: Capture, CompileCapture, CompileJS, CompileRunJS, CoreCommands, Engine, Registry, Runtime, SignIn, Store
 CompileCapture:
 CompileJS:
@@ -17,23 +18,24 @@ CoreCommands: Capture, Engine, Gate, LoginPage, OneShot, Registry, Runtime, Serv
 DaemonReply:
 Database: Engine, Records, Registry, Routes, Runtime, Store
 Doctor: Gate, KeepSignedIn, Problems, Registry, Sessions, Store, Update
-Engine: BrowserView, Events, Gate, Registry, Runtime, Store
+Engine: BrowserView, Events, Faults, Gate, Registry, Runtime, Store
 Events: Engine, Registry, Runtime
 Execution: Engine, Gate, Registry, Runtime, Server
 Explore: Capture, CoreCommands, Engine, LoginPage, Registry, Routes, Runtime, Store
+Faults: Store
 Forms: Capture, CoreCommands, Engine, Interact, Registry, Routes, Runtime, Store
 Frames: Engine, Interact, Observe, OneShot, Registry, Runtime, Server, Store
 Gate: 
 Habits: Engine, KeepSignedIn, Registry, Runtime, Store
 Home: Activity, Engine, Habits, Registry, Runtime, SignIn
 Inspector: Engine, Gate, ProcessMetrics, Registry, Runtime, Server
-Interact: CaptureObserve, Engine, Gate, InteractJS, Observe, Registry, Runtime
+Interact: CaptureObserve, Engine, Faults, Gate, InteractJS, Observe, Registry, Runtime
 InteractJS:
-KeepSignedIn: Gate, Notify, Registry, Sessions, SignIn, Store
+KeepSignedIn: Clock, Gate, Notify, Registry, Sessions, SignIn, Store
 LoginPage: SignIn, Store
 Logo: Store
 MCP: Compile, OneShot, Registry, Routes, Server, Store, Update
-Notify: Gate, Sessions, Store
+Notify: Clock, Gate, Sessions, Store
 Observe: Engine, Interact, Registry, Runtime
 OneShot: Gate, Store
 Problems: SignIn, Store, Update
@@ -46,10 +48,10 @@ Routes: Capture, CaptureObserve, Engine, Gate, Records, Registry, Runtime, Store
 Runtime: Activity, Compile, CoreCommands, Engine, Gate, Habits, Interact, Registry, Store
 Semantic: Capture, Engine, Registry
 Server: BrowserView, DaemonReply, Engine, Gate, Registry, Runtime, SignIn, Store, Update
-Sessions: Gate, Server, SignIn, Store
-SignIn: Activity, BrowserView, Engine, Gate, Habits, Home, KeepSignedIn, LoginPage, Logo, OneShot, Registry, Runtime, Server, Sessions, Store, Update, Welcome
-Store: Registry
-Triggers: Database, KeepSignedIn, Records, Registry, Routes, Store
+Sessions: Clock, Gate, Server, SignIn, Store
+SignIn: Activity, BrowserView, Engine, Faults, Gate, Habits, Home, KeepSignedIn, LoginPage, Logo, OneShot, Registry, Runtime, Server, Sessions, Store, Update, Welcome
+Store: Clock, Registry
+Triggers: Clock, Database, KeepSignedIn, Records, Registry, Routes, Store
 Update: Registry, Store
 Welcome: Home, Server, SignIn, Store, Update
 main: API, Capture, Compile, CoreCommands, Database, Doctor, Events, Execution, Explore, Forms, Frames, Habits, Inspector, Interact, KeepSignedIn, MCP, Observe, OneShot, ProcessMetrics, Recording, Registry, Resources, Routes, Runtime, Semantic, Server, SignIn, Store, Triggers, Update

@@ -18,15 +18,14 @@ protocol Clock: AnyObject {
 /// A pending `after` or `every`. Cancelling is idempotent, and work already handed to its queue doesn't run.
 final class Alarm {
     private let lock = NSLock()
-    private var cancelled = false
+    private let cancelled = Race()  // claimed under lock: alarms may be cancelled from their queue or the test's
     fileprivate var onCancel: (() -> Void)?
 
-    var isCancelled: Bool { lock.withLock { cancelled } }
+    var isCancelled: Bool { lock.withLock { cancelled.won } }
 
     func cancel() {
         let stop: (() -> Void)? = lock.withLock {
-            guard !cancelled else { return nil }
-            cancelled = true
+            guard cancelled.win() else { return nil }
             defer { onCancel = nil }
             return onCancel
         }
@@ -143,14 +142,18 @@ func pause(_ seconds: Double) {
     usleep(useconds_t(max(0, seconds) * 1_000_000))
 }
 
-/// The test clock UMBRA_CLOCK names: the file's time, read on every look and every 5 ms so alarms fire on their own.
+/// The test clock UMBRA_CLOCK names: the file's time, read on every look and every 5 ms on main (where its
+/// alarms fire) so they fire on their own.
 private func fileClock(_ path: String) -> TestClock {
     let read = { () -> Double? in
         (try? String(contentsOfFile: path, encoding: .utf8)).flatMap { Double($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
-    guard let start = read() else { fail(1, "umbra: UMBRA_CLOCK=\(path) holds no time (seconds since 1970)") }
+    guard let start = read() else {
+        FileHandle.standardError.write(Data("umbra: UMBRA_CLOCK=\(path) holds no time (seconds since 1970)\n".utf8))
+        exit(1)
+    }
     let test = TestClock(now: start, source: read)
-    let poll = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "umbra.clock"))
+    let poll = DispatchSource.makeTimerSource(queue: .main)
     poll.schedule(deadline: .now(), repeating: 0.005)
     poll.setEventHandler { _ = test.now }
     poll.resume()
@@ -163,6 +166,7 @@ private var polls: [DispatchSourceTimer] = []
 let wallClock: Clock = SystemClock()
 
 let clock: Clock = {
+    let environment = ProcessInfo.processInfo.environment  // read here, not from Store: Store's cookie expiry uses the clock
     if environment["UMBRA_CHECK"] == "1", let path = environment["UMBRA_CLOCK"] { return fileClock(path) }
     return wallClock
 }()
