@@ -222,6 +222,42 @@ class TrustTests(unittest.TestCase):
         runs = [path for path in seen if 'ci.yml/runs' in path]
         self.assertEqual(runs, [f'repos/{repo}/actions/workflows/ci.yml/runs?event=pull_request&branch=agent/fix%20%232&per_page=100'])
 
+    def test_main_reverts_reports_each_reverts_time_and_every_sha_it_names(self):
+        sha_a, sha_b, sha_c = 'a' * 40, 'b' * 40, 'c' * 40
+        log = (f'1797292800\x00Revert tests\n\nThis reverts commit {sha_a}\n\nThis reverts commit {sha_b}\x1e'
+               f'1797379200\x00Revert lint\n\nThis reverts commit {sha_c}\x1e'
+               f'1797379200\x00Revert ci\n\nThis reverts commit deadbee\x1e')  # an abbreviated sha names nothing
+        self.patch_attr(trust.subprocess, 'run', git_stub(log=log))
+        self.assertEqual(trust.main_reverts(), [('2026-12-15T00:00:00Z', sha_a), ('2026-12-15T00:00:00Z', sha_b),
+                                                ('2026-12-16T00:00:00Z', sha_c)])
+
+    def test_turned_on_keeps_only_known_classes_with_a_time_from_mains_record(self):
+        self.patch_attr(trust.subprocess, 'run',
+                        git_stub(show_out='{"tests": "2026-12-15T00:00:00Z", "lint": null, "unknown": "2026-12-15T00:00:00Z"}'))
+        self.assertEqual(trust.turned_on(), {'tests': '2026-12-15T00:00:00Z'})  # lint is null, unknown is not a class
+        self.patch_attr(trust.subprocess, 'run', git_stub(show_rc=128))  # no main record at all
+        self.assertEqual(trust.turned_on(), {})
+
+    def test_main_prints_a_line_per_pull_request_and_per_class_and_fails_on_bad_pull_requests(self):
+        clean, sent = pr(1, 'tests', merged=20), pr(2, 'lint', sent_back=21)
+        clean['first_run_green'], sent['first_run_green'] = True, None  # main reads it; the pr helper does not set it
+        state = {'bad': []}
+        self.patch_attr(trust, 'classed_prs', lambda: ([clean, sent], state['bad']))
+        self.patch_attr(trust, 'main_reverts', lambda: [])
+        self.patch_attr(trust, 'turned_on', lambda: {})
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(trust.main(), 0)
+        self.assertEqual(err.getvalue(), '')
+        self.assertIn('sent back, not merged', out.getvalue())  # the never-merged PR has no verdict of its own
+        table_lines = [line for line in out.getvalue().splitlines() if line.startswith('class:')]
+        self.assertEqual([line.split()[0] for line in table_lines], [f'class:{c}' for c in trust.CLASSES])
+        state['bad'] = [99]
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(trust.main(), 1)
+        self.assertIn('#99', err.getvalue())
+
 
 if __name__ == '__main__':
     unittest.main()
