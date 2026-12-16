@@ -353,7 +353,8 @@ COMMENT_BASELINE = 'scripts/comment-baseline.txt'
 COMMENT_SUFFIXES = ('.swift', '.py', '.sh', '.js', '.mjs', '.ts', '.yml', '.yaml')
 STALE = re.compile(r'\bTODO\b|\bFIXME\b|\bXXX\b|\bIMPORTANT\b')
 EXCUSE = re.compile(r"\bworkaround\b|\bfor now\b|\btemporary\b|\btemporarily\b|\bhack\b|\bhacky\b|\bdo not remove\b"
-                    r"|\bdon't remove\b|\btoo risky\b|\bfine for now\b", re.I)
+                    r"|\bdon't remove\b|\btoo risky\b|\bfine for now\b"
+                    r"|\bstop-?gap\b|\binterim\b|\bband-?aid\b|\bquick fix\b|\bkludge\b|\bfor the time being\b", re.I)
 DOCS = re.compile(r'see docs/|\w+\.md\b', re.I)
 MESSAGE = 'fix the cause, or reshape the code so the comment is unnecessary; keep-list in scripts/lint.py'
 SUPPRESS = re.compile(r'\blint:allow\s+\S+\s*$'

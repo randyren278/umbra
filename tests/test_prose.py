@@ -241,6 +241,14 @@ class CommentTests(unittest.TestCase):
         finally:
             repo.close()
 
+    def test_euphemisms_for_a_workaround(self):
+        words = ('a stopgap', 'a stop-gap', 'an interim fix', 'a band-aid', 'a bandaid', 'a quick fix', 'a kludge',
+                 'for the time being')
+        files = {'scripts/e.py': ''.join(f'# {w}  BAD\n' for w in words) + '# the interval is short\n',
+                 'tests/f.py': '"""the module docstring says a stopgap.  BAD"""\n'}
+        code, found, out = self.lint(files)
+        self.assertEqual({(f, l) for f, l, r in found if r == 'stale-comment'}, marked(files), out)
+
     def test_words_that_explain_a_workaround(self):
         files = {'Sources/A.swift': '''
             // TODO: retry later  BAD
