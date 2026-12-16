@@ -97,6 +97,23 @@ class PauseTests(unittest.TestCase):
         self.assertEqual(gate.pause(merged, [run(1)], corpus), [])
 
 
+class AfterTests(unittest.TestCase):
+    def test_a_failed_run_on_main_runs_once_more_then_reverts(self):
+        self.assertEqual(gate.after_action({'conclusion': 'success', 'attempt': 1}), 'nothing')
+        self.assertEqual(gate.after_action({'conclusion': 'cancelled', 'attempt': 1}), 'nothing')
+        self.assertEqual(gate.after_action({'conclusion': 'failure', 'attempt': 1}), 'rerun')
+        self.assertEqual(gate.after_action({'conclusion': 'failure', 'attempt': 2}), 'revert')
+
+    def test_the_revert_counts_as_an_event_once_merged_and_the_issue_asks_for_the_corpus_entry(self):
+        title, body, (issue_title, issue_body) = gate.revert_texts({'number': 7, 'title': 'Add a thing'}, 'RUN-URL')
+        self.assertEqual(gate.events([{'number': 9, 'title': title, 'mergedAt': '2026-12-17'}], [], set()), ['revert #9'])
+        self.assertIn('#7', body)
+        self.assertIn('RUN-URL', body)
+        self.assertIn('#7', issue_title)
+        self.assertIn('bugs.json', issue_body)
+        self.assertIn('`event`', issue_body)
+
+
 class SelectTests(unittest.TestCase):
     MAP = {'commit': 'c', 'functions': {'Sources/A.swift': [[1, 10], [3, 5]]},
            'suites': {'test_one': {'Sources/A.swift': [[3, 5]]}, 'test_two': {'Sources/A.swift': [[1, 10]]}}}

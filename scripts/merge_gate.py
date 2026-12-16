@@ -6,6 +6,12 @@
     python3 scripts/merge_gate.py shadow N [--map MAP]       hold and the selected suites for the last N merged PRs
     python3 scripts/merge_gate.py verdict --base B --head H [--map MAP] [--json OUT]
                                                              all three for one change: what the gate would do
+    python3 scripts/merge_gate.py after RUN [--shadow]       after main's run RUN: nothing, its one re-run, or a revert
+
+after: a push to main whose run fails runs once more (a failure a re-run clears is a flake). Failing again, the
+pull request it merged is reverted by a pull request titled "Revert ...", which goes through the gate like any
+other, and an issue labelled corpus asks for the bug's replayable entry in tests/corpus/bugs.json. --shadow
+prints the revert and the issue instead of opening them.
 
 hold: a change is held, not merged, when it loosens a check: constitution.py's rules (a removed test or
 assertion, an added skip, a raised limit, a grown baseline or allow list, a CI job or step removed or made
@@ -88,6 +94,56 @@ def pause(merged, runs, corpus):
     return found if len(found) >= EVENTS else []
 
 
+def after_action(run):
+    """What a finished push run on main calls for: nothing, its one re-run, or a revert."""
+    if run['conclusion'] != 'failure':
+        return 'nothing'
+    return 'rerun' if run['attempt'] < 2 else 'revert'
+
+
+def revert_texts(pr, run_url):
+    """The revert pull request's title and body, and the corpus issue's, for the merged pull request pr."""
+    title = f"Revert \"{pr['title']}\""
+    body = (f"#{pr['number']} merged and main's run failed twice: {run_url}\n\n"
+            'Opened by scripts/merge_gate.py after. It merges through the gate like any other pull request.')
+    issue = (f"Corpus: #{pr['number']} broke main",
+             f"{run_url} failed twice after #{pr['number']} merged; the gate's selected tests let it through.\n\n"
+             f"Add the bug to tests/corpus/bugs.json with `event` set to the revert's number, its patch and a "
+             f"detector, so the corpus replay shows the tier now catches it (scripts/corpus.py check).")
+    return title, body, issue
+
+
+def run_git(*args):
+    return subprocess.run(['git', *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def after(run_id, shadow):
+    run = gh_json('run', 'view', str(run_id), '-R', REPO, '--json', 'conclusion,attempt,headSha,event,headBranch,url')
+    action = after_action(run) if run['event'] == 'push' and run['headBranch'] == 'main' else 'nothing'
+    if action == 'rerun':
+        subprocess.run(['gh', 'run', 'rerun', str(run_id), '-R', REPO, '--failed'], check=True)
+    if action != 'revert':
+        return print(f'after: {action}')
+    sha = run['headSha']
+    pulls = gh_json('api', f'repos/{REPO}/commits/{sha}/pulls')
+    pr = next((p for p in pulls if p.get('merged_at')), None)
+    if not pr:
+        return print(f'after: {sha[:9]} merged no pull request; nothing to revert')
+    title, body, (issue_title, issue_body) = revert_texts(pr, run['url'])
+    if shadow:
+        return print(f'after (shadow): would open "{title}" and the issue "{issue_title}"')
+    branch = f"revert-{pr['number']}"
+    run_git('switch', '-c', branch, 'origin/main')
+    parents = len(run_git('rev-list', '--parents', '-n', '1', sha).split()) - 1
+    run_git('revert', '--no-edit', *(['-m', '1'] if parents > 1 else []), sha)
+    run_git('push', 'origin', branch)
+    subprocess.run(['gh', 'pr', 'create', '-R', REPO, '--head', branch, '--title', title, '--body', body,
+                    '--label', 'agent', '--label', 'class:bugfix'], check=True)
+    subprocess.run(['gh', 'workflow', 'run', 'CI', '-R', REPO, '--ref', branch], check=True)  # a token's pull request starts no run
+    subprocess.run(['gh', 'issue', 'create', '-R', REPO, '--title', issue_title, '--body', issue_body, '--label', 'corpus'], check=True)
+    print(f'after: opened "{title}"')
+
+
 def recent():
     """The last WINDOW merged pull requests, newest first, and main's recent push runs, from GitHub."""
     merged = gh_json('pr', 'list', '-R', REPO, '--state', 'merged', '--limit', str(WINDOW), '--json', 'number,title,mergedAt')
@@ -118,6 +174,9 @@ def main():
     v.add_argument('--head', required=True)
     v.add_argument('--map')
     v.add_argument('--json')
+    a = sub.add_parser('after')
+    a.add_argument('run', type=int)
+    a.add_argument('--shadow', action='store_true')
     s = sub.add_parser('shadow')
     s.add_argument('n', type=int)
     s.add_argument('--map')
@@ -146,6 +205,8 @@ def main():
             print(f"gate: {decision}; {'ALL' if suites == 'ALL' else f'{len(suites)} suites'}")
             for line in held + paused:
                 print(f'- {line}')
+        elif args.what == 'after':
+            after(args.run, args.shadow)
         else:
             merged = gh_json('pr', 'list', '-R', REPO, '--state', 'merged', '--limit', str(args.n),
                              '--json', 'number,title,mergeCommit,baseRefOid,headRefOid')
