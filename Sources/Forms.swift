@@ -543,7 +543,12 @@ func formCommands() -> [Command] {
                         }
                         guard args.bool("submit") else {
                             return formJS(tab, ["op": "read", "want": want]) { read in
-                                let state = object((try? read.get()) ?? "")
+                                let state: [String: Any]
+                                switch read {
+                                case .failure(let error):
+                                    return finish(.failure(UmbraError(error.code, "\(site) \(name): could not read the form back after filling it: \(error.message)", details: error.details)))
+                                case .success(let text): state = object(text)
+                                }
                                 let shownValues = state["values"] as? [String: Any] ?? [:], invalid = state["invalid"] as? [String: String] ?? [:]
                                 let messages = state["messages"] as? [String] ?? []
                                 let now = state["url"] as? String ?? url.absoluteString
