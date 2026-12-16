@@ -399,5 +399,32 @@ class FailsWithoutFixMainTests(unittest.TestCase):
         self.assertEqual(self.git_calls, [('status', '--porcelain', '--untracked-files=no')])
 
 
+class SmallHelperTests(unittest.TestCase):
+    def test_collapse_joins_runs_of_whitespace_and_strips_the_ends(self):
+        self.assertEqual(contracts.collapse('  a  b\t c  \n\n d '), 'a b c d')
+        self.assertEqual(contracts.collapse(''), '')
+
+    def test_entries_drops_blank_and_hash_lines_but_keeps_a_space_before_hash(self):
+        self.assertEqual(contracts.entries('a\n\n# comment\n b # inline\nc\n'), ['a', ' b # inline', 'c'])
+        self.assertEqual(contracts.entries(None), [])
+        self.assertEqual(contracts.entries(''), [])
+
+    def test_named_returns_the_entry_verbatim_only_for_the_comment_baseline(self):
+        self.assertEqual(contracts.named('scripts/comment-baseline.txt', 'docs/a.md\tsome rule\nrest'), 'docs/a.md')
+        self.assertEqual(contracts.named('scripts/lint-baseline.txt', 'Interact.swift\tswallowed-result\nrest'), 'Sources/Interact.swift')
+        self.assertEqual(contracts.named('scripts/format-baseline.txt', 'Interact.swift\t12'), 'Sources/Interact.swift')
+
+    def test_guarded_keeps_github_and_guarded_paths_sorted_and_drops_the_rest(self):
+        guard = next(f for f in contracts.GUARDED if f.startswith('scripts/'))  # e.g. scripts/land.py
+        files = ['Makefile', '.github/workflows/ci.yml', guard, 'scripts/contracts.py', 'README.md',
+                 'tests/scripts/land.py', 'scripts/contracts.py.bak', '.githubrc']
+        self.assertEqual(contracts.guarded(files),
+                         sorted(['.github/workflows/ci.yml', 'Makefile', guard, 'scripts/contracts.py']))
+
+    def test_classes_keeps_the_prefix_less_class_labels_in_order(self):
+        self.assertEqual(contracts.classes(['lint', 'class:tests', 'class:bugfix', 'feature']), ['tests', 'bugfix'])
+        self.assertEqual(contracts.classes([]), [])
+
+
 if __name__ == '__main__':
     unittest.main()
