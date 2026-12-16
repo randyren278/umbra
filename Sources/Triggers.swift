@@ -168,8 +168,7 @@ private func rowChanges(_ trigger: inout Trigger, _ text: String) throws -> (cha
 
 /// Checks one trigger and fires it on a change (or on --contains appearing). A first check only
 /// records what is there.
-func check(_ name: String, _ trigger: inout Trigger) -> (state: String, code: Int32) {
-    let now = ISO8601DateFormatter().string(from: Date())
+func check(_ name: String, _ trigger: inout Trigger, at now: String = ISO8601DateFormatter().string(from: Date())) -> (state: String, code: Int32) {
     trigger.checked = now
     switch content(trigger) {
     case .failure(let error):
@@ -355,10 +354,11 @@ func triggerMain(_ argv: [String]) -> Never {
         var codes: Set<Int32> = []
         for (key, stored) in triggers.sorted(by: { $0.key < $1.key }) where name == nil || key == name {
             var trigger = stored
-            let (state, code) = check(key, &trigger)
+            let now = ISO8601DateFormatter().string(from: Date())
+            let (state, code) = check(key, &trigger, at: now)
             triggers[key] = trigger
             writeTriggers(triggers)
-            print("\(trigger.checked ?? "never") \(key): \(state)")
+            print("\(now) \(key): \(state)")
             codes.insert(code)
         }
         exit([3, 4, 1].first(where: codes.contains) ?? 0)
