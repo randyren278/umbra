@@ -155,9 +155,13 @@ extension Tab {
         web.flagsChanged(with: event)
     }
 
+    private static var wheelsPosted = 0
+
     func wheel(_ point: NSPoint, dx: Double, dy: Double) {
         let clamp = { (v: Double) in v.isFinite ? Int32(max(-100_000, min(100_000, -v.rounded()))) : 0 }
-        guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: clamp(dy), wheel2: clamp(dx), wheel3: 0) else { return }
+        Tab.wheelsPosted += 1
+        let lost = fault("drop-first-wheel") && Tab.wheelsPosted == 1  // as macOS 27.3 does (#126), on any macOS
+        guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: lost ? 0 : clamp(dy), wheel2: lost ? 0 : clamp(dx), wheel3: 0) else { return }
         // An NSEvent made from a CGEvent has no window, so its locationInWindow is the screen point
         // AppKit derives from the CG location; WebKit reads that as a point in the view's window.
         cg.location = CGPoint(x: point.x, y: (NSScreen.screens.first?.frame.height ?? 0) - point.y)
