@@ -47,6 +47,12 @@ def shown(pids):
     return [w for w in window_report(pids)['windows'] if w['onscreen'] and w['visibleArea'] > 0 and (w['alpha'] > 0 or not base.GUI)]
 
 
+def windows_seen(pids):
+    """For a failure message: the pids asked about and each window's title, onscreen, alpha and visibleArea."""
+    seen = [{k: w.get(k) for k in ('title', 'onscreen', 'alpha', 'visibleArea')} for w in window_report(pids)['windows']]
+    return f'asked about pids {pids}; windows: {seen}'
+
+
 def quit_app(pid):
     """Sends the app Quit, as the Dock or Command-Q does."""
     window_report([])  # starts the helper
@@ -718,9 +724,12 @@ class SessionCommandTests(SessionCase):
             </script>''')
         self.open(self.srv.url('/human-popup-parent'))
         proc = base.spawn('handoff', 'inspect the popup', '--timeout', '6', profile=self.profile)
-        self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 3))
+        if not wait_for(lambda: shown(daemon_of(self.profile)), 3):
+            self.fail(f'no window shown in 3 s; {windows_seen(daemon_of(self.profile))}')
         start['value'] = True
-        self.assertTrue(wait_for(lambda: len(shown(daemon_of(self.profile))) >= 2, 3))
+        if not wait_for(lambda: len(shown(daemon_of(self.profile))) >= 2, 3):
+            self.fail(f'fewer than 2 windows shown in 3 s; {windows_seen(daemon_of(self.profile))}; '
+                      f'requests for /b: {len(self.srv.requests("/b"))}')
         out, err = proc.communicate(timeout=10)
         self.assertEqual(proc.returncode, 2, err)
         self.assertInvisible(self.profile, 'parent handoff timed out', settle=2)
