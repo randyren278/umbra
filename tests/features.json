@@ -9,7 +9,7 @@
   },
   "reading the page": {
     "commands": ["snapshot", "get", "text", "markdown", "html", "links", "observe", "extract", "watch", "frames", "frame"],
-    "tests": ["test_observation", "test_observe", "test_observation_efficiency", "test_bench_observation", "test_frames", "test_watch_cleanup", "test_surface"]
+    "tests": ["test_observation", "test_observe", "test_observation_efficiency", "test_bench_observation", "test_observation_tokens", "test_frames", "test_watch_cleanup", "test_surface"]
   },
   "native input": {
     "commands": ["click", "fill", "type", "press", "select", "check", "uncheck", "hover", "scroll", "drag", "upload", "dialog", "focus", "pointer"],
