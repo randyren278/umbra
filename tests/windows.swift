@@ -176,6 +176,7 @@ while let line = readLine() {
                 "pid": info[kCGWindowOwnerPID as String] ?? 0,
                 "layer": info[kCGWindowLayer as String] ?? 0,
                 "alpha": info[kCGWindowAlpha as String] ?? 1,
+                "title": info[kCGWindowName as String] ?? "",
                 "onscreen": info[kCGWindowIsOnscreen as String] ?? false,
                 "bounds": [bounds.origin.x, bounds.origin.y, bounds.width, bounds.height],
                 "visibleArea": screens.map { $0.intersection(bounds) }.filter { !$0.isNull }.map { $0.width * $0.height }.reduce(0, +)]
