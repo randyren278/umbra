@@ -7,6 +7,7 @@ faster the ceiling drops with them; the cap only drops, by a commit.
     python3 scripts/ci_time.py cap             fail if the cap is above main's (make check runs this)
 """
 import datetime
+import importlib.util
 import json
 import os
 import subprocess
@@ -17,6 +18,9 @@ ROOT = Path(__file__).resolve().parent.parent
 LIMITS = ROOT / '.github/time-to-green.json'
 REPO = os.environ.get('GITHUB_REPOSITORY', 'randyren278/umbra')
 WINDOW = 20
+spec = importlib.util.spec_from_file_location('ghread', Path(__file__).resolve().parent / 'ghread.py')
+ghread = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ghread)
 # The noise: the widest spread measured on one commit. 9519bf3 ran green 10 times in 857 to 1050 s, and
 # 6af39db 15 times in 14.53 to 16.83 min. The cap began as the slowest of those runs plus this: 1050 + 193 = 1243 s.
 SLACK = 193
@@ -48,8 +52,9 @@ def ceiling(cap, recent):
 
 
 def api(path):
-    out = subprocess.run(['gh', 'api', path], capture_output=True, text=True, check=True).stdout
-    return json.loads(out)
+    r = ghread.read('api', path)  # a dropped connection or a 5xx is tried again, as land.py's reads are (#62)
+    r.check_returncode()
+    return json.loads(r.stdout)
 
 
 def jobs(run_id):

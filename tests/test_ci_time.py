@@ -216,5 +216,33 @@ class TimeJobFetchTests(unittest.TestCase):
             self.assertEqual(git('rev-parse', 'origin/main', cwd=f'{root}/run').stdout, git('rev-parse', 'main').stdout)
 
 
+class ReadRetryTests(unittest.TestCase):
+    """ci_time.py reads GitHub through ghread, as land.py does: a failed read without a 4xx answer is tried again (#82)."""
+
+    def answers(self, *results):
+        calls, waits = [], []
+
+        def run(args, **kwargs):
+            calls.append(args)
+            code, out, err = results[len(calls) - 1]
+            return subprocess.CompletedProcess(args, code, out, err)
+        self.addCleanup(setattr, ci_time.ghread.subprocess, 'run', ci_time.ghread.subprocess.run)
+        self.addCleanup(setattr, ci_time.ghread.time, 'sleep', ci_time.ghread.time.sleep)
+        ci_time.ghread.subprocess.run, ci_time.ghread.time.sleep = run, waits.append
+        return calls, waits
+
+    def test_a_read_that_fails_once_is_tried_again_and_its_answer_used(self):
+        calls, waits = self.answers((1, '', 'gh: HTTP 502: Bad Gateway'), (0, '{"jobs": [{"name": "test"}]}', ''))
+        self.assertEqual(ci_time.jobs(7), [{'name': 'test'}])
+        self.assertEqual(calls, [['gh', 'api', f'repos/{ci_time.REPO}/actions/runs/7/jobs?per_page=100']] * 2)
+        self.assertEqual(waits, [2])
+
+    def test_a_not_found_fails_at_once(self):
+        calls, waits = self.answers((1, '', 'gh: Not Found (HTTP 404)'))
+        with self.assertRaises(subprocess.CalledProcessError):
+            ci_time.api('repos/x/y/actions/runs/7/jobs')
+        self.assertEqual((len(calls), waits), (1, []))
+
+
 if __name__ == '__main__':
     unittest.main()
