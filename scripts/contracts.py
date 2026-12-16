@@ -18,9 +18,11 @@ is Randy's, whatever its label.
   feature  a new or changed tests/features.json entry, and CI's contract job green: scripts/verify.py FEATURE
            ran its suites. A change under tests/golden/ also needs a comment on the head commit saying
            "[coach audit] approved".
-  ci       never lands without Randy.
+  ci       plumbing only (scripts/constitution.py decides; land.py refuses constitution in every class): a
+           "[coach audit] approved at SHA" comment naming the head commit, and every CI job of the head's run green.
 """
 import collections
+import re
 import json
 import os
 import subprocess
@@ -34,6 +36,7 @@ GUARDED = ('scripts/land.py', 'scripts/trust.py', 'scripts/contracts.py', 'scrip
 BASELINES = {'scripts/lint-baseline.txt': 'lines', 'scripts/comment-baseline.txt': 'lines', 'scripts/format-baseline.txt': 'counts'}
 FEATURES = 'tests/features.json'
 AUDITED = '[coach audit] approved'
+AUDIT_AT = re.compile(r'\[coach audit\] approved at ([0-9a-f]{7,40})')
 
 
 def collapse(text):
@@ -143,10 +146,21 @@ def feature(change):
     return None
 
 
+def plumbing(change):
+    head = change.get('sha') or ''
+    if not any(head and head.startswith(m) for body in change['comments'] for m in AUDIT_AT.findall(body)):
+        return f'class:ci needs a "[coach audit] approved at {head[:7] or "<head sha>"}" comment for its head commit'
+    jobs = change['jobs']
+    if not jobs or any(c not in ('success', 'skipped') for c in jobs.values()) or 'success' not in jobs.values():
+        red = sorted(f'{name}: {c or "running"}' for name, c in jobs.items() if c not in ('success', 'skipped'))
+        return f'class:ci needs every CI job green; {", ".join(red) or "no CI run on its head"}'
+    return None
+
+
 def check(cls, change):
     """Why a pull request of this class with this change may not land without Randy, or None when it may."""
     if cls == 'ci':
-        return 'class:ci never lands without Randy'
+        return plumbing(change)  # touching .github/ is its job; constitution.py judges what it may touch
     if touched := guarded(change['files']):
         return f'touches {", ".join(touched)}: Randy reviews that'
     return {'tests': tests, 'lint': lint, 'bugfix': bugfix, 'feature': feature}[cls](change)
@@ -178,7 +192,7 @@ def gather(base, head):
             if f.get('previous_filename'):
                 files[f['previous_filename']] = 'renamed'
     watched = [*BASELINES, FEATURES]
-    return {'files': files, 'patches': patches, 'jobs': jobs(head),
+    return {'files': files, 'patches': patches, 'jobs': jobs(head), 'sha': head,
             'base': {p: content(p, base) for p in watched}, 'head': {p: content(p, head) for p in watched},
             'comments': [c['body'] for page in api(f'repos/{REPO}/commits/{head}/comments?per_page=100') for c in page]}
 

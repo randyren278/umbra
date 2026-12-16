@@ -23,7 +23,8 @@ Auto-merge (Randy, 2026-12-15): an error budget, not a streak to earn. A class's
 meets its contract (scripts/contracts.py), while the class's auto-merge is on. It is on from the time
 main's .github/auto-merge.json gives for it, until the class's first failure since: a send-back, a revert,
 or a merge that was not clean. Then it stays off until Randy moves that time past the failure, in a
-class:ci pull request, which only his click merges. ci never auto-merges.
+pull request that is constitution (scripts/constitution.py), which only his click merges. ci is CI plumbing:
+the same rule, and a revert of one turns it off too.
 """
 import datetime
 import json
@@ -56,8 +57,6 @@ def verdict(pr, reverted):
 def auto_merge(cls, row, on):
     """('on' | 'off' | 'never', why): whether land.py may merge a pull request of this class that meets its
     contract. on: each class's time its auto-merge was turned on; the class's first failure since turns it off."""
-    if cls == 'ci':
-        return 'never', 'ci never auto-merges'
     if cls not in on:
         return 'off', f'class:{cls} is off: Randy has not turned it on in {ON}'
     since = [why for at, why in row['failures'] if at >= on[cls]]

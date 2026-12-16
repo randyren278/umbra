@@ -5,9 +5,12 @@ auto-merge is on (scripts/trust.py), and refuses the rest.
     python3 scripts/land.py PR [--minutes N]
         exit 0 merged and main green; 1 refused, or red; 2 a wait passed its deadline
 
-Refused, naming why: a pull request without `agent` and exactly one class: label; one whose change doesn't
-meet its class's contract (the label must match the diff; class:ci never lands without Randy); and one whose
-class's auto-merge is off (a send-back, revert or not-clean merge since Randy turned it on). A contract that
+Refused, naming why: a pull request without `agent` and exactly one class: label; one that is constitution
+(scripts/constitution.py: it changes what agents may do or loosens a check), in any class, which only Randy
+merges; one whose change doesn't meet its class's contract (the label must match the diff; class:ci is plumbing
+with a coach audit of its head and green CI); and one whose class's auto-merge is off (a send-back, revert or
+not-clean merge since Randy turned it on). What land.py merges, it says so in a comment first: scripts/rung4.py
+tells its merges from Randy's clicks by that. A contract that
 reads CI (lint's make check, bugfix's and feature's contract job) is checked once the head's CI run is done.
 
 A red run is run once more, and only after its failing tests are filed as an issue labeled flake: the
@@ -31,7 +34,11 @@ spec.loader.exec_module(trust)
 spec = importlib.util.spec_from_file_location('contracts', Path(__file__).resolve().parent / 'contracts.py')
 contracts = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(contracts)
-READS_CI = {'lint', 'bugfix', 'feature'}
+spec = importlib.util.spec_from_file_location('constitution', Path(__file__).resolve().parent / 'constitution.py')
+constitution = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(constitution)
+READS_CI = {'lint', 'bugfix', 'feature', 'ci'}
+LANDED = 'landed by scripts/land.py at'
 
 
 class Deadline(Exception):
@@ -57,10 +64,21 @@ def decide(labels, change, table, on):
     """Why this pull request may not land without Randy, or None when it may."""
     if not (cls := label_class(labels)):
         return 'needs the agent label and exactly one class: label'
+    if reasons := change.get('constitution'):
+        return f'constitution, which Randy merges: {reasons[0]}'
     if why := contracts.check(cls, change):
         return why
     state, why = trust.auto_merge(cls, table[cls], on)
     return None if state == 'on' else why
+
+
+def verdict(number, base, head):
+    """constitution.py's reasons this change is constitution; empty for plumbing."""
+    subprocess.run(['git', 'fetch', '-q', 'origin', base, f'pull/{number}/head'], check=True)
+    try:
+        return constitution.judge(constitution.gather(f'origin/{base}', head))
+    except constitution.Unreadable as e:
+        return [f"can't decide, so constitution: {e}"]
 
 
 def wait(ready, what, minutes, now=time.monotonic, sleep=time.sleep):
@@ -104,13 +122,15 @@ def file_flake(number, run):
 
 
 def land(number, minutes):
-    pr = json.loads(gh('pr', 'view', str(number), '-R', REPO, '--json', 'labels,state,isDraft,headRefOid,baseRefName').stdout)
+    pr = json.loads(gh('pr', 'view', str(number), '-R', REPO, '--json', 'labels,state,isDraft,headRefOid,baseRefName,comments').stdout)
     head, labels = pr['headRefOid'], {label['name'] for label in pr['labels']}
     if pr['state'] != 'OPEN':
         print(f'#{number} is {pr["state"].lower()}')
         return 1
     # The change this head makes, not GitHub's file list for the pull request, which lags a push; and only this head merges.
     change = contracts.gather(pr['baseRefName'], head)
+    change['comments'] += [c['body'] for c in pr['comments']]
+    change['constitution'] = verdict(number, pr['baseRefName'], head)
     prs, _ = trust.classed_prs()
     table, _ = trust.judge(prs, trust.main_reverts())
     on = trust.turned_on()
@@ -130,6 +150,7 @@ def land(number, minutes):
         return 1
     if pr['isDraft']:
         gh('pr', 'ready', str(number), '-R', REPO)
+    gh('pr', 'comment', str(number), '-R', REPO, '--body', f'{LANDED} {head}')
     merge = gh('pr', 'merge', str(number), '-R', REPO, '--auto', '--merge', '--match-head-commit', head, check=False)
     if 'clean status' in merge.stderr:  # GitHub won't arm auto-merge on a pull request that can merge now
         gh('pr', 'merge', str(number), '-R', REPO, '--merge', '--match-head-commit', head)
