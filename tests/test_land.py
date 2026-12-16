@@ -5,6 +5,7 @@ import io
 import json
 import re
 import unittest
+import unittest.mock as mock
 from pathlib import Path
 
 import offline
@@ -338,6 +339,83 @@ class GuardTests(unittest.TestCase):
                '2026-12-14T12:21:31.5Z FAIL: test_b (__main__.ResourceCleanupTests.test_b)\n')
         self.assertEqual(land.failing_tests(log), ['test_resource_cleanup ResourceCleanupTests.test_b',
                                                    'test_resource_cleanup ResourceCleanupTests.test_repeated_stop'])
+
+
+class LogAndRunTests(unittest.TestCase):
+    """failing_tests() names the tests a job log failed; label_class() picks a pull request's class; ci_run() finds a commit's run."""
+
+    def test_a_failure_under_a_suite_heading_is_named_with_its_class(self):
+        log = ('2026-12-16T08:29:36.9686250Z == test_daemon.py\n'
+               '2026-12-16T08:29:40.1234560Z FAIL: test_x (__main__.SignInTests.test_x)\n')
+        self.assertEqual(land.failing_tests(log), ['test_daemon SignInTests.test_x'])
+
+    def test_an_errored_test_is_named_like_a_failed_one(self):
+        log = ('== test_daemon.py\n'
+               'ERROR: test_y (__main__.SignInTests.test_y)\n'
+               'FAIL: test_x (__main__.SignInTests.test_x)\n')
+        self.assertEqual(land.failing_tests(log), ['test_daemon SignInTests.test_x', 'test_daemon SignInTests.test_y'])
+
+    def test_githubs_timestamp_prefix_on_every_line_is_ignored(self):
+        stamped = ('2026-12-16T08:29:36.9686250Z == test_daemon.py\n'
+                   '2026-12-16T08:29:40.1234560Z FAIL: test_x (__main__.SignInTests.test_x)\n'
+                   '2026-12-16T08:29:41Z ERROR: test_y (__main__.SignInTests.test_y)\n')
+        plain = ('== test_daemon.py\nFAIL: test_x (__main__.SignInTests.test_x)\nERROR: test_y (__main__.SignInTests.test_y)\n')
+        self.assertEqual(land.failing_tests(stamped), land.failing_tests(plain))
+        self.assertEqual(land.failing_tests(stamped), ['test_daemon SignInTests.test_x', 'test_daemon SignInTests.test_y'])
+
+    def test_a_shell_suite_heading_names_its_suite_without_the_extension(self):
+        log = ('== run.sh\nFAIL: test_c (__main__.ShellTests.test_c)\n')
+        self.assertEqual(land.failing_tests(log), ['run ShellTests.test_c'])
+
+    def test_a_failure_before_any_heading_belongs_to_no_suite(self):
+        log = 'FAIL: test_x (__main__.SignInTests.test_x)\n'
+        self.assertEqual(land.failing_tests(log), ['? SignInTests.test_x'])
+
+    def test_a_test_named_twice_is_listed_once_and_the_list_is_sorted(self):
+        log = ('== test_z.py\nFAIL: test_z (__main__.ZTests.test_z)\n'
+               '== test_z.py\nFAIL: test_z (__main__.ZTests.test_z)\n'
+               '== test_a.py\nFAIL: test_a (__main__.ATests.test_a)\n')
+        self.assertEqual(land.failing_tests(log), ['test_a ATests.test_a', 'test_z ZTests.test_z'])
+
+    def test_agent_with_exactly_one_class_label_names_that_class(self):
+        for cls in ('tests', 'lint', 'bugfix', 'feature', 'ci'):
+            self.assertEqual(land.label_class({'agent', f'class:{cls}'}), cls)
+
+    def test_without_a_class_label_there_is_no_class(self):
+        self.assertIsNone(land.label_class(set()))
+        self.assertIsNone(land.label_class({'agent'}))
+        self.assertIsNone(land.label_class({'class:tests'}))  # a class: label without agent is not enough
+        self.assertIsNone(land.label_class({'agent', 'class:docs'}))
+
+    def test_two_class_labels_leave_the_pull_request_without_a_class(self):
+        self.assertIsNone(land.label_class({'agent', 'class:tests', 'class:ci'}))
+        self.assertIsNone(land.label_class({'class:tests', 'class:ci'}))
+
+    def ci_runs(self, runs):
+        """land.api answering with these workflow runs; the path ci_run asked for."""
+        asked = []
+
+        def fake_api(path):
+            asked.append(path)
+            return [{'workflow_runs': runs}]
+
+        with mock.patch.object(land, 'api', side_effect=fake_api):
+            run = land.ci_run('abc1234def')
+        return run, asked
+
+    def test_a_commit_s_ci_run_is_the_one_created_last(self):
+        older = {'id': 1, 'created_at': '2026-12-16T08:20:00Z', 'conclusion': 'failure'}
+        newer = {'id': 2, 'created_at': '2026-12-16T08:30:00Z', 'status': 'in_progress'}
+        newest = {'id': 3, 'created_at': '2026-12-16T08:40:00Z', 'conclusion': 'success'}
+        run, asked = self.ci_runs([older, newest, newer])
+        self.assertEqual(run, newest)
+        self.assertEqual(asked, [f'repos/{land.REPO}/actions/workflows/ci.yml/runs?head_sha=abc1234def&per_page=20'])
+
+    def test_a_commit_with_no_ci_run_has_none_to_wait_on(self):
+        run, asked = self.ci_runs([])
+        self.assertIsNone(run)
+        self.assertIn('ci.yml', asked[0])
+        self.assertIn('head_sha=abc1234def', asked[0])
 
 
 if __name__ == '__main__':
