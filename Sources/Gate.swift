@@ -64,7 +64,7 @@ final class Gate {
     private var turns = 0
 
     init(async: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
-         after: @escaping (Double, @escaping () -> Void) -> Void = { DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1) }) {
+         after: @escaping (Double, @escaping () -> Void) -> Void = { clock.after($0, on: .main, $1) }) {
         self.async = async; self.after = after
     }
 

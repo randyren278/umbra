@@ -1,4 +1,4 @@
-"""Sources/Gate.swift, compiled with tests/gate_unit.swift: every interleaving of three callers for one
+"""Sources/Gate.swift (and the Clock.swift its timer uses), compiled with tests/gate_unit.swift: every interleaving of three callers for one
 site's turn (arrivals, handoffs, releases, a second release and timeouts) against a reference model,
 plus Once's single reply.
 
@@ -18,7 +18,7 @@ class GateTests(unittest.TestCase):
     def test_every_interleaving_of_three_callers(self):
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp) / 'gate-unit'
-            sources = [REPO / 'Sources/Gate.swift', REPO / 'tests/gate_unit.swift']
+            sources = [REPO / 'Sources/Gate.swift', REPO / 'Sources/Clock.swift', REPO / 'tests/gate_unit.swift']
             build = subprocess.run(['xcrun', 'swiftc', '-O', '-o', str(binary), *map(str, sources)],
                                    capture_output=True, text=True, timeout=120)
             self.assertEqual(build.returncode, 0, build.stderr)

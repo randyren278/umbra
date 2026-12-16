@@ -191,8 +191,8 @@ final class Refresh: NSObject, WKNavigationDelegate {
     private let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 900), configuration: configuration())
     private let requests = Requests()
     private var done: (() -> Void)?
-    private var timer: Timer?
-    private let began = Date()
+    private var timer: Alarm?
+    private let began = clock.now
     private var loaded = false
     private var quiet = 0  // looks in a row with none of the page's requests under way
 
@@ -208,11 +208,11 @@ final class Refresh: NSObject, WKNavigationDelegate {
         controller.add(requests, contentWorld: .page, name: "umbraRequests")
         web.navigationDelegate = self
         web.load(URLRequest(url: url))
-        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.watch() }
+        timer = wallClock.every(0.25, on: .main) { [weak self] in self?.watch() }
     }
 
     private func watch() {
-        let waited = Date().timeIntervalSince(began)
+        let waited = clock.now.timeIntervalSince(began)
         quiet = loaded && requests.inflight == 0 ? quiet + 1 : 0
         // A page that never loads gives up at 30 seconds; one with requests under way gets to 90.
         if quiet >= 6 || waited > (loaded && requests.inflight > 0 ? 90 : 30) { finish() }
@@ -221,7 +221,7 @@ final class Refresh: NSObject, WKNavigationDelegate {
     private func finish() {
         guard let done else { return }
         self.done = nil
-        timer?.invalidate()
+        timer?.cancel()
         web.stopLoading()
         DispatchQueue.main.async { Refresh.running.remove(self) }
         persist(then: done)

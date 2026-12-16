@@ -9,7 +9,7 @@ import SQLite3
 let databaseFile = supportDir.appendingPathComponent(profileFile("records", "sqlite"))
 
 private let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-private let clock: ISO8601DateFormatter = {
+private let iso8601: ISO8601DateFormatter = {
     let format = ISO8601DateFormatter()
     format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     return format
@@ -152,7 +152,7 @@ private func refreshView(_ db: Database, _ site: String, _ route: String, _ shap
 @discardableResult
 func storeRecords(site: String, route: String, params: [String: Any], rows: [[String: Any]], shape: RecordShape) throws -> [(kind: String, key: String, row: [String: Any])] {
     let db = try Database()
-    let now = clock.string(from: Date()), given = jsonText(normalized(params)), view = viewName(site, route)
+    let now = iso8601.string(from: Date()), given = jsonText(normalized(params)), view = viewName(site, route)
     try db.exec("begin immediate")
     do {
         // site a-b's route c and site a's route b_c would share the view a_b_c.
@@ -299,7 +299,7 @@ private func cell(_ value: Any) -> String {
 }
 
 private func age(_ time: Any?) -> String {
-    guard let text = time as? String, let date = clock.date(from: text) else { return "" }
+    guard let text = time as? String, let date = iso8601.date(from: text) else { return "" }
     let minutes = Int(-date.timeIntervalSinceNow / 60)
     return minutes < 1 ? "just now" : minutes < 120 ? "\(minutes) min ago" : minutes < 2880 ? "\(minutes / 60) h ago" : "\(minutes / 1440) days ago"
 }
@@ -437,7 +437,7 @@ func databaseCommands() -> [Command] {
             guard let from = since(args.string("since") ?? "1d") else { return reply(.failure(UmbraError(64, "--since takes an ISO time or a duration such as 30m, 1h, 2d"))) }
             let parts = (args.string("source") ?? "").split(separator: "/", maxSplits: 1).map(String.init)
             let limit = max(1, min(10000, Int(args.number("limit") ?? 200)))
-            var sql = "select time, site, route, params, key, kind, row from changes where time >= ?", binds: [Any] = [clock.string(from: from)]
+            var sql = "select time, site, route, params, key, kind, row from changes where time >= ?", binds: [Any] = [iso8601.string(from: from)]
             if parts.count > 0 { sql += " and site = ?"; binds.append(parts[0]) }
             if parts.count > 1 { sql += " and route = ?"; binds.append(parts[1]) }
             let found: [[Any]]
@@ -450,7 +450,7 @@ func databaseCommands() -> [Command] {
                 return "\(row[0])  \(row[5])  \(row[1])/\(row[2])  \(params)\(row[4])  \(row[6])"
             }
             reply(.success(["changes": changes, "count": changes.count,
-                            "text": lines.isEmpty ? "no changes since \(clock.string(from: from))" : lines.joined(separator: "\n")]))
+                            "text": lines.isEmpty ? "no changes since \(iso8601.string(from: from))" : lines.joined(separator: "\n")]))
         },
         Command(name: "tables", help: "The views `query` can read in Umbra's local database, one per synced route (SITE_ROUTE): columns, row count and last sync time.",
                 usesTab: false) { _, _, reply in

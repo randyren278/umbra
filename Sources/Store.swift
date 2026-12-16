@@ -165,7 +165,7 @@ func keepSessions(then done: @escaping () -> Void) {
     let converted = Converted.load()
     store.httpCookieStore.getAllCookies { cookies in
         var stamped: [String: Double] = [:]
-        let expiry = Date(timeIntervalSinceNow: 30 * 86400)
+        let expiry = clock.now.addingTimeInterval(30 * 86400)
         let lasting = cookies.compactMap { cookie -> HTTPCookie? in
             guard kept.contains(where: { ($0.keepSession == true || $0.keepSignedIn == true) && cookie.within($0.domain) }) else { return nil }
             let key = Converted.key(cookie)

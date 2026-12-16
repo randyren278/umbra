@@ -638,6 +638,36 @@ func keepSignedInTiming() {
     }
 }
 
+func testClockFires() {
+    let queue = DispatchQueue(label: "unit.clock")
+    for _ in 0..<200 {
+        let clock = TestClock(now: Double(1_800_000_000 + r.int(1_000_000)))
+        var fired: [Int] = []
+        var deadlines: [Int: Double] = [:], cancelled = Set<Int>(), alarms: [Int: Alarm] = [:]
+        for i in 0..<(1 + r.int(12)) {
+            let seconds = Double(r.int(100)) / 4
+            deadlines[i] = seconds
+            alarms[i] = clock.after(seconds, on: queue) { fired.append(i) }
+            if r.int(4) == 0 { alarms[i]!.cancel(); cancelled.insert(i) }
+        }
+        let period = Double(1 + r.int(20)) / 2
+        var ticks = 0
+        let every = clock.every(period, on: queue) { ticks += 1 }
+        var moved = 0.0
+        while moved < 30 { let step = Double(r.int(40)) / 4; clock.advance(step); moved += step; queue.sync {} }
+        every.cancel()
+        clock.advance(100)
+        queue.sync {}
+        let want = deadlines.keys.filter { !cancelled.contains($0) }.sorted { (deadlines[$0]!, $0) < (deadlines[$1]!, $1) }
+        check(fired == want, "a test clock fires every uncancelled alarm once, earliest first", "want \(want) fired \(fired) deadlines \(deadlines)")
+        check(ticks == Int(moved / period), "every fires once per period it was advanced through, and not after cancel",
+              "period \(period) moved \(moved) ticks \(ticks)")
+        let before = clock.now
+        clock.advance(to: before.timeIntervalSince1970 - 10)
+        check(clock.now == before, "a test clock never moves back", "\(before) then \(clock.now)")
+    }
+}
+
 let properties: [(String, () -> Void)] = [
     ("alias", aliasIdempotentAndInCharset), ("learned/resolve", learnedResolveRoundTrip), ("resolve", resolveStaysOnRoute),
     ("query parameters", queryParametersAreDistinct), ("recordKeys", recordKeysDistinct), ("inferShape", inferShapeProperties),
@@ -645,7 +675,7 @@ let properties: [(String, () -> Void)] = [
     ("login page names", loginPageNames), ("site fields", siteFieldsHelped), ("updates", updatesKeepEveryChange),
     ("login page decisions", loginPageDecisions),
     ("login links", loginLinksClean), ("doctor", doctorFindings), ("doctor redacts", doctorRedacts),
-    ("keep-signed-in timing", keepSignedInTiming),
+    ("keep-signed-in timing", keepSignedInTiming), ("test clock", testClockFires),
 ]
 
 loadRegistry()
