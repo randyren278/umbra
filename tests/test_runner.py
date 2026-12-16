@@ -42,6 +42,13 @@ class RunnerTests(unittest.TestCase):
         self.assertRegex(summary, r'test_good\.py\s+passed')
         self.assertNotEqual(r.returncode, 0, r.stdout[-2000:])
 
+    def test_every_test_prints_its_seconds(self):
+        # The flake table reads each test's time from CI's logs: unittest's --durations 0, in every suite.
+        (self.repo / 'tests' / 'test_slow.py').write_text(
+            'import time, unittest\nclass T(unittest.TestCase):\n    def test_slow(self): time.sleep(0.02)\nunittest.main()\n')
+        r = self.run_sh('--only', 'test_slow')
+        self.assertRegex(r.stdout, r'\d+\.\d+s\s+test_slow \(', r.stdout[-2000:])
+
     def test_passing_suites_pass_the_run(self):
         r = self.run_sh('--only', 'test_good')
         self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
