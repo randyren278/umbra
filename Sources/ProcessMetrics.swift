@@ -109,7 +109,9 @@ private final class ProcessSampler {
                 pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V2, $0) }
             }
             guard result == 0, usage.ri_proc_exit_abstime == 0 else { missing += 1; return nil }
-            return ["pid": pid, "kind": kinds[pid]!, "attribution": sources[pid]!,
+            // pid is a key of kinds (we iterate kinds.keys), and sources is written in lockstep with kinds, so both lookups are non-nil.
+            guard let kind = kinds[pid], let attribution = sources[pid] else { return nil }
+            return ["pid": pid, "kind": kind, "attribution": attribution,
                     "tabs": labels[pid] ?? [], "sharedByTabs": (labels[pid]?.count ?? 0) > 1,
                     "physicalFootprintBytes": usage.ri_phys_footprint, "residentBytes": usage.ri_resident_size,
                     "cpuSeconds": cpuSecondsPerTick.map { (Double(usage.ri_user_time) + Double(usage.ri_system_time)) * $0 } as Any? ?? NSNull()]
