@@ -1,8 +1,12 @@
 """scripts/trust.py: per class, which merges were first-try clean, the fail rate, and the streak."""
 import importlib.util
+import io
 import random
+import subprocess
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 import offline
 
@@ -22,6 +26,45 @@ def pr(number, cls, merged=None, sent_back=None, commits=((AGENT, 20),)):
     shas = [f'{number}c{i}' for i in range(len(commits))]
     return {'number': number, 'cls': cls, 'merged_at': at(merged), 'sent_back_at': at(sent_back), 'shas': {f'{number}m', *shas},
             'commits': [{'sha': sha, 'message': message, 'at': at(day)} for sha, (message, day) in zip(shas, commits)]}
+
+
+def raw_pr(number, labels, merged=None, ref='fix1', merge_sha=None):
+    return {'number': number, 'labels': [{'name': name} for name in labels], 'merged_at': merged,
+            'head': {'ref': ref}, 'merge_commit_sha': merge_sha or f'{number}m'}
+
+
+def raw_commit(sha, at, message):
+    return {'sha': sha, 'commit': {'committer': {'date': at}, 'message': message}}
+
+
+def label_event(created_at, label='sent-back'):
+    return {'event': 'labeled', 'label': {'name': label}, 'created_at': created_at}
+
+
+def workflow_run(sha, conclusion, created_at):
+    return {'head_sha': sha, 'conclusion': conclusion, 'created_at': created_at}
+
+
+def api_stub(pages, seen=None):
+    def api(path):
+        if seen is not None:
+            seen.append(path)
+        if path not in pages:
+            raise AssertionError(f'test did not stub {path}')
+        return pages[path]
+    return api
+
+
+def git_stub(log='', show_rc=0, show_out=''):
+    def run(args, **kwargs):
+        if args[1] == 'fetch':
+            return subprocess.CompletedProcess(args, 0, '', '')
+        if args[1] == 'log':
+            return subprocess.CompletedProcess(args, 0, log, '')
+        if args[1] == 'show':
+            return subprocess.CompletedProcess(args, show_rc, show_out, '')
+        raise AssertionError(f'test ran an unexpected command: {args}')
+    return run
 
 
 class TrustTests(unittest.TestCase):
@@ -106,6 +149,114 @@ class TrustTests(unittest.TestCase):
             self.assertEqual(table['tests']['streak'], want, seed)
             merged = [p for p in prs if p['merged_at']]
             self.assertEqual(table['tests']['clean'], sum(1 for p in merged if not verdicts[p['number']][0]), seed)
+
+
+    def patch_attr(self, target, name, value):
+        patcher = mock.patch.object(target, name, value)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_merged_pull_request_with_one_class_is_returned_with_its_shas_and_commits(self):
+        repo = trust.REPO
+        pages = {f'repos/{repo}/pulls?state=all&per_page=100': [[raw_pr(1, ['agent', 'class:tests'], merged='2026-12-20T12:00:00Z')]],
+                 f'repos/{repo}/issues/1/events?per_page=100': [[]],
+                 f'repos/{repo}/pulls/1/commits?per_page=100': [[raw_commit('1c0', '2026-12-20T10:00:00Z', 'fix\n\nAgent: claude')]],
+                 f'repos/{repo}/actions/workflows/ci.yml/runs?event=pull_request&branch=fix1&per_page=100': [{'workflow_runs': [workflow_run('1c0', 'success', '2026-12-20T11:00:00Z')]}]}
+        self.patch_attr(trust, 'api', api_stub(pages))
+        prs, bad = trust.classed_prs()
+        self.assertEqual(bad, [])
+        self.assertEqual(prs, [{'number': 1, 'cls': 'tests', 'merged_at': '2026-12-20T12:00:00Z', 'sent_back_at': None,
+                                'shas': {'1m', '1c0'}, 'first_run_green': True,
+                                'commits': [{'sha': '1c0', 'at': '2026-12-20T10:00:00Z', 'message': 'fix\n\nAgent: claude'}]}])
+
+
+    def test_pull_requests_without_exactly_one_known_class_lands_in_bad(self):
+        repo = trust.REPO
+        pulls = [raw_pr(10, ['agent']),
+                 raw_pr(11, ['agent', 'class:tests', 'class:lint']),
+                 raw_pr(12, ['agent', 'class:docs']),
+                 raw_pr(13, ['class:docs'])]
+        self.patch_attr(trust, 'api', api_stub({f'repos/{repo}/pulls?state=all&per_page=100': [pulls]}))
+        prs, bad = trust.classed_prs()
+        self.assertEqual(prs, [])
+        self.assertEqual(bad, [10, 11, 12, 13])
+
+
+    def test_a_pull_request_with_neither_label_is_ignored(self):
+        repo = trust.REPO
+        self.patch_attr(trust, 'api', api_stub({f'repos/{repo}/pulls?state=all&per_page=100': [[raw_pr(14, ['bug'])]]}))
+        prs, bad = trust.classed_prs()
+        self.assertEqual((prs, bad), ([], []))
+
+    def test_a_pull_request_never_merged_and_never_sent_back_is_skipped(self):
+        repo = trust.REPO
+        pages = {f'repos/{repo}/pulls?state=all&per_page=100': [[raw_pr(15, ['agent', 'class:tests'])]],
+                 f'repos/{repo}/issues/15/events?per_page=100': [[]]}
+        self.patch_attr(trust, 'api', api_stub(pages))
+        prs, bad = trust.classed_prs()
+        self.assertEqual((prs, bad), ([], []))
+
+
+    def test_a_pull_request_labeled_sent_back_twice_gets_the_earlier_time(self):
+        repo = trust.REPO
+        events = [label_event('2026-12-20T12:00:00Z', 'class:tests'),  # an earlier label that is not sent-back
+                  label_event('2026-12-22T12:00:00Z'), label_event('2026-12-21T12:00:00Z')]
+        pages = {f'repos/{repo}/pulls?state=all&per_page=100': [[raw_pr(16, ['agent', 'class:tests'])]],
+                 f'repos/{repo}/issues/16/events?per_page=100': [events],
+                 f'repos/{repo}/pulls/16/commits?per_page=100': [[]],
+                 f'repos/{repo}/actions/workflows/ci.yml/runs?event=pull_request&branch=fix1&per_page=100': [{'workflow_runs': []}]}
+        self.patch_attr(trust, 'api', api_stub(pages))
+        prs, bad = trust.classed_prs()
+        self.assertEqual(bad, [])
+        self.assertEqual([(p['number'], p['sent_back_at'], p['merged_at']) for p in prs], [(16, '2026-12-21T12:00:00Z', None)])
+
+    def test_the_runs_path_quotes_the_branch_name(self):
+        repo = trust.REPO
+        seen = []
+        pages = {f'repos/{repo}/pulls?state=all&per_page=100': [[raw_pr(17, ['agent', 'class:tests'], merged='2026-12-20T12:00:00Z', ref='agent/fix #2')]],
+                 f'repos/{repo}/issues/17/events?per_page=100': [[]],
+                 f'repos/{repo}/pulls/17/commits?per_page=100': [[]],
+                 f'repos/{repo}/actions/workflows/ci.yml/runs?event=pull_request&branch=agent/fix%20%232&per_page=100': [{'workflow_runs': []}]}
+        self.patch_attr(trust, 'api', api_stub(pages, seen))
+        trust.classed_prs()
+        runs = [path for path in seen if 'ci.yml/runs' in path]
+        self.assertEqual(runs, [f'repos/{repo}/actions/workflows/ci.yml/runs?event=pull_request&branch=agent/fix%20%232&per_page=100'])
+
+    def test_main_reverts_reports_each_reverts_time_and_every_sha_it_names(self):
+        sha_a, sha_b, sha_c = 'a' * 40, 'b' * 40, 'c' * 40
+        log = (f'1797292800\x00Revert tests\n\nThis reverts commit {sha_a}\n\nThis reverts commit {sha_b}\x1e'
+               f'1797379200\x00Revert lint\n\nThis reverts commit {sha_c}\x1e'
+               f'1797379200\x00Revert ci\n\nThis reverts commit deadbee\x1e')  # an abbreviated sha names nothing
+        self.patch_attr(trust.subprocess, 'run', git_stub(log=log))
+        self.assertEqual(trust.main_reverts(), [('2026-12-15T00:00:00Z', sha_a), ('2026-12-15T00:00:00Z', sha_b),
+                                                ('2026-12-16T00:00:00Z', sha_c)])
+
+    def test_turned_on_keeps_only_known_classes_with_a_time_from_mains_record(self):
+        self.patch_attr(trust.subprocess, 'run',
+                        git_stub(show_out='{"tests": "2026-12-15T00:00:00Z", "lint": null, "unknown": "2026-12-15T00:00:00Z"}'))
+        self.assertEqual(trust.turned_on(), {'tests': '2026-12-15T00:00:00Z'})  # lint is null, unknown is not a class
+        self.patch_attr(trust.subprocess, 'run', git_stub(show_rc=128))  # no main record at all
+        self.assertEqual(trust.turned_on(), {})
+
+    def test_main_prints_a_line_per_pull_request_and_per_class_and_fails_on_bad_pull_requests(self):
+        clean, sent = pr(1, 'tests', merged=20), pr(2, 'lint', sent_back=21)
+        clean['first_run_green'], sent['first_run_green'] = True, None  # main reads it; the pr helper does not set it
+        state = {'bad': []}
+        self.patch_attr(trust, 'classed_prs', lambda: ([clean, sent], state['bad']))
+        self.patch_attr(trust, 'main_reverts', lambda: [])
+        self.patch_attr(trust, 'turned_on', lambda: {})
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(trust.main(), 0)
+        self.assertEqual(err.getvalue(), '')
+        self.assertIn('sent back, not merged', out.getvalue())  # the never-merged PR has no verdict of its own
+        table_lines = [line for line in out.getvalue().splitlines() if line.startswith('class:')]
+        self.assertEqual([line.split()[0] for line in table_lines], [f'class:{c}' for c in trust.CLASSES])
+        state['bad'] = [99]
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(trust.main(), 1)
+        self.assertIn('#99', err.getvalue())
 
 
 if __name__ == '__main__':
