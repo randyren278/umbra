@@ -104,7 +104,7 @@ private final class Execution {
         self.phase = phase
         guard let checkpoint else { return }
         let value: [String: Any] = ["version": 1, "digest": digest, "index": index, "phase": phase,
-                                   "steps": plan.count, "updated": Date().timeIntervalSince1970]
+                                   "steps": plan.count, "updated": clock.now.timeIntervalSince1970]
         do {
             try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]).write(to: checkpoint, options: [.atomic])
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: checkpoint.path)

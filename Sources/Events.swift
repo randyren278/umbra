@@ -7,7 +7,7 @@ private final class EventLog {
 
     func emit(_ kind: String, _ fields: [String: Any]) {
         sequence += 1
-        var entry: [String: Any] = ["sequence": sequence, "kind": kind, "time": Date().timeIntervalSince1970]
+        var entry: [String: Any] = ["sequence": sequence, "kind": kind, "time": clock.now.timeIntervalSince1970]
         for (key, value) in fields where ["url", "status", "method", "state", "type", "failed", "bytes"].contains(key) {
             entry[key] = (value as? String).map { String($0.prefix(2048)) } ?? value
         }

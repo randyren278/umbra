@@ -11,11 +11,11 @@ let chores: Set<String> = ["sign-in", "keep-signed-in", "status", "tasks", "info
 enum Activity {
     static let keep = 10_000, days: Double = 30
     /// When this daemon started: the Activity page draws a line between sessions.
-    static let session = Date().timeIntervalSince1970
+    static let session = clock.now.timeIntervalSince1970
     private static var lines: Int?  // in the file; the records themselves stay on disk
 
     private static func read() -> [[String: Any]] {
-        let since = Date().timeIntervalSince1970 - days * 86400
+        let since = clock.now.timeIntervalSince1970 - days * 86400
         return ((try? String(contentsOf: activityFile, encoding: .utf8)) ?? "").split(separator: "\n")
             .compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
             .filter { ($0["t"] as? Double ?? 0) > since }
@@ -33,7 +33,7 @@ enum Activity {
     /// After a command finished: its runtime record, reduced to what is safe to keep.
     static func note(_ record: [String: Any]) {
         guard let command = record["command"] as? String, !chores.contains(command) else { return }
-        var entry: [String: Any] = ["t": record["accepted"] as? Double ?? Date().timeIntervalSince1970, "command": command,
+        var entry: [String: Any] = ["t": record["accepted"] as? Double ?? clock.now.timeIntervalSince1970, "command": command,
                                     "ms": ((record["elapsedMs"] as? Double ?? 0) * 10).rounded() / 10, "session": session]
         for key in ["tab", "agent", "task"] {
             if let value = record[key] as? String, !value.isEmpty { entry[key] = String(value.prefix(200)) }
