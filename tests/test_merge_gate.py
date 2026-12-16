@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""scripts/merge_gate.py, scripts/outcomes.py and scripts/affected.py's selection: what the gate holds, when it
-pauses, which suites a change runs, the owner's daily report, and how the verifier's answer becomes a verdict."""
+"""The merge gate's scripts: what merge_gate.py holds, when it pauses and what follows a red main; which suites
+affected.py selects; and outcomes.py, verifier.py and real_use.py, what the owner and the gate read."""
 import importlib.util
 import json
 import sys
@@ -27,6 +27,7 @@ gate = load('merge_gate')
 affected = load('affected')
 outcomes = load('outcomes')
 verifier = load('verifier')
+real_use = load('real_use')
 BUGS = [{'id': 'I03', 'fix': 'a', 'tests': ['t'], 'note': ''}, {'id': 'I05', 'fix': 'b', 'tests': ['u'], 'note': ''}]
 
 
@@ -170,6 +171,17 @@ class VerifierTests(unittest.TestCase):
             self.run_session(1, '')
         with self.assertRaises(RuntimeError):
             self.run_session(0, json.dumps({'result': '{"reason": "no verdict"}'}))
+
+
+class RealUseTests(unittest.TestCase):
+    def test_a_day_counts_umbras_own_failures_apart_from_the_pages(self):
+        noon = 1797508800  # 2026-12-17 noon in Mountain time; the day is local, as the owner lives it
+        log = [json.dumps({'t': noon, 'command': 'read', 'ms': 100}), json.dumps({'t': noon, 'command': 'read', 'ms': 300, 'exit': 1}),
+               json.dumps({'t': noon, 'command': 'read', 'ms': 900, 'exit': 2, 'interrupted': True}),
+               json.dumps({'t': noon, 'command': 'fetch', 'ms': 50, 'exit': 4}), '{"t": 1797508800, "comm']
+        (day, s), = real_use.days(log).items()
+        self.assertEqual((s['n'], s['failed'], s['timeout'], s['interrupted']), (4, 1, 1, 1))
+        self.assertEqual((real_use.quantile(s['ms'], .5), real_use.quantile(s['ms'], .95)), (300, 900))
 
 
 class SelectTests(unittest.TestCase):
