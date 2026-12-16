@@ -1,11 +1,16 @@
 """scripts/ci_time.py: what counts as a run's time to green, and how the ceiling moves."""
 import importlib.util
+import io
+import json
+import os
 import random
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import offline
 
@@ -56,6 +61,138 @@ class TimeToGreenTests(unittest.TestCase):
                 window = [took] + window[:-1]
                 self.assertLessEqual(ci_time.ceiling(1056, window), min(1056, limit + ci_time.SLACK))
             self.assertLessEqual(ci_time.ceiling(1056, window), 1056)
+
+    def run_check(self, run_jobs, recent, cap, summary=None):
+        """ci_time.check() with jobs, api and recent_main stubbed and LIMITS a time-to-green.json in a tempfile directory
+        holding {"cap": cap}. Returns (code, stdout, stderr); the step summary is unset unless summary names one."""
+        with tempfile.TemporaryDirectory() as root:
+            limits = Path(root, 'time-to-green.json')
+            limits.write_text(json.dumps({'cap': cap}))
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(ci_time, 'LIMITS', limits), \
+                 mock.patch.object(ci_time, 'jobs', return_value=run_jobs), \
+                 mock.patch.object(ci_time, 'api'), \
+                 mock.patch.object(ci_time, 'recent_main', return_value=recent), \
+                 mock.patch.object(sys, 'stdout', out), \
+                 mock.patch.object(sys, 'stderr', err), \
+                 mock.patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': summary or ''}):
+                code = ci_time.check('49579750223')
+            return code, out.getvalue(), err.getvalue()
+
+    def test_check_fails_when_the_run_has_no_passing_test_jobs(self):
+        code, out, err = self.run_check([job('test (0/2)', '2026-12-14T10:12:00Z', 'failure')], [], 1243)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, '')
+        self.assertEqual(err, 'ci_time: this run has no passing test jobs to time\n')
+
+    def test_check_passes_under_the_ceiling_and_reports(self):
+        run_jobs = [job('check', '2026-12-14T10:01:00Z'), job('test (0/2)', '2026-12-14T10:12:00Z', start='2026-12-14T10:01:10Z')]
+        code, out, err = self.run_check(run_jobs, [700, 900], 2000)
+        self.assertEqual(code, 0)
+        self.assertEqual(err, '')
+        self.assertEqual(out, 'time to green 11.8 min; ceiling 18.2 min (slowest of the last 2 green main runs 15.0 + 3.2, cap 33.3)\n')
+
+    def test_check_fails_over_the_ceiling(self):
+        run_jobs = [job('check', '2026-12-14T10:01:00Z'), job('test (0/2)', '2026-12-14T10:12:00Z', start='2026-12-14T10:01:10Z')]
+        code, out, err = self.run_check(run_jobs, [300, 310], 2000)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, 'time to green 11.8 min; ceiling 8.4 min (slowest of the last 2 green main runs 5.2 + 3.2, cap 33.3)\n')
+        self.assertEqual(err, 'ci_time: 11.8 min is over the ceiling of 8.4: find what got slower\n')
+
+    def test_check_appends_its_report_to_the_step_summary(self):
+        run_jobs = [job('check', '2026-12-14T10:01:00Z'), job('test (0/2)', '2026-12-14T10:12:00Z', start='2026-12-14T10:01:10Z')]
+        with tempfile.TemporaryDirectory() as root:
+            summary = Path(root, 'summary.md')
+            summary.write_text('before\n')
+            code, out, err = self.run_check(run_jobs, [700, 900], 2000, summary=str(summary))
+            self.assertEqual(code, 0)
+            self.assertEqual(summary.read_text(), 'before\n' + out)
+
+    def recent_main_with(self, pages, bad=()):
+        """recent_main() with api and jobs stubbed: pages[i] lists the run ids on page i+1, and a run in bad
+        has failing test jobs, so its to_green is None. Returns (found, the api paths read)."""
+        paths = []
+
+        def api(path):
+            paths.append(path)
+            return {'workflow_runs': [{'id': r} for r in pages[int(re.search(r'[&?]page=(\d+)', path).group(1)) - 1]]}
+
+        def jobs(run_id):
+            return [job('test (0/1)', '2026-12-14T10:10:00Z', 'failure' if run_id in bad else 'success')]
+
+        with mock.patch.object(ci_time, 'api', side_effect=api), mock.patch.object(ci_time, 'jobs', side_effect=jobs):
+            return ci_time.recent_main(), paths
+
+    def test_recent_main_stops_at_the_window_even_when_the_page_holds_more_green_runs(self):
+        found, paths = self.recent_main_with([list(range(1, 51))])  # 50 green runs, the window needs 20
+        self.assertEqual(found, [600] * ci_time.WINDOW)
+        self.assertEqual(len(paths), 1)
+
+    def test_recent_main_skips_runs_with_no_time(self):
+        found, paths = self.recent_main_with([[1, 2, 3, 4, 5]], bad={2, 4})
+        self.assertEqual(found, [600, 600, 600])
+        self.assertEqual(len(paths), 1)
+
+    def test_recent_main_stops_when_a_page_holds_fewer_than_fifty_runs(self):
+        found, paths = self.recent_main_with([list(range(1, 11))])  # the window stays unfilled, but there is no page 2
+        self.assertEqual(found, [600] * 10)
+        self.assertEqual(len(paths), 1)
+
+    def test_recent_main_reads_at_most_five_pages(self):
+        pages = [list(range(p * 50 + 1, p * 50 + 51)) for p in range(5)]
+        greens = {p * 50 + i for p in range(5) for i in (1, 2, 3)}  # three green runs on every full page
+        found, paths = self.recent_main_with(pages, bad=set(range(1, 251)) - greens)
+        self.assertEqual(found, [600] * 15)
+        self.assertEqual([int(re.search(r'[&?]page=(\d+)', p).group(1)) for p in paths], [1, 2, 3, 4, 5])
+
+    def cap_with(self, cap, main_cap):
+        """ci_time.cap() with ROOT and LIMITS inside a tempfile directory and subprocess.run stubbed: main_cap
+        is what `git show origin/main:…` answers, None when it fails. Returns (code, stderr, argv, root)."""
+        with tempfile.TemporaryDirectory() as root:
+            limits = Path(root, '.github', 'time-to-green.json')
+            limits.parent.mkdir(parents=True)
+            limits.write_text(json.dumps({'cap': cap}))
+            argv = []
+
+            def run(args, **kwargs):
+                argv.append(args)
+                if main_cap is None:
+                    return subprocess.CompletedProcess(args, 1, stdout='', stderr='fatal: bad object')
+                return subprocess.CompletedProcess(args, 0, stdout=json.dumps({'cap': main_cap}), stderr='')
+
+            err = io.StringIO()
+            with mock.patch.object(ci_time, 'ROOT', Path(root)), \
+                 mock.patch.object(ci_time, 'LIMITS', limits), \
+                 mock.patch.object(ci_time.subprocess, 'run', side_effect=run), \
+                 mock.patch.object(sys, 'stderr', err):
+                code = ci_time.cap()
+            return code, err.getvalue(), argv[0], root
+
+    def test_cap_fails_when_the_cap_rose(self):
+        code, err, argv, root = self.cap_with(1300, 1243)
+        self.assertEqual(code, 1)
+        self.assertEqual(err, '.github/time-to-green.json: the cap rose from 1243 to 1300 s; it only drops\n')
+        self.assertEqual(argv, ['git', '-C', root, 'show', 'origin/main:.github/time-to-green.json'])
+
+    def test_cap_passes_when_the_cap_stayed_or_dropped(self):
+        for was in (1243, 1500):  # main's cap equal to ours, or above it (ours dropped)
+            code, err, argv, root = self.cap_with(1243, was)
+            self.assertEqual(code, 0)
+            self.assertEqual(err, '')
+
+    def test_cap_passes_when_there_is_no_main_to_compare_with(self):
+        code, err, argv, root = self.cap_with(1243, None)
+        self.assertEqual(code, 0)
+        self.assertEqual(err, '')
+        self.assertEqual(argv, ['git', '-C', root, 'show', 'origin/main:.github/time-to-green.json'])
+
+    def test_the_command_line_prints_usage_and_exits_64(self):
+        script = Path(__file__).resolve().parent.parent / 'scripts/ci_time.py'
+        for args in ([], ['check']):
+            done = subprocess.run(['python3', str(script), *args], capture_output=True, text=True)
+            self.assertEqual(done.returncode, 64, args)
+            self.assertEqual(done.stdout, '')
+            self.assertEqual(done.stderr, ci_time.__doc__ + '\n')
 
 
 class TimeJobFetchTests(unittest.TestCase):
