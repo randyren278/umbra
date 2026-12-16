@@ -78,6 +78,11 @@ BIO = """<!doctype html><title>Bio</title><h2>About you</h2>
 <form method=post action=/bio/save><label style="display:contents">Bio <textarea name=bio>My private medical history note</textarea></label>
 <label>Card <select name=card><option value=tok_4242>Visa ending 4242</option></select></label><button>Save</button></form>"""
 
+# Typing adds an element named querySelectorAll, which shadows document.querySelectorAll for every script:
+# the read-back after filling throws.
+CLOBBER = """<!doctype html><title>Nick</title><h2>Nickname</h2>
+<form method=post action=/nick/save><label>Nick <input name=nick oninput="document.body.insertAdjacentHTML('beforeend', '<img name=querySelectorAll>')"></label><button>Save</button></form>"""
+
 PROPERTY = re.compile(r'^[a-zA-Z0-9_.-]{1,64}$')
 VALUES = {'name': 'Jordan Lee', 'plan': 'Pro', 'notify': True, 'contact': 'phone', 'bio': 'Hi there'}
 
@@ -109,7 +114,7 @@ class FormsTests(base.UmbraCase):
         cls.rename, cls.buttons = RENAME.format(''), '<button name=op value=save>Save draft</button>'
         srv.route('/repo')(lambda h: h.reply(200, REPO.replace('RENAME', cls.rename)))
         srv.route('/post')(lambda h: h.reply(200, DRAFT.replace('BUTTONS', cls.buttons)))
-        for path, page in (('/cart', CART), ('/item', ITEM), ('/prefs', PREFS), ('/bio', BIO)):
+        for path, page in (('/cart', CART), ('/item', ITEM), ('/prefs', PREFS), ('/bio', BIO), ('/nick', CLOBBER)):
             srv.page(path, page)
         for path in ('/repo/rename', '/repo/delete', '/cart/qty', '/item/save', '/item/delete', '/post/save', '/prefs/save', '/bio/save'):
             srv.page(path, '<title>Done</title>')
@@ -348,6 +353,13 @@ class FormsTests(base.UmbraCase):
         self.assertTrue(done['submitted'])
         [post] = self.posts('/prefs/save')
         self.assertEqual(form(post.body), {'sort': ['b'], 'note': ['n']}, 'only the learned button sent it, once, whole')
+
+    def test_a_preview_whose_read_back_fails_is_an_error_not_an_empty_form(self):
+        self.visit('/nick')
+        r = self.umbra('act', 'shop', 'nickname', '--values', '{"nick": "Sam"}')
+        self.assertExit(r, 2)
+        self.assertIn('could not read the form back', r.err)
+        self.assertEqual(self.posts('/nick/save'), [])
 
     def test_forms_file_keeps_no_page_data(self):
         self.assertExit(self.umbra('open', self.srv.url('/bio?email=alex%40example.com&q=diagnosis'), '--tab', 'work'), 0)

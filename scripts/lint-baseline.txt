@@ -8,7 +8,6 @@ CoreCommands.swift	swallowed-result	let pair = (try? result.get()) as? [String]
 CoreCommands.swift	swallowed-result	let parts = (try? result.get()) as? [Any]
 Execution.swift	swallowed-result	engine.runtime.run(command: "observe", args: values) { done(try? $0.get()) }
 Explore.swift	swallowed-result	let info = (try? landing.get()) ?? [:]
-Forms.swift	swallowed-result	let state = object((try? read.get()) ?? "")
 Interact.swift	swallowed-result	if (try? result.get())?["prevented"] as? Bool != true { tab.edit(command) }
 Interact.swift	swallowed-result	if let to { return tab.umbra("scrollState", ["to": to]) { result in report((try? result.get()) ?? [:], "scrolled") } }
 Interact.swift	swallowed-result	let accepted = (try? result.get())?["accepted"] as? Bool == true
