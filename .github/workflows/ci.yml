@@ -42,6 +42,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      # Why a push skipped or didn't, for the C2 backtest: this tree, its parents (main moved if the first
+      # parent isn't the base the pull request's run tested) and whether a passed run had it.
+      - if: github.event_name == 'push'
+        run: |
+          {
+            echo "tree \`$(git rev-parse 'HEAD^{tree}')\`, parents $(git rev-list --parents -n1 HEAD | cut -d' ' -f2- | tr ' ' ',')"
+            echo "tests skipped: ${{ steps.tested.outputs.green == 'true' }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/setup-python@v7
         if: steps.tested.outputs.green != 'true'
         with:
