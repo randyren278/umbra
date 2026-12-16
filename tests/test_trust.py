@@ -297,5 +297,97 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(trust.verdict(pr, set()), ([], False))
 
 
+class TrustHelperTests(unittest.TestCase):
+    """The helpers' own edges: auto_merge()'s on-time comparison, turned_on()'s record, first_run_green()'s
+    unfinished runs, and main_reverts()'s split of the git log."""
+
+    AT = '2026-12-15T12:00:00Z'  # the exact second auto-merge was turned on
+    SHA_1, SHA_2, SHA_3 = 'aa' * 20, 'bb' * 20, 'cc' * 20
+    EPOCH, NEXT_EPOCH = 1797336000, 1797422400  # %ct of 2026-12-15T12:00:00Z and of the next day
+
+    def git(self, argv, log='', show_rc=0, show_out=''):
+        """Replace trust.subprocess.run with a fake that appends each argv to argv; returns the real run, to restore."""
+        real = trust.subprocess.run
+
+        def run(args, **kwargs):
+            argv.append(list(args))
+            if args[1] == 'fetch':
+                return subprocess.CompletedProcess(args, 0, '', '')
+            if args[1] == 'show':
+                return subprocess.CompletedProcess(args, show_rc, show_out, '')
+            if args[1] == 'log':
+                return subprocess.CompletedProcess(args, 0, log, '')
+            raise AssertionError(f'test ran an unexpected command: {args}')
+
+        trust.subprocess.run = run
+        return real
+
+    def test_a_failure_at_the_on_time_exactly_turns_auto_merge_off_and_names_it(self):
+        row = {'failures': [(self.AT, 'ci is red')]}
+        self.assertEqual(trust.auto_merge('lint', row, {'lint': self.AT}),
+                         ('off', f'class:lint auto-merge is off since ci is red (Randy turns it back on in {trust.ON})'))
+
+    def test_a_failure_one_second_before_the_on_time_does_not_turn_auto_merge_off(self):
+        row = {'failures': [('2026-12-15T11:59:59Z', 'ci is red')]}
+        self.assertEqual(trust.auto_merge('lint', row, {'lint': self.AT}), ('on', None))
+
+    def test_a_class_missing_from_on_is_off_because_randy_has_not_turned_it_on(self):
+        row = {'failures': [(self.AT, 'ci is red')]}
+        self.assertEqual(trust.auto_merge('lint', row, {'tests': self.AT}),
+                         ('off', f'class:lint is off: Randy has not turned it on in {trust.ON}'))
+
+    def test_turned_on_drops_unknown_classes_and_empty_times(self):
+        shown = '{"lint": "2026-12-15T23:40:00Z", "bogus": "2026-12-15T23:40:00Z", "tests": ""}'
+        real = self.git([], show_out=shown)
+        try:
+            self.assertEqual(trust.turned_on(), {'lint': '2026-12-15T23:40:00Z'})
+        finally:
+            trust.subprocess.run = real
+
+    def test_turned_on_is_empty_when_main_has_no_record(self):
+        real = self.git([], show_rc=1)
+        try:
+            self.assertEqual(trust.turned_on(), {})
+        finally:
+            trust.subprocess.run = real
+
+    def test_turned_on_fetches_main_before_showing_the_record(self):
+        argv = []
+        real = self.git(argv, show_out='{"lint": "2026-12-15T23:40:00Z"}')
+        try:
+            self.assertEqual(trust.turned_on(), {'lint': '2026-12-15T23:40:00Z'})
+        finally:
+            trust.subprocess.run = real
+        self.assertEqual(argv, [['git', 'fetch', '-q', 'origin', 'main'], ['git', 'show', f'origin/main:{trust.ON}']])
+
+    def test_first_run_green_ignores_runs_that_never_concluded(self):
+        runs = [workflow_run('1c0', None, '2026-12-15T10:00:00Z'), workflow_run('1c0', 'cancelled', '2026-12-15T11:00:00Z'),
+                workflow_run('1c0', 'success', '2026-12-15T12:00:00Z')]
+        self.assertIs(trust.first_run_green(runs, {'1c0'}), True)
+
+    def test_first_run_green_is_the_earliest_finished_run_on_one_of_the_shas(self):
+        green, red = workflow_run('1c0', 'success', '2026-12-15T12:00:00Z'), workflow_run('1c1', 'failure', '2026-12-15T11:00:00Z')
+        self.assertIs(trust.first_run_green([green, red], {'1c0', '1c1'}), False)
+        self.assertIs(trust.first_run_green([green, workflow_run('1c1', 'failure', '2026-12-15T13:00:00Z')], {'1c0', '1c1'}), True)
+
+    def test_first_run_green_ignores_a_run_on_another_commit(self):
+        runs = [workflow_run('9c9', 'failure', '2026-12-15T10:00:00Z'), workflow_run('1c0', 'success', '2026-12-15T12:00:00Z')]
+        self.assertIs(trust.first_run_green(runs, {'1c0'}), True)
+
+    def test_first_run_green_is_none_when_no_run_finished(self):
+        runs = [workflow_run('1c0', None, '2026-12-15T10:00:00Z'), workflow_run('1c0', 'cancelled', '2026-12-15T11:00:00Z')]
+        self.assertIsNone(trust.first_run_green(runs, {'1c0'}))
+
+    def test_main_reverts_pairs_every_reverted_sha_with_the_time_of_its_revert(self):
+        log = (f'{self.EPOCH}\x00Revert "lint"\n\nThis reverts commit {self.SHA_1}\nThis reverts commit {self.SHA_2}\n\x1e'
+               f'{self.NEXT_EPOCH}\x00Revert "tests"\n\nThis reverts commit {self.SHA_3}\n\x1e')
+        real = self.git([], log=log)
+        try:
+            reverts = trust.main_reverts()
+        finally:
+            trust.subprocess.run = real
+        self.assertEqual(reverts, [(self.AT, self.SHA_1), (self.AT, self.SHA_2), ('2026-12-16T12:00:00Z', self.SHA_3)])
+
+
 if __name__ == '__main__':
     unittest.main()
