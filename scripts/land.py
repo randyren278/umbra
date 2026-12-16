@@ -129,7 +129,7 @@ def land(number, minutes):
         return 1
     # The change this head makes, not GitHub's file list for the pull request, which lags a push; and only this head merges.
     change = contracts.gather(pr['baseRefName'], head)
-    change['comments'] += [c['body'] for c in pr['comments']]
+    change['comments'] += [c['body'] for c in pr['comments'] if contracts.owned(c)]
     change['constitution'] = verdict(number, pr['baseRefName'], head)
     prs, _ = trust.classed_prs()
     table, _ = trust.judge(prs, trust.main_reverts())

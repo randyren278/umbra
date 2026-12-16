@@ -161,5 +161,14 @@ class FailsWithoutFixTests(unittest.TestCase):
         self.assertEqual((self.repo / 'tests/test_a.py').read_text(), 'changed\n')
 
 
+class OwnerTests(unittest.TestCase):
+    def test_only_the_owners_comments_count_in_either_shape(self):
+        self.assertTrue(contracts.owned({'user': {'login': 'randyren278'}}))  # REST commit and issue comments
+        self.assertTrue(contracts.owned({'author': {'login': 'randyren278'}}))  # gh pr view --json comments
+        self.assertFalse(contracts.owned({'user': {'login': 'stranger'}}))
+        self.assertFalse(contracts.owned({'author': None}))  # a deleted account
+        self.assertFalse(contracts.owned({}))
+
+
 if __name__ == '__main__':
     unittest.main()
