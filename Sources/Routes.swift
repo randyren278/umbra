@@ -291,18 +291,18 @@ func routeCommands() -> [Command] {
             do { try writeRoutes(all) } catch { return reply(.failure(UmbraError(1, "could not save \(routesFile.path): \(error.localizedDescription)"))) }
             // One GET of each new route with the values the page just sent, so its records are known
             // now; a route with a long-token param, or one still out after 45 s, learns them on its first call.
-            var pending = added.filter { routes[$0].map { $0.records == nil && $0.examples.values.allSatisfy { !$0.isEmpty } } ?? false }[...]
+            var pending = added.filter { routes[$0]!.records == nil && routes[$0]!.examples.values.allSatisfy { !$0.isEmpty } }[...]
             let race = Race()
             func finish() {
                 guard race.win() else { return }
-                reply(.success(["site": site, "routes": added.compactMap { name in routes[name].map { entry(site, name, $0) } },
-                                "text": added.compactMap { name in routes[name].map { line(site, name, $0) } }.joined(separator: "\n")]))
+                reply(.success(["site": site, "routes": added.map { entry(site, $0, routes[$0]!) },
+                                "text": added.map { line(site, $0, routes[$0]!) }.joined(separator: "\n")]))
             }
             func sample() {
                 guard !race.won, let name = pending.popFirst() else { return finish() }
-                guard let route = routes[name], case .success(let url) = resolve(route, route.examples) else { return sample() }
-                get(site, name, route, url, args, engine) { result in
-                    if case .success(let got) = result, let found = got.rows { routes[name]?.records = found.shape }
+                guard case .success(let url) = resolve(routes[name]!, routes[name]!.examples) else { return sample() }
+                get(site, name, routes[name]!, url, args, engine) { result in
+                    if case .success(let got) = result, let found = got.rows { routes[name]!.records = found.shape }
                     sample()
                 }
             }
