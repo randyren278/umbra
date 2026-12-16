@@ -42,6 +42,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         length = int(self.headers.get('Content-Length') or 0)
         self.req = Request(self, self.rfile.read(length) if length else b'')
         owner = self.server.owner
+        time.sleep(owner.delays.get(self.req.path, 0))  # a test's slow arrival, e.g. a slow runner's window load
         owner.log.append(self.req)
         route = owner.routes.get(self.req.path)
         try:
@@ -91,6 +92,7 @@ class Server:
     def __init__(self):
         self.routes = {}
         self.log = []
+        self.delays = {}  # path -> seconds the request is held before it is logged and answered
         self.closing = threading.Event()
         self.httpd = Local(('127.0.0.1', 0), Handler)
         self.httpd.daemon_threads = True
