@@ -9,7 +9,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import offline
+
 ROOT = Path(__file__).resolve().parent.parent
+offline.engage()  # rung4.py asks gh about PRs and runs: no suite reaches GitHub (tests/offline.py)
 spec = importlib.util.spec_from_file_location('rung4', ROOT / 'scripts/rung4.py')
 rung4 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rung4)

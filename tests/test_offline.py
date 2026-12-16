@@ -35,7 +35,9 @@ class OfflineTests(unittest.TestCase):
         self.assertTrue({'land.py', 'trust.py', 'tested.py', 'ci_time.py'} <= calls_gh, calls_gh)
         for suite in TESTS.glob('*.py'):
             text = suite.read_text()
-            if loads := sorted(n for n in calls_gh if f'scripts/{n}' in text or f"'{n}'" in text):
+            # Loads: runs the script in this process (exec_module). A suite that only names it, as
+            # test_merge_guard's hook cases do, runs no gh.
+            if 'exec_module(' in text and (loads := sorted(n for n in calls_gh if f'scripts/{n}' in text or f"'{n}'" in text)):
                 engaged, load = text.find('offline.engage()'), text.find('exec_module(')
                 self.assertTrue(0 <= engaged < load, f'{suite.name} loads {", ".join(loads)} without offline.engage() first')
 

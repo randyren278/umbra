@@ -8,7 +8,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import offline
+
 ROOT = Path(__file__).resolve().parent.parent
+offline.engage()  # constitution.py asks gh about a PR: no suite reaches GitHub (tests/offline.py)
 spec = importlib.util.spec_from_file_location('constitution', ROOT / 'scripts/constitution.py')
 constitution = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(constitution)
