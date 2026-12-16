@@ -29,6 +29,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ in tests/
@@ -138,7 +139,13 @@ def scan(name, final=False):
     so only whole log lines are taken."""
     found = []
     for path in sorted(LOCKS.glob(f'*-{name}.*')):
-        if path.is_file() and path.suffix not in ('.log', '.lock', '.sock') and CANARY.encode() in path.read_bytes():
+        if not path.is_file() or path.suffix in ('.log', '.lock', '.sock'):
+            continue
+        try:
+            data = path.read_bytes()
+        except FileNotFoundError:  # an atomic write's temp file (*.sb-*), renamed over its real file since the glob
+            continue  # the real file holds these bytes, and this scan or the next reads it
+        if CANARY.encode() in data:
             found.append(f'{path.name}: a cookie value was written')
     for log in sorted(LOCKS.glob(f'*-{name}.log')):
         if not log.is_file():  # a test may put a directory there to make the daemon's spawn fail
@@ -1837,6 +1844,22 @@ class HarnessTests(UmbraCase):
         [line] = [line for line in r.stderr.splitlines() if 'came back' in line]
         self.assertRegex(line, r'^Inner.test_comes_back: .*/notifications-test-[0-9a-f]+-0\.log came back after cleanup$')
         self.assertFalse(Path(line.split(': ', 1)[1].removesuffix(' came back after cleanup')).exists(), 'removed again')
+
+    def test_a_file_renamed_away_between_the_listing_and_the_read_is_skipped(self):
+        name = 'test-gone'
+        temp, real = LOCKS / f'activity-{name}.jsonl.sb-1', LOCKS / f'activity-{name}.jsonl'
+        self.addCleanup(lambda: [p.unlink(missing_ok=True) for p in (temp, real)])
+        temp.write_text('an ordinary line\n')
+        read = Path.read_bytes
+
+        def renamed_first(path):  # the daemon's atomic write lands between is_file() and the read
+            if path == temp:
+                temp.rename(real)
+            return read(path)
+        with unittest.mock.patch.object(Path, 'read_bytes', renamed_first):
+            self.assertEqual(scan(name), [])
+        real.write_text(CANARY)
+        self.assertEqual(scan(name), [f'{real.name}: a cookie value was written'], 'the real file is still scanned')
 
     def test_a_printed_cookie_value_fails_the_command(self):
         srv = Server()
