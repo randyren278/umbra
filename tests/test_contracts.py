@@ -1,9 +1,12 @@
 """scripts/contracts.py and scripts/fails_without_fix.py: what each class's pull request must show to land
 without Randy."""
+import contextlib
 import importlib.util
+import io
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -274,6 +277,126 @@ class OwnerTests(unittest.TestCase):
         self.assertFalse(contracts.owned({'user': {'login': 'stranger'}}))
         self.assertFalse(contracts.owned({'author': None}))  # a deleted account
         self.assertFalse(contracts.owned({}))
+
+
+class FailsWithoutFixMainTests(unittest.TestCase):
+    """fails_without_fix.py's main(): its exit codes, with git, make and the suites stubbed."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location('fwf_main', SCRIPTS / 'fails_without_fix.py')
+        self.fwf = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.fwf)
+        self.git_calls = []
+        self.changed_tests_calls = []
+        self.undo_calls = []
+        self.git_status = ''  # what git status prints: '' when clean, a line when dirty
+        self.changed = []
+        self.run_answers = []
+        self.build_returncode = 0
+        self.build_stderr = ''
+
+        def fake_git(*args):
+            self.git_calls.append(args)
+            if args[0] == 'status':
+                return self.git_status
+            if args[0] == 'reset':
+                return ''
+            raise AssertionError(f'unexpected git call: {args}')
+
+        def fake_changed_tests(base):
+            self.changed_tests_calls.append(base)
+            return list(self.changed)
+
+        def fake_run(suite, test):
+            if not self.run_answers:
+                raise AssertionError(f'unexpected run: {suite} {test}')
+            return self.run_answers.pop(0)
+
+        def fake_undo_fix(base):
+            self.undo_calls.append(base)
+
+        def fake_subprocess_run(args, **kwargs):
+            if args[0] != 'make':
+                raise AssertionError(f'unexpected subprocess call: {args}')
+            return subprocess.CompletedProcess(args, self.build_returncode, '', self.build_stderr)
+
+        for name, fake in [('git', fake_git), ('changed_tests', fake_changed_tests), ('run', fake_run), ('undo_fix', fake_undo_fix)]:
+            patcher = mock.patch.object(self.fwf, name, fake)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = mock.patch.object(self.fwf.subprocess, 'run', fake_subprocess_run)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def main_exit(self, argv):
+        """fwf.main() under argv with stdout captured; returns (exit code, output)."""
+        out = io.StringIO()
+        with mock.patch.object(sys, 'argv', argv), contextlib.redirect_stdout(out):
+            code = self.fwf.main()
+        return code, out.getvalue()
+
+    def test_a_dirty_tree_gives_3_before_any_test_is_looked_for(self):
+        self.git_status = ' M Sources/a.swift\n'
+        code, out = self.main_exit(['fails_without_fix.py', 'main'])
+        self.assertEqual(code, 3)
+        self.assertIn('the tree has uncommitted changes', out)
+        self.assertEqual(self.changed_tests_calls, [])
+
+    def test_no_changed_test_gives_2(self):
+        code, out = self.main_exit(['fails_without_fix.py', 'main'])
+        self.assertEqual(code, 2)
+        self.assertIn('no new or changed test', out)
+
+    def test_with_the_fix_a_failing_test_gives_1_and_an_unclean_one_gives_3(self):
+        self.changed = [('test_a', 'test_one')]
+        self.run_answers = [('fail', ['FAIL: test_one'])]
+        code, out = self.main_exit(['fails_without_fix.py', 'main'])
+        self.assertEqual(code, 1)
+        self.assertIn('with the fix:    test_a test_one: fail', out)
+        self.run_answers = [('unclean', [])]
+        code, out = self.main_exit(['fails_without_fix.py', 'main'])
+        self.assertEqual(code, 3)
+        self.assertIn('with the fix:    test_a test_one: unclean', out)
+        self.assertEqual(self.undo_calls, [])
+
+    def test_with_the_fix_undone_the_build_and_the_tests_decide_the_exit(self):
+        self.changed = [('test_a', 'test_one')]
+        self.build_returncode = 1  # the reverted tree does not build
+        self.build_stderr = 'make: *** [build] Error 1\n'
+        self.run_answers = [('pass', [])]  # only the with-fix run happens
+        code, out = self.main_exit(['fails_without_fix.py', 'main'])
+        self.assertEqual(code, 3)
+        self.assertIn('the tree does not build', out)
+
+        self.build_returncode = 0
+        self.run_answers = [('pass', []), ('unclean', [])]
+        code, out = self.main_exit(['fails_without_fix.py', 'main'])
+        self.assertEqual(code, 3)
+        self.assertIn('without the fix: test_a test_one: unclean', out)
+
+        self.run_answers = [('pass', []), ('pass', [])]
+        code, out = self.main_exit(['fails_without_fix.py', 'main'])
+        self.assertEqual(code, 1)
+        self.assertIn('every changed test passes without the fix too', out)
+
+        self.run_answers = [('pass', []), ('fail', ['FAIL: test_one'])]
+        code, out = self.main_exit(['fails_without_fix.py', 'main'])
+        self.assertEqual(code, 0)
+        self.assertIn('the fix is what makes its test pass', out)
+        self.assertEqual(self.undo_calls, ['main'] * 4)
+
+    def test_the_tree_is_reset_after_the_revert_unless_keep_is_given(self):
+        self.changed = [('test_a', 'test_one')]
+        self.run_answers = [('pass', []), ('fail', ['FAIL: test_one'])]
+        code, _ = self.main_exit(['fails_without_fix.py', 'main'])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.git_calls, [('status', '--porcelain', '--untracked-files=no'),
+                                          ('reset', '-q', '--hard', 'HEAD')])
+        self.git_calls.clear()
+        self.run_answers = [('pass', []), ('fail', ['FAIL: test_one'])]
+        code, _ = self.main_exit(['fails_without_fix.py', 'main', '--keep'])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.git_calls, [('status', '--porcelain', '--untracked-files=no')])
 
 
 if __name__ == '__main__':
