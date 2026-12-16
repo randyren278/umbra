@@ -37,6 +37,14 @@ BASELINES = {'scripts/lint-baseline.txt': 'lines', 'scripts/comment-baseline.txt
 FEATURES = 'tests/features.json'
 AUDITED = '[coach audit] approved'
 AUDIT_AT = re.compile(r'\[coach audit\] approved at ([0-9a-f]{7,40})')
+OWNER = REPO.split('/')[0]
+
+
+def owned(comment):
+    """Whether the repo's owner wrote this comment (REST gives user, gh pr view gives author): the repo is public,
+    so anyone could post an audit line on a pull request. Every agent posts as the owner too, so this keeps
+    strangers out, not an agent: the coach's audit stays apart from the agents by convention and the merge guard."""
+    return ((comment.get('user') or comment.get('author') or {}).get('login')) == OWNER
 
 
 def collapse(text):
@@ -194,7 +202,7 @@ def gather(base, head):
     watched = [*BASELINES, FEATURES]
     return {'files': files, 'patches': patches, 'jobs': jobs(head), 'sha': head,
             'base': {p: content(p, base) for p in watched}, 'head': {p: content(p, head) for p in watched},
-            'comments': [c['body'] for page in api(f'repos/{REPO}/commits/{head}/comments?per_page=100') for c in page]}
+            'comments': [c['body'] for page in api(f'repos/{REPO}/commits/{head}/comments?per_page=100') for c in page if owned(c)]}
 
 
 def jobs(head):

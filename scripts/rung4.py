@@ -32,6 +32,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = 'randyren278/umbra'
+OWNER = REPO.split('/')[0]  # land.py's mark counts only from the owner's login: anyone may comment on a public repo
 CLASSES = ('tests', 'lint', 'bugfix', 'feature', 'ci')
 LANDED = 'landed by scripts/land.py at'
 
@@ -132,7 +133,7 @@ def gather(days):
         except constitution.Unreadable as e:
             loosens = [str(e)]
         merges.append({'number': n, 'constitution': bool(loosens),
-                       'landed': any(e['event'] == 'auto_merge_enabled' for e in events) or any(LANDED in c['body'] for c in comments),
+                       'landed': any(e['event'] == 'auto_merge_enabled' for e in events) or any(LANDED in c['body'] for c in comments if (c.get('user') or {}).get('login') == OWNER),
                        'changed': any(not trust.AGENT.search(c['commit']['message']) for c in commits if c['commit']['committer']['date'] >= trust.TRAILERS)})
     issues = [i for i in flat(api(f'repos/{REPO}/issues?state=all&since={since}&per_page=100'))]
     notes = flat(api(f'repos/{REPO}/issues/comments?since={since}&per_page=100'))
