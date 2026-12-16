@@ -597,5 +597,71 @@ decl="main.d@/repo/Sources/D.swift:2:2"
                                'A -> B\n'
                                'C -> A\n')  # C -> Gone is dropped
 
+class StripTests(unittest.TestCase):
+    """lint.py's strip(), closing() and line_of(), read directly: the blanking every Swift rule runs on."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location('lint', LINT)
+        lint = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lint)
+        self.strip, self.closing, self.line_of = lint.strip, lint.closing, lint.line_of
+
+    def check(self, src, expected, comments=None):
+        """strip(src) is exactly expected: same length, newlines at the same offsets. With comments,
+        the spans strip recorded slice src back to each comment's text."""
+        spans = [] if comments is not None else None
+        out = self.strip(src, spans)
+        self.assertEqual(out, expected)
+        self.assertEqual(len(out), len(src))
+        self.assertEqual([i for i, c in enumerate(out) if c == '\n'], [i for i, c in enumerate(src) if c == '\n'])
+        if comments is not None:
+            self.assertEqual([src[a:b] for a, b in spans], comments)
+
+    def test_string_contents_are_blanked_and_the_quotes_stay(self):
+        self.check('let a = "x // y"', 'let a = "' + ' ' * 6 + '"')  # `x // y` is six spaces, both quotes kept
+        self.check('let b = "a\\"b"', 'let b = "' + ' ' * 4 + '"')  # the escaped quote stays inside the one literal
+
+    def test_interpolation_keeps_its_code_and_blanks_the_text_around_it(self):
+        # `a` and `b` blank, `\(` and the closing `)` blank too; `f(x) + 1`, nested parens included, is kept
+        self.check('let v = "a\\(f(x) + 1)b"', 'let v = "' + ' ' * 3 + 'f(x) + 1' + ' ' * 2 + '"')
+
+    def test_raw_and_multiline_strings_are_one_literal(self):
+        # the quotes inside `#"..."#` are content: `a"b` is three blanks between the delimiters
+        self.check('let r = #"a"b"#', 'let r = #"' + ' ' * 3 + '"#')
+        self.check('let r = #"a\\(x)"#', 'let r = #"' + ' ' * 5 + '"#')  # in a raw string, \( is text, not interpolation
+        # a `"""` literal spanning three lines: blanked, but its two newlines stay
+        self.check('let t = """\nsecond\nthird"""', 'let t = """' + '\n' + ' ' * 6 + '\n' + ' ' * 5 + '"""')
+
+    def test_comments_are_blanked_and_their_spans_slice_back_to_them(self):
+        # both comments blank (the block one keeps its newline); the recorded spans slice src back to each comment's text
+        self.check('a // note\n/* a\nb */ b',
+                   'a ' + ' ' * 7 + '\n' + ' ' * 4 + '\n' + ' ' * 4 + ' b',
+                   comments=['// note', '/* a\nb */'])
+
+    def test_regex_literals_are_blanked_between_their_delimiters(self):
+        # `#/a+b/#`: the delimiters `#/` and `/#` stay, `a+b` between them is blanked
+        self.check('let r = #/a+b/#', 'let r = #/' + ' ' * 3 + '/#')
+        self.check('let r = #/a\\(b/#', 'let r = #/' + ' ' * 4 + '/#')  # a regex literal is raw: \( starts nothing
+
+    def test_an_unterminated_string_blanks_to_the_end_of_its_line(self):
+        # the literal never closes: it blanks to the newline, and the next line is code again
+        self.check('let a = "oops\nlet b = 1', 'let a = "' + ' ' * 4 + '\nlet b = 1')
+        self.check('let a = "oops', 'let a = "' + ' ' * 4)  # open at the very end of the source too
+
+    def test_closing_finds_the_matching_bracket_and_counts_nesting(self):
+        self.assertEqual(self.closing('func f() { g() }', 9, '{'), 15)
+        # the inner pair counts, so the outer `(` closes at 20, not at the first `)`
+        self.assertEqual(self.closing('let x = (a + (b * c))', 8, '('), 20)
+        # nothing closes it: len(code)
+        self.assertEqual(self.closing('let x = { a', 8, '{'), 11)
+
+    def test_line_of_counts_the_newlines_before_the_offset(self):
+        text = 'let a = 1\nlet b = 2\nlet c = 3'
+        self.assertEqual(self.line_of(text, 0), 1)  # the first line
+        self.assertEqual(self.line_of(text, 9), 1)  # the newline itself is still on line 1
+        self.assertEqual(self.line_of(text, 10), 2)
+        self.assertEqual(self.line_of(text, 20), 3)
+
+
 if __name__ == '__main__':
     unittest.main()
