@@ -90,8 +90,11 @@ jobs:
 
       # Daemons the tests start exit after 60 idle seconds instead of 15 minutes. Nobody works at
       # this Mac, so the sign-in and handoff windows show for real (UMBRA_TEST_GUI=1). A failing
-      # test leaves its evidence in UMBRA_EVIDENCE, uploaded below.
+      # test leaves its evidence in UMBRA_EVIDENCE, uploaded below. A hang stops at the step's limit, short
+      # of the job's 30 minutes, so it fails the step and its evidence still uploads (#52: a job cancelled at
+      # its own limit runs no failure() step).
       - run: make test
+        timeout-minutes: 26
         env:
           UMBRA_IDLE: 60
           UMBRA_TEST_GUI: 1
