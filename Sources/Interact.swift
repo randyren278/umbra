@@ -245,7 +245,8 @@ private let namedKeys: [String: (UInt16, String, NSEvent.ModifierFlags)] = {
     ]
     let fCodes: [UInt16] = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111]
     for (i, code) in fCodes.enumerated() {
-        keys["f\(i + 1)"] = (code, String(UnicodeScalar(0xF704 + i)!), .function)
+        guard let scalar = UnicodeScalar(0xF704 + i) else { invariant(false, "function key \(i + 1) has no private-use scalar"); continue }
+        keys["f\(i + 1)"] = (code, String(scalar), .function)
     }
     return keys
 }()
@@ -405,7 +406,11 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, deadline: Date, d
     }
     if let operation { engine.runtime.onFinish(operation, clearDeadline) }
     tab.umbra("observed") { result in
-        var seen = (try? result.get()) ?? ["navigating": true]  // the call fails when the page is unloading
+        var seen: [String: Any]
+        switch result {
+        case .success(let state): seen = state
+        case .failure: seen = ["navigating": true]  // the call fails when the page is unloading
+        }
         let race = Race()
         let started = Date()
         func finish(_ extra: [String: Any]) {
@@ -437,7 +442,8 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, deadline: Date, d
         func page(_ t: Tab, _ extra: [String: Any]) {
             guard operation == tab.operation else { return }
             t.umbra("where") { result in
-                let page = (try? result.get()) ?? [:]
+                var page: [String: Any] = [:]  // no answer while the page unloads: title and url fall back to the web view's
+                if case .success(let answer) = result { page = answer }
                 downloads(extra.merging(["title": page["title"] as? String ?? t.web.title ?? "", "url": page["url"] as? String ?? t.web.url?.absoluteString ?? "",
                                          "doc": page["doc"] ?? ""]) { $1 })
             }
@@ -578,7 +584,11 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
         tab.umbra("fillStart", ["ref": ref, "clear": clear]) { _ in
             // One key at a time, each once the page has the last: a cancel stops the rest, rather than
             // leaving a queue of them to arrive after it.
-            var rest = text.isEmpty ? [parseKey("Backspace")!] : text.map { characterKey($0) }
+            var rest = text.map { characterKey($0) }
+            if text.isEmpty {
+                guard let backspace = parseKey("Backspace") else { return done(.failure(UmbraError(1, "Backspace is not a known key"))) }
+                rest = [backspace]
+            }
             func next() {
                 guard operation == tab.operation else { return }
                 guard !rest.isEmpty else { return check("keys", retry: true, next: setter) }
@@ -867,7 +877,7 @@ func interactCommands() -> [Command] {
                                 }
                             }
                         }
-                        rest.removeFirst()
+                        rest = rest.dropFirst()
                         tab.press(key)
                         guard let command = editCommand(key) else { continue }
                         return tab.afterInput("Key") {
@@ -950,9 +960,11 @@ func interactCommands() -> [Command] {
             let wheel = { (info: [String: Any]?) in
                 let ref = info?["ref"] as? String
                 tab.umbra("scrollState", ref.map { ["ref": $0] } ?? [:]) { start in
-                    let startY = (try? start.get())?["y"] as? Int, startX = (try? start.get())?["x"] as? Int
+                    var begun: [String: Any] = [:]  // no start position: scroll by the web view's height and count any movement
+                    if case .success(let state) = start { begun = state }
+                    let startY = begun["y"] as? Int, startX = begun["x"] as? Int
                     let point = info.map(tab.windowPoint) ?? NSPoint(x: tab.web.bounds.midX, y: tab.web.bounds.midY)
-                    let view = (try? start.get())?["view"] as? Double ?? Double(tab.web.bounds.height)
+                    let view = begun["view"] as? Double ?? Double(tab.web.bounds.height)
                     let dy = args.number("dy") ?? (args.number("dx") == nil ? view * 0.8 : 0)
                     tab.wheel(point, dx: args.number("dx") ?? 0, dy: dy)
                     // Wheel scrolling settles asynchronously: watch until the position holds still.
@@ -1074,7 +1086,8 @@ func interactCommands() -> [Command] {
                     var polls = 0
                     func watch() {
                         tab.umbra("filesOf", ["ref": info["input"] ?? ""]) { result in
-                            let state = (try? result.get()) ?? [:]
+                            var state: [String: Any] = [:]  // a poll the page can't answer counts as no files yet; the deadline below ends the loop
+                            if case .success(let answer) = result { state = answer }
                             let seen = state["seen"] as? [[String: Any]], got = seen ?? state["files"] as? [[String: Any]] ?? []
                             polls += 1
                             // The chooser has answered once uploads is empty; the page has the files at its change event.
@@ -1181,7 +1194,8 @@ func interactCommands() -> [Command] {
                     }
                 }
                 tab.umbra("receipt", ["target": args.string("target") ?? ""]) { captured in
-                    let before = (try? captured.get()) ?? [:]
+                    var before: [String: Any] = [:]  // an empty side marks the receipt unobserved
+                    if case .success(let state) = captured { before = state }
                     c.run(args, engine) { result in
                         guard case .success(var value) = result else { return done(result) }
                         let state = before["state"] as? [String: Any] ?? [:]
