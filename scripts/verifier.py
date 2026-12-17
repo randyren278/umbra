@@ -75,7 +75,7 @@ def main():
     number, dry = args[0], '--dry' in args
     try:
         pr = merge_gate.gh_json('pr', 'view', number, '-R', REPO, '--json',
-                                'headRefOid,baseRefOid,body,labels,closingIssuesReferences')
+                                'headRefOid,headRefName,baseRefOid,body,labels,closingIssuesReferences')
         with tempfile.TemporaryDirectory(prefix='umbra-verifier-') as tmp:
             work = str(Path(tmp) / 'tree')
             git('fetch', '-q', 'origin', f'pull/{number}/head', 'main')
@@ -93,6 +93,9 @@ def main():
         subprocess.run(['gh', 'api', '-X', 'POST', f"repos/{REPO}/statuses/{pr['headRefOid']}", '-f', f'state={state}',
                         '-f', f'context={CONTEXT}', '-f', f"description={answer['reason'][:140]}"],
                        capture_output=True, check=True)
+        if answer['cleared']:  # the gate's verdict reads the status: it runs again to see it
+            subprocess.run(['gh', 'workflow', 'run', 'gate.yml', '-R', REPO, '--ref', pr['headRefName'], '-f', f'pr={number}'],
+                           capture_output=True, check=True)
     return 0 if answer['cleared'] else 1
 
 

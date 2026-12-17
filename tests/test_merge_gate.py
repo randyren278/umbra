@@ -116,6 +116,22 @@ class AfterTests(unittest.TestCase):
         self.assertIn('bugs.json', issue_body)
         self.assertIn('`event`', issue_body)
 
+    def test_a_revert_opened_live_gets_its_runs_and_auto_merge(self):
+        replies = {'run': {'conclusion': 'failure', 'attempt': 2, 'headSha': 's', 'event': 'push', 'headBranch': 'main', 'url': 'U'},
+                   'api': [{'number': 7, 'title': 'Add a thing', 'merged_at': '2026-12-17'}]}
+        calls = []
+
+        def fake(cmd, **kw):
+            calls.append(cmd)
+            return mock.Mock(returncode=0, stdout='https://github.com/o/r/pull/12\n' if cmd[1:3] == ['pr', 'create'] else '')
+        with mock.patch.object(gate, 'gh_json', lambda *a: replies[a[0]]), mock.patch.object(gate, 'run_git', lambda *a: 's 1'), \
+                mock.patch.object(gate.subprocess, 'run', fake), mock.patch('builtins.print'):
+            gate.after(1, shadow=False)
+        gh = [c[1:] for c in calls if c[0] == 'gh']
+        self.assertIn(['workflow', 'run', 'gate.yml', '-R', gate.REPO, '--ref', 'revert-7', '-f', 'pr=12'], gh)
+        self.assertIn(['workflow', 'run', 'CI', '-R', gate.REPO, '--ref', 'revert-7'], gh)
+        self.assertIn(['pr', 'merge', '12', '-R', gate.REPO, '--auto', '--merge'], gh)
+
 
 class OutcomesTests(unittest.TestCase):
     def pr(self, n, title, kind, at='2026-12-17T10:00:00Z'):
@@ -182,6 +198,52 @@ class RealUseTests(unittest.TestCase):
         (day, s), = real_use.days(log).items()
         self.assertEqual((s['n'], s['failed'], s['timeout'], s['interrupted']), (4, 1, 1, 1))
         self.assertEqual((real_use.quantile(s['ms'], .5), real_use.quantile(s['ms'], .95)), (300, 900))
+
+
+class DecideTests(unittest.TestCase):
+    MERGE = 'merge once the selected suites pass'
+
+    def test_a_hold_or_a_pause_stops_the_merge_and_a_hold_says_so_first(self):
+        self.assertEqual(gate.decide(['raises a limit'], ['revert #5'], 'tests', False, False, False), 'hold')
+        self.assertEqual(gate.decide([], ['revert #5'], 'tests', False, False, False), 'pause')
+        self.assertEqual(gate.decide([], [], 'tests', False, False, False), self.MERGE)
+
+    def test_a_feature_waits_for_the_verifier_to_clear_its_commit(self):
+        self.assertEqual(gate.decide([], [], 'feature', False, False, False), 'wait for the verifier')
+        self.assertEqual(gate.decide([], [], 'feature', True, False, False), self.MERGE)
+
+    def test_the_owners_approval_or_a_clean_revert_clears_everything(self):
+        self.assertEqual(gate.decide(['raises a limit'], ['revert #5'], 'feature', False, True, False), 'merge: the owner approved it')
+        self.assertEqual(gate.decide(['removes test_a'], ['revert #5'], 'bugfix', False, False, True), 'merge: a clean revert')
+
+    def test_only_the_owners_last_word_on_the_head_commit_approves(self):
+        def review(login, state, oid='h', when='2026-12-17T10:00:00Z'):
+            return {'author': {'login': login}, 'state': state, 'commit': {'oid': oid}, 'submittedAt': when}
+        self.assertTrue(gate.approved([review(gate.OWNER, 'APPROVED')], 'h'))
+        self.assertFalse(gate.approved([review('someone', 'APPROVED')], 'h'))
+        self.assertFalse(gate.approved([review(gate.OWNER, 'APPROVED', oid='old')], 'h'))  # a later push needs a new look
+        self.assertFalse(gate.approved([review(gate.OWNER, 'APPROVED'),
+                                        review(gate.OWNER, 'CHANGES_REQUESTED', when='2026-12-17T11:00:00Z')], 'h'))
+        self.assertTrue(gate.approved([review(gate.OWNER, 'APPROVED'),
+                                       review(gate.OWNER, 'COMMENTED', when='2026-12-17T11:00:00Z')], 'h'))
+
+    def test_a_clean_revert_is_exactly_the_merge_undone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            g = lambda *a: gate.subprocess.run(['git', '-C', tmp, *a], capture_output=True, text=True, check=True).stdout.strip()
+            g('init', '-q', '-b', 'main')
+            g('config', 'user.email', 'a@b'); g('config', 'user.name', 'a')
+            (Path(tmp) / 'a.py').write_text('def test_a():\n    pass\n')
+            g('add', '.'); g('commit', '-qm', 'base')
+            (Path(tmp) / 'b.py').write_text('def test_b():\n    pass\n')
+            g('add', '.'); g('commit', '-qm', 'the change')
+            merged = g('rev-parse', 'HEAD')
+            g('revert', '--no-edit', 'HEAD')
+            revert = g('rev-parse', 'HEAD')
+            (Path(tmp) / 'a.py').write_text('')
+            g('commit', '-qam', 'more than the revert')
+            self.assertTrue(gate.clean_revert(merged, revert, merged, cwd=tmp))
+            self.assertFalse(gate.clean_revert(merged, 'HEAD', merged, cwd=tmp))
+            self.assertFalse(gate.clean_revert(merged, merged, merged, cwd=tmp))  # no change at all undoes nothing
 
 
 class CompareTests(unittest.TestCase):

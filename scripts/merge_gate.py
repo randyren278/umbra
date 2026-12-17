@@ -2,10 +2,10 @@
 """The merge gate's judgements that are not tests: whether a change loosens a check, and whether auto-merge pauses.
 
     python3 scripts/merge_gate.py hold --base B --head H    `held` and why, or `clear`
-    python3 scripts/merge_gate.py pause                      `paused` and why, or `clear`, from main's record
+    python3 scripts/merge_gate.py pause [--enforce]          `paused` and why, or `clear`, from main's record
     python3 scripts/merge_gate.py shadow N [--map MAP]       hold and the selected suites for the last N merged PRs
-    python3 scripts/merge_gate.py verdict --base B --head H [--map MAP] [--json OUT]
-                                                             all three for one change: what the gate would do
+    python3 scripts/merge_gate.py verdict --base B --head H [--map MAP] [--json OUT] [--pr N] [--enforce]
+                                                             all three for one change: what the gate does
     python3 scripts/merge_gate.py after RUN [--shadow]       after main's run RUN: nothing, its one re-run, or a revert
     python3 scripts/merge_gate.py compare [--since DATE]     each merged pull request's recorded verdict beside what happened
 
@@ -25,11 +25,18 @@ to main whose run fails again after its one re-run. At the target rate (0.5%, on
 December's record (87 pull requests, 7 real failures on main between 9 and 12 Dec, 15 flaky jobs a re-run
 cleared) would have paused on 10 Dec. An event stops counting once tests/corpus/bugs.json has a bug whose
 `event` names it (the run id or the revert's number): the corpus replay then shows the tier catches it.
-Exit 0 once decided; 2 when the change or GitHub can't be read.
+verdict --pr N also reads the pull request: a class:feature change waits for the verifier's green status on
+its head commit (scripts/verifier.py); the owner's approving review of the head commit merges a held or paused
+change; and a branch revert-M whose change is exactly #M's merge undone (scripts/merge_gate.py after opens it)
+merges past a hold and a pause, since it only restores what passed the gate.
+
+Exit 0 once decided; with --enforce, 1 when the decision is not to merge (CI's `verdict` check goes red); 2 when
+the change or GitHub can't be read.
 """
 import argparse
 import json
 import math
+import re
 import subprocess
 import tempfile
 import sys
@@ -40,6 +47,8 @@ import constitution  # its loosening rules; the deletion pull request moves them
 import ghread
 
 REPO = constitution.REPO
+OWNER = 'randyren278'
+MERGE = 'merge once the selected suites pass'
 GATE = {
     'scripts/merge_gate.py': 'what the gate holds and when it pauses',
     'scripts/affected.py': 'which tests a change runs',
@@ -140,11 +149,49 @@ def after(run_id, shadow):
     parents = len(run_git('rev-list', '--parents', '-n', '1', sha).split()) - 1
     run_git('revert', '--no-edit', *(['-m', '1'] if parents > 1 else []), sha)
     run_git('push', 'origin', branch)
-    subprocess.run(['gh', 'pr', 'create', '-R', REPO, '--head', branch, '--title', title, '--body', body,
-                    '--label', 'agent', '--label', 'class:bugfix'], check=True)
-    subprocess.run(['gh', 'workflow', 'run', 'CI', '-R', REPO, '--ref', branch], check=True)  # a token's pull request starts no run
+    url = subprocess.run(['gh', 'pr', 'create', '-R', REPO, '--head', branch, '--title', title, '--body', body,
+                          '--label', 'agent', '--label', 'class:bugfix'], capture_output=True, text=True, check=True).stdout.strip()
+    number = url.rsplit('/', 1)[-1]
+    # A token's pull request starts no run: CI and the gate are dispatched on its branch, whose head they check.
+    subprocess.run(['gh', 'workflow', 'run', 'CI', '-R', REPO, '--ref', branch], check=True)
+    subprocess.run(['gh', 'workflow', 'run', 'gate.yml', '-R', REPO, '--ref', branch, '-f', f'pr={number}'], check=True)
+    subprocess.run(['gh', 'pr', 'merge', number, '-R', REPO, '--auto', '--merge'], check=True)
     subprocess.run(['gh', 'issue', 'create', '-R', REPO, '--title', issue_title, '--body', issue_body, '--label', 'corpus'], check=True)
     print(f'after: opened "{title}"')
+
+
+def approved(reviews, head):
+    """Whether the owner's last approve or request for changes on the head commit approves it."""
+    said = [r for r in sorted(reviews, key=lambda r: r['submittedAt'])
+            if r['author']['login'] == OWNER and (r.get('commit') or {}).get('oid') == head and r['state'] in ('APPROVED', 'CHANGES_REQUESTED')]
+    return bool(said) and said[-1]['state'] == 'APPROVED'
+
+
+def clean_revert(base, head, merged, cwd=None):
+    """Whether the change from base to head is exactly merged undone: its patch id is that of merged's diff reversed."""
+    def patch_id(a, b):
+        diff = subprocess.run(['git', 'diff', '--no-color', a, b], cwd=cwd, capture_output=True, text=True, check=True).stdout
+        out = subprocess.run(['git', 'patch-id', '--stable'], cwd=cwd, input=diff, capture_output=True, text=True, check=True).stdout
+        return out.split()[0] if out.strip() else None
+    start = subprocess.run(['git', 'merge-base', base, head], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+    undone = patch_id(start, head)
+    return undone is not None and undone == patch_id(merged, f'{merged}^1')
+
+
+def decide(held, paused, cls, verified, owner_approved, revert):
+    """The gate's decision. The owner's approval of the head commit, or a revert that only undoes a merge (it
+    restores what passed the gate), clears a hold and a pause; a feature also needs the verifier's clearance."""
+    if revert:
+        return 'merge: a clean revert'
+    if owner_approved:
+        return 'merge: the owner approved it'
+    if held:
+        return 'hold'
+    if paused:
+        return 'pause'
+    if cls == 'feature' and not verified:
+        return 'wait for the verifier'
+    return MERGE
 
 
 def disagreement(cls, decision, main_after):
@@ -165,7 +212,7 @@ def compare(since):
         cls = next((l['name'][6:] for l in p['labels'] if l['name'].startswith('class:')), '?')
         runs = gh_json('run', 'list', '-R', REPO, '--workflow', 'gate.yml', '--branch', p['headRefName'], '--limit', '20',
                        '--json', 'databaseId,headSha,conclusion')
-        run = next((r for r in runs if r['headSha'] == p['headRefOid'] and r['conclusion'] == 'success'), None)
+        run = next((r for r in runs if r['headSha'] == p['headRefOid'] and r['conclusion'] in ('success', 'failure')), None)
         verdict = {}
         if run:
             with tempfile.TemporaryDirectory() as tmp:
@@ -211,12 +258,14 @@ def main():
     h = sub.add_parser('hold')
     h.add_argument('--base', required=True)
     h.add_argument('--head', required=True)
-    sub.add_parser('pause')
+    sub.add_parser('pause').add_argument('--enforce', action='store_true')
     v = sub.add_parser('verdict')
     v.add_argument('--base', required=True)
     v.add_argument('--head', required=True)
     v.add_argument('--map')
     v.add_argument('--json')
+    v.add_argument('--pr', type=int)
+    v.add_argument('--enforce', action='store_true')
     a = sub.add_parser('after')
     a.add_argument('run', type=int)
     a.add_argument('--shadow', action='store_true')
@@ -239,17 +288,33 @@ def main():
                 print(f'- {line}')
             print(f'({EVENTS} events in the last {WINDOW} merged pull requests pause; at the {TARGET:.1%} target that '
                   f'happens {chance_of_at_least(EVENTS, WINDOW, TARGET):.1%} of the time)')
+            if args.enforce and why:
+                return 1
         elif args.what == 'verdict':
             held = hold(constitution.gather(args.base, args.head))
             paused = pause(*recent(), json.loads(Path(CORPUS).read_text()) if Path(CORPUS).exists() else [])
             suites = select(args.map, args.base, args.head)
-            decision = 'hold' if held else 'pause' if paused else 'merge once the selected suites pass'
+            cls, verified, owner_approved, revert = '?', False, False, False
+            if args.pr:
+                p = gh_json('pr', 'view', str(args.pr), '-R', REPO, '--json', 'labels,headRefName,headRefOid,reviews')
+                cls = next((l['name'][6:] for l in p['labels'] if l['name'].startswith('class:')), '?')
+                status = gh_json('api', f"repos/{REPO}/commits/{p['headRefOid']}/status")['statuses']
+                verified = any(x['context'] == 'verifier' and x['state'] == 'success' for x in status)
+                owner_approved = approved(p['reviews'], p['headRefOid'])
+                if m := re.fullmatch(r'revert-(\d+)', p['headRefName']):
+                    undone = gh_json('pr', 'view', m[1], '-R', REPO, '--json', 'mergeCommit')['mergeCommit']
+                    revert = bool(undone) and clean_revert(args.base, args.head, undone['oid'])
+            decision = decide(held, paused, cls, verified, owner_approved, revert)
             record = {'base': run_git('rev-parse', args.base), 'head': run_git('rev-parse', args.head), 'decision': decision, 'held': held, 'paused': paused, 'suites': suites}
             if args.json:
                 Path(args.json).write_text(json.dumps(record, indent=1) + '\n')
             print(f"gate: {decision}; {'ALL' if suites == 'ALL' else f'{len(suites)} suites'}")
             for line in held + paused:
                 print(f'- {line}')
+            if decision == 'hold':
+                print('An approving review from the owner on this commit merges it anyway.')
+            if args.enforce and not decision.startswith('merge'):
+                return 1
         elif args.what == 'compare':
             rows = compare(args.since)
             for row in rows:
