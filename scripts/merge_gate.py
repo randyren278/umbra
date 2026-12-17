@@ -26,9 +26,10 @@ December's record (87 pull requests, 7 real failures on main between 9 and 12 De
 cleared) would have paused on 10 Dec. An event stops counting once tests/corpus/bugs.json has a bug whose
 `event` names it (the run id or the revert's number): the corpus replay then shows the tier catches it.
 verdict --pr N also reads the pull request: a class:feature change waits for the verifier's green status on
-its head commit (scripts/verifier.py); the owner's approving review of the head commit merges a held or paused
-change; and a branch revert-M whose change is exactly #M's merge undone (scripts/merge_gate.py after opens it)
-merges past a hold and a pause, since it only restores what passed the gate.
+its head commit (scripts/verifier.py); and a branch revert-M whose change is exactly #M's merge undone (scripts/merge_gate.py after opens it)
+merges past a hold and a pause, since it only restores what passed the gate. A held change is the owner's
+to merge past the red check: agents open pull requests as the owner, who can't approve their own, so no review
+can say it was the owner who looked.
 
 Exit 0 once decided; with --enforce, 1 when the decision is not to merge (CI's `verdict` check goes red); 2 when
 the change or GitHub can't be read.
@@ -47,7 +48,6 @@ import constitution  # its loosening rules; the deletion pull request moves them
 import ghread
 
 REPO = constitution.REPO
-OWNER = 'randyren278'
 MERGE = 'merge once the selected suites pass'
 GATE = {
     'scripts/merge_gate.py': 'what the gate holds and when it pauses',
@@ -160,13 +160,6 @@ def after(run_id, shadow):
     print(f'after: opened "{title}"')
 
 
-def approved(reviews, head):
-    """Whether the owner's last approve or request for changes on the head commit approves it."""
-    said = [r for r in sorted(reviews, key=lambda r: r['submittedAt'])
-            if r['author']['login'] == OWNER and (r.get('commit') or {}).get('oid') == head and r['state'] in ('APPROVED', 'CHANGES_REQUESTED')]
-    return bool(said) and said[-1]['state'] == 'APPROVED'
-
-
 def clean_revert(base, head, merged, cwd=None):
     """Whether the change from base to head is exactly merged undone: its patch id is that of merged's diff reversed."""
     def patch_id(a, b):
@@ -178,13 +171,11 @@ def clean_revert(base, head, merged, cwd=None):
     return undone is not None and undone == patch_id(merged, f'{merged}^1')
 
 
-def decide(held, paused, cls, verified, owner_approved, revert):
-    """The gate's decision. The owner's approval of the head commit, or a revert that only undoes a merge (it
-    restores what passed the gate), clears a hold and a pause; a feature also needs the verifier's clearance."""
+def decide(held, paused, cls, verified, revert):
+    """The gate's decision. A revert that only undoes a merge (it restores what passed the gate) clears a hold and
+    a pause; a feature also needs the verifier's clearance."""
     if revert:
         return 'merge: a clean revert'
-    if owner_approved:
-        return 'merge: the owner approved it'
     if held:
         return 'hold'
     if paused:
@@ -294,17 +285,16 @@ def main():
             held = hold(constitution.gather(args.base, args.head))
             paused = pause(*recent(), json.loads(Path(CORPUS).read_text()) if Path(CORPUS).exists() else [])
             suites = select(args.map, args.base, args.head)
-            cls, verified, owner_approved, revert = '?', False, False, False
+            cls, verified, revert = '?', False, False
             if args.pr:
-                p = gh_json('pr', 'view', str(args.pr), '-R', REPO, '--json', 'labels,headRefName,headRefOid,reviews')
+                p = gh_json('pr', 'view', str(args.pr), '-R', REPO, '--json', 'labels,headRefName,headRefOid')
                 cls = next((l['name'][6:] for l in p['labels'] if l['name'].startswith('class:')), '?')
                 status = gh_json('api', f"repos/{REPO}/commits/{p['headRefOid']}/status")['statuses']
                 verified = any(x['context'] == 'verifier' and x['state'] == 'success' for x in status)
-                owner_approved = approved(p['reviews'], p['headRefOid'])
                 if m := re.fullmatch(r'revert-(\d+)', p['headRefName']):
                     undone = gh_json('pr', 'view', m[1], '-R', REPO, '--json', 'mergeCommit')['mergeCommit']
                     revert = bool(undone) and clean_revert(args.base, args.head, undone['oid'])
-            decision = decide(held, paused, cls, verified, owner_approved, revert)
+            decision = decide(held, paused, cls, verified, revert)
             record = {'base': run_git('rev-parse', args.base), 'head': run_git('rev-parse', args.head), 'decision': decision, 'held': held, 'paused': paused, 'suites': suites}
             if args.json:
                 Path(args.json).write_text(json.dumps(record, indent=1) + '\n')
@@ -312,7 +302,7 @@ def main():
             for line in held + paused:
                 print(f'- {line}')
             if decision == 'hold':
-                print('An approving review from the owner on this commit merges it anyway.')
+                print("It loosens a check, so it is the owner's to merge past this check, or to close.")
             if args.enforce and not decision.startswith('merge'):
                 return 1
         elif args.what == 'compare':
