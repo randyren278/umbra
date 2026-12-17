@@ -72,7 +72,8 @@ class SignedOutTests(base.UmbraCase):
         self.assertEqual((error['code'], error['site'], error['loginURL']), (3, 'Shop', self.srv.url('/signin')))
 
     def test_a_signed_out_page_of_the_site_waiting_for_a_condition_still_says_signed_out(self):
-        r = self.open('/app', '--until', 'document.title == "App"', '--timeout', '3')
+        # The timeout also covers the daemon's start; under 3 full suites at once, 3 s ran out before the check did.
+        r = self.open('/app', '--until', 'document.title == "App"', '--timeout', '10')
         self.assertExit(r, 3)
 
     def test_a_redirect_to_the_login_page_is_a_wall_without_a_password_field_but_asking_for_it_is_not(self):

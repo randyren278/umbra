@@ -700,7 +700,7 @@ class SessionCommandTests(SessionCase):
                 out, err = proc.communicate(timeout=30)
                 self.assertTrue(seen, 'the handoff window never showed')
                 self.assertEqual(proc.returncode, 2, err)
-                self.assertInvisible(self.profile, 'handoff timed out', settle=1)
+                self.assertInvisible(self.profile, 'handoff timed out', settle=3)  # 1 s was short under 3 full suites at once
                 self.assertEqual(self.eval(VISIBLE), '["visible",true]')
 
     def test_handoff_preserves_the_agents_viewport_and_form(self):
