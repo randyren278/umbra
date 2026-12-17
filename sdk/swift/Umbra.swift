@@ -62,7 +62,10 @@ public final class Umbra {
         try process.run()
         while deadline.timeIntervalSinceNow > 0 {
             do { _ = try call("status", deadline: deadline); return process }
-            catch let error as UmbraError { if error.code as? Int != 1 { throw error } }
+            catch let error as UmbraError {
+                if error.code as? Int == 2, deadline.timeIntervalSinceNow <= 0 { break }
+                if error.code as? Int != 1 { throw error }
+            }
             Thread.sleep(forTimeInterval: min(0.02, max(0, deadline.timeIntervalSinceNow)))
         }
         throw UmbraError(2, "daemon startup deadline elapsed")
