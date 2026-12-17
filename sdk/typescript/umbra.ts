@@ -62,7 +62,10 @@ export class Umbra {
     while (Date.now() / 1000 < deadline) {
       if (spawnError) throw new UmbraError(1, spawnError.message);
       try { await this.call('status', {}, { deadline }); return child; }
-      catch (error) { if (!(error instanceof UmbraError) || error.code !== 1) throw error; }
+      catch (error) {
+        if (error instanceof UmbraError && error.code === 2 && Date.now() / 1000 >= deadline) break;
+        if (!(error instanceof UmbraError) || error.code !== 1) throw error;
+      }
       await new Promise(resolve => setTimeout(resolve, 20));
     }
     throw new UmbraError(2, 'daemon startup deadline elapsed');

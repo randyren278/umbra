@@ -431,6 +431,12 @@ class SDKEdgeTests(unittest.TestCase):
                                      'error': {'code': 1, 'message': 'not up yet'}}
                         else:
                             reply = ok
+                    elif self.server.status_mode == 'down-then-silent':
+                        # Down once, so the client spawns; then a status that answers only after its deadline.
+                        self.server.status_attempts += 1
+                        if self.server.status_attempts > 1:
+                            time.sleep(1)
+                        reply = {'id': rid, 'ok': False, 'error': {'code': 1, 'message': 'not up yet'}}
                     elif self.server.status_mode == 'down-then-denied':
                         self.server.status_attempts += 1
                         code, message = (1, 'not up yet') if self.server.status_attempts == 1 else (99, 'status denied')
@@ -612,6 +618,15 @@ class SDKEdgeTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, 2)
         self.assertEqual(str(caught.exception), 'daemon startup deadline elapsed')
         self.assertTrue(set(self.server.commands[start:]) == {'status'})
+
+    def test_start_says_the_startup_deadline_elapsed_when_it_ends_inside_a_status_call(self):
+        self.server.status_mode = 'down-then-silent'
+        client = self.client(binary='/fake/umbra')
+        with patch.object(subprocess, 'Popen') as spawn:
+            spawn.return_value = 'sentinel-process'
+            with self.assertRaises(sdk.UmbraError) as caught:
+                client.start(deadline=time.time() + .5)
+        self.assertEqual((caught.exception.code, str(caught.exception)), (2, 'daemon startup deadline elapsed'))
 
     def test_cancel_sends_exact_control_request(self):
         client = self.client()

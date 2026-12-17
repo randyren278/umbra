@@ -70,6 +70,8 @@ class Umbra:
                 self.call("status", deadline=deadline)
                 return process
             except UmbraError as error:
+                if error.code == 2 and time.time() >= deadline:
+                    break  # the deadline ended inside a status call: the start is what ran out of time
                 if error.code != 1:
                     raise
                 time.sleep(min(.02, max(0, deadline - time.time())))
