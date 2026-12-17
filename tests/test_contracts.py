@@ -251,6 +251,12 @@ class FailsWithoutFixTests(TempRepoMixin, unittest.TestCase):
                                                    '\n    def test_two(self):\n        def inner():\n            pass\n        inner()\n')
         self.assertEqual(self.fwf.changed_tests(self.base), [('test_a', 'test_one'), ('test_a', 'test_two')])
 
+    def test_a_blank_line_the_diff_adds_names_no_test(self):
+        # #131 added blank lines and a class after the last test of a file; the test above them is not a changed test
+        (self.repo / 'tests/test_a.py').write_text((self.repo / 'tests/test_a.py').read_text()
+                                                   + '\n\n\nclass U:\n    def test_new(self):\n        pass\n')
+        self.assertEqual(self.fwf.changed_tests(self.base), [('test_a', 'test_new')])
+
     def test_a_failure_counts_only_when_unittest_names_the_test(self):
         def outcome(code, text):
             saved, self.fwf.subprocess.run = self.fwf.subprocess.run, lambda *a, **k: subprocess.CompletedProcess(a, code, text, '')

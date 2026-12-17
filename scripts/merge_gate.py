@@ -7,6 +7,7 @@
     python3 scripts/merge_gate.py verdict --base B --head H [--map MAP] [--json OUT]
                                                              all three for one change: what the gate would do
     python3 scripts/merge_gate.py after RUN [--shadow]       after main's run RUN: nothing, its one re-run, or a revert
+    python3 scripts/merge_gate.py compare [--since DATE]     each merged pull request's recorded verdict beside what happened
 
 after: a push to main whose run fails runs once more (a failure a re-run clears is a flake). Failing again, the
 pull request it merged is reverted by a pull request titled "Revert ...", which goes through the gate like any
@@ -30,6 +31,7 @@ import argparse
 import json
 import math
 import subprocess
+import tempfile
 import sys
 from pathlib import Path
 
@@ -145,6 +147,46 @@ def after(run_id, shadow):
     print(f'after: opened "{title}"')
 
 
+def disagreement(cls, decision, main_after):
+    """How the gate's verdict and what happened differ, or ''. A held class:ci change is the owner's either way."""
+    if decision.startswith('merge') and main_after == 'failure after its re-run':
+        return 'the gate would have merged what broke main'
+    if decision == 'hold' and cls != 'ci':
+        return 'the gate would have held what land.py merged'
+    return ''
+
+
+def compare(since):
+    """Rows of (pull request, class, the gate's decision and suites, main's run after the merge, disagreement)."""
+    merged = gh_json('pr', 'list', '-R', REPO, '--state', 'merged', '--limit', '200', '--search', f'merged:>={since}',
+                     '--json', 'number,title,headRefName,headRefOid,mergeCommit,labels')
+    rows = []
+    for p in sorted(merged, key=lambda p: p['number']):
+        cls = next((l['name'][6:] for l in p['labels'] if l['name'].startswith('class:')), '?')
+        runs = gh_json('run', 'list', '-R', REPO, '--workflow', 'gate.yml', '--branch', p['headRefName'], '--limit', '20',
+                       '--json', 'databaseId,headSha,conclusion')
+        run = next((r for r in runs if r['headSha'] == p['headRefOid'] and r['conclusion'] == 'success'), None)
+        verdict = {}
+        if run:
+            with tempfile.TemporaryDirectory() as tmp:
+                got = subprocess.run(['gh', 'run', 'download', str(run['databaseId']), '-R', REPO, '-n', 'gate-verdict', '-D', tmp],
+                                     capture_output=True)
+                if got.returncode == 0:
+                    verdict = json.loads((Path(tmp) / 'gate-verdict.json').read_text())
+        after = gh_json('run', 'list', '-R', REPO, '--workflow', 'CI', '--commit', p['mergeCommit']['oid'], '--event', 'push',
+                        '--json', 'conclusion,status,attempt')
+        main_after = 'none'
+        if after:
+            main_after = after[0]['conclusion'] or after[0]['status']
+            if main_after == 'failure':  # as pause counts it: a failure is the change's once its one re-run fails too
+                main_after = 'failure after its re-run' if after[0]['attempt'] >= 2 else 'failure, not re-run'
+        decision = verdict.get('decision', 'no verdict recorded')
+        suites = verdict.get('suites', '')
+        picked = suites if suites in ('ALL', '') else f'{len(suites)} suites'
+        rows.append((p['number'], cls, decision, picked, main_after, disagreement(cls, decision, main_after), p['title'][:50]))
+    return rows
+
+
 def recent():
     """The last WINDOW merged pull requests, newest first, and main's recent push runs, from GitHub."""
     merged = gh_json('pr', 'list', '-R', REPO, '--state', 'merged', '--limit', str(WINDOW), '--json', 'number,title,mergedAt')
@@ -178,6 +220,8 @@ def main():
     a = sub.add_parser('after')
     a.add_argument('run', type=int)
     a.add_argument('--shadow', action='store_true')
+    c = sub.add_parser('compare')
+    c.add_argument('--since', default='2026-12-17')
     s = sub.add_parser('shadow')
     s.add_argument('n', type=int)
     s.add_argument('--map')
@@ -200,12 +244,18 @@ def main():
             paused = pause(*recent(), json.loads(Path(CORPUS).read_text()) if Path(CORPUS).exists() else [])
             suites = select(args.map, args.base, args.head)
             decision = 'hold' if held else 'pause' if paused else 'merge once the selected suites pass'
-            record = {'base': args.base, 'head': args.head, 'decision': decision, 'held': held, 'paused': paused, 'suites': suites}
+            record = {'base': run_git('rev-parse', args.base), 'head': run_git('rev-parse', args.head), 'decision': decision, 'held': held, 'paused': paused, 'suites': suites}
             if args.json:
                 Path(args.json).write_text(json.dumps(record, indent=1) + '\n')
             print(f"gate: {decision}; {'ALL' if suites == 'ALL' else f'{len(suites)} suites'}")
             for line in held + paused:
                 print(f'- {line}')
+        elif args.what == 'compare':
+            rows = compare(args.since)
+            for row in rows:
+                print('\t'.join(f'#{x}' if i == 0 else str(x) for i, x in enumerate(row)))
+            off = [r for r in rows if r[5]]
+            print(f'{len(rows)} merged since {args.since}; the gate and what happened differ on {len(off)}')
         elif args.what == 'after':
             after(args.run, args.shadow)
         else:
