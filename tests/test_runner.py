@@ -32,6 +32,7 @@ class RunnerTests(unittest.TestCase):
     def run_sh(self, *args):
         # UMBRA names an existing file, so run.sh builds nothing.
         env = dict(os.environ, UMBRA=shutil.which('true'), UMBRA_SHARD='0/1')
+        env.pop('UMBRA_SELECT', None)  # CI's own selection would filter this repo's suites
         return subprocess.run(['zsh', str(self.repo / 'tests' / 'run.sh'), *args], env=env,
                               capture_output=True, text=True, timeout=120)
 
@@ -82,6 +83,7 @@ class RunnerTests(unittest.TestCase):
         ran = self.repo / 'ran'
         for share in ('0/2', '1/2'):
             env = dict(os.environ, UMBRA=shutil.which('true'), UMBRA_SHARD=share, RAN=str(ran))
+            env.pop('UMBRA_SELECT', None)  # CI's own selection would filter this repo's suites
             subprocess.run(['zsh', str(self.repo / 'tests' / 'run.sh')], env=env, capture_output=True, text=True, timeout=120)
         self.assertEqual(sorted(ran.read_text().split()), ['0', '1', '2', '3'], 'every test of a dealt suite runs once')
 
