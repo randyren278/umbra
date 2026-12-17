@@ -39,6 +39,8 @@ def changed_tests(base):
         for start, count in re.findall(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@', git('diff', '-U0', base, '--', path), re.M):
             touched.update(range(int(start), int(start) + int(count or 1)))
         for number in sorted(touched):
+            if not lines[number - 1].strip():
+                continue  # a blank line belongs to no test; read as one, it named the test above it (#131)
             for line in reversed(lines[:number]):
                 if method := re.match(r'    def (\w+)\(', line):
                     if method[1].startswith('test_') and (Path(path).stem, method[1]) not in found:
