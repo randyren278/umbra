@@ -37,22 +37,28 @@ func children(_ element: AXUIElement) -> [AXUIElement] {
     (attribute(element, kAXRoleAttribute) as? String) == "AXWebArea" ? [] : attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
 }
 
-func find(_ element: AXUIElement, _ match: (AXUIElement) -> Bool) -> AXUIElement? {
+// An app's own controls sit a few levels down. A role read that fails under load hides a web area, whose tree
+// then ran this helper out of stack (a SIGSEGV in controls(_:into:) on a full-suite run): it stops at this depth.
+let deepest = 64
+
+func find(_ element: AXUIElement, _ match: (AXUIElement) -> Bool, depth: Int = 0) -> AXUIElement? {
     if match(element) { return element }
+    guard depth < deepest else { return nil }
     for child in children(element) {
-        if let found = find(child, match) { return found }
+        if let found = find(child, match, depth: depth + 1) { return found }
     }
     return nil
 }
 
-func controls(_ element: AXUIElement, into list: inout [[String]]) {
+func controls(_ element: AXUIElement, into list: inout [[String]], depth: Int = 0) {
     let role = attribute(element, kAXRoleAttribute) as? String ?? ""
     if role == "AXStaticText" { list.append([role, attribute(element, kAXValueAttribute) as? String ?? ""]) }
     if ["AXButton", "AXPopUpButton", "AXMenuButton"].contains(role) {
         let title = attribute(element, kAXTitleAttribute) as? String ?? ""
         list.append([role, title.isEmpty ? attribute(element, kAXDescriptionAttribute) as? String ?? "" : title])
     }
-    for child in children(element) { controls(child, into: &list) }
+    guard depth < deepest else { return }
+    for child in children(element) { controls(child, into: &list, depth: depth + 1) }
 }
 import CoreGraphics
 import Foundation
