@@ -1,0 +1,48 @@
+name: gate
+
+# The merge gate, in shadow: for every pull request it records what the gate would do (scripts/merge_gate.py
+# verdict: hold, pause, and the suites the change needs), next to CI's own verdict, without merging anything.
+# Twenty pull requests of this record, compared with what land.py merged and what main's run found after,
+# decide whether the gate replaces land.py.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: gate-${{ github.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  verdict:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      # The newest coverage map main's nightly run saved (coverage-map.yml). With none, every suite runs.
+      - uses: actions/cache/restore@v6
+        with:
+          path: coverage-map.json
+          key: coverage-map-${{ github.sha }}
+          restore-keys: coverage-map-
+
+      - name: What the gate would do
+        run: |
+          python3 scripts/merge_gate.py verdict --base "origin/$GITHUB_BASE_REF" --head HEAD --map coverage-map.json \
+            --json "$RUNNER_TEMP/gate-verdict.json" | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gate-verdict
+          path: ${{ runner.temp }}/gate-verdict.json

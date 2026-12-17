@@ -86,7 +86,7 @@ enum Welcome {
             window.alphaValue = 0
             window.ignoresMouseEvents = true
             window.orderFrontRegardless()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { finish(window, next) }
+            wallClock.after(3, on: .main) { finish(window, next) }
             return
         }
         NSApp.setActivationPolicy(.regular)
@@ -178,11 +178,11 @@ enum Welcome {
             ])
             [corner, hint].forEach { $0.alphaValue = still ? 1 : 0 }
             guard !still else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.9) { [weak self] in
+            wallClock.after(1.9, on: .main) { [weak self] in
                 guard let self, !self.quieted else { return }
                 NSAnimationContext.runAnimationGroup { $0.duration = 1.2; self.corner.animator().alphaValue = 1; self.hint.animator().alphaValue = 1 }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { [weak self] in if self?.quieted == false { self?.flow.live = true } }
+            wallClock.after(2.4, on: .main) { [weak self] in if self?.quieted == false { self?.flow.live = true } }
         }
 
         required init?(coder: NSCoder) { nil }

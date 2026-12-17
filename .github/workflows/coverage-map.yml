@@ -1,0 +1,39 @@
+name: coverage map
+
+# Which Swift functions each suite runs (scripts/affected.py map), built on main each night and saved for the
+# gate (gate.yml), which picks a pull request's suites from it. A failing suite still records what it ran.
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  map:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Select Xcode
+        run: scripts/xcode.sh >> "$GITHUB_ENV"
+
+      - run: python3 scripts/affected.py map coverage-map.json --jobs 4
+        env:
+          UMBRA_IDLE: 60
+          UMBRA_TEST_GUI: 1
+
+      - uses: actions/cache/save@v6
+        with:
+          path: coverage-map.json
+          key: coverage-map-${{ github.sha }}
+
+      - name: Stop test daemons
+        if: always()
+        run: pkill -f 'build-cov/Umbra.app/Contents/MacOS/umbra serve' || true

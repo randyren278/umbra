@@ -1,4 +1,8 @@
 {
+  "the merge gate": {
+    "commands": [],
+    "tests": ["test_merge_gate"]
+  },
   "navigation": {
     "commands": ["open", "back", "forward", "reload", "tabs", "tab", "info", "viewport", "block"],
     "tests": ["smoke", "test_daemon", "test_surface", "test_popup_ownership", "test_recovery"]

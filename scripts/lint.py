@@ -165,7 +165,8 @@ PAGE = re.compile(r'\b(in|world|contentWorld):\s*\.page\b')
 HOP = re.compile(r'\bThread\s*[{(]|\bThread\.detachNewThread|\.global\(|\bDispatchQueue\(|\bOperationQueue\(|\bTask\.detached')
 TIME = re.compile(r'\bDate\(\)|\bDate\(timeIntervalSinceNow|\.asyncAfter\(|\bTimer\.scheduledTimer|\busleep\(|\bThread\.sleep\(|\.now\(\)\s*\+')
 # The files moved onto the clock so far: each one moved joins, and once every file has, the rule covers Sources/.
-ON_CLOCK = ('KeepSignedIn.swift', 'Notify.swift', 'Sessions.swift', 'Store.swift', 'Triggers.swift')
+ON_CLOCK = ('Activity.swift', 'Doctor.swift', 'Execution.swift', 'Habits.swift', 'KeepSignedIn.swift', 'Notify.swift',
+            'Routes.swift', 'Sessions.swift', 'Store.swift', 'Triggers.swift', 'Welcome.swift')
 LOOKUP = re.compile(r'(?<![.\w])lookup\("([^"\\]*)"\)')
 COOKIE = re.compile(r'decl="Foundation\.\(file\)\.HTTPCookie\.value@')
 WHERE = re.compile(r'(?:location=|range=\[)([^\s:\]]+\.swift):(\d+):')

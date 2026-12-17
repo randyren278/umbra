@@ -5,8 +5,9 @@
     scripts/corpus.py check ID...                 the patch applies to HEAD; its tests fail with it, pass without
     scripts/corpus.py replay [--ids A,B] [--jobs N] [--json OUT] -- CMD...
                                                   each bug in its own worktree at HEAD, patch committed; CMD runs
-                                                  there; caught = CMD exits nonzero. CMD runs once on HEAD first
-                                                  and must pass, so a red tier can't look like a catch.
+                                                  there; caught = CMD exits nonzero, except 125: the tree with the
+                                                  bug didn't build, so no catch. CMD runs once on HEAD first and
+                                                  must pass, so a red tier can't look like a catch.
 
 tests/corpus/bugs.json lists the bugs: {id, fix (the commit that fixed it), tests (suite.Class.test ids, or
 check:COMMAND, that fail on it every run), note}; tests/corpus/ID.patch is the bug against today's main. Every tier must catch every bug, and
@@ -18,6 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / 'tests/corpus'
+UNBUILDABLE = 125  # a tier command's exit when the tree does not build (git bisect's "can't test")
 
 
 def bugs():
@@ -102,13 +104,14 @@ def replay(ids, jobs, cmd, base, out):
             code, s = run([cmd], path, base / f'{id}.log')
         finally:
             remove(path)
-        return {'id': id, 'caught': code != 0, 'exit': code, 'seconds': s}
+        # 125, as for git bisect: the tree with the bug doesn't build, so the tier can't say whether it catches it
+        return {'id': id, 'caught': code not in (0, UNBUILDABLE), 'unbuildable': code == UNBUILDABLE, 'exit': code, 'seconds': s}
 
     with ThreadPoolExecutor(jobs) as pool:
         results = list(pool.map(one, ids))
     caught = sum(r['caught'] for r in results)
     for r in results:
-        print(f"{r['id']}: {'caught' if r['caught'] else 'MISSED'} (exit {r['exit']}, {r['seconds']} s)")
+        print(f"{r['id']}: {'caught' if r['caught'] else 'UNBUILDABLE' if r['unbuildable'] else 'MISSED'} (exit {r['exit']}, {r['seconds']} s)")
     print(f'caught {caught} of {len(results)}; HEAD passed in {seconds} s; logs in {base}')
     if out:
         Path(out).write_text(json.dumps({'head': git('rev-parse', 'HEAD'), 'cmd': cmd, 'head_seconds': seconds, 'results': results}, indent=1) + '\n')
