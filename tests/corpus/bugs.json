@@ -21,10 +21,9 @@
   "id": "I04",
   "fix": "d49b7f32e2004df508cd438ee4757d1d1f01362b",
   "tests": [
-   "test_umbra.KeepSignedInTests.test_a_missing_cookie_is_signed_out_without_asking_the_probe",
-   "test_umbra.KeepSignedInTests.test_naming_a_site_marks_it_and_installs_a_launch_agent_that_runs_at_once"
+   "check:python3 scripts/lint.py"
   ],
-  "note": "Cold cookie store: Check read getAllCookies before the process had loaded its store, so a cookie from the last run looked absent."
+  "note": "Cold cookie store: Check read getAllCookies before the process had loaded its store, so a cookie from the last run looked absent. Lint's cold-cookie-read flags it. Its KeepSignedInTests pass with the bug on the laptop (27.3) and the server (27.0): their stores load before the read; only fresh CI runners showed it."
  },
  {
   "id": "I05",
