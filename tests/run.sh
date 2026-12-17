@@ -8,7 +8,8 @@
 #   tests/run.sh --only SUITE... [-v]    just these suites (smoke for smoke.sh), without test_umbra
 #                                        and test_daemon unless named
 # UMBRA_SHARD=i/N runs share i (from 0) of N, for N machines at once (CI): every Nth test of the two
-# big suites, and whole smaller suites dealt out by their CI time, slowest first. Every run writes each
+# big suites, and whole smaller suites dealt out by their CI time, slowest first. UMBRA_SELECT="SUITE ..."
+# (CI's select job: scripts/affected.py) keeps only those suites, smoke.sh aside; empty runs every suite. Every run writes each
 # whole suite's seconds to tests/.times, and each suite prints every test's seconds (unittest --durations 0).
 set -u
 typeset -F SECONDS
@@ -122,10 +123,13 @@ only)
 all)
     # Every suite file runs, weighed or not: a new suite missing from the weights still runs.
     suites=($repo/tests/(test_|mcp_)*.py(N:t:r))
+    big=(test_umbra test_daemon)
+    selected=(${=UMBRA_SELECT:-})
+    (( $#selected )) && suites=(${suites:*selected}) big=(${big:*selected})
     deal $count smoke ${suites:#(test_umbra|test_daemon)}
     mine=(${=dealt[index + 1]})
     (( index == 0 )) && suite smoke $results
-    for s in test_umbra test_daemon; do suite $s $results; done
+    for s in $big; do suite $s $results; done
     # A dealt suite runs whole here: under UMBRA_SHARD, test_umbra's loader would keep only its share.
     for s in ${mine:#smoke}; do UMBRA_SHARD=0/1 suite $s $results; done
     ;;

@@ -5,6 +5,7 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  merge_group:  # the merge queue: the pull request merged with the latest main, tested before it lands
   workflow_dispatch:  # gh workflow run CI --ref <branch>: CI for a branch before it lands
 
 permissions:
@@ -64,13 +65,55 @@ jobs:
       - run: make check
         if: steps.tested.outputs.green != 'true'
 
+  # Which suites a change needs (scripts/affected.py), from the coverage map main's nightly run saves
+  # (coverage-map.yml): the suites that ran the functions it changes. A push to main or a tag, a dispatch, a run
+  # with no map, or a change to how every suite runs tests every suite. `suites` is empty for every suite, else the
+  # list; a change that selects none runs smoke.sh alone.
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      suites: ${{ steps.pick.outputs.suites }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        with:
+          fetch-depth: 0
+
+      - uses: actions/cache/restore@v6
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        with:
+          path: coverage-map.json
+          key: coverage-map-${{ github.sha }}
+          restore-keys: coverage-map-
+
+      - id: pick
+        run: |
+          case $EVENT in
+            pull_request) base=origin/$BASE_REF ;;
+            merge_group) base=$QUEUE_BASE ;;
+            *) echo 'suites=' >> "$GITHUB_OUTPUT"; echo 'every suite' >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+          esac
+          [[ -f coverage-map.json ]] || { echo 'suites=' >> "$GITHUB_OUTPUT"; echo 'every suite: no coverage map yet' >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          picked=$(python3 scripts/affected.py select coverage-map.json --base "$base" --head HEAD | xargs)
+          case $picked in
+            ALL) picked= ;;
+            '') picked=smoke ;;
+          esac
+          echo "suites=$picked" >> "$GITHUB_OUTPUT"
+          echo "suites: ${picked:-every suite}" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+
   test:
     # The tests load real pages in WebKit, which needs a logged-in GUI session even off screen.
     # GitHub's hosted macOS runners have one (the runner user is logged in to Aqua); a self-hosted
     # runner started as a launch daemon or over plain SSH does not, and its WebKit runs fail.
     # Four runners each take a share of the tests (tests/run.sh, UMBRA_SHARD): one runner took 22 minutes.
     name: test (${{ matrix.share }}/4)
-    needs: check
+    needs: [check, select]
     if: needs.check.outputs.green != 'true'
     runs-on: xcode-27
     timeout-minutes: 30
@@ -101,6 +144,7 @@ jobs:
           UMBRA_IDLE: 60
           UMBRA_TEST_GUI: 1
           UMBRA_SHARD: ${{ matrix.share }}/4
+          UMBRA_SELECT: ${{ needs.select.outputs.suites }}
           UMBRA_EVIDENCE: ${{ runner.temp }}/evidence
 
       - name: Upload evidence
@@ -212,10 +256,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # A run whose tests all passed records its tree, so a push of the same files needn't test them again.
+  # A run whose tests all passed records its tree, so a push of the same files needn't test them again; only a
+  # run of every suite: a pull request's selected suites prove nothing about the rest.
   record:
     # inherits the skip of test: a tree is recorded tested only by a run that tested it
-    needs: test
+    needs: [select, test]
+    if: needs.select.outputs.suites == ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
