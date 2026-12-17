@@ -2,15 +2,13 @@ name: gate
 
 # The merge gate. For every pull request its `verdict` check (scripts/merge_gate.py verdict --enforce) is green
 # only when the gate merges the change: red on a hold (it loosens a check), a pause, or a feature the verifier
-# hasn't cleared. With `verdict` among main's required checks, auto-merge waits for it like for the tests. An
-# approving review from the owner runs it again and clears a hold; so does the verifier clearing a feature
+# hasn't cleared. With `verdict` among main's required checks, auto-merge waits for it like for the tests; the
+# owner merges a held change past it, or closes it. The verifier clearing a feature runs it again
 # (scripts/verifier.py dispatches this workflow, as merge_gate.py after does for the reverts it opens, whose
 # pull requests start no run). In the merge queue only a pause stops a change: its hold was decided on the PR.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
-  pull_request_review:
-    types: [submitted, dismissed]
   merge_group:
   workflow_dispatch:
     inputs:

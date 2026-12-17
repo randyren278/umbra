@@ -181,6 +181,7 @@ class VerifierTests(unittest.TestCase):
         self.assertEqual(session[session.index('--allowedTools') + 1:], ['Read', 'Grep', 'Glob'])
         self.assertIn('#4 Read PDFs', session[2])
         self.assertIn('--no-session-persistence', session)
+        self.assertEqual(session[session.index('--model') + 1], 'sonnet')
 
     def test_a_session_that_fails_or_gives_no_verdict_is_not_a_clearance(self):
         with self.assertRaises(RuntimeError):
@@ -204,28 +205,16 @@ class DecideTests(unittest.TestCase):
     MERGE = 'merge once the selected suites pass'
 
     def test_a_hold_or_a_pause_stops_the_merge_and_a_hold_says_so_first(self):
-        self.assertEqual(gate.decide(['raises a limit'], ['revert #5'], 'tests', False, False, False), 'hold')
-        self.assertEqual(gate.decide([], ['revert #5'], 'tests', False, False, False), 'pause')
-        self.assertEqual(gate.decide([], [], 'tests', False, False, False), self.MERGE)
+        self.assertEqual(gate.decide(['raises a limit'], ['revert #5'], 'tests', False, False), 'hold')
+        self.assertEqual(gate.decide([], ['revert #5'], 'tests', False, False), 'pause')
+        self.assertEqual(gate.decide([], [], 'tests', False, False), self.MERGE)
 
     def test_a_feature_waits_for_the_verifier_to_clear_its_commit(self):
-        self.assertEqual(gate.decide([], [], 'feature', False, False, False), 'wait for the verifier')
-        self.assertEqual(gate.decide([], [], 'feature', True, False, False), self.MERGE)
+        self.assertEqual(gate.decide([], [], 'feature', False, False), 'wait for the verifier')
+        self.assertEqual(gate.decide([], [], 'feature', True, False), self.MERGE)
 
-    def test_the_owners_approval_or_a_clean_revert_clears_everything(self):
-        self.assertEqual(gate.decide(['raises a limit'], ['revert #5'], 'feature', False, True, False), 'merge: the owner approved it')
-        self.assertEqual(gate.decide(['removes test_a'], ['revert #5'], 'bugfix', False, False, True), 'merge: a clean revert')
-
-    def test_only_the_owners_last_word_on_the_head_commit_approves(self):
-        def review(login, state, oid='h', when='2026-12-17T10:00:00Z'):
-            return {'author': {'login': login}, 'state': state, 'commit': {'oid': oid}, 'submittedAt': when}
-        self.assertTrue(gate.approved([review(gate.OWNER, 'APPROVED')], 'h'))
-        self.assertFalse(gate.approved([review('someone', 'APPROVED')], 'h'))
-        self.assertFalse(gate.approved([review(gate.OWNER, 'APPROVED', oid='old')], 'h'))  # a later push needs a new look
-        self.assertFalse(gate.approved([review(gate.OWNER, 'APPROVED'),
-                                        review(gate.OWNER, 'CHANGES_REQUESTED', when='2026-12-17T11:00:00Z')], 'h'))
-        self.assertTrue(gate.approved([review(gate.OWNER, 'APPROVED'),
-                                       review(gate.OWNER, 'COMMENTED', when='2026-12-17T11:00:00Z')], 'h'))
+    def test_a_clean_revert_clears_a_hold_and_a_pause(self):
+        self.assertEqual(gate.decide(['removes test_a'], ['revert #5'], 'bugfix', False, True), 'merge: a clean revert')
 
     def test_a_clean_revert_is_exactly_the_merge_undone(self):
         with tempfile.TemporaryDirectory() as tmp:
