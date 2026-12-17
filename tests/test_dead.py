@@ -160,5 +160,91 @@ class MainTests(unittest.TestCase):
         self.assertTrue(err.getvalue().startswith('dead: 1 files, 0 problems ('))
 
 
+def _git_init(root):
+    subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+
+
+def _git_add(root, *paths):
+    subprocess.run(['git', 'add', *paths], cwd=root, check=True)
+
+
+def _run_main(root):
+    out, err = io.StringIO(), io.StringIO()
+    old_root = dead.ROOT
+    dead.ROOT = root
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = dead.main()
+    finally:
+        dead.ROOT = old_root
+    return code, out.getvalue(), err.getvalue()
+
+
+class DeadFileFilterTests(unittest.TestCase):
+    def test_a_golden_file_is_skipped_while_the_same_file_elsewhere_is_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _git_init(root)
+            (root / 'tests' / 'golden').mkdir(parents=True)
+            (root / 'tests' / 'other').mkdir(parents=True)
+            (root / 'tests' / 'golden' / 'g.py').write_text('def orphan(): pass\n')
+            (root / 'tests' / 'other' / 'o.py').write_text('def orphan(): pass\n')
+            _git_add(root, 'tests/golden/g.py', 'tests/other/o.py')
+            code, out, err = _run_main(root)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, 'tests/other/o.py:1: dead: orphan is defined but never used; delete it\n')
+        self.assertTrue(err.startswith('dead: 1 files, 1 problems ('))
+
+    def test_a_file_at_or_over_the_size_limit_is_skipped_while_a_just_smaller_one_is_read(self):
+        head = 'def orphan(): pass\n'
+        pad = '# pad\n'
+
+        def padded(target):
+            count = -(-(target - len(head.encode())) // len(pad.encode()))
+            return head + pad * count
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _git_init(root)
+            (root / 'big.py').write_text(head + '#' * (3_000_000 - len(head) - 1) + '\n')  # exactly the limit, which is skipped
+            (root / 'keep.py').write_text(padded(2_999_990))
+            _git_add(root, 'big.py', 'keep.py')
+            self.assertEqual((root / 'big.py').stat().st_size, 3_000_000)
+            self.assertLess((root / 'keep.py').stat().st_size, 3_000_000)
+            code, out, err = _run_main(root)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, 'keep.py:1: dead: orphan is defined but never used; delete it\n')
+        self.assertTrue(err.startswith('dead: 1 files, 1 problems ('))
+
+    def test_files_with_a_binary_suffix_are_skipped(self):
+        suffixes = ('.svg', '.png', '.icns', '.car', '.gz', '.sqlite', '.jar')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _git_init(root)
+            names = [f'a.py{suffix}' for suffix in suffixes]
+            for name in names:
+                (root / name).write_text('def orphan(): pass\n')
+            _git_add(root, *names)
+            code, out, err = _run_main(root)
+        self.assertEqual(code, 0)
+        self.assertEqual(out, '')
+        self.assertTrue(err.startswith('dead: 0 files, 0 problems ('))
+
+    def test_a_tracked_path_that_is_not_a_file_is_skipped_without_crashing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _git_init(root)
+            (root / 'a.py').write_text('def orphan(): pass\n')
+            _git_add(root, 'a.py')
+            (root / 'a.py').unlink()
+            listed = subprocess.run(['git', 'ls-files'], cwd=root, capture_output=True, text=True,
+                                    check=True).stdout.split()
+            self.assertEqual(listed, ['a.py'])
+            code, out, err = _run_main(root)
+        self.assertEqual(code, 0)
+        self.assertEqual(out, '')
+        self.assertTrue(err.startswith('dead: 0 files, 0 problems ('))
+
+
 if __name__ == '__main__':
     unittest.main()
