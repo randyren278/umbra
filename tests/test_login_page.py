@@ -31,6 +31,10 @@ class LoginPageTests(unittest.TestCase):
         cls.profile = 'login-' + secrets.token_hex(4)
         cls.env = {**os.environ, 'UMBRA_PROFILE': cls.profile, 'UMBRA_IDLE': '60', 'UMBRA_UPDATES': 'off', 'UMBRA_UNSEEN': '1',
                    'UMBRA_AGENTS': str(cls.scratch / 'agents'), 'UMBRA_LOGOS': str(cls.scratch / 'logos')}
+        # The daemon starts here, so each test's 3 s sign-in budget is the sign-in's own: the first test also
+        # paid for the start, and ran out of it under 3 full suites at once.
+        cls.srv.page('/warm', '<title>warm</title>')
+        subprocess.run([BINARY, 'open', cls.srv.url('/warm')], env=cls.env, capture_output=True, timeout=60, check=True)
 
     @classmethod
     def tearDownClass(cls):
