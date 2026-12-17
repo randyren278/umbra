@@ -239,7 +239,6 @@ class GPUReleaseTests(base.UmbraCase):
         self.assertEqual(live, self.baseline, 'closed tabs left their connections in the GPU process')
 
 
-
 class FirstWheelTests(base.UmbraCase):
     """macOS 27.3 loses the first wheel event a process sends (#126), so `scroll --target` moved nothing and said
     it scrolled. UMBRA_FAULTS=drop-first-wheel loses it on any macOS, so CI's runners see it too (corpus I19)."""
