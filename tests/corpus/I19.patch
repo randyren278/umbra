@@ -1,0 +1,15 @@
+diff --git a/Sources/Interact.swift b/Sources/Interact.swift
+index fc6fa8f..962bba0 100644
+--- a/Sources/Interact.swift
++++ b/Sources/Interact.swift
+@@ -159,9 +159,7 @@ extension Tab {
+         // macOS 27.3 loses the first wheel event a process sends: an empty one goes first, once, and the real
+         // one a tenth of a second later (sent in the same turn, it was lost too).
+         let clamp = { (v: Double) in v.isFinite ? Int32(max(-100_000, min(100_000, -v.rounded()))) : 0 }
+-        guard Tab.wheelPrimed.win() else { return post(point, clamp(dy), clamp(dx)) }
+-        post(point, 0, 0)
+-        wallClock.after(0.1, on: .main) { self.post(point, clamp(dy), clamp(dx)) }
++        post(point, clamp(dy), clamp(dx))
+     }
+ 
+     private static let wheelPrimed = Race()

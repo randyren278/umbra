@@ -100,5 +100,13 @@
    "test_surface.DroppedInputCompletionTests.test_drag_finishes_when_webkit_never_says_the_input_arrived"
   ],
   "note": "macOS 15 WebKit never ran _doAfterProcessingAllPendingMouseEvents for a held-button drag, so drag hung to its deadline."
+ },
+ {
+  "id": "I19",
+  "fix": "478f39d7a2125b409dd00bc94a042a9623cf94d7",
+  "tests": [
+   "test_resource_cleanup.FirstWheelTests.test_the_first_scroll_a_daemon_sends_moves_the_scroller"
+  ],
+  "note": "macOS 27.3 lost the first wheel event a process posts, so scroll --target moved nothing and said it scrolled (#126)."
  }
 ]
