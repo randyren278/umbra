@@ -184,6 +184,16 @@ class RealUseTests(unittest.TestCase):
         self.assertEqual((real_use.quantile(s['ms'], .5), real_use.quantile(s['ms'], .95)), (300, 900))
 
 
+class CompareTests(unittest.TestCase):
+    def test_a_disagreement_is_a_merge_that_broke_main_or_a_hold_land_py_would_have_merged(self):
+        merge = 'merge once the selected suites pass'
+        self.assertEqual(gate.disagreement('tests', merge, 'failure after its re-run'), 'the gate would have merged what broke main')
+        self.assertEqual(gate.disagreement('tests', merge, 'failure, not re-run'), '')  # a flake its re-run never got to clear
+        self.assertEqual(gate.disagreement('tests', merge, 'success'), '')
+        self.assertEqual(gate.disagreement('bugfix', 'hold', 'success'), 'the gate would have held what land.py merged')
+        self.assertEqual(gate.disagreement('ci', 'hold', 'success'), '')  # class:ci is the owner's click either way
+
+
 class SelectTests(unittest.TestCase):
     MAP = {'commit': 'c', 'functions': {'Sources/A.swift': [[1, 10], [3, 5]]},
            'suites': {'test_one': {'Sources/A.swift': [[3, 5]]}, 'test_two': {'Sources/A.swift': [[1, 10]]}}}
