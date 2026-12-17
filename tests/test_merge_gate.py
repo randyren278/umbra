@@ -181,6 +181,7 @@ class VerifierTests(unittest.TestCase):
         self.assertEqual(session[session.index('--allowedTools') + 1:], ['Read', 'Grep', 'Glob'])
         self.assertIn('#4 Read PDFs', session[2])
         self.assertIn('--no-session-persistence', session)
+        self.assertEqual(session[session.index('--model') + 1], 'sonnet')
 
     def test_a_session_that_fails_or_gives_no_verdict_is_not_a_clearance(self):
         with self.assertRaises(RuntimeError):

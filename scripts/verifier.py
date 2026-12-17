@@ -55,7 +55,7 @@ def verdict(pr, workdir):
     ideas = [i for i in pr.get('closingIssuesReferences', [])]
     idea = '\n'.join(f"#{i['number']} {i.get('title', '')}" for i in ideas) or '(no idea issue linked; judge against the description)'
     prompt = PROMPT.format(sha=sha, diff=diff, idea=idea, body=pr['body'] or '(empty)')
-    out = subprocess.run(['claude', '-p', prompt, '--no-session-persistence', '--output-format', 'json',
+    out = subprocess.run(['claude', '-p', prompt, '--model', 'sonnet', '--no-session-persistence', '--output-format', 'json',
                           '--json-schema', json.dumps(VERDICT), '--permission-mode', 'dontAsk',
                           '--allowedTools', 'Read', 'Grep', 'Glob'],
                          cwd=workdir, capture_output=True, text=True, timeout=900)
