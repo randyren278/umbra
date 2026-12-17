@@ -1,7 +1,7 @@
 name: after merge
 
 # When CI finishes on a push to main: a failure runs once more, and a second failure reverts the pull request
-# it merged (scripts/merge_gate.py after). Until the gate replaces land.py the revert is only printed (--shadow).
+# it merged (scripts/merge_gate.py after), whose revert pull request merges through the gate.
 on:
   workflow_run:
     workflows: [CI]
@@ -32,6 +32,6 @@ jobs:
       - run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          python3 scripts/merge_gate.py after ${{ github.event.workflow_run.id }} --shadow | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/merge_gate.py after ${{ github.event.workflow_run.id }} | tee -a "$GITHUB_STEP_SUMMARY"
         env:
           GH_TOKEN: ${{ github.token }}
