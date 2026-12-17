@@ -37,7 +37,7 @@
   },
   "daemon runtime": {
     "commands": ["status", "stop", "runtime", "tasks", "cancel", "lease", "capabilities", "http", "resources", "processes"],
-    "tests": ["test_runtime", "test_runtime_summary", "test_runtime_routes", "test_mcp_runtime", "test_idle_cancel", "test_headroom", "test_process_metrics", "test_gate", "test_tla", "test_units"]
+    "tests": ["test_runtime", "test_runtime_summary", "test_runtime_routes", "test_runtime_tokens", "test_mcp_runtime", "test_idle_cancel", "test_headroom", "test_process_metrics", "test_gate", "test_tla", "test_units"]
   },
   "batches and diagnostics": {
     "commands": ["batch", "workflow", "record", "inspector", "diagnose"],
