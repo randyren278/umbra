@@ -103,7 +103,7 @@
  },
  {
   "id": "I19",
-  "fix": "478f39d7a2125b409dd00bc94a042a9623cf94d7",
+  "fix": "1c8268cf757b3d2448c1c36e4e7be55dd23c8131",
   "tests": [
    "test_resource_cleanup.FirstWheelTests.test_the_first_scroll_a_daemon_sends_moves_the_scroller"
   ],
