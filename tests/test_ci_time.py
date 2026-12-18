@@ -244,5 +244,56 @@ class ReadRetryTests(unittest.TestCase):
         self.assertEqual((len(calls), waits), (1, []))
 
 
+class EdgeTests(unittest.TestCase):
+    def test_seconds_reads_both_spellings_of_a_stamp_and_measures_the_gap(self):
+        zulu = ci_time.seconds('2026-12-14T10:00:00Z')
+        offset = ci_time.seconds('2026-12-14T10:00:00+00:00')
+        self.assertEqual(zulu, offset)
+        self.assertEqual(ci_time.seconds('2026-12-14T10:01:30Z') - zulu, 90)
+
+    def test_jobs_asks_for_the_run_s_jobs_and_hands_back_the_jobs_list(self):
+        answer = {'total_count': 2, 'jobs': [job('check', '2026-12-14T10:01:00Z'),
+                                             job('test (0/2)', '2026-12-14T10:12:00Z', start='2026-12-14T10:01:10Z')]}
+        with mock.patch.object(ci_time, 'api') as api:
+            api.return_value = answer
+            got = ci_time.jobs(49485704877)
+        api.assert_called_once_with(f'repos/{ci_time.REPO}/actions/runs/49485704877/jobs?per_page=100')
+        self.assertEqual(got, answer['jobs'])
+        self.assertIs(got, answer['jobs'])
+
+    def test_jobs_named_tests_or_testing_are_not_test_jobs(self):
+        self.assertIsNone(ci_time.to_green([job('tests', '2026-12-14T10:12:00Z')]))
+        self.assertIsNone(ci_time.to_green([job('testing', '2026-12-14T10:12:00Z')]))
+
+    def test_a_test_job_with_no_completed_at_has_no_time(self):
+        self.assertIsNone(ci_time.to_green([job('test', None)]))
+        self.assertIsNone(ci_time.to_green([job('check', '2026-12-14T10:00:30Z'), job('test (1/2)', None)]))
+
+    def test_a_check_that_ends_after_the_tests_started_is_not_counted_before_them(self):
+        jobs = [job('check', '2026-12-14T10:02:00Z', start='2026-12-14T10:00:00Z'),  # ends as the tests start: counts
+                job('late', '2026-12-14T10:05:00Z', start='2026-12-14T10:01:00Z'),   # ends after they started: not work on the way
+                job('test (0/2)', '2026-12-14T10:12:00Z', start='2026-12-14T10:02:00Z')]
+        self.assertEqual(ci_time.to_green(jobs), 120 + 600)
+
+    def test_a_failed_check_and_a_check_with_no_started_at_are_not_counted(self):
+        # The lone test job runs 10:01:00 to 10:06:00: 300 s, and neither check adds to it.
+        test = job('test (0/2)', '2026-12-14T10:06:00Z', start='2026-12-14T10:01:00Z')
+        failed = job('check', '2026-12-14T10:02:00Z', 'failure', start='2026-12-14T10:00:00Z')
+        self.assertEqual(ci_time.to_green([failed, test]), 300)
+        self.assertEqual(ci_time.to_green([job('check', '2026-12-14T10:00:30Z', start=None), test]), 300)  # ends before the tests start
+
+    def test_with_nothing_qualifying_before_the_tests_the_time_is_the_slowest_test_alone(self):
+        jobs = [job('check', '2026-12-14T10:00:30Z', 'skipped', start='2026-12-14T10:00:00Z'),
+                job('test (1/2)', '2026-12-14T10:09:00Z', start='2026-12-14T10:02:00Z'),  # 420 s, the slower shard
+                job('test (2/2)', '2026-12-14T10:07:00Z', start='2026-12-14T10:03:00Z')]  # 240 s
+        self.assertEqual(ci_time.to_green(jobs), 420)
+
+    def test_of_two_qualifying_jobs_before_the_tests_only_the_slower_one_counts(self):
+        jobs = [job('check', '2026-12-14T10:01:00Z', start='2026-12-14T10:00:00Z'),  # 60 s, the slower of the two
+                job('lint', '2026-12-14T10:00:40Z', start='2026-12-14T10:00:00Z'),   # 40 s, not counted twice
+                job('test (0/2)', '2026-12-14T10:12:00Z', start='2026-12-14T10:01:00Z')]  # 660 s
+        self.assertEqual(ci_time.to_green(jobs), 60 + 660)
+
+
 if __name__ == '__main__':
     unittest.main()
