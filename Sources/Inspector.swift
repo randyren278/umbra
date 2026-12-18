@@ -84,14 +84,25 @@ private final class Inspector {
         listener.start(queue: .main)
     }
 
-    func stop() {
-        listener.stateUpdateHandler = nil
+    // Replies once the listener and every client are cancelled: cancel() only queues the close, and a daemon
+    // that is slow to run it kept accepting connections after the caller was told "stopped" (#70).
+    func stop(_ done: @escaping () -> Void) {
+        let closing = DispatchGroup()
+        if case .cancelled = listener.state {} else {
+            closing.enter()
+            listener.stateUpdateHandler = { state in if case .cancelled = state { closing.leave() } }
+        }
         cancelListener()
         let old = clients; clients = [:]
         for timer in timeouts.values { timer.setEventHandler {}; timer.cancel() }
         timeouts = [:]
-        for connection in old.values { connection.stateUpdateHandler = nil; connection.cancel() }
+        for connection in old.values {
+            closing.enter()
+            connection.stateUpdateHandler = { state in if case .cancelled = state { closing.leave() } }
+            connection.cancel()
+        }
         connections = 0
+        closing.notify(queue: .main, execute: done)
     }
 
     /// UMBRA_FAULTS=slow-cancel=S: the listener's close runs S seconds late, as on a daemon too busy to run it,
@@ -155,7 +166,11 @@ private var inspector: Inspector?
 func inspectorCommands() -> [Command] {
     [Command(name: "inspector", help: "Start an on-demand, token-protected loopback dashboard with queue/ownership metadata, requested screenshots and human takeover. --stop shuts its listener down. No background page capture.",
              params: [Param(name: "stop", kind: .boolean, help: "Stop the local dashboard")], usesTab: false) { args, engine, reply in
-        if args.bool("stop") { inspector?.stop(); inspector = nil; return reply(.success(["text": "inspector stopped"])) }
+        if args.bool("stop") {
+            guard let stopped = inspector else { return reply(.success(["text": "inspector stopped"])) }
+            inspector = nil
+            return stopped.stop { reply(.success(["text": "inspector stopped"])) }
+        }
         if let inspector, let port = inspector.listener.port {
             let url = "http://127.0.0.1:\(port.rawValue)/#\(inspector.token)"
             return reply(.success(["url": url, "text": url]))
