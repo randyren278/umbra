@@ -59,6 +59,16 @@ class ResourceCleanupTests(base.UmbraCase):
                 for client in clients:
                     client.close()
 
+    def test_stop_replies_only_once_the_listener_is_closed(self):
+        # A daemon too busy to run the listener's close kept accepting connections after --stop had replied (#70);
+        # UMBRA_FAULTS=slow-cancel holds the close 2 s, so the gap is there every run.
+        self.umbra('stop')
+        self.assertExit(self.umbra('open', self.server.url('/'), '--tab', 'kept', env={'UMBRA_FAULTS': 'slow-cancel=2'}), 0)
+        address = urlsplit(self.result('inspector')['url'])
+        self.result('inspector', '--stop')
+        with self.assertRaises(OSError):
+            socket.create_connection((address.hostname, address.port), timeout=.5).close()
+
     def test_successful_and_failed_scratch_reads_release_tabs_and_argument_bytes(self):
         for _ in range(12):
             result = self.umbra('read', self.server.url('/'), input='return 7')
