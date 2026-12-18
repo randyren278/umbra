@@ -7,6 +7,7 @@ Every cookie value a Server sends starts with CANARY, so the harness can tell a 
 cookie value from anything else: a cookie value must never leave Umbra. Request.cookies strips it again, so a route
 sees the values it set.
 """
+import errno
 import http.server
 import secrets
 import socket
@@ -71,6 +72,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != 'HEAD':
             self.wfile.write(body)
+
+    def send_all(self, data, chunk=1 << 16):
+        """Writes data to the connection, waiting out ENOBUFS: a loaded runner's loopback ran out of buffers
+        mid-download once, the write raised, and the dropped connection failed the download (#127). send() says how
+        much went out, so a retry never sends a byte twice, as one after a failed sendall() could."""
+        view, sent = memoryview(data), 0
+        while sent < len(view):
+            try:
+                sent += self.connection.send(view[sent:sent + chunk])
+            except OSError as e:
+                if e.errno != errno.ENOBUFS:
+                    raise
+                time.sleep(.01)
 
     def redirect(self, location, status=302, headers=()):
         self.reply(status, '', 'text/plain', [('Location', location), *headers])
