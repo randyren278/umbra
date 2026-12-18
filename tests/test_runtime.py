@@ -279,7 +279,9 @@ class RuntimeTests(unittest.TestCase):
 
     def test_active_limit_bounds_distinct_tabs(self):
         for number in range(8): self.open(f't{number}')
-        jobs = [self.pool.submit(self.call, 'wait', tab=f't{number}', ms=600) for number in range(8)]
+        # Long enough that the first four still run when status is read on a loaded machine: at 600 ms they had
+        # finished by then once (active 2, a server run with three shares at once).
+        jobs = [self.pool.submit(self.call, 'wait', tab=f't{number}', ms=2000) for number in range(8)]
         self.pending(8)
         status = self.ok('runtime')
         self.assertEqual(status['active'], 4)
