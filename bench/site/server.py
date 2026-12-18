@@ -704,7 +704,10 @@ def session_cookie(name, value, max_age=None, http_only=True):
 
 
 def safe_next(value, default='/app'):
-    return value if value.startswith('/') and not value.startswith('//') else default
+    # Browsers read a backslash as a slash and drop tab, CR and LF from a URL, so each can turn `/x` into `//host`.
+    if not value.startswith('/') or value.startswith('//') or value[1:2] == '\\' or any(c in value for c in '\t\r\n'):
+        return default
+    return value
 
 
 class Handler(BaseHTTPRequestHandler):
