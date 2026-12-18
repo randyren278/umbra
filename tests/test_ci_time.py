@@ -217,7 +217,7 @@ class TimeJobFetchTests(unittest.TestCase):
 
 
 class ReadRetryTests(unittest.TestCase):
-    """ci_time.py reads GitHub through ghread, as land.py does: a failed read without a 4xx answer is tried again (#82)."""
+    """ci_time.py reads GitHub through ghread, as the gate does: a failed read without a 4xx answer is tried again (#82)."""
 
     def answers(self, *results):
         calls, waits = [], []

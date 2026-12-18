@@ -22,7 +22,9 @@ echo "no pull requests found for branch $3" >&2; exit 1
 
 # Each case: what it is, the command typed, and whether the guard lets it run.
 CASES = [
-    ('land.py', 'python3 scripts/land.py 52', True),
+    ('arming auto-merge', 'gh pr merge 52 --auto --merge', True),
+    ('disarming auto-merge', 'gh pr merge 52 --disable-auto', True),
+    ('arming auto-merge after a push', 'git push -q origin ci-x && gh pr merge 52 --auto --merge', True),
     ('an ordinary command', 'git status', True),
     ('release.sh', 'scripts/release.sh 0.8.0', True),
     ('release.sh dry run', 'scripts/release.sh --dry-run 0.8.0', True),
@@ -33,6 +35,10 @@ CASES = [
     ('reading branch protection', 'gh api repos/randyren278/umbra/branches/main/protection', True),
     ('a release withdrawn', 'gh release edit v0.8.0 --prerelease', True),
     ('gh pr merge', 'gh pr merge 52 --merge', False),
+    ('a direct merge beside an armed one', 'gh pr merge 51 --auto --merge; gh pr merge 52 --squash', False),
+    ('--auto with --admin', 'gh pr merge 52 --auto --merge --admin', False),
+    ('--auto only as part of another word', 'gh pr merge 52 --merge --subject x--auto', False),
+    ('the API auto-merge route', "gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { clientMutationId } }'", False),
     ('the API merge route', 'gh api -X PUT repos/randyren278/umbra/pulls/52/merge', False),
     ('a GraphQL merge', "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'", False),
     ('--admin', 'gh pr view 52 --admin', False),

@@ -1,51 +1,19 @@
 #!/usr/bin/env python3
-"""Whether a pull request is constitution, Randy's to merge, or plumbing, which agents may merge.
+"""Whether a change loosens a check: the merge gate holds what does (scripts/merge_gate.py hold).
 
-    python3 scripts/constitution.py PR                 read the pull request from GitHub
-    python3 scripts/constitution.py --base B --head H  the change from B's merge base to H, in this checkout (CI's job)
-
-It prints `constitution` or `plumbing`, then one line per reason. It always exits 0 once it has decided, so CI
-records the verdict without going red; land.py refuses constitution itself. It exits 2 when it can't read the change.
-
-Constitution is a change to what agents may do or how strict the checks are:
-  (a) it touches a path in CONSTITUTION: what decides merges, releases and the rules themselves;
-  (b) it loosens a check, in a file that holds checks (CHECKS): it removes a test, or an assertion from tests/;
-      it adds a skip; it removes a CI job or step, or renames a job (a required check goes missing); it adds
-      continue-on-error, `|| true`, or an `if:` (a skipped required job counts as passed); it raises a number
-      on a line about a timeout, budget, cap, limit or threshold; or it grows a baseline, an allow or keep list,
-      or tests/mutants.json's accepted survivors.
-Anything it can't read is constitution. Everything else, tightening included, is plumbing.
-
-Not decidable from a diff: the coach's release charter, which is untracked notes (the prose lint keeps prose
-files out of the repository), and branch protection, a GitHub setting and not a file. The merge guard keeps agents off
-that setting, and the guard and its wiring are tracked paths here.
+A change loosens a check, in a file that holds checks (CHECKS), when it removes a test, or an assertion from tests/;
+adds a skip; removes a CI job or step, or renames a job (a required check goes missing); adds continue-on-error,
+`|| true`, or an `if:` (a skipped required job counts as passed); raises a number on a line about a timeout,
+budget, cap, limit or threshold; or grows a baseline, an allow or keep list, or tests/mutants.json's accepted
+survivors. Anything it can't read is Unreadable, which the gate holds. Tightening is never a reason.
 """
-import argparse
 import ast
 import collections
 import json
 import re
 import subprocess
-import sys
 
 REPO = 'randyren278/umbra'
-CONSTITUTION = {
-    '.github/auto-merge.json': 'which classes agents merge themselves',
-    'scripts/land.py': 'how an agent pull request merges',
-    'scripts/trust.py': 'when a class loses its auto-merge',
-    'scripts/contracts.py': 'what each class must show to merge',
-    'scripts/ghread.py': 'how the merge rules read GitHub',
-    'scripts/fails_without_fix.py': "how a bugfix's test is judged",
-    'scripts/release_gate.py': 'when main may be released',
-    'scripts/constitution.py': 'what counts as constitution',
-    'scripts/rung4.py': 'how rung 4 is measured',
-    'scripts/tested.py': "whether a tree's tests run, and whether the release gate counts them",
-    'scripts/verify.py': 'which suites each feature needs to pass',
-    'scripts/ci_time.py': 'how slow a CI run may be before it fails',
-    '.claude/hooks/merge-guard.sh': 'which merge, push and settings commands agents may run',
-    '.claude/settings.json': 'which hooks guard every clone',
-    'AGENTS.md': 'what agents may do',
-}
 CHECKS = ('tests/', 'scripts/', '.github/', 'Makefile')
 TEST = re.compile(r'^\s*def (test_\w+)', re.M)
 SKIP = re.compile(r'@unittest\.skip|\.skipTest\(|\bskipIf\(|\bskipUnless\(|expectedFailure|pytest\.mark\.(skip|xfail)')
@@ -134,17 +102,15 @@ def raised(path, old, new):
             if not LOOSER_HIGHER.search(after):
                 continue
             pairs = zip(map(float, NUMBER.findall(re.sub(r'\s+#.*$', '', before))), map(float, NUMBER.findall(re.sub(r'\s+#.*$', '', after))))
-            if any(y > x for x, y in pairs):
-                found.append(f'raises a limit in {path}: {before.strip()[:70]!r} -> {after.strip()[:70]!r}')
+            if rises := [(x, y) for x, y in pairs if y > x]:
+                # The numbers first: a long line cut short once hid them ('--timeout' -> '--timeout', #146).
+                found.append(f'raises a limit in {path}: ' + ', '.join(f'{x:g} -> {y:g}' for x, y in rises) + f' in {after.strip()[:80]!r}')
     return found
 
 
 def judge(change):
-    """change: {path: (old text or None, new text or None)}. The reasons it is constitution; empty for plumbing."""
+    """change: {path: (old text or None, new text or None)}. The ways it loosens a check; empty when it doesn't."""
     why = []
-    for path in sorted(change):
-        if path in CONSTITUTION:
-            why.append(f'lets agents change {CONSTITUTION[path]}: touches {path}')
     checks = {p: t for p, t in change.items() if p.startswith(CHECKS) or p == 'Makefile'}
     for path, (old, new) in checks.items():
         if old is False or new is False:
@@ -212,34 +178,3 @@ def gather(base, head):
         status, path = line.split('\t', 1)
         change[path] = (show(base, path), show(head, path))
     return change
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    parser.add_argument('pr', type=int, nargs='?')
-    parser.add_argument('--base')
-    parser.add_argument('--head')
-    args = parser.parse_args()
-    try:
-        if args.pr:
-            pr = json.loads(subprocess.run(['gh', 'api', f'repos/{REPO}/pulls/{args.pr}'], capture_output=True, text=True, check=True).stdout)
-            subprocess.run(['git', 'fetch', '-q', 'origin', f'pull/{args.pr}/head', pr['base']['sha']], check=True)
-            change = gather(pr['base']['sha'], pr['head']['sha'])
-        elif args.base and args.head:
-            change = gather(args.base, args.head)
-        else:
-            parser.error('give a PR, or --base and --head')
-        why = judge(change)
-    except Unreadable as e:
-        why = [f"can't decide, so constitution: {e}"]
-    except subprocess.CalledProcessError as e:
-        print(f'constitution: could not read the change: {e}', file=sys.stderr)
-        return 2
-    print('constitution' if why else 'plumbing')
-    for line in why or [f'no constitution path, and no loosening in {len(change)} changed file(s)']:
-        print(f'- {line}')
-    return 0
-
-
-if __name__ == '__main__':
-    sys.exit(main())
