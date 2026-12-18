@@ -730,6 +730,32 @@ class FetchTests(UmbraCase):
                 self.assertEqual(r.out, b'')
 
 
+class LostDownloadFailureTests(UmbraCase):
+    """About 1 run in 130, WebKit called neither its failure nor its finish for a destination it couldn't create,
+    and the download hung to its timeout (#69). UMBRA_FAULTS=lost-download-failure loses it every run. A one-shot
+    reads the fault itself; a daemon would need it from its start, so this class has no daemon variant."""
+
+    def setUp(self):
+        super().setUp()
+        self.srv = Server()
+        body = os.urandom(300 << 10)
+        self.srv.route('/small.bin')(lambda h: (h.send_response(200), h.send_header('Content-Type', 'application/octet-stream'),
+                                                h.send_header('Content-Length', str(len(body))), h.end_headers(), h.wfile.write(body)))
+        self.addCleanup(self.srv.close)
+
+    def test_an_unwritable_directory_exits_4_even_when_webkit_never_says_so(self):
+        locked = self.tmp / 'locked'
+        locked.mkdir()
+        locked.chmod(0o500)
+        try:
+            r = self.umbra('download', self.srv.url('/small.bin'), str(locked / 'x.bin'), '--timeout', '8',
+                           env={'UMBRA_FAULTS': 'lost-download-failure'})
+            self.assertExit(r, 4)
+            self.assertEqual(list(locked.iterdir()), [])
+        finally:
+            locked.chmod(0o700)
+
+
 class DownloadTests(UmbraCase):
     SIGNED_IN = [('auth', ''), ('auth_lax', '; SameSite=Lax; HttpOnly'), ('auth_strict', '; SameSite=Strict; HttpOnly')]
 

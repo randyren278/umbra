@@ -182,6 +182,15 @@ final class Download: NSObject, WKNavigationDelegate, WKDownloadDelegate {
         }
         if done.won { return completionHandler(nil) }
         try? FileManager.default.removeItem(at: part)
+        // WebKit is meant to fail a destination it cannot create, but now and then it says nothing at
+        // all and the download hangs until the timeout. Try the file here, so the answer is ours.
+        let probe = open(part.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        guard probe >= 0 else {
+            completionHandler(nil)
+            return end(4, "cannot write to \(part.deletingLastPathComponent().path): \(String(cString: strerror(errno)))")
+        }
+        close(probe)
+        unlink(part.path)
         completionHandler(part)
     }
 
