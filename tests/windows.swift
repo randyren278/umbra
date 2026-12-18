@@ -13,18 +13,13 @@
 import AppKit
 import ApplicationServices
 
+// find stops at the depth limit; this walk had none and ran out of stack on every press after a reboot.
+// children() skips a web area, whose buttons aren't Umbra's.
 func button(_ element: AXUIElement, titled title: String) -> AXUIElement? {
-    var role: CFTypeRef?, name: CFTypeRef?, label: CFTypeRef?, children: CFTypeRef?
-    AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
-    AXUIElementCopyAttributeValue(element, kAXTitleAttribute as CFString, &name)
-    AXUIElementCopyAttributeValue(element, kAXDescriptionAttribute as CFString, &label)
-    if (role as? String) == "AXButton", (name as? String) == title || (label as? String) == title { return element }
-    if (role as? String) == "AXWebArea" { return nil }  // the page's own buttons aren't Umbra's
-    AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &children)
-    for child in (children as? [AXUIElement]) ?? [] {
-        if let found = button(child, titled: title) { return found }
+    find(element) { element in
+        (attribute(element, kAXRoleAttribute) as? String) == "AXButton"
+            && [kAXTitleAttribute, kAXDescriptionAttribute].contains { (attribute(element, $0) as? String) == title }
     }
-    return nil
 }
 
 func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
