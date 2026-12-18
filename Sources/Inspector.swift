@@ -86,12 +86,21 @@ private final class Inspector {
 
     func stop() {
         listener.stateUpdateHandler = nil
-        listener.cancel()
+        cancelListener()
         let old = clients; clients = [:]
         for timer in timeouts.values { timer.setEventHandler {}; timer.cancel() }
         timeouts = [:]
         for connection in old.values { connection.stateUpdateHandler = nil; connection.cancel() }
         connections = 0
+    }
+
+    /// UMBRA_FAULTS=slow-cancel=S: the listener's close runs S seconds late, as on a daemon too busy to run it,
+    /// which kept accepting connections after --stop replied (#70).
+    func cancelListener() {
+        let delay = faultSeconds("slow-cancel")
+        guard delay > 0 else { return listener.cancel() }
+        let listener = listener
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { listener.cancel() }
     }
 
     func receive(_ connection: NWConnection, _ pending: Data) {
