@@ -973,10 +973,11 @@ class AttendedTabTests(SessionCase):
     @classmethod
     def setUpClass(cls):
         cls.srv = srv = Server()
-        # Signs out after 8 s without input, checked as Air Canada's ac_SSO_util_activity.js does.
+        # Signs out after 12 s without input, checked as Air Canada's ac_SSO_util_activity.js does. Umbra nudges a kept
+        # tab every 3.75 s here (UMBRA_IDLE=30): 12 s outlasts one late or skipped nudge; 8 s left 0.5 s for it.
         srv.page('/account', '<title>Account</title><script>let last = Date.now();'
                              ' onkeydown = onmousemove = onscroll = () => { last = Date.now() };'
-                             ' setInterval(() => { if (Date.now() - last > 8000) location.replace("/logout?from=" + location.hostname) }, 500)</script>')
+                             ' setInterval(() => { if (Date.now() - last > 12000) location.replace("/logout?from=" + location.hostname) }, 500)</script>')
         srv.page('/logout', '<title>Signed out</title>')
 
     @classmethod
@@ -990,7 +991,7 @@ class AttendedTabTests(SessionCase):
         self.assertExit(self.umbra('--tab', 'kept', 'open', self.srv.url('/account'), sites=sites, env=env), 0)
         self.assertExit(self.umbra('--tab', 'other', 'open', self.srv.url('/account', 'localhost'), sites=sites, env=env), 0)
         self.srv.wait_for('/logout', timeout=20)
-        time.sleep(26 - 8)  # past the kept tab's rest, and three of its 8 s windows
+        time.sleep(26 - 12)  # past the kept tab's rest, and two of its 12 s windows; it closes unused at 30 s
         self.assertEqual([r.query for r in self.srv.requests('/logout')], [{'from': 'localhost'}],
                          'only the tab on a site not kept signed in may sign out')
 
