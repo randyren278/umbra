@@ -70,6 +70,15 @@ def press(pid, title):
     return answer['pressed'] if answer['trusted'] else None
 
 
+def press_when_shown(pid, title, within=10):
+    """press(), tried until the button is there: a loaded runner showed the sign-in window's Done button after
+    the first look, and the test failed with "no Done button" (#97, #103)."""
+    deadline = time.monotonic() + within
+    while (pressed := press(pid, title)) is False and time.monotonic() < deadline:
+        time.sleep(0.25)
+    return pressed
+
+
 def texts(pid):
     """The static texts and buttons of the app's windows, in order, as (role, text); None without the Accessibility permission."""
     window_report([])
@@ -1243,7 +1252,7 @@ class SignInWindowTests(SessionCase):
         self.srv.wait_for(landing, count=landed + 1)
         time.sleep(0.5)
         [pid] = daemon_pids(self.profile)
-        pressed = press(pid, 'Done')
+        pressed = press_when_shown(pid, 'Done')
         if pressed is None:
             self.skipTest('pressing Done needs the Accessibility permission for this terminal')
         self.assertTrue(pressed, 'no Done button')
@@ -1322,7 +1331,7 @@ class SignInWindowTests(SessionCase):
         self.srv.wait_for('/login-slow')
         time.sleep(0.5)
         [pid] = daemon_pids(self.profile)
-        pressed = press(pid, 'Done')
+        pressed = press_when_shown(pid, 'Done')
         if pressed is None:
             self.skipTest('pressing Done needs the Accessibility permission for this terminal')
         self.assertTrue(pressed, 'no Done button')
