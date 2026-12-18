@@ -68,6 +68,15 @@ def verdict(pr, workdir):
     return answer
 
 
+def rerun_gate(head):
+    """Runs every gate run on the head commit again: the verdict reads the new status, and GitHub counts each run's
+    `verdict`, so a new run beside an earlier red one would still block."""
+    runs = merge_gate.gh_json('run', 'list', '-R', REPO, '--workflow', 'gate.yml', '--commit', head, '--json', 'databaseId')
+    for run in runs:
+        subprocess.run(['gh', 'run', 'rerun', str(run['databaseId']), '-R', REPO], capture_output=True, check=True)
+    return len(runs)
+
+
 def main():
     args = sys.argv[1:]
     if not args or not args[0].isdigit():
@@ -75,7 +84,7 @@ def main():
     number, dry = args[0], '--dry' in args
     try:
         pr = merge_gate.gh_json('pr', 'view', number, '-R', REPO, '--json',
-                                'headRefOid,headRefName,baseRefOid,body,labels,closingIssuesReferences')
+                                'headRefOid,baseRefOid,body,labels,closingIssuesReferences')
         with tempfile.TemporaryDirectory(prefix='umbra-verifier-') as tmp:
             work = str(Path(tmp) / 'tree')
             git('fetch', '-q', 'origin', f'pull/{number}/head', 'main')
@@ -93,9 +102,8 @@ def main():
         subprocess.run(['gh', 'api', '-X', 'POST', f"repos/{REPO}/statuses/{pr['headRefOid']}", '-f', f'state={state}',
                         '-f', f'context={CONTEXT}', '-f', f"description={answer['reason'][:140]}"],
                        capture_output=True, check=True)
-        if answer['cleared']:  # the gate's verdict reads the status: it runs again to see it
-            subprocess.run(['gh', 'workflow', 'run', 'gate.yml', '-R', REPO, '--ref', pr['headRefName'], '-f', f'pr={number}'],
-                           capture_output=True, check=True)
+        if answer['cleared']:
+            rerun_gate(pr['headRefOid'])
     return 0 if answer['cleared'] else 1
 
 

@@ -3,9 +3,9 @@ name: gate
 # The merge gate. For every pull request its `verdict` check (scripts/merge_gate.py verdict --enforce) is green
 # only when the gate merges the change: red on a hold (it loosens a check), a pause, or a feature the verifier
 # hasn't cleared. With `verdict` among main's required checks, auto-merge waits for it like for the tests; the
-# owner merges a held change past it, or closes it. The verifier clearing a feature runs it again
-# (scripts/verifier.py dispatches this workflow, as merge_gate.py after does for the reverts it opens, whose
-# pull requests start no run). In the merge queue only a pause stops a change: its hold was decided on the PR.
+# owner merges a held change past it, or closes it. The verifier clearing a feature re-runs every run of it on
+# that commit, so no earlier red one stays (scripts/verifier.py); merge_gate.py after dispatches it for the
+# reverts it opens, whose pull requests start no run. In the merge queue only a pause stops a change: its hold was decided on the PR.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
@@ -22,9 +22,9 @@ permissions:
   pull-requests: read
   statuses: read
 
-concurrency:
-  group: gate-${{ github.event.pull_request.number || inputs.pr || github.ref }}
-  cancel-in-progress: true
+# No concurrency group: GitHub counts every `verdict` run on a commit, so a run cancelled as a duplicate (a pull
+# request opened with labels starts three) blocks the merge as surely as a red one. Each run reads the live labels
+# and statuses, so the duplicates agree.
 
 jobs:
   verdict:
