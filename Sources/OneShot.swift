@@ -195,6 +195,9 @@ final class Download: NSObject, WKNavigationDelegate, WKDownloadDelegate {
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        // UMBRA_FAULTS=lost-download-failure: WebKit's failure never arrives, as about 1 run in 130 into a
+        // directory it can't write to, which hung the download until its timeout (#69).
+        if fault("lost-download-failure") { return }
         try? FileManager.default.removeItem(at: part)
         end(4, "download failed: \(error.localizedDescription)")
     }
