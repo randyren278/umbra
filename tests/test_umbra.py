@@ -756,6 +756,38 @@ class LostDownloadFailureTests(UmbraCase):
             locked.chmod(0o700)
 
 
+class SendAllTests(unittest.TestCase):
+    """tests/server.py's send_all, which the download routes write through (#127)."""
+
+    def test_enobufs_is_waited_out_and_no_byte_is_sent_twice(self):
+        import errno
+        import server
+        got, calls = bytearray(), [0]
+
+        def send(view):
+            calls[0] += 1
+            if calls[0] % 3 == 1:
+                raise OSError(errno.ENOBUFS, 'No buffer space available')
+            part = bytes(view[:1000])  # a short send, as a full socket buffer gives
+            got.extend(part)
+            return len(part)
+
+        handler = server.Handler.__new__(server.Handler)
+        handler.connection = type('Connection', (), {'send': staticmethod(send)})()
+        data = os.urandom(10_000)
+        with unittest.mock.patch.object(server.time, "sleep"):
+            handler.send_all(data, chunk=4096)
+        self.assertEqual(bytes(got), data)
+
+    def test_any_other_error_is_raised(self):
+        import errno
+        import server
+        handler = server.Handler.__new__(server.Handler)
+        handler.connection = type('Connection', (), {'send': staticmethod(lambda view: (_ for _ in ()).throw(OSError(errno.EPIPE, 'Broken pipe')))})()
+        with self.assertRaises(OSError):
+            handler.send_all(b'x')
+
+
 class DownloadTests(UmbraCase):
     SIGNED_IN = [('auth', ''), ('auth_lax', '; SameSite=Lax; HttpOnly'), ('auth_strict', '; SameSite=Strict; HttpOnly')]
 
@@ -773,9 +805,7 @@ class DownloadTests(UmbraCase):
             for name, value in extra:
                 h.send_header(name, value)
             h.end_headers()
-            view = memoryview(data)
-            for i in range(0, len(data), 1 << 20):
-                h.wfile.write(view[i:i + (1 << 20)])
+            h.send_all(data)
 
         srv.route('/big.bin')(lambda h: send(h, cls.big))
         srv.route('/small.bin')(lambda h: send(h, cls.small))
