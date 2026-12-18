@@ -183,6 +183,14 @@ class VerifierTests(unittest.TestCase):
         self.assertIn('--no-session-persistence', session)
         self.assertEqual(session[session.index('--model') + 1], 'sonnet')
 
+    def test_a_clearance_re_runs_every_gate_run_on_the_commit(self):
+        calls = []
+        with mock.patch.object(verifier.merge_gate, 'gh_json', return_value=[{'databaseId': 7}, {'databaseId': 9}]) as listed, \
+                mock.patch.object(verifier.subprocess, 'run', lambda cmd, **kw: calls.append(cmd)):
+            self.assertEqual(verifier.rerun_gate('h'), 2)
+        self.assertIn('--commit', listed.call_args.args)
+        self.assertEqual([c[:4] for c in calls], [['gh', 'run', 'rerun', '7'], ['gh', 'run', 'rerun', '9']])
+
     def test_a_session_that_fails_or_gives_no_verdict_is_not_a_clearance(self):
         with self.assertRaises(RuntimeError):
             self.run_session(1, '')
