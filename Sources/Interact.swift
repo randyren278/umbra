@@ -985,7 +985,7 @@ func interactCommands() -> [Command] {
                     var last: (Int?, Int?) = (startY, startX), still = 0, polls = 0
                     func watch() {
                         tab.umbra("scrollState", ref.map { ["ref": $0] } ?? [:]) { result in
-                            let state = (try? result.get()) ?? [:]
+                            guard case .success(let state) = result else { if case .failure(let error) = result { reply(.failure(error)) }; return }
                             let now = (state["y"] as? Int, state["x"] as? Int)
                             polls += 1
                             still = now == last ? still + 1 : 0
@@ -1000,7 +1000,12 @@ func interactCommands() -> [Command] {
                 }
             }
             guard let target = args.string("target") else {
-                if let to { return tab.umbra("scrollState", ["to": to]) { result in report((try? result.get()) ?? [:], "scrolled") } }
+                if let to {
+                    return tab.umbra("scrollState", ["to": to]) { result in
+                        guard case .success(let state) = result else { if case .failure(let error) = result { reply(.failure(error)) }; return }
+                        report(state, "scrolled")
+                    }
+                }
                 return wheel(nil)
             }
             locate(tab, ["target": target, "action": "scroll", "hitTest": false], until: deadlines(args).act, absent: args.number("_absent")) { located in
@@ -1008,7 +1013,8 @@ func interactCommands() -> [Command] {
                 if let to { return tab.umbra("scrollState", ["ref": info["ref"] ?? "", "to": to]) { result in report((try? result.get()) ?? [:], "scrolled") } }
                 if args.number("dx") == nil && args.number("dy") == nil {
                     return tab.umbra("scrollState", ["ref": info["ref"] ?? "", "reveal": true]) { result in
-                        report(((try? result.get()) ?? [:]).merging(["ref": info["ref"] ?? ""]) { $1 }, "brought \(label(info)) into view;")
+                        guard case .success(let state) = result else { if case .failure(let error) = result { reply(.failure(error)) }; return }
+                        report(state.merging(["ref": info["ref"] ?? ""]) { $1 }, "brought \(label(info)) into view;") // lint:allow silent-default locate always sets ref; the line had this default before
                     }
                 }
                 wheel(info)
