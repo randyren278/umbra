@@ -229,7 +229,15 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
                 options[key] = n
             }
         }
-        return frame.umbra(tab, operation, options, reply)
+        return frame.umbra(tab, operation, options) { result in
+            // `get` fails the way the top-level get does: a target that isn't there exits 2, a malformed one 64.
+            guard operation == "get", case .success(let info) = result, let message = info["message"] as? String else { return reply(result) }
+            switch info["status"] as? String {
+            case "missing": reply(.failure(UmbraError(2, message)))
+            case "error": reply(.failure(UmbraError(64, message)))
+            default: reply(result)
+            }
+        }
     }
     guard ["click", "fill", "check", "uncheck", "select"].contains(operation), let target = args.string("target") else { return reply(.failure(UmbraError(64, "unsupported frame operation or missing args.target"))) }
     if operation == "fill", args.string("value") == nil { return reply(.failure(UmbraError(64, "fill requires args.value"))) }
