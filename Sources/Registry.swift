@@ -147,7 +147,7 @@ func parseArguments(_ command: Command, _ argv: [String]) -> Result<[String: Any
                 values[param.name] = (values[param.name] as? [Any] ?? []) + [value]
             } else {
                 values[param.name] = value
-                positionals.removeFirst()
+                positionals = Array(positionals.dropFirst())
             }
         } else {
             return .failure(UmbraError(64, "unexpected argument: \(word)\n\n\(usageLine(command))"))

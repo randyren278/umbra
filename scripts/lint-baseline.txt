@@ -19,8 +19,6 @@ Interact.swift	swallowed-result	let seen = (try? result.get()) ?? [:]
 Interact.swift	swallowed-result	let state = (try? result.get()) ?? [:]
 Interact.swift	swallowed-result	report(((try? result.get()) ?? [:]).merging(["ref": info["ref"] ?? ""]) { $1 }, "brought \(label(info)) into view;")
 OneShot.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
-Registry.swift	unguarded-remove	positionals.removeFirst()
-SignIn.swift	bare-return-in-run	guard let operation = args.operation else { return }
 SignIn.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
 SignIn.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
 SignIn.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
