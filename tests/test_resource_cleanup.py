@@ -206,6 +206,9 @@ def gpu_connections(pid):
     """Live GPUConnectionToWebProcess objects in a GPU process: one per web process it still serves."""
     heap = subprocess.run(['heap', str(pid)], capture_output=True, text=True)
     if heap.returncode:
+        # Says why on a failure, since a None reading can mean the process ended or heap could not read it.
+        gone = subprocess.run(['kill', '-0', str(pid)], capture_output=True).returncode != 0
+        gpu_connections.why = f'(heap exit {heap.returncode}: {heap.stderr.strip()[-200:]!r}; GPU process {"gone" if gone else "alive"})'
         return None
     found = re.search(r'^\s*(\d+)\s+\d+\s+[\d.]+\s+WebKit::GPUConnectionToWebProcess\s', heap.stdout, re.M)
     return int(found.group(1)) if found else 0
@@ -246,7 +249,8 @@ class GPUReleaseTests(base.UmbraCase):
         deadline = time.monotonic() + 10
         while (live := gpu_connections(self.gpu)) != self.baseline and time.monotonic() < deadline:
             time.sleep(.5)
-        self.assertEqual(live, self.baseline, 'closed tabs left their connections in the GPU process')
+        why = getattr(gpu_connections, 'why', '') if live is None else ''
+        self.assertEqual(live, self.baseline, f'closed tabs left their connections in the GPU process {why}'.strip())
 
 
 class FirstWheelTests(base.UmbraCase):
