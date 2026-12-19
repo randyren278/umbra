@@ -32,8 +32,8 @@
     "tests": ["test_umbra", "test_daemon", "test_transport_pressure", "test_resource_cleanup"]
   },
   "accounts": {
-    "commands": ["sign-in", "sign-out", "cookies", "handoff", "keep-signed-in"],
-    "tests": ["test_umbra", "test_login_page", "test_add_account", "test_keepalive", "test_signed_out", "test_welcome", "test_request_identity"]
+    "commands": ["sign-in", "sign-out", "cookies", "handoff"],
+    "tests": ["test_umbra", "test_login_page", "test_add_account", "test_signed_out", "test_welcome", "test_request_identity"]
   },
   "keep-signed-in auth recovery": {
     "commands": ["keep-signed-in"],
