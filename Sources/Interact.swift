@@ -947,7 +947,7 @@ func interactCommands() -> [Command] {
                 tab.mouse(.mouseMoved, tab.windowPoint(info))
                 tab.afterInput("Mouse") {
                     tab.umbra("observed") { result in
-                        let seen = (try? result.get()) ?? [:]
+                        guard case .success(let seen) = result else { if case .failure(let error) = result { reply(.failure(error)) }; return }
                         let fields = outcome(tab, Before(tab, engine), "hovering over \(label(info))", seen.merging(["ref": info["ref"] ?? "", "element": info["desc"] ?? "", "x": info["x"] ?? 0, "y": info["y"] ?? 0]) { $1 })
                         reply(.success(fields))
                     }
@@ -1031,7 +1031,8 @@ func interactCommands() -> [Command] {
                     let did = "dragged \(label(source)) to \(label(target))"
                     if source["draggable"] as? Bool == true {
                         return tab.umbra("syntheticDrag", ["from": source["ref"] ?? "", "to": target["ref"] ?? ""]) { result in
-                            let accepted = (try? result.get())?["accepted"] as? Bool == true
+                            guard case .success(let page) = result else { if case .failure(let error) = result { reply(.failure(error)) }; return }
+                            let accepted = page["accepted"] as? Bool == true
                             reply(.success(["method": "synthetic", "accepted": accepted, "trusted": false,
                                             "text": did + " with HTML5 drag events" + (accepted ? "" : "; the target did not accept the drop")]))
                         }
@@ -1165,7 +1166,11 @@ func interactCommands() -> [Command] {
             func attempt() {
                 guard operation == tab.operation else { return }
                 tab.umbra("get", a) { result in
-                    let info = (try? result.get()) ?? [:]
+                    let info: [String: Any]
+                    switch result {
+                    case .success(let value): info = value
+                    case .failure(let error): info = ["message": error.message]
+                    }
                     switch info["status"] as? String {
                     case "ok":
                         var out = info
@@ -1285,7 +1290,13 @@ func checkCommand(_ name: String, _ want: Bool) -> Command {
             tab.afterInput("Mouse") {
                 aftermath(tab, engine, before, deadline: total) { fields in
                     tab.umbra("stateOf", ["ref": info["ref"] ?? ""]) { result in
-                        let now = (try? result.get())?["checked"] as? Bool
+                        let now: Bool?
+                        switch result {
+                        case .success(let state): now = state["checked"] as? Bool
+                        case .failure(let error):
+                            guard fields["navigated"] as? Bool == true else { return reply(.failure(error)) }
+                            now = nil
+                        }
                         guard now == want || fields["navigated"] as? Bool == true else {
                             return reply(.failure(UmbraError(2, "clicked \(label(info)) but it is still \(want ? "unchecked" : "checked")")))
                         }
