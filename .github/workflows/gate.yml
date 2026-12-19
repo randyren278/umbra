@@ -47,17 +47,19 @@ jobs:
           restore-keys: coverage-map-
 
       # The base branch's judge, not the pull request's: a change to the gate's scripts is held by the copy it
-      # didn't write. (This file itself comes from the pull request, as every pull_request workflow does.)
+      # didn't write. (This file itself comes from the pull request, as every pull_request workflow does.) The
+      # copy goes into this checkout's working tree: the scripts find the repo from their own path, and the
+      # verdict reads commits (origin/main..HEAD), which a working-tree checkout leaves alone.
       - name: The base branch's gate scripts
-        run: mkdir -p "$RUNNER_TEMP/judge" && git archive origin/main scripts | tar -x -C "$RUNNER_TEMP/judge"
+        run: git checkout origin/main -- scripts
 
       - name: The gate's verdict
         run: |
           if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
-            python3 "$RUNNER_TEMP/judge/scripts/merge_gate.py" pause --enforce | tee -a "$GITHUB_STEP_SUMMARY"
+            python3 scripts/merge_gate.py pause --enforce | tee -a "$GITHUB_STEP_SUMMARY"
             exit "${PIPESTATUS[0]}"
           fi
-          python3 "$RUNNER_TEMP/judge/scripts/merge_gate.py" verdict --base origin/main --head HEAD --map coverage-map.json --pr "$PR" --enforce \
+          python3 scripts/merge_gate.py verdict --base origin/main --head HEAD --map coverage-map.json --pr "$PR" --enforce \
             --json "$RUNNER_TEMP/gate-verdict.json" | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
         env:
