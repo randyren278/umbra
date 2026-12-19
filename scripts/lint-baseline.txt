@@ -4,12 +4,9 @@ API.swift	cold-cookie-read	browserStore.httpCookieStore.getAllCookies { [weak se
 API.swift	cold-cookie-read	browserStore.httpCookieStore.getAllCookies { [weak self] old in
 CoreCommands.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
 CoreCommands.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
-Interact.swift	swallowed-result	if (try? result.get())?["prevented"] as? Bool != true { tab.edit(command) }
 Interact.swift	swallowed-result	if let to { return tab.umbra("scrollState", ["to": to]) { result in report((try? result.get()) ?? [:], "scrolled") } }
 Interact.swift	swallowed-result	let accepted = (try? result.get())?["accepted"] as? Bool == true
 Interact.swift	swallowed-result	let info = (try? result.get()) ?? [:]
-Interact.swift	swallowed-result	let info = (try? result.get()) ?? [:]
-Interact.swift	swallowed-result	let now = (try? result.get()) ?? [:]
 Interact.swift	swallowed-result	let now = (try? result.get())?["checked"] as? Bool
 Interact.swift	swallowed-result	let seen = (try? result.get()) ?? [:]
 Interact.swift	swallowed-result	let state = (try? result.get()) ?? [:]
