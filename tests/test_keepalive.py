@@ -610,7 +610,7 @@ class AuthModelMatrix(KeepAliveCase):
             # Expire only the RP cookie on the server side; IdP session should silently re-authenticate.
             app_sid['val'] = 'expired'
             row = self.keep(sites, 0)['M5SSO']
-            self.assertEqual((row['state'], row['strategy']), ('signedIn', 'sso'))
+            self.assertEqual((row['state'], row['strategy'], row['idpDomains']), ('signedIn', 'sso', ['localhost']))
         finally:
             idp.close()
 
@@ -626,7 +626,8 @@ class AuthModelMatrix(KeepAliveCase):
         sites = base.write_sites([self.site('M6MFA', probe='/m6/api')])
         row = self.keep(sites, 3)['M6MFA']
         self.assertEqual(row['state'], 'signedOut')
-        self.assertIn('reason', row, f'expected failure classification field in row: {row}')
+        self.assertEqual(row['reason'], 'interaction_required')
+        self.assertEqual(len(self.notices('signed-out')), 1)
 
     def test_7_transient_503_does_not_lapse_or_notify(self):
         status = {'code': 200}
