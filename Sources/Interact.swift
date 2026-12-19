@@ -834,6 +834,7 @@ func interactCommands() -> [Command] {
             let text = args.string("text") ?? ""
             if let target = args.string("target") { return typeInto(tab, args, target: target, text: text, clear: false, reply: reply) }
             tab.umbra("focused") { result in
+                if case .failure(let error) = result { return reply(.failure(error)) }
                 let info = (try? result.get()) ?? [:]
                 if info["picker"] as? Bool == true {
                     return reply(.failure(UmbraError(64, "\(label(info)) has focus, and typing into it could open a native popup; use select or fill instead")))
@@ -880,6 +881,7 @@ func interactCommands() -> [Command] {
                         if opensPicker(key) {
                             return tab.afterInput("Key") {
                                 tab.umbra("focused") { result in
+                                    if case .failure(let error) = result { return reply(.failure(error)) }
                                     let now = (try? result.get()) ?? [:]
                                     if now["picker"] as? Bool == true {
                                         return reply(.failure(UmbraError(64, "\(label(now)) has focus, and that key would open a native popup; use select or fill instead")))
@@ -895,6 +897,7 @@ func interactCommands() -> [Command] {
                         guard let command = editCommand(key) else { continue }
                         return tab.afterInput("Key") {
                             tab.umbra("keyPrevented") { result in
+                                if case .failure(let error) = result { return reply(.failure(error)) }
                                 if (try? result.get())?["prevented"] as? Bool != true { tab.edit(command) }
                                 next(finished)
                             }
