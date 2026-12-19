@@ -184,7 +184,10 @@ func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
         let recover = { (result: Signed, reached: Bool) in
             seen = keepNow()
             let reason = Check.lastReason[site.name]
-            guard result == .no, reason != "interaction_required" else { return finish(result, reached, nil, reason) }
+            guard result == .no, reason != "interaction_required",
+                  memory.state == "signedIn" || !memory.idpDomains.isEmpty else {
+                return finish(result, reached, nil, reason)
+            }
             var steps: [(URL, String)] = []
             if let app = site.appPage, site.checkedByRequest { steps.append((app, "render")) }
             if let loginURL = URL(string: site.login), site.checkedByRequest || site.probeScript != nil {
@@ -206,8 +209,15 @@ func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
         }
         let check = { probe(site, done: recover) }
         guard strategy == "render", let page = site.appPage else { return check() }
-        // Avoid spawning a competing Refresh WKWebView if a live agent tab on this site is actively busy.
-        if SignInWindow.tabBusy(site) { return check() }
+        // Avoid spawning a competing Refresh WKWebView if a live agent tab on this site is actively busy:
+        // wait briefly for the tab to finish refreshing, then check the resulting session.
+        if SignInWindow.tabBusy(site) {
+            func waitIdle(_ waited: Double = 0) {
+                guard SignInWindow.tabBusy(site), waited < 10 else { return check() }
+                wallClock.after(0.25, on: .main) { waitIdle(waited + 0.25) }
+            }
+            return waitIdle()
+        }
         sessionMark(site) { before in
             Refresh.runMeasuring(page, site: site) { storageHash in
                 sessionMark(site) { after in

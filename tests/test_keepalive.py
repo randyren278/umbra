@@ -504,7 +504,9 @@ class AuthModelMatrix(KeepAliveCase):
 
     def test_3_rotating_refresh_token_under_concurrent_tab_and_keepalive(self):
         s = {'acc': None, 'exp': 0.0, 'rt': None, 'old': set(), 'revoked': False, 'reused': 0, 'refreshes': 0}
-        self.srv.page('/m3/app', '<title>app</title><script>setTimeout(() => fetch("/m3/refresh", {method: "POST"}), 150)</script>')
+        app_html = '<title>app</title><script>setTimeout(() => fetch("/m3/refresh", {method: "POST"}), 150)</script>'
+        self.srv.page('/', app_html)
+        self.srv.page('/m3/app', app_html)
 
         @self.srv.route('/m3/in')
         def sign_in(h):
@@ -538,6 +540,7 @@ class AuthModelMatrix(KeepAliveCase):
 
         sites = base.write_sites([self.site('M3Rotate', probe='/m3/api', keepAlive='render')])
         self.assertExit(self.umbra('open', self.srv.url('/m3/in'), '--tab', 'live', sites=sites), 0)
+        self.assertEqual(self.keep(sites, 0)['M3Rotate']['state'], 'signedIn')
         self.clock.advance(5)
         # Concurrent live agent tab navigation + scheduled keep-signed-in in the same daemon.
         tab = base.spawn('open', self.srv.url('/m3/app'), '--tab', 'live', profile=self.profile, sites=sites)
