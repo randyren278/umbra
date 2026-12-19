@@ -3,6 +3,7 @@
 affected.py selects; and outcomes.py, verifier.py and real_use.py, what the owner and the gate read."""
 import importlib.util
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -46,14 +47,34 @@ class HoldTests(unittest.TestCase):
                                       'def test_a(self):\n    self.assertTrue(1)\n    self.assertTrue(2)\n')}
         self.assertEqual(gate.hold(change), [])
 
-    def test_constitutions_loosening_rules_hold(self):
+    def test_loosening_rules_hold(self):
         removed = {'tests/test_x.py': ('def test_a(self):\n    self.assertTrue(1)\n', '')}
         self.assertIn('makes the tests less strict: removes test_a', gate.hold(removed))
         raised = {'tests/test_x.py': ('r = run(timeout=10)\n', 'r = run(timeout=30)\n')}
         self.assertTrue(any(w.startswith('raises a limit') for w in gate.hold(raised)), gate.hold(raised))
 
-    def test_constitution_paths_alone_are_not_held(self):
-        self.assertEqual(gate.hold({'scripts/land.py': ('x = 1\n', 'x = 2\n')}), [])
+    def test_an_ordinary_script_change_is_not_held(self):
+        self.assertEqual(gate.hold({'scripts/lint.py': ('x = 1\n', 'x = 2\n')}), [])
+
+    def test_a_golden_expected_output_is_held(self):
+        self.assertEqual(gate.hold({'tests/golden/page.txt': ('a\n', 'b\n')}), ['changes an expected output: touches tests/golden/page.txt'])
+
+    def test_every_script_a_gate_script_loads_is_a_gate_file(self):
+        # What a gate script loads or runs decides what it sees (ghread.py: whether a dropped read is "no file";
+        # tested.py: whether tests ran), so a change to it could loosen the gate unheld. Followed through, by
+        # import ('import x', 'x.py', module('x')) or as a subprocess ('scripts/x.py').
+        scripts = ROOT / 'scripts'
+        loads = re.compile(r"""['"](?:scripts/)?([a-z_]+)\.py['"]|\bmodule\(['"]([a-z_]+)['"]\)|^import ([a-z_]+)$""", re.M)
+        todo = [p.removeprefix('scripts/') for p in gate.GATE if p.startswith('scripts/') and p.endswith('.py')]
+        loaded = set(todo)
+        while todo:
+            for a, b, c in loads.findall((scripts / todo.pop()).read_text()):
+                found = f'{a or b or c}.py'
+                if (scripts / found).exists() and found not in loaded:
+                    loaded.add(found)
+                    todo.append(found)
+        self.assertTrue({'ghread.py', 'loosened.py', 'contracts.py', 'fails_without_fix.py'} <= loaded, loaded)
+        self.assertEqual(sorted(n for n in loaded if f'scripts/{n}' not in gate.GATE), [])
 
     def test_the_gates_own_files_are_held(self):
         for path in gate.GATE:
@@ -69,7 +90,7 @@ class HoldTests(unittest.TestCase):
         self.assertEqual(gate.hold({gate.CORPUS: (json.dumps(BUGS), added)}), [])
 
     def test_an_unreadable_corpus_is_unreadable(self):
-        with self.assertRaises(gate.constitution.Unreadable):
+        with self.assertRaises(gate.loosened.Unreadable):
             gate.hold({gate.CORPUS: (json.dumps(BUGS), '{not json')})
 
 
@@ -221,6 +242,43 @@ class DecideTests(unittest.TestCase):
         self.assertEqual(gate.decide([], [], 'feature', False, False), 'wait for the verifier')
         self.assertEqual(gate.decide([], [], 'feature', True, False), self.MERGE)
 
+    def test_a_change_meets_its_class_contract_and_has_one_class(self):
+        self.assertEqual(gate.decide([], [], 'tests', False, False, 'class:tests changes Sources/A.swift, outside tests/'),
+                         'unmet: class:tests changes Sources/A.swift, outside tests/')
+        self.assertEqual(gate.decide([], [], '?', False, False), 'unmet: needs exactly one class: label')
+        self.assertEqual(gate.decide(['removes test_a'], [], '?', False, False), 'hold')
+        self.assertEqual(gate.decide([], [], 'ci', False, False), self.MERGE)
+
+    def test_a_bugfix_or_feature_waits_for_ci_s_contract_job_and_others_do_not(self):
+        clock, reads = iter(range(0, 10_000, 30)), []
+        def jobs(answers):
+            return lambda sha: reads.append(sha) or answers.pop(0)
+        with mock.patch.object(gate.contracts, 'jobs', jobs([{'check': None}, {'contract': None}, {'contract': 'success'}])):
+            found = gate.contract_jobs('bugfix', 'h', now=lambda: next(clock), sleep=lambda _s: None)
+        self.assertEqual((found, len(reads)), ({'contract': 'success'}, 3))
+        with mock.patch.object(gate.contracts, 'jobs', jobs([{}])):
+            self.assertEqual(gate.contract_jobs('tests', 'h', sleep=self.fail), {})
+        with mock.patch.object(gate.contracts, 'jobs', lambda sha: {}):
+            self.assertEqual(gate.contract_jobs('feature', 'h', wait=60, now=lambda: next(clock), sleep=lambda _s: None), {})
+
+    def test_the_contract_reads_the_local_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            g = lambda *a: gate.subprocess.run(['git', '-C', tmp, *a], capture_output=True, text=True, check=True).stdout.strip()
+            g('init', '-q', '-b', 'main'); g('config', 'user.email', 'a@b'); g('config', 'user.name', 'a')
+            (Path(tmp) / 'tests').mkdir()
+            (Path(tmp) / 'tests/features.json').write_text('{}\n')
+            g('add', '.'); g('commit', '-qm', 'base')
+            (Path(tmp) / 'tests/features.json').write_text('{"f": {"tests": ["test_f"]}}\n')
+            (Path(tmp) / 'A.swift').write_text('x\n')
+            g('add', '.'); g('commit', '-qm', 'feature')
+            with mock.patch.object(gate, 'run_git', lambda *a: g(*a)), \
+                    mock.patch.object(gate.loosened, 'show', lambda sha, path: None):
+                change = {'tests/features.json': ('{}\n', '{"f": {"tests": ["test_f"]}}\n'), 'A.swift': (None, 'x\n')}
+                got = gate.contract_change('HEAD~1', 'HEAD', change, {'contract': 'success'})
+        self.assertEqual(gate.contracts.check('feature', got), None)
+        self.assertEqual(gate.contracts.check('tests', got), 'class:tests changes A.swift, outside tests/')
+        self.assertIn('+x', got['patches']['A.swift'])
+
     def test_a_clean_revert_clears_a_hold_and_a_pause(self):
         self.assertEqual(gate.decide(['removes test_a'], ['revert #5'], 'bugfix', False, True), 'merge: a clean revert')
 
@@ -244,12 +302,12 @@ class DecideTests(unittest.TestCase):
 
 
 class CompareTests(unittest.TestCase):
-    def test_a_disagreement_is_a_merge_that_broke_main_or_a_hold_land_py_would_have_merged(self):
+    def test_a_disagreement_is_a_merge_that_broke_main_or_a_hold_that_merged(self):
         merge = 'merge once the selected suites pass'
         self.assertEqual(gate.disagreement('tests', merge, 'failure after its re-run'), 'the gate would have merged what broke main')
         self.assertEqual(gate.disagreement('tests', merge, 'failure, not re-run'), '')  # a flake its re-run never got to clear
         self.assertEqual(gate.disagreement('tests', merge, 'success'), '')
-        self.assertEqual(gate.disagreement('bugfix', 'hold', 'success'), 'the gate would have held what land.py merged')
+        self.assertEqual(gate.disagreement('bugfix', 'hold', 'success'), 'the gate would have held what merged')
         self.assertEqual(gate.disagreement('ci', 'hold', 'success'), '')  # class:ci is the owner's click either way
 
 
@@ -280,10 +338,10 @@ class SelectTests(unittest.TestCase):
 
     def test_docs_are_quiet_and_a_suite_selects_itself(self):
         self.assertEqual(self.pick({'docs/x.md': {1}, 'README.md': {1}}), [])
-        self.assertEqual(self.pick({'tests/test_land.py': {1}}), ['test_land'])
+        self.assertEqual(self.pick({'tests/test_lint.py': {1}}), ['test_lint'])
 
     def test_a_support_file_selects_the_suites_that_name_it(self):
-        self.assertIn('test_land', affected.naming('scripts/land.py'))
+        self.assertIn('test_contracts', affected.naming('scripts/contracts.py'))
         self.assertIn('test_merge_gate', affected.naming('scripts/merge_gate.py'))
         self.assertEqual(affected.naming('scripts/' + 'unnamed-by-' + 'any-suite.txt'), set())
         self.assertIsNone(affected.naming('elsewhere/' + 'un' + 'named.cfg'))

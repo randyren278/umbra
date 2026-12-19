@@ -35,16 +35,6 @@ def lint(files=('scripts/lint-baseline.txt', 'Sources/Interact.swift'), patch=FI
 
 
 class ContractTests(unittest.TestCase):
-    def test_every_class_refuses_a_change_to_what_guards_the_merge(self):
-        for cls in ('tests', 'lint', 'bugfix', 'feature'):
-            for path in ('.github/workflows/ci.yml', '.github/auto-merge.json', 'scripts/land.py', 'scripts/contracts.py', 'scripts/verify.py',
-                         'tests/run.sh', 'Makefile', 'Sources/Gate.swift'):
-                self.assertEqual(contracts.check(cls, change('tests/a.py', path)), f'touches {path}: Randy reviews that')
-        # class:ci is plumbing: .github/ is its job, and constitution.py, not the label, keeps it off the rules.
-        green = {'check': 'success'}
-        self.assertIsNone(contracts.check('ci', change('.github/workflows/ci.yml', sha='abc1234', jobs=green,
-                                                       comments=['[coach audit] approved at abc1234'])))
-
     def test_tests_changes_only_tests(self):
         self.assertIsNone(contracts.check('tests', change('tests/test_a.py', 'tests/golden/help.txt', 'tests/mutants.json')))
         self.assertEqual(contracts.check('tests', change('tests/test_a.py', 'Sources/Logo.swift')), 'class:tests changes Sources/Logo.swift, outside tests/')
@@ -65,9 +55,6 @@ class ContractTests(unittest.TestCase):
         added = FIX + '@@ -90,0 +90,1 @@\n+    print("more")\n'
         self.assertEqual(contracts.check('lint', lint(patch=added)), 'class:lint adds lines to Sources/Interact.swift without fixing a listed one')
 
-    def test_lint_needs_make_check_green(self):
-        self.assertIn("CI's check job is failure", contracts.check('lint', lint(check='failure')))
-
     def test_a_format_fix_is_held_to_its_file(self):
         base, head = 'API.swift\tNeverForceUnwrap\t4\n', 'API.swift\tNeverForceUnwrap\t3\n'
         fixed = change('scripts/format-baseline.txt', 'Sources/API.swift', jobs={'check': 'success'},
@@ -85,14 +72,13 @@ class ContractTests(unittest.TestCase):
         for job in (None, 'failure', 'skipped'):
             self.assertIn(f'it is {job or "missing"}', contracts.check('bugfix', change('Sources/Engine.swift', 'tests/test_a.py', jobs={'contract': job})))
 
-    def test_feature_needs_a_features_entry_the_contract_job_and_an_audit_for_goldens(self):
+    def test_feature_needs_a_features_entry_and_the_contract_job(self):
         base = json.dumps({'tests': {'commands': [], 'suites': []}, 'reading': {'commands': ['read'], 'suites': ['test_read']}})
         head = json.dumps({'tests': {'commands': [], 'suites': []}, 'reading': {'commands': ['read'], 'suites': ['test_read']},
                            'pages': {'commands': ['page'], 'suites': ['test_page']}})
         files = ('Sources/Page.swift', 'tests/test_page.py', 'tests/features.json', 'tests/golden/help.txt')
         made = lambda **parts: change(*files, **{'base': {'tests/features.json': base}, 'head': {'tests/features.json': head}, 'jobs': {'contract': 'success'}, **parts})
-        self.assertIn('needs a "[coach audit] approved" comment', contracts.check('feature', made()))
-        self.assertIsNone(contracts.check('feature', made(comments=['looked at the help text. [coach audit] approved'])))
+        self.assertIsNone(contracts.check('feature', made()))
         self.assertIn('adds or changes no tests/features.json entry', contracts.check('feature', made(head={'tests/features.json': base})))
         self.assertIn('contract job green', contracts.check('feature', made(jobs={'contract': 'failure'})))
         self.assertEqual(contracts.changed_features(base, head), ['pages'])
@@ -112,14 +98,9 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(contracts.hunks('--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n@@ -5,0 +5 @@\n+c'), [(['a'], ['b']), ([], ['c'])])
 
 
-class GatherTests(unittest.TestCase):
+class JobsTests(unittest.TestCase):
     HEAD = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
-    BASE = 'main'
-    MERGE = '0f1e2d3c4b5a69788796a5b4c3d2e1f098765432'
-    COMPARE = f'repos/{contracts.REPO}/compare/{BASE}...{HEAD}?per_page=100'
     RUNS = f'repos/{contracts.REPO}/actions/workflows/ci.yml/runs?head_sha={HEAD}&per_page=20'
-    COMMENTS = f'repos/{contracts.REPO}/commits/{HEAD}/comments?per_page=100'
-    WATCHED = [*contracts.BASELINES, contracts.FEATURES]
 
     def setUp(self):
         self.pages = {}  # api path -> list of pages
@@ -131,59 +112,6 @@ class GatherTests(unittest.TestCase):
         if path not in self.pages:
             raise AssertionError(f'unstubbed api path: {path}')
         return self.pages[path]
-
-    def stub_content(self, texts):
-        """contracts.content as a dict lookup of (path, ref) -> text or None; records what it was asked for."""
-        asked = []
-
-        def content(path, ref):
-            asked.append((path, ref))
-            return texts[(path, ref)]
-
-        patcher = mock.patch.object(contracts, 'content', content)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        return asked
-
-    def test_gather_reads_files_and_patches_of_every_compare_page_and_base_at_the_merge_base(self):
-        self.pages[self.COMPARE] = [
-            {'merge_base_commit': {'sha': self.MERGE}, 'files': [
-                {'filename': 'Sources/Alpha.swift', 'status': 'modified', 'patch': '@@ -1 +1 @@\n-a\n+b\n'},
-                {'filename': 'Sources/Beta.swift', 'status': 'renamed', 'previous_filename': 'Sources/Old.swift',
-                 'patch': '@@ -2 +2 @@\n-c\n+d\n'},
-            ]},
-            {'files': [{'filename': 'tests/gamma.py', 'status': 'added', 'patch': '@@ -0,0 +1 @@\n+x\n'}]},
-        ]
-        self.pages[self.RUNS] = [{'workflow_runs': []}]
-        self.pages[self.COMMENTS] = []
-        texts = {(p, ref): f'{ref}:{p}' for ref in (self.BASE, self.MERGE, self.HEAD) for p in self.WATCHED}
-        asked = self.stub_content(texts)
-        gathered = contracts.gather(self.BASE, self.HEAD)
-        self.assertEqual(gathered['files'], {'Sources/Alpha.swift': 'modified', 'Sources/Beta.swift': 'renamed',
-                                             'Sources/Old.swift': 'renamed', 'tests/gamma.py': 'added'})
-        self.assertEqual(gathered['patches'], {'Sources/Alpha.swift': '@@ -1 +1 @@\n-a\n+b\n',
-                                               'Sources/Beta.swift': '@@ -2 +2 @@\n-c\n+d\n',
-                                               'tests/gamma.py': '@@ -0,0 +1 @@\n+x\n'})
-        self.assertEqual(gathered['sha'], self.HEAD)
-        self.assertEqual(gathered['base'], {p: f'{self.MERGE}:{p}' for p in self.WATCHED})
-        self.assertEqual(gathered['head'], {p: f'{self.HEAD}:{p}' for p in self.WATCHED})
-        for p in self.WATCHED:
-            self.assertIn((p, self.MERGE), asked)
-            self.assertNotIn((p, self.BASE), asked)
-
-    def test_gather_keeps_only_the_owners_comment_bodies_under_user_or_author(self):
-        self.pages[self.COMPARE] = [{'merge_base_commit': {'sha': self.MERGE}, 'files': []}]
-        self.pages[self.RUNS] = [{'workflow_runs': []}]
-        self.pages[self.COMMENTS] = [[
-            {'body': 'audit under user', 'user': {'login': contracts.OWNER}},
-            {'body': 'audit under author', 'author': {'login': contracts.OWNER}},
-            {'body': 'stranger under user', 'user': {'login': 'stranger'}},
-            {'body': 'stranger under author', 'author': {'login': 'stranger'}},
-            {'body': 'no account behind it', 'user': None, 'author': None},
-        ]]
-        self.stub_content({(p, ref): None for ref in (self.MERGE, self.HEAD) for p in self.WATCHED})
-        gathered = contracts.gather(self.BASE, self.HEAD)
-        self.assertEqual(gathered['comments'], ['audit under user', 'audit under author'])
 
     def test_jobs_reads_the_two_pages_of_jobs_of_the_newest_run(self):
         self.pages[self.RUNS] = [{'workflow_runs': [
@@ -199,23 +127,6 @@ class GatherTests(unittest.TestCase):
     def test_jobs_gives_nothing_when_no_run_exists(self):
         self.pages[self.RUNS] = [{'workflow_runs': []}]
         self.assertEqual(contracts.jobs(self.HEAD), {})
-
-    def test_content_gives_stdout_when_it_read_and_none_when_the_file_is_gone(self):
-        shown = {f'repos/{contracts.REPO}/contents/docs/readme.md?ref={self.HEAD}':
-                     subprocess.CompletedProcess(['gh'], 0, 'readme text\n', ''),
-                 f'repos/{contracts.REPO}/contents/docs/gone.md?ref={self.HEAD}':
-                     subprocess.CompletedProcess(['gh'], 1, '', 'gh: Not Found (HTTP 404)')}
-        asked = []
-        patcher = mock.patch.object(contracts.ghread, 'read', lambda *args: asked.append(args) or shown[args[-1]])
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        self.assertEqual(contracts.content('docs/readme.md', self.HEAD), 'readme text\n')
-        self.assertIsNone(contracts.content('docs/gone.md', self.HEAD))
-        self.assertEqual(asked, [('api', '-H', 'Accept: application/vnd.github.raw',
-                                  f'repos/{contracts.REPO}/contents/docs/readme.md?ref={self.HEAD}'),
-                                 ('api', '-H', 'Accept: application/vnd.github.raw',
-                                  f'repos/{contracts.REPO}/contents/docs/gone.md?ref={self.HEAD}')])
-
 
 class TempRepoMixin:
     """A throwaway repo holding its own copy of fails_without_fix.py, so the script's git runs against it and
@@ -280,15 +191,6 @@ class FailsWithoutFixTests(TempRepoMixin, unittest.TestCase):
         self.assertEqual((self.repo / 'Sources/a.swift').read_text(), 'let a = 1\n')
         self.assertFalse((self.repo / 'Sources/b.swift').exists())
         self.assertEqual((self.repo / 'tests/test_a.py').read_text(), 'changed\n')
-
-
-class OwnerTests(unittest.TestCase):
-    def test_only_the_owners_comments_count_in_either_shape(self):
-        self.assertTrue(contracts.owned({'user': {'login': 'randyren278'}}))  # REST commit and issue comments
-        self.assertTrue(contracts.owned({'author': {'login': 'randyren278'}}))  # gh pr view --json comments
-        self.assertFalse(contracts.owned({'user': {'login': 'stranger'}}))
-        self.assertFalse(contracts.owned({'author': None}))  # a deleted account
-        self.assertFalse(contracts.owned({}))
 
 
 class FwfMainStubMixin:
@@ -429,13 +331,6 @@ class SmallHelperTests(unittest.TestCase):
         self.assertEqual(contracts.named('scripts/lint-baseline.txt', 'Interact.swift\tswallowed-result\nrest'), 'Sources/Interact.swift')
         self.assertEqual(contracts.named('scripts/format-baseline.txt', 'Interact.swift\t12'), 'Sources/Interact.swift')
 
-    def test_guarded_keeps_github_and_guarded_paths_sorted_and_drops_the_rest(self):
-        guard = next(f for f in contracts.GUARDED if f.startswith('scripts/'))  # e.g. scripts/land.py
-        files = ['Makefile', '.github/workflows/ci.yml', guard, 'scripts/contracts.py', 'README.md',
-                 'tests/scripts/land.py', 'scripts/contracts.py.bak', '.githubrc']
-        self.assertEqual(contracts.guarded(files),
-                         sorted(['.github/workflows/ci.yml', 'Makefile', guard, 'scripts/contracts.py']))
-
     def test_classes_keeps_the_prefix_less_class_labels_in_order(self):
         self.assertEqual(contracts.classes(['lint', 'class:tests', 'class:bugfix', 'feature']), ['tests', 'bugfix'])
         self.assertEqual(contracts.classes([]), [])
@@ -487,20 +382,6 @@ class ContractEdgeTests(unittest.TestCase):
                                          'comments': [], 'sha': ''}),
                          "scripts/lint-baseline.txt grew: 'Interact.swift\\tswallowed-result\\t_ = try? page.run(x)'")
 
-    def test_lint_with_a_valid_drop_a_failing_check_job_is_named(self):
-        self.assertEqual(contracts.lint({'base': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t10\n'},
-                                         'head': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t9\n'},
-                                         'files': ['scripts/format-baseline.txt'], 'patches': {},
-                                         'jobs': {'check': 'failure'}, 'comments': [], 'sha': ''}),
-                         "class:lint needs make check green; CI's check job is failure")
-
-    def test_lint_with_a_valid_drop_a_missing_check_job_is_named_missing(self):
-        self.assertEqual(contracts.lint({'base': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t10\n'},
-                                         'head': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t9\n'},
-                                         'files': ['scripts/format-baseline.txt'], 'patches': {},
-                                         'jobs': {}, 'comments': [], 'sha': ''}),
-                         "class:lint needs make check green; CI's check job is missing")
-
     def test_lint_with_a_valid_drop_a_green_check_job_passes(self):
         self.assertIsNone(contracts.lint({'base': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t10\n'},
                                           'head': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t9\n'},
@@ -518,53 +399,6 @@ class ContractEdgeTests(unittest.TestCase):
         self.assertIsNone(contracts.bugfix({'base': {}, 'head': {},
                                             'files': ['tests/test_x.py', 'Sources/Logo.swift'], 'patches': {},
                                             'jobs': {'contract': 'success'}, 'comments': [], 'sha': ''}))
-
-    def test_plumbing_an_audit_comment_naming_a_prefix_of_the_head_passes_the_audit_check(self):
-        self.assertIsNone(contracts.plumbing({'base': {}, 'head': {},
-                                              'files': ['.github/workflows/ci.yml'], 'patches': {},
-                                              'jobs': {'check': 'success'},
-                                              'comments': ['[coach audit] approved at abcdef1'],
-                                              'sha': 'abcdef1234567890'}))
-
-    def test_plumbing_an_audit_comment_naming_another_sha_fails_the_audit_check(self):
-        self.assertEqual(contracts.plumbing({'base': {}, 'head': {},
-                                             'files': ['.github/workflows/ci.yml'], 'patches': {},
-                                             'jobs': {'check': 'success'},
-                                             'comments': ['[coach audit] approved at 1234567'],
-                                             'sha': 'abcdef1234567890'}),
-                         'class:ci needs a "[coach audit] approved at abcdef1" comment for its head commit')
-
-    def test_plumbing_an_audit_sharing_only_a_short_prefix_with_the_head_fails(self):
-        # abc9999 is not a prefix of abcdef1...: the audit has to name the head, not merely start like it
-        self.assertEqual(contracts.plumbing({'base': {}, 'head': {}, 'files': ['.github/workflows/ci.yml'], 'patches': {},
-                                             'jobs': {'check': 'success'}, 'comments': ['[coach audit] approved at abc9999'],
-                                             'sha': 'abcdef1234567890'}),
-                         'class:ci needs a "[coach audit] approved at abcdef1" comment for its head commit')
-
-    def test_plumbing_all_jobs_skipped_fail_because_at_least_one_must_be_a_success(self):
-        self.assertEqual(contracts.plumbing({'base': {}, 'head': {},
-                                             'files': ['.github/workflows/ci.yml'], 'patches': {},
-                                             'jobs': {'check': 'skipped', 'lint': 'skipped'},
-                                             'comments': ['[coach audit] approved at abcdef1'],
-                                             'sha': 'abcdef1234567890'}),
-                         'class:ci needs every CI job green; no CI run on its head')
-
-    def test_plumbing_one_job_still_running_is_shown_as_running(self):
-        self.assertEqual(contracts.plumbing({'base': {}, 'head': {},
-                                             'files': ['.github/workflows/ci.yml'], 'patches': {},
-                                             'jobs': {'check': 'success', 'lint': None},
-                                             'comments': ['[coach audit] approved at abcdef1'],
-                                             'sha': 'abcdef1234567890'}),
-                         'class:ci needs every CI job green; lint: running')
-
-    def test_plumbing_an_empty_jobs_with_a_valid_audit_is_no_ci_run_on_its_head(self):
-        self.assertEqual(contracts.plumbing({'base': {}, 'head': {},
-                                             'files': ['.github/workflows/ci.yml'], 'patches': {},
-                                             'jobs': {},
-                                             'comments': ['[coach audit] approved at abcdef1'],
-                                             'sha': 'abcdef1234567890'}),
-                         'class:ci needs every CI job green; no CI run on its head')
-
 
 class UndoFixEdgeTests(TempRepoMixin, unittest.TestCase):
     """undo_fix() against real staged diffs: what a rename, a deletion and a tests/ path do to the tree."""

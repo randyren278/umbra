@@ -8,8 +8,8 @@
   features  scripts/verify.py's map holds, and CI's run of the head passed every test share, so every feature's suites;
             a run that skipped them for files already tested green (#12) counts the run that tested them (scripts/tested.py).
   mutation  the newest full mutation gate run on main (scheduled or dispatched, not a pull request's) is green.
-  audits    every class:feature pull request merged since the tag and since feature's auto-merge went on (.github/auto-merge.json)
-            has a "[coach audit] approved" comment and none sending it back. Before that, Randy's click merged them.
+  audits    every class:feature pull request merged since the tag and since the gate went live (VERIFIER_ON) had the
+            verifier's green status on its head commit (scripts/verifier.py). Before that, Randy's click merged them.
   main      CI's newest push run of the head is green.
   version   the next version: minor when a class:feature pull request merged since the tag, else patch.
   notes     every pull request since the tag has exactly one class: label; the notes list them by class.
@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REPO = 'randyren278/umbra'
 ORDER = ('feature', 'bugfix', 'tests', 'lint', 'ci')
 HEADINGS = {'feature': 'Features', 'bugfix': 'Fixes', 'tests': 'Tests', 'lint': 'Lint', 'ci': 'CI'}
-APPROVED, SENT_BACK = '[coach audit] approved', '[coach audit] sent back'
+VERIFIER_ON = '2026-12-17T18:17:31Z'  # #147 merged: the gate's verdict waits for the verifier on every class:feature change
 
 
 def classes(labels):
@@ -64,18 +64,13 @@ def judge(facts):
     else:
         found.append((mutation['conclusion'] == 'success', 'mutation',
                       f'run {mutation["id"]} ({mutation["event"]}, {mutation["created_at"]}, {mutation["head_sha"][:7]}): {mutation["conclusion"]}'))
-    on = facts['feature_on']
+    on = facts['verifier_on']
     features = [p for p in facts['prs'] if classes(p['labels']) == ['feature']]
-    owed = [p for p in features if on and p['merged_at'] >= on]
-    unaudited = []
-    for pr in owed:
-        if any(SENT_BACK in c for c in pr['comments']):
-            unaudited.append(f'#{pr["number"]} was sent back by the coach')
-        elif not any(APPROVED in c for c in pr['comments']):
-            unaudited.append(f'#{pr["number"]} has no "{APPROVED}" comment')
+    owed = [p for p in features if p['merged_at'] >= on]
+    unaudited = [f'#{p["number"]} merged without the verifier\'s clearance of its head' for p in owed if not p['verified']]
     clicked = ', '.join(f'#{p["number"]}' for p in features if p not in owed)
     found.append((not unaudited, 'audits', '; '.join(unaudited) if unaudited else
-                  f'{len(owed)} class:feature pull requests merged since feature auto-merge went on ({on or "never"}), each approved'
+                  f'{len(owed)} class:feature pull requests merged since the gate went live ({on}), each cleared by the verifier'
                   + (f'; Randy\'s click merged {clicked}' if clicked else '')))
     if not run:
         found.append((False, 'main', f'CI has no push run of {head}'))
@@ -127,10 +122,10 @@ def gather(head, since):
     for number in [int(m.group(1)) for s in merged if (m := re.match(r'Merge pull request #(\d+)', s))]:
         pr = api(f'repos/{REPO}/pulls/{number}')
         entry = {'number': number, 'title': pr['title'], 'labels': [label['name'] for label in pr['labels']], 'merged_at': pr['merged_at'],
-                 'comments': []}
+                 'verified': False}
         if classes(entry['labels']) == ['feature']:
-            entry['comments'] = [c['body'] for c in api(f'repos/{REPO}/issues/{number}/comments?per_page=100')]
-            entry['comments'] += [c['body'] for c in api(f'repos/{REPO}/commits/{pr["head"]["sha"]}/comments?per_page=100')]
+            statuses = api(f'repos/{REPO}/commits/{pr["head"]["sha"]}/status')['statuses']
+            entry['verified'] = any(x['context'] == 'verifier' and x['state'] == 'success' for x in statuses)
         prs.append(entry)
     # branch=main: a tag of the same commit gets a push run of its own, which is not main's.
     runs = api(f'repos/{REPO}/actions/workflows/ci.yml/runs?head_sha={head}&event=push&branch=main&per_page=20')['workflow_runs']
@@ -143,8 +138,6 @@ def gather(head, since):
     full = [r for r in api(f'repos/{REPO}/actions/workflows/mutate.yml/runs?branch=main&status=completed&per_page=50')['workflow_runs']
             if r['event'] != 'pull_request']
     mutation = full and {k: max(full, key=lambda r: r['created_at'])[k] for k in ('id', 'event', 'created_at', 'head_sha', 'conclusion')}
-    switch = subprocess.run(['git', 'show', f'{head}:.github/auto-merge.json'], cwd=ROOT, capture_output=True, text=True)
-    feature_on = json.loads(switch.stdout).get('feature') if switch.returncode == 0 else None  # before #22 there was no switch
     # The head's own tests/, not this checkout's: the gate judges the commit it names.
     with tempfile.TemporaryDirectory() as tree:
         archive = subprocess.run(['git', 'archive', head, 'tests'], cwd=ROOT, capture_output=True, check=True).stdout
@@ -152,7 +145,7 @@ def gather(head, since):
         mapped = Path(tree) / 'tests/features.json'
         features = json.loads(mapped.read_text()) if mapped.exists() else {}
         problems = module('verify').problems(Path(tree), features) if features else [f'{head[:7]} has no tests/features.json']
-    return {'head': head, 'tag': tag, 'prs': prs, 'main_run': main_run, 'mutation': mutation or None, 'feature_on': feature_on,
+    return {'head': head, 'tag': tag, 'prs': prs, 'main_run': main_run, 'mutation': mutation or None, 'verifier_on': VERIFIER_ON,
             'features': {'count': len(features), 'problems': problems, 'tree': git('rev-parse', f'{head}^{{tree}}')}}
 
 

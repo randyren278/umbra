@@ -22,10 +22,10 @@ spec.loader.exec_module(gate)
 CLEAN = {
     'head': '8278251d359bb01e00bef84c5a1eb6d9516b65b3', 'tag': 'v0.7.1',
     'prs': [{'number': 3, 'title': 'Doctor replaces the plugin', 'labels': ['agent', 'class:feature'], 'merged_at': '2026-12-20T10:00:00Z',
-             'comments': ['[coach audit] approved']},
-            {'number': 21, 'title': 'A refused pop-up is reported', 'labels': ['agent', 'class:bugfix'], 'merged_at': '2026-12-20T11:00:00Z', 'comments': []},
-            {'number': 44, 'title': 'MCP: no force unwrap', 'labels': ['agent', 'class:lint'], 'merged_at': '2026-12-20T12:00:00Z', 'comments': []}],
-    'feature_on': '2026-12-19T00:00:00Z',
+             'verified': True},
+            {'number': 21, 'title': 'A refused pop-up is reported', 'labels': ['agent', 'class:bugfix'], 'merged_at': '2026-12-20T11:00:00Z', 'verified': False},
+            {'number': 44, 'title': 'MCP: no force unwrap', 'labels': ['agent', 'class:lint'], 'merged_at': '2026-12-20T12:00:00Z', 'verified': False}],
+    'verifier_on': '2026-12-19T00:00:00Z',
     'main_run': {'id': 1, 'conclusion': 'success', 'jobs': {'check': 'success', 'test (0/2)': 'success', 'test (1/2)': 'success', 'package': 'skipped'}},
     'mutation': {'id': 2, 'event': 'schedule', 'created_at': '2026-12-15T01:37:59Z', 'head_sha': '7904b13', 'conclusion': 'success'},
     'features': {'count': 21, 'problems': [], 'tree': 't'},
@@ -104,7 +104,7 @@ class ReleaseGateTests(unittest.TestCase):
         plants = {
             'features': lambda f: f['features']['problems'].append('planted: test_x is not a suite'),
             'mutation': lambda f: f['mutation'].update(conclusion='failure'),
-            'audits': lambda f: f['prs'][0]['comments'].clear(),
+            'audits': lambda f: f['prs'][0].update(verified=False),
             'main': lambda f: f['main_run'].update(conclusion='failure'),
             'notes': lambda f: f['prs'][2]['labels'].remove('class:lint'),
         }
@@ -135,20 +135,15 @@ class ReleaseGateTests(unittest.TestCase):
         facts.update(mutation=None, main_run=None)
         self.assertEqual(failing(facts), ['features', 'mutation', 'main'])
 
-    def test_a_feature_the_coach_sent_back_fails_even_once_approved(self):
+    def test_only_features_merged_since_the_gate_went_live_owe_the_verifier_s_clearance(self):
+        # Before then Randy's click merged them.
         facts = copy.deepcopy(CLEAN)
-        facts['prs'][0]['comments'].append('[coach audit] sent back: the golden diff renames a field')
+        facts['prs'][0]['verified'] = False
+        facts['verifier_on'] = '2026-12-21T00:00:00Z'
+        self.assertEqual(failing(facts), [])
+        facts['verifier_on'] = '2026-12-20T10:00:00Z'  # merged the second it went live
         self.assertEqual(failing(facts), ['audits'])
-
-    def test_only_features_merged_since_feature_auto_merge_went_on_owe_a_verdict(self):
-        # Before then (or while it is off) Randy's click merged them.
-        for on in (None, '2026-12-21T00:00:00Z'):
-            facts = copy.deepcopy(CLEAN)
-            facts['prs'][0]['comments'].clear()
-            facts['feature_on'] = on
-            self.assertEqual(failing(facts), [], on)
-        facts['feature_on'] = '2026-12-20T10:00:00Z'  # merged the second it went on
-        self.assertEqual(failing(facts), ['audits'])
+        self.assertEqual(judged(facts)['audits'], (False, "#3 merged without the verifier's clearance of its head"))
 
     def test_a_feature_makes_a_minor_version_and_anything_else_a_patch(self):
         self.assertEqual(gate.next_version('v0.7.1', CLEAN['prs'])[0], '0.8.0')
@@ -199,23 +194,13 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertEqual(judged(facts)['mutation'],
                          (False, "no full mutation gate run on main yet, only pull requests'; it runs Mondays 06:17 UTC, or: gh workflow run mutate.yml --ref main"))
 
-    def test_audits_evidence_lists_owed_prs_randy_s_clicks_and_verdicts(self):
+    def test_audits_evidence_lists_owed_prs_and_randy_s_clicks(self):
         self.assertEqual(judged(CLEAN)['audits'],
-                         (True, '1 class:feature pull requests merged since feature auto-merge went on (2026-12-19T00:00:00Z), each approved'))
+                         (True, '1 class:feature pull requests merged since the gate went live (2026-12-19T00:00:00Z), each cleared by the verifier'))
         facts = copy.deepcopy(CLEAN)
-        facts['feature_on'] = None  # the switch never went on: Randy's click merged the feature
+        facts['verifier_on'] = '2026-12-21T00:00:00Z'  # went live after the merge
         self.assertEqual(judged(facts)['audits'],
-                         (True, "0 class:feature pull requests merged since feature auto-merge went on (never), each approved; Randy's click merged #3"))
-        facts['feature_on'] = '2026-12-21T00:00:00Z'  # went on after the merge
-        self.assertEqual(judged(facts)['audits'],
-                         (True, "0 class:feature pull requests merged since feature auto-merge went on (2026-12-21T00:00:00Z), each approved; Randy's click merged #3"))
-
-    def test_a_coach_verdict_is_named_in_the_audits_evidence(self):
-        facts = copy.deepcopy(CLEAN)
-        facts['prs'][0]['comments'].append('[coach audit] sent back: the golden diff renames a field')
-        self.assertEqual(judged(facts)['audits'], (False, '#3 was sent back by the coach'))
-        facts['prs'][0]['comments'].clear()
-        self.assertEqual(judged(facts)['audits'], (False, '#3 has no "[coach audit] approved" comment'))
+                         (True, "0 class:feature pull requests merged since the gate went live (2026-12-21T00:00:00Z), each cleared by the verifier; Randy's click merged #3"))
 
     def test_main_evidence_names_the_run_its_bad_jobs_or_no_run(self):
         self.assertEqual(judged(CLEAN)['main'], (True, 'run 1 of 8278251: success, 4 jobs'))
@@ -249,13 +234,13 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertEqual(judged(facts)['notes'], (False, 'needs one class: label: #3 (feature, ci)'))
 
     def test_notes_group_every_class_heading_with_an_unknown_one_last(self):
-        prs = [{'number': 9, 'title': 'A docs note', 'labels': ['class:docs'], 'merged_at': '2026-12-20T09:00:00Z', 'comments': []},
-               {'number': 6, 'title': 'A tests-only change', 'labels': ['class:tests'], 'merged_at': '2026-12-20T09:00:00Z', 'comments': []},
-               {'number': 5, 'title': 'Doctor replaces the plugin', 'labels': ['class:feature'], 'merged_at': '2026-12-20T09:00:00Z', 'comments': []},
-               {'number': 8, 'title': 'CI shards rebalanced', 'labels': ['class:ci'], 'merged_at': '2026-12-20T09:00:00Z', 'comments': []},
-               {'number': 7, 'title': 'A refused pop-up is reported', 'labels': ['class:bugfix'], 'merged_at': '2026-12-20T09:00:00Z', 'comments': []},
-               {'number': 10, 'title': 'A second fix', 'labels': ['class:bugfix'], 'merged_at': '2026-12-20T09:00:00Z', 'comments': []},
-               {'number': 4, 'title': 'MCP: no force unwrap', 'labels': ['class:lint'], 'merged_at': '2026-12-20T09:00:00Z', 'comments': []}]
+        prs = [{'number': 9, 'title': 'A docs note', 'labels': ['class:docs'], 'merged_at': '2026-12-20T09:00:00Z', 'verified': False},
+               {'number': 6, 'title': 'A tests-only change', 'labels': ['class:tests'], 'merged_at': '2026-12-20T09:00:00Z', 'verified': False},
+               {'number': 5, 'title': 'Doctor replaces the plugin', 'labels': ['class:feature'], 'merged_at': '2026-12-20T09:00:00Z', 'verified': False},
+               {'number': 8, 'title': 'CI shards rebalanced', 'labels': ['class:ci'], 'merged_at': '2026-12-20T09:00:00Z', 'verified': False},
+               {'number': 7, 'title': 'A refused pop-up is reported', 'labels': ['class:bugfix'], 'merged_at': '2026-12-20T09:00:00Z', 'verified': False},
+               {'number': 10, 'title': 'A second fix', 'labels': ['class:bugfix'], 'merged_at': '2026-12-20T09:00:00Z', 'verified': False},
+               {'number': 4, 'title': 'MCP: no force unwrap', 'labels': ['class:lint'], 'merged_at': '2026-12-20T09:00:00Z', 'verified': False}]
         # A class no heading knows keeps its own name and sorts after the known ones; two of a class share one list.
         self.assertEqual(gate.notes(prs),
                          '### Features\n- Doctor replaces the plugin (#5)\n\n### Fixes\n- A refused pop-up is reported (#7)\n'
@@ -263,7 +248,7 @@ class ReleaseGateTests(unittest.TestCase):
                          '\n### CI\n- CI shards rebalanced (#8)\n\n### docs\n- A docs note (#9)\n')
         self.assertEqual(gate.notes([]), '')
 
-    def test_gather_reads_pull_requests_comments_and_the_newest_runs(self):
+    def test_gather_reads_pull_requests_the_verifier_s_status_and_the_newest_runs(self):
         head = '9f26c3e5b7a4d1c8e0f3a6b9d2c5e8f1a4b7c0d3'
         tree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
         fake = Fake()
@@ -271,15 +256,13 @@ class ReleaseGateTests(unittest.TestCase):
         fake.git[('rev-parse', head)] = (0, head)
         fake.git[('log', '--first-parent', '--merges', '--format=%s', f'v0.7.1..{head}')] = (0, 'Merge pull request #30\nMerge pull request #31\nRoll back the experiment')
         fake.git[('rev-parse', f'{head}^{{tree}}')] = (0, tree)
-        fake.git[('show', f'{head}:.github/auto-merge.json')] = (0, '{"feature": "2026-12-19T00:00:00Z"}')
         fake.archived = {'tests/features.json': json.dumps({'doctor': {'commands': [], 'tests': ['mcp_conformance', 'smoke']}}),
                          'tests/golden/schema.json': json.dumps({'commands': []})}
         fake.gh[f'{REPO_PATH}/pulls/30'] = {'title': 'Doctor replaces the plugin', 'labels': [{'name': 'agent'}, {'name': 'class:feature'}],
                                             'merged_at': '2026-12-20T10:00:00Z', 'head': {'sha': 'aaa1111'}}
         fake.gh[f'{REPO_PATH}/pulls/31'] = {'title': 'A refused pop-up is reported', 'labels': [{'name': 'agent'}, {'name': 'class:bugfix'}],
                                             'merged_at': '2026-12-20T11:00:00Z', 'head': {'sha': 'bbb2222'}}
-        fake.gh[f'{REPO_PATH}/issues/30/comments?per_page=100'] = [{'body': 'looks right. [coach audit] approved'}]
-        fake.gh[f'{REPO_PATH}/commits/aaa1111/comments?per_page=100'] = [{'body': 'the golden diff matches'}]
+        fake.gh[f'{REPO_PATH}/commits/aaa1111/status'] = {'statuses': [{'context': 'verifier', 'state': 'success'}]}
         fake.gh[f'{REPO_PATH}/actions/workflows/ci.yml/runs?head_sha={head}&event=push&branch=main&per_page=20'] = {'workflow_runs': [
             {'id': 101, 'created_at': '2026-12-20T09:00:00Z', 'conclusion': 'failure'},
             {'id': 102, 'created_at': '2026-12-21T09:00:00Z', 'conclusion': 'success'}]}
@@ -295,13 +278,13 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertEqual(facts, {
             'head': head, 'tag': 'v0.7.1',
             'prs': [{'number': 30, 'title': 'Doctor replaces the plugin', 'labels': ['agent', 'class:feature'],
-                     'merged_at': '2026-12-20T10:00:00Z', 'comments': ['looks right. [coach audit] approved', 'the golden diff matches']},
+                     'merged_at': '2026-12-20T10:00:00Z', 'verified': True},
                     {'number': 31, 'title': 'A refused pop-up is reported', 'labels': ['agent', 'class:bugfix'],
-                     'merged_at': '2026-12-20T11:00:00Z', 'comments': []}],
+                     'merged_at': '2026-12-20T11:00:00Z', 'verified': False}],
             'main_run': {'id': 102, 'conclusion': 'success',
                          'jobs': {'check': 'success', 'test (0/2)': 'success', 'test (1/2)': 'success', 'package': 'skipped'}},
             'mutation': {'id': 202, 'event': 'schedule', 'created_at': '2026-12-21T06:17:00Z', 'head_sha': '7904b13', 'conclusion': 'success'},
-            'feature_on': '2026-12-19T00:00:00Z',
+            'verifier_on': gate.VERIFIER_ON,
             'features': {'count': 1, 'problems': [], 'tree': tree},
         })
         # --since was given: no describe call, and the older run and the pull request's mutation run were not read further.
@@ -317,7 +300,6 @@ class ReleaseGateTests(unittest.TestCase):
         fake.git[('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', head)] = (0, 'v0.7.1')
         fake.git[('log', '--first-parent', '--merges', '--format=%s', f'v0.7.1..{head}')] = (0, 'Release v0.7.1')
         fake.git[('rev-parse', f'{head}^{{tree}}')] = (0, tree)
-        fake.git[('show', f'{head}:.github/auto-merge.json')] = (1, '')  # no switch file at this head yet
         fake.archived = {'tests/test_nothing.py': 'pass = True\n'}
         fake.gh[f'{REPO_PATH}/actions/workflows/ci.yml/runs?head_sha={head}&event=push&branch=main&per_page=20'] = {'workflow_runs': []}
         fake.gh[f'{REPO_PATH}/actions/workflows/mutate.yml/runs?branch=main&status=completed&per_page=50'] = {'workflow_runs': [
@@ -325,13 +307,10 @@ class ReleaseGateTests(unittest.TestCase):
         with stubbed(fake):
             facts = gate.gather(None, None)
         self.assertEqual(facts, {'head': head, 'tag': 'v0.7.1', 'prs': [], 'main_run': None, 'mutation': None,
-                                 'feature_on': None, 'features': {'count': 0, 'problems': ['1a2b3c4 has no tests/features.json'], 'tree': tree}})
+                                 'verifier_on': gate.VERIFIER_ON, 'features': {'count': 0, 'problems': ['1a2b3c4 has no tests/features.json'], 'tree': tree}})
         ran = [args for args, _ in fake.calls]
         self.assertIn(['git', 'rev-parse', 'origin/main'], ran)
         self.assertIn(['git', 'describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', head], ran)
-        fake.git[('show', f'{head}:.github/auto-merge.json')] = (0, '{}')  # the switch exists but says nothing about feature
-        with stubbed(fake):
-            self.assertIsNone(gate.gather(None, None)['feature_on'])
 
     def test_gather_asks_tested_py_whether_a_skipped_run_tree_was_tested_green(self):
         head = 'abcdef1234567890abcdef1234567890abcdef12'
@@ -341,7 +320,6 @@ class ReleaseGateTests(unittest.TestCase):
         fake.git[('rev-parse', head)] = (0, head)
         fake.git[('log', '--first-parent', '--merges', '--format=%s', f'v0.7.1..{head}')] = (0, 'Merge pull request #40')
         fake.git[('rev-parse', f'{head}^{{tree}}')] = (0, tree)
-        fake.git[('show', f'{head}:.github/auto-merge.json')] = (0, '{"feature": "2026-12-19T00:00:00Z"}')
         fake.archived = {}
         fake.gh[f'{REPO_PATH}/pulls/40'] = {'title': 'A refused pop-up is reported', 'labels': [{'name': 'agent'}, {'name': 'class:bugfix'}],
                                             'merged_at': '2026-12-20T11:00:00Z', 'head': {'sha': 'ccc3333'}}
@@ -394,7 +372,7 @@ class ReleaseGateTests(unittest.TestCase):
             self.assertEqual(out.getvalue(),
                              'ok    features  21 features, map holds; their suites passed in run 1 (2 test shares) of 8278251\n'
                              'ok    mutation  run 2 (schedule, 2026-12-15T01:37:59Z, 7904b13): success\n'
-                             'ok    audits    1 class:feature pull requests merged since feature auto-merge went on (2026-12-19T00:00:00Z), each approved\n'
+                             'ok    audits    1 class:feature pull requests merged since the gate went live (2026-12-19T00:00:00Z), each cleared by the verifier\n'
                              'ok    main      run 1 of 8278251: success, 4 jobs\n'
                              'ok    version   v0.7.1 -> v0.8.0 (class:feature #3)\n'
                              'ok    notes     3 pull requests since v0.7.1\n'
@@ -421,7 +399,7 @@ class ReleaseGateTests(unittest.TestCase):
             self.assertEqual(out.getvalue(),
                              "FAIL  features  CI's run of 8278251 did not pass every test share: {'test (0/2)': 'success', 'test (1/2)': 'failure'}\n"
                              'ok    mutation  run 2 (schedule, 2026-12-15T01:37:59Z, 7904b13): success\n'
-                             'ok    audits    1 class:feature pull requests merged since feature auto-merge went on (2026-12-19T00:00:00Z), each approved\n'
+                             'ok    audits    1 class:feature pull requests merged since the gate went live (2026-12-19T00:00:00Z), each cleared by the verifier\n'
                              "FAIL  main      run 1 of 8278251: failure, {'test (1/2)': 'failure'}\n"
                              'ok    version   v0.7.1 -> v0.8.0 (class:feature #3)\n'
                              'ok    notes     3 pull requests since v0.7.1\n'
@@ -437,7 +415,6 @@ class ReleaseGateTests(unittest.TestCase):
         fake.git[('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', head)] = (0, 'v0.7.1')
         fake.git[('log', '--first-parent', '--merges', '--format=%s', f'v0.7.1..{head}')] = (0, 'Release v0.7.1')
         fake.git[('rev-parse', f'{head}^{{tree}}')] = (0, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
-        fake.git[('show', f'{head}:.github/auto-merge.json')] = (1, '')
         fake.archived = {'tests/test_nothing.py': 'pass = True\n'}
         fake.gh[f'{REPO_PATH}/actions/workflows/ci.yml/runs?head_sha={head}&event=push&branch=main&per_page=20'] = {'workflow_runs': []}
         fake.gh[f'{REPO_PATH}/actions/workflows/mutate.yml/runs?branch=main&status=completed&per_page=50'] = {'workflow_runs': []}
@@ -452,7 +429,7 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertEqual(out.getvalue(),
                          'FAIL  features  tests/features.json: 1a2b3c4 has no tests/features.json (1 problems)\n'
                          "FAIL  mutation  no full mutation gate run on main yet, only pull requests'; it runs Mondays 06:17 UTC, or: gh workflow run mutate.yml --ref main\n"
-                         'ok    audits    0 class:feature pull requests merged since feature auto-merge went on (never), each approved\n'
+                         'ok    audits    0 class:feature pull requests merged since the gate went live (2026-12-17T18:17:31Z), each cleared by the verifier\n'
                          'FAIL  main      CI has no push run of 1a2b3c4\n'
                          'FAIL  version   nothing merged since v0.7.1\n'
                          'ok    notes     0 pull requests since v0.7.1\n'
@@ -491,7 +468,6 @@ class GatherResolutionTests(unittest.TestCase):
         fake.git[('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', head)] = (0, 'v0.7.1')
         fake.git[('log', '--first-parent', '--merges', '--format=%s', f'{tag}..{head}')] = (0, '')
         fake.git[('rev-parse', f'{head}^{{tree}}')] = (0, self.TREE)
-        fake.git[('show', f'{head}:.github/auto-merge.json')] = (1, '')
         fake.archived = {'tests/test_nothing.py': 'pass = True\n'}
         fake.gh[f'{REPO_PATH}/actions/workflows/ci.yml/runs?head_sha={head}&event=push&branch=main&per_page=20'] = {'workflow_runs': []}
         fake.gh[f'{REPO_PATH}/actions/workflows/mutate.yml/runs?branch=main&status=completed&per_page=50'] = {'workflow_runs': []}

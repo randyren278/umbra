@@ -52,7 +52,7 @@ def ceiling(cap, recent):
 
 
 def api(path):
-    r = ghread.read('api', path)  # a dropped connection or a 5xx is tried again, as land.py's reads are (#62)
+    r = ghread.read('api', path)  # a dropped connection or a 5xx is tried again, as the gate's reads are (#62)
     r.check_returncode()
     return json.loads(r.stdout)
 

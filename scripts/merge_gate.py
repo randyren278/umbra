@@ -14,7 +14,7 @@ pull request it merged is reverted by a pull request titled "Revert ...", which 
 other, and an issue labelled corpus asks for the bug's replayable entry in tests/corpus/bugs.json. --shadow
 prints the revert and the issue instead of opening them.
 
-hold: a change is held, not merged, when it loosens a check: constitution.py's rules (a removed test or
+hold: a change is held, not merged, when it loosens a check: loosened.py's rules (a removed test or
 assertion, an added skip, a raised limit, a grown baseline or allow list, a CI job or step removed or made
 skippable), a bug taken out of tests/corpus/bugs.json or newly marked masked, or any change to what the gate
 itself decides with (GATE). A held change is one line in the daily outcome report.
@@ -40,21 +40,38 @@ import math
 import re
 import subprocess
 import tempfile
+import time
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import constitution  # its loosening rules; the deletion pull request moves them here
+import contracts
 import ghread
+import loosened
 
-REPO = constitution.REPO
+REPO = 'randyren278/umbra'
 MERGE = 'merge once the selected suites pass'
 GATE = {
     'scripts/merge_gate.py': 'what the gate holds and when it pauses',
+    'scripts/loosened.py': 'what counts as loosening a check',
+    'scripts/contracts.py': "what each class's label promises",
+    'scripts/fails_without_fix.py': "how a bugfix's test is judged",
+    'scripts/verify.py': 'which suites each feature needs to pass',
+    'scripts/tested.py': "whether a tree's tests ran",
+    'scripts/ghread.py': 'how the gate reads GitHub',
     'scripts/affected.py': 'which tests a change runs',
     'scripts/corpus.py': 'how the bug corpus is replayed',
     'scripts/verifier.py': 'what clears a feature',
+    'scripts/release_gate.py': 'when main may be released',
+    'scripts/ci_time.py': 'how slow a CI run may be before it fails',
+    '.github/workflows/gate.yml': 'when the verdict runs',
+    '.github/workflows/after-merge.yml': 'what happens after a merge breaks main',
+    '.claude/hooks/merge-guard.sh': 'which merge, push and settings commands agents may run',
+    '.claude/settings.json': 'which hooks guard every clone',
+    'AGENTS.md': 'what agents may do',
 }
+GOLDEN = 'tests/golden/'
+CONTRACT_WAIT = 50 * 60  # CI's contract job runs up to 40 minutes after check
 CORPUS = 'tests/corpus/bugs.json'
 WINDOW, EVENTS, TARGET = 50, 2, 0.005
 
@@ -64,7 +81,7 @@ def corpus_loosened(old, new):
         was = {b['id']: b for b in json.loads(old or '[]')}
         now = {b['id']: b for b in json.loads(new or '[]')}
     except (ValueError, TypeError, KeyError):
-        raise constitution.Unreadable(f'{CORPUS} does not parse')
+        raise loosened.Unreadable(f'{CORPUS} does not parse')
     why = [f'takes bug {i} out of the corpus' for i in sorted(set(was) - set(now))]
     return why + [f'marks bug {i} masked, so no tier has to catch it' for i in sorted(set(was) & set(now))
                   if now[i].get('masked') and not was[i].get('masked')]
@@ -72,8 +89,9 @@ def corpus_loosened(old, new):
 
 def hold(change):
     """change: {path: (old, new)}. The reasons the change is held; empty when clear."""
-    why = [line for line in constitution.judge(change) if not line.startswith('lets agents change')]
+    why = loosened.judge(change)
     why += [f'changes {GATE[path]}: touches {path}' for path in sorted(change) if path in GATE]
+    why += [f'changes an expected output: touches {path}' for path in sorted(change) if path.startswith(GOLDEN)]
     if CORPUS in change:
         why += corpus_loosened(*change[CORPUS])
     return why
@@ -125,6 +143,26 @@ def revert_texts(pr, run_url):
     return title, body, issue
 
 
+def contract_change(base, head, change, jobs):
+    """What scripts/contracts.py reads, from the local change (loosened.gather) and CI's jobs on the head."""
+    mb = run_git('merge-base', base, head)
+    watched = [*contracts.BASELINES, contracts.FEATURES]
+    old = {p: change[p][0] if p in change else loosened.show(mb, p) for p in watched}
+    new = {p: change[p][1] if p in change else loosened.show(head, p) for p in watched}
+    return {'files': {p: 'modified' for p in change}, 'base': old, 'head': new, 'jobs': jobs,
+            'patches': {p: run_git('diff', mb, head, '--', p) for p in change if not p.endswith('.json')}}
+
+
+def contract_jobs(cls, sha, wait=CONTRACT_WAIT, every=30, now=time.monotonic, sleep=time.sleep):
+    """CI's jobs on the head; for a bugfix or feature, once its contract job has finished (or the wait runs out)."""
+    start = now()
+    while True:
+        jobs = contracts.jobs(sha)
+        if cls not in ('bugfix', 'feature') or jobs.get('contract') or now() - start >= wait:
+            return jobs
+        sleep(every)
+
+
 def run_git(*args):
     return subprocess.run(['git', *args], capture_output=True, text=True, check=True).stdout.strip()
 
@@ -171,15 +209,20 @@ def clean_revert(base, head, merged, cwd=None):
     return undone is not None and undone == patch_id(merged, f'{merged}^1')
 
 
-def decide(held, paused, cls, verified, revert):
+def decide(held, paused, cls, verified, revert, unmet=None):
     """The gate's decision. A revert that only undoes a merge (it restores what passed the gate) clears a hold and
-    a pause; a feature also needs the verifier's clearance."""
+    a pause; every other change meets its class's contract (scripts/contracts.py), and a feature also needs the
+    verifier's clearance."""
     if revert:
         return 'merge: a clean revert'
     if held:
         return 'hold'
     if paused:
         return 'pause'
+    if cls not in contracts.CLASSES:
+        return 'unmet: needs exactly one class: label'
+    if unmet:
+        return f'unmet: {unmet}'
     if cls == 'feature' and not verified:
         return 'wait for the verifier'
     return MERGE
@@ -190,7 +233,7 @@ def disagreement(cls, decision, main_after):
     if decision.startswith('merge') and main_after == 'failure after its re-run':
         return 'the gate would have merged what broke main'
     if decision == 'hold' and cls != 'ci':
-        return 'the gate would have held what land.py merged'
+        return 'the gate would have held what merged'
     return ''
 
 
@@ -268,7 +311,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.what == 'hold':
-            why = hold(constitution.gather(args.base, args.head))
+            why = hold(loosened.gather(args.base, args.head))
             print('held' if why else 'clear')
             for line in why:
                 print(f'- {line}')
@@ -282,19 +325,24 @@ def main():
             if args.enforce and why:
                 return 1
         elif args.what == 'verdict':
-            held = hold(constitution.gather(args.base, args.head))
+            change = loosened.gather(args.base, args.head)
+            held = hold(change)
             paused = pause(*recent(), json.loads(Path(CORPUS).read_text()) if Path(CORPUS).exists() else [])
             suites = select(args.map, args.base, args.head)
-            cls, verified, revert = '?', False, False
+            cls, verified, revert, unmet = '?', False, False, None
             if args.pr:
                 p = gh_json('pr', 'view', str(args.pr), '-R', REPO, '--json', 'labels,headRefName,headRefOid')
-                cls = next((l['name'][6:] for l in p['labels'] if l['name'].startswith('class:')), '?')
+                named = contracts.classes(l['name'] for l in p['labels'])
+                cls = named[0] if len(named) == 1 else '?'
                 status = gh_json('api', f"repos/{REPO}/commits/{p['headRefOid']}/status")['statuses']
                 verified = any(x['context'] == 'verifier' and x['state'] == 'success' for x in status)
                 if m := re.fullmatch(r'revert-(\d+)', p['headRefName']):
                     undone = gh_json('pr', 'view', m[1], '-R', REPO, '--json', 'mergeCommit')['mergeCommit']
                     revert = bool(undone) and clean_revert(args.base, args.head, undone['oid'])
-            decision = decide(held, paused, cls, verified, revert)
+                if cls != '?' and not (revert or held or paused):
+                    jobs = contract_jobs(cls, p['headRefOid'])
+                    unmet = contracts.check(cls, contract_change(args.base, args.head, change, jobs))
+            decision = decide(held, paused, cls, verified, revert, unmet) if args.pr else decide(held, paused, 'ci', True, revert)
             record = {'base': run_git('rev-parse', args.base), 'head': run_git('rev-parse', args.head), 'decision': decision, 'held': held, 'paused': paused, 'suites': suites}
             if args.json:
                 Path(args.json).write_text(json.dumps(record, indent=1) + '\n')
@@ -320,13 +368,13 @@ def main():
                 sha = p['mergeCommit']['oid']
                 base = subprocess.run(['git', 'rev-parse', f'{sha}^1'], capture_output=True, text=True).stdout.strip()
                 try:
-                    why = hold(constitution.gather(base, sha))
-                except constitution.Unreadable as e:
+                    why = hold(loosened.gather(base, sha))
+                except loosened.Unreadable as e:
                     why = [f"can't read the change: {e}"]
                 picked = select(args.map, base, sha)
                 suites = 'ALL' if picked == 'ALL' else f'{len(picked)} suites'
                 print(f"#{p['number']}\t{'held' if why else 'clear'}\t{suites}\t{why[0] if why else ''}\t{p['title'][:60]}")
-    except constitution.Unreadable as e:
+    except loosened.Unreadable as e:
         print(f"held\n- can't decide, so held: {e}")
     except (subprocess.CalledProcessError, RuntimeError) as e:
         print(f'merge_gate: could not read the change or GitHub: {e}', file=sys.stderr)

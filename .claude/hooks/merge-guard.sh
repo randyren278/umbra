@@ -1,8 +1,9 @@
 #!/bin/zsh
 # PreToolUse on Bash, wired in .claude/settings.json so it guards every clone. It sees only the command as
-# typed, so a script it allows (scripts/land.py, scripts/release.sh) may do what the command itself may not.
-#   - Every merge goes through python3 scripts/land.py PR, which refuses constitution: no gh pr merge, no
-#     merge through the API, and gh never with --admin.
+# typed, so a script it allows (scripts/release.sh) may do what the command itself may not.
+#   - A pull request merges by auto-merge once main's required checks pass, the gate's verdict among them: an
+#     agent arms it (gh pr merge N --auto --merge) or disarms it, and never merges directly, through the API,
+#     or with gh's --admin.
 #   - No push to main (release.sh pushes its release commit itself); a force push only to a branch with an
 #     open agent pull request.
 #   - No change to branch protection or the repository's settings, and no deleted release: withdraw it.
@@ -22,9 +23,15 @@ cwd=$(print -r -- "$input" | jq -r '.cwd // empty' 2>/dev/null)
 if print -r -- "$cmd" | grep -qE '\bgh\b[^|;&]*--admin\b'; then
   deny "gh with --admin is never run; a protected branch's rules apply to the agent too"
 fi
-if print -r -- "$cmd" | grep -qE '\bgh[[:space:]]+pr[[:space:]]+merge\b|\bgh[[:space:]]+api\b[^|;&]*(pulls/[0-9]+/merge\b|mergePullRequest|enablePullRequestAutoMerge)'; then
-  deny "merges go through python3 scripts/land.py PR, which refuses constitution; Randy merges that"
+if print -r -- "$cmd" | grep -qE '\bgh[[:space:]]+api\b[^|;&]*(pulls/[0-9]+/merge\b|mergePullRequest|enablePullRequestAutoMerge)'; then
+  deny "a pull request merges by auto-merge once its checks pass: gh pr merge N --auto --merge, never directly"
 fi
+for seg in "${(@f)$(print -r -- "$cmd" | sed -E 's/(\|\||&&|[;|])/\n/g')}"; do
+  if print -r -- "$seg" | grep -qE '\bgh[[:space:]]+pr[[:space:]]+merge\b' &&
+     ! print -r -- "$seg" | grep -qE '(^|[[:space:]])--(auto|disable-auto)([[:space:]]|$)'; then
+    deny "a pull request merges by auto-merge once its checks pass: gh pr merge N --auto --merge, never directly"
+  fi
+done
 if print -r -- "$cmd" | grep -qE '\bgh[[:space:]]+release[[:space:]]+delete|\bgh[[:space:]]+api\b[^|;&]*(-X|--method)[[:space:]=]*DELETE[^|;&]*/releases/|\bgh[[:space:]]+api\b[^|;&]*/releases/[^|;&]*(-X|--method)[[:space:]=]*DELETE'; then
   deny "a published release is never deleted; withdraw it: gh release edit vX --prerelease"
 fi
@@ -80,7 +87,7 @@ for seg in "${(@f)$(print -r -- "$cmd" | sed -E 's/(\|\||&&|[;|])/\n/g')}"; do
       dst=$(git -C "$dir" symbolic-ref --short -q HEAD 2>/dev/null) || deny "git push HEAD from a detached checkout; name the branch"
     fi
     dst=${dst#refs/heads/}
-    [[ $dst == main ]] && deny "nothing is pushed to main by hand; pull requests merge through land.py, and scripts/release.sh pushes a release"
+    [[ $dst == main ]] && deny "nothing is pushed to main by hand; pull requests merge by auto-merge, and scripts/release.sh pushes a release"
   done
   if (( force )); then
     for spec in "${refspecs[@]}"; do

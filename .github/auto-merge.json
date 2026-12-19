@@ -1,8 +1,0 @@
-{
-    "_": "When Randy turned each class's auto-merge on (UTC); null is off. ci is CI plumbing: constitution never auto-merges, in any class (scripts/constitution.py). scripts/trust.py turns a class off at its first send-back, revert or not-clean merge since; to turn it on, or back on, Randy sets its time here, and a change to this file is constitution, which only his click merges.",
-    "tests": "2026-12-15T17:59:15Z",
-    "lint": "2026-12-15T17:59:15Z",
-    "bugfix": "2026-12-15T17:59:15Z",
-    "feature": "2026-12-16T06:03:51Z",
-    "ci": "2026-12-16T03:34:42Z"
-}

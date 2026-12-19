@@ -170,7 +170,8 @@ jobs:
   # The part of a pull request's class contract that needs a build (scripts/contracts.py): for class:bugfix,
   # its new or changed tests fail with the fix undone and pass with it (scripts/fails_without_fix.py); for
   # class:feature, scripts/verify.py runs the suites of each tests/features.json entry it adds or changes.
-  # land.py reads this job's result. A label added after the pull request opens reaches it on the next push.
+  # The gate's verdict waits for this job's result (scripts/merge_gate.py). A label added after the pull request
+  # opens reaches it on the next push.
   contract:
     needs: check
     if: >-
@@ -190,7 +191,7 @@ jobs:
       - name: Select Xcode
         run: scripts/xcode.sh >> "$GITHUB_ENV"
 
-      # The base branch's judge, not the pull request's: a pull request that edits it is Randy's anyway (land.py).
+      # The base branch's judge, not the pull request's: the gate holds a pull request that edits it.
       - name: The base branch's contract scripts
         run: |
           mkdir -p "$RUNNER_TEMP/judge"
@@ -208,32 +209,6 @@ jobs:
       - name: Stop test daemons
         if: always()
         run: pkill -f 'Umbra.app/Contents/MacOS/umbra serve' || true
-
-  # Whether this pull request is constitution (Randy merges it) or plumbing, recorded on every pull request. The
-  # base branch's judge, as for contract: a pull request that edits constitution.py is constitution anyway.
-  # It decides and goes green either way; land.py refuses constitution itself.
-  constitution:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: The base branch's constitution.py
-        run: |
-          mkdir -p "$RUNNER_TEMP/judge"
-          # The pull request that adds it has no base copy to run; every later one does.
-          git show "origin/$BASE_REF:scripts/constitution.py" > "$RUNNER_TEMP/judge/constitution.py" ||
-            cp scripts/constitution.py "$RUNNER_TEMP/judge/constitution.py"
-        env:
-          BASE_REF: ${{ github.base_ref }}
-
-      - run: python3 "$RUNNER_TEMP/judge/constitution.py" --base "$BASE" --head "$HEAD" | tee -a "$GITHUB_STEP_SUMMARY"
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
 
   # Time to green is a ratchet (scripts/ci_time.py): a run over the ceiling fails, and the ceiling
   # falls with the slowest of the last 20 green runs on main.

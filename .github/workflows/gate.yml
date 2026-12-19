@@ -29,7 +29,7 @@ permissions:
 jobs:
   verdict:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 55  # a bugfix or feature waits for CI's contract job (up to 40 minutes after check)
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,6 +45,13 @@ jobs:
           path: coverage-map.json
           key: coverage-map-${{ github.sha }}
           restore-keys: coverage-map-
+
+      # The base branch's judge, not the pull request's: a change to the gate's scripts is held by the copy it
+      # didn't write. (This file itself comes from the pull request, as every pull_request workflow does.) The
+      # copy goes into this checkout's working tree: the scripts find the repo from their own path, and the
+      # verdict reads commits (origin/main..HEAD), which a working-tree checkout leaves alone.
+      - name: The base branch's gate scripts
+        run: git checkout origin/main -- scripts
 
       - name: The gate's verdict
         run: |
