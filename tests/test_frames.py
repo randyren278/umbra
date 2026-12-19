@@ -124,6 +124,15 @@ class FrameTests(base.UmbraCase):
         self.assertEqual(self.frame(child, 'eval', script="return document.querySelector('#name').value")['value'], 'Before')
         self.assertExit(self.umbra('frame', child, 'unsupported'), 64)
 
+    def test_frame_get_of_a_missing_or_malformed_target_fails_like_get(self):
+        grand = self.frame_id(self.outer.url('/grand'))
+        self.assertEqual(self.frame(grand, 'get', target='#button')['name'], 'Grandchild button')
+        for target, code, said in [('#nothing-here', 2, 'nothing matches #nothing-here'), ('[[', 64, 'not a valid CSS selector')]:
+            with self.subTest(target):
+                result = self.umbra('frame', grand, 'get', '--args', json.dumps({'target': target}))
+                self.assertExit(result, code)
+                self.assertIn(said, result.err)
+
     def test_ancestor_overlay_refuses_native_click(self):
         grand = self.frame_id(self.outer.url('/grand'))
         self.result('eval', "const overlay=document.createElement('div'); overlay.style='position:fixed;inset:0;background:transparent;z-index:99999';document.body.append(overlay)")
