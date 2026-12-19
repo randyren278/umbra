@@ -295,5 +295,94 @@ class EdgeTests(unittest.TestCase):
         self.assertEqual(ci_time.to_green(jobs), 60 + 660)
 
 
+class CiTimeLimitTests(unittest.TestCase):
+
+    def run_check(self, run_jobs, recent, cap):
+        """ci_time.check() with jobs, api and recent_main stubbed and LIMITS a time-to-green.json holding
+        {"cap": cap}, stubbed as TimeToGreenTests.run_check does. Returns (code, stdout, stderr)."""
+        with tempfile.TemporaryDirectory() as root:
+            limits = Path(root, 'time-to-green.json')
+            limits.write_text(json.dumps({'cap': cap}))
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(ci_time, 'LIMITS', limits), \
+                 mock.patch.object(ci_time, 'jobs', return_value=run_jobs), \
+                 mock.patch.object(ci_time, 'api'), \
+                 mock.patch.object(ci_time, 'recent_main', return_value=recent), \
+                 mock.patch.object(sys, 'stdout', out), \
+                 mock.patch.object(sys, 'stderr', err), \
+                 mock.patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': ''}):
+                code = ci_time.check('49579750223')
+            return code, out.getvalue(), err.getvalue()
+
+    def test_check_passes_when_the_run_took_exactly_the_ceiling(self):
+        recent, cap = [800, 850], 2000
+        limit = ci_time.ceiling(cap, recent)  # the slowest recent run plus SLACK, under the cap: 1043 s
+        run_jobs = [job('test (0/2)', '2026-12-14T10:17:23Z', start='2026-12-14T10:00:00Z')]
+        self.assertEqual(ci_time.to_green(run_jobs), limit)  # 1043 s, the ceiling to the second
+        code, out, err = self.run_check(run_jobs, recent, cap)
+        self.assertEqual(code, 0)
+        self.assertEqual(out, 'time to green 17.4 min; ceiling 17.4 min (slowest of the last 2 green main runs 14.2 + 3.2, cap 33.3)\n')
+        self.assertEqual(err, '')
+
+    def test_check_fails_one_second_over_the_ceiling(self):
+        recent, cap = [800, 850], 2000
+        limit = ci_time.ceiling(cap, recent)  # 1043 s, the slowest recent run plus SLACK, under the cap
+        run_jobs = [job('test (0/2)', '2026-12-14T10:17:24Z', start='2026-12-14T10:00:00Z')]
+        self.assertEqual(ci_time.to_green(run_jobs), limit + 1)  # 1044 s, the ceiling and one second
+        code, out, err = self.run_check(run_jobs, recent, cap)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, 'time to green 17.4 min; ceiling 17.4 min (slowest of the last 2 green main runs 14.2 + 3.2, cap 33.3)\n')
+        self.assertEqual(err, 'ci_time: 17.4 min is over the ceiling of 17.4: find what got slower\n')
+
+    def cap_with(self, cap, main_cap):
+        """ci_time.cap() with ROOT and LIMITS inside a tempfile directory and subprocess.run stubbed, stubbed
+        as TimeToGreenTests.cap_with does: main_cap is what git show of main's limits file answers, None when
+        that fails. Returns (code, stderr)."""
+        with tempfile.TemporaryDirectory() as root:
+            limits = Path(root, '.github', 'time-to-green.json')
+            limits.parent.mkdir(parents=True)
+            limits.write_text(json.dumps({'cap': cap}))
+
+            def run(args, **kwargs):
+                if main_cap is None:
+                    return subprocess.CompletedProcess(args, 1, stdout='', stderr='fatal: bad object')
+                return subprocess.CompletedProcess(args, 0, stdout=json.dumps({'cap': main_cap}), stderr='')
+
+            err = io.StringIO()
+            with mock.patch.object(ci_time, 'ROOT', Path(root)), \
+                 mock.patch.object(ci_time, 'LIMITS', limits), \
+                 mock.patch.object(ci_time.subprocess, 'run', side_effect=run), \
+                 mock.patch.object(sys, 'stderr', err):
+                code = ci_time.cap()
+            return code, err.getvalue()
+
+    def test_cap_passes_when_the_cap_equals_main(self):
+        code, err = self.cap_with(1243, 1243)
+        self.assertEqual(code, 0)
+        self.assertEqual(err, '')
+
+    def test_cap_fails_when_the_cap_is_one_second_above_main(self):
+        code, err = self.cap_with(1244, 1243)
+        self.assertEqual(code, 1)
+        self.assertEqual(err, '.github/time-to-green.json: the cap rose from 1243 to 1244 s; it only drops\n')
+
+    def test_cap_passes_when_the_cap_is_one_second_below_main(self):
+        code, err = self.cap_with(1242, 1243)
+        self.assertEqual(code, 0)
+        self.assertEqual(err, '')
+
+    def test_cap_passes_when_git_show_of_main_fails(self):
+        code, err = self.cap_with(1243, None)
+        self.assertEqual(code, 0)
+        self.assertEqual(err, '')
+
+    def test_check_without_a_run_id_prints_usage_and_never_reaches_check(self):
+        script = Path(__file__).resolve().parent.parent / 'scripts/ci_time.py'
+        done = subprocess.run(['python3', str(script), 'check'], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 64, done.stderr)
+        self.assertEqual(done.stdout, '')
+        self.assertEqual(done.stderr, ci_time.__doc__ + '\n')
+
+
 if __name__ == '__main__':
     unittest.main()
