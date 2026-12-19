@@ -292,7 +292,9 @@ class LifecycleTests(SessionCase):
                     front = front_pid()
                     self.assertNotEqual(front, pid, 'the daemon became the frontmost app')
                     time.sleep(0.1)
-                if not is_umbra(before):
+                # An app in front that quits meanwhile hands focus to the next one (twice on the server:
+                # 28282 then 8116 gone, ChatGPT and Finder in front), which is no launch of ours.
+                if not is_umbra(before) and subprocess.run(['kill', '-0', str(before)], capture_output=True).returncode == 0:
                     self.assertEqual(front, before)
                 base.stop_daemons([profile])
 
