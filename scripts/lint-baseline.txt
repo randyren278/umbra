@@ -4,8 +4,6 @@ API.swift	cold-cookie-read	browserStore.httpCookieStore.getAllCookies { [weak se
 API.swift	cold-cookie-read	browserStore.httpCookieStore.getAllCookies { [weak self] old in
 CoreCommands.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
 CoreCommands.swift	cold-cookie-read	store.httpCookieStore.getAllCookies { cookies in
-CoreCommands.swift	swallowed-result	let pair = (try? result.get()) as? [String]
-CoreCommands.swift	swallowed-result	let parts = (try? result.get()) as? [Any]
 Execution.swift	swallowed-result	engine.runtime.run(command: "observe", args: values) { done(try? $0.get()) }
 Explore.swift	swallowed-result	let info = (try? landing.get()) ?? [:]
 Interact.swift	swallowed-result	if (try? result.get())?["prevented"] as? Bool != true { tab.edit(command) }
