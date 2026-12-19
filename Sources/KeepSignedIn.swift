@@ -207,9 +207,7 @@ func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
         let check = { probe(site, done: recover) }
         guard strategy == "render", let page = site.appPage else { return check() }
         // Avoid spawning a competing Refresh WKWebView if a live agent tab on this site is actively busy.
-        if let engine = SignInWindow.engine, engine.tabs.contains(where: { $0.busy > 0 && site.owns($0.web.url) }) {
-            return check()
-        }
+        if SignInWindow.tabBusy(site) { return check() }
         sessionMark(site) { before in
             Refresh.runMeasuring(page, site: site) { storageHash in
                 sessionMark(site) { after in

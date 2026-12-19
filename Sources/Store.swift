@@ -157,6 +157,10 @@ func knownSites() -> [Site] {
     ((try? readSites()) ?? sites) + requestSitesFiles.flatMap { (try? readSites($0)) ?? [] }
 }
 
+func noteIdpDomain(_ site: Site, host: String) {
+    Sessions.recordIdpDomain(site, host: host)
+}
+
 /// Gives the session-only cookies of kept sites a 30-day expiry, which WebKit would otherwise drop
 /// at the end of a run, and renews the ones given earlier (a site that never sets them again would
 /// otherwise end the session 30 days after the first stamp).

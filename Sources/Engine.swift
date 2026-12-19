@@ -326,7 +326,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         dirty = false
         if let originSite = ssoOriginSite, let url = webView.url, originSite.owns(url), !ssoCrossOrigins.isEmpty {
-            for host in ssoCrossOrigins { Sessions.recordIdpDomain(originSite, host: host) }
+            for host in ssoCrossOrigins { noteIdpDomain(originSite, host: host) }
             ssoCrossOrigins = []
             ssoOriginSite = nil
         }

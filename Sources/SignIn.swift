@@ -581,6 +581,8 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     static var landed: [String: URL] = [:]  // where Done left each page: --save checks it after the page closes
     /// Whether a handoff window is up; set by the daemon, which owns the tabs.
     static var handingOff: () -> Bool = { false }
+    /// Whether a live agent tab on `site` is currently busy; set by the daemon.
+    static var tabBusy: (Site) -> Bool = { _ in false }
 
     private struct Waiter {
         let id = UUID()
