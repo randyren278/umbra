@@ -663,5 +663,126 @@ class StripTests(unittest.TestCase):
         self.assertEqual(self.line_of(text, 20), 3)
 
 
+class RuleHelperTests(unittest.TestCase):
+    """lint.py's literals(), races() and bare_returns(), read directly: the three helpers the
+    source-text rules are built from, on hand-built Swift snippets."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location('lint', LINT)
+        lint = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lint)
+        self.strip, self.literals = lint.strip, lint.literals
+        self.races, self.bare_returns = lint.races, lint.bare_returns
+
+    def test_two_literals_on_one_line_report_both_in_order_with_offsets_that_slice_raw(self):
+        raw = 'let a = "one" + "two"'
+        code = self.strip(raw)
+        found = list(self.literals(raw, code))
+        self.assertEqual(found, [(9, 'one'), (17, 'two')])
+        for at, text in found:  # each offset slices raw back to exactly its text
+            self.assertEqual(raw[at:at + len(text)], text)
+
+    def test_a_literal_with_a_space_in_it_is_one_literal(self):
+        raw = 'let a = "a b"'  # the space strip leaves as-is still joins the text on either side
+        self.assertEqual(list(self.literals(raw, self.strip(raw))), [(9, 'a b')])
+
+    def test_a_comments_quoted_text_is_not_a_literal(self):
+        raw = 'let a = "hi" // note "x"'
+        found = list(self.literals(raw, self.strip(raw)))
+        self.assertEqual(found, [(9, 'hi')])  # the quoted text inside the comment is masked out
+
+    def test_an_interpolations_code_is_not_part_of_the_literal_text_around_it(self):
+        raw = 'let v = "a\\(name)b"'  # Swift: a literal whose content is `a\(name)b`
+        found = list(self.literals(raw, self.strip(raw)))
+        # the interpolation code `name` is kept by strip, so the text splits around it:
+        # `a\(` before it and `)b` after, each slice back to raw at its offset
+        self.assertEqual(found, [(9, 'a\\('), (16, ')b')])
+        for at, text in found:
+            self.assertEqual(raw[at:at + len(text)], text)
+
+    def test_races_reports_a_check_whose_flag_is_set_on_the_next_line(self):
+        raw = ('var answered = false\n'
+               'guard !answered else { return }\n'
+               'answered = true')
+        self.assertEqual(list(self.races(self.strip(raw))), [2])
+
+    def test_races_reports_a_check_whose_flag_is_set_on_the_same_line(self):
+        raw = 'var answered = false\nif !answered { answered = true }'
+        self.assertEqual(list(self.races(self.strip(raw))), [2])
+
+    def test_races_skips_blank_lines_to_find_the_next_line(self):
+        raw = ('var answered = false\n'
+               'guard !answered else { return }\n'
+               '\n'
+               'answered = true')
+        self.assertEqual(list(self.races(self.strip(raw))), [2])
+
+    def test_races_ignores_a_flag_set_two_lines_below(self):
+        # blank lines are skipped when looking for the next line, so the set must be two
+        # non-blank lines below the check for the rule to miss it
+        raw = ('var answered = false\n'
+               'guard !answered else { return }\n'
+               'let note = 1\n'
+               'answered = true')
+        self.assertEqual(list(self.races(self.strip(raw))), [])
+
+    def test_races_ignores_a_flag_the_file_clears_back_to_false(self):
+        # a set that is later undone means the flag is not a one-way claim
+        raw = ('var answered = false\n'
+               'guard !answered else { return }\n'
+               'answered = true\n'
+               'answered = false')
+        self.assertEqual(list(self.races(self.strip(raw))), [])
+
+    def test_races_ignores_a_flag_assigned_anything_but_true(self):
+        # `busy = 2` is a state flag, not a claim: the disqualifier skips the whole name,
+        # so the check on line 3 and the `busy = true` claim on line 4 go unreported
+        raw = ('var busy = false\n'
+               'busy = 2\n'
+               'guard !busy else { return }\n'
+               'busy = true')
+        self.assertEqual(list(self.races(self.strip(raw))), [])
+
+    def test_bare_returns_reports_a_top_level_bare_return_in_the_run_closure(self):
+        raw = ('Command(name: "go") { cmd, args, reply in\n'
+               '    return\n'
+               '}')
+        self.assertEqual(list(self.bare_returns(self.strip(raw))), [2])
+
+    def test_bare_returns_ignores_a_command_with_no_trailing_run_closure(self):
+        raw = 'let c = Command(name: "go", run: go)\nreturn'
+        self.assertEqual(list(self.bare_returns(self.strip(raw))), [])
+
+    def test_bare_returns_ignores_a_line_that_mentions_reply(self):
+        # the `return }` here is bare-shaped at the closure's top level, but the line mentions
+        # the run closure's reply parameter, so the rule keeps quiet about it
+        raw = ('Command(name: "go") { cmd, args, reply in\n'
+               '    guard reply != nil else { return }\n'
+               '}')
+        self.assertEqual(list(self.bare_returns(self.strip(raw))), [])
+
+    def test_bare_returns_ignores_a_return_nested_in_an_inner_block_or_closure(self):
+        # both returns sit at depth 1 inside an inner block and an inner closure,
+        # so neither is top-level in the run closure
+        raw = ('Command(name: "go") { cmd, args, reply in\n'
+               '    if args.isEmpty {\n'
+               '        return\n'
+               '    }\n'
+               '    items.forEach { item in\n'
+               '        return\n'
+               '    }\n'
+               '}')
+        self.assertEqual(list(self.bare_returns(self.strip(raw))), [])
+
+    def test_bare_returns_ignores_a_return_that_carries_a_value(self):
+        # `return reply(...)` is not bare, and `return nope` carries a value without naming
+        # reply: only a return followed by `}` or the end of the line counts as bare
+        raw = ('Command(name: "go") { cmd, args, reply in\n'
+               '    return reply("done")\n'
+               '    return nope\n'
+               '}')
+        self.assertEqual(list(self.bare_returns(self.strip(raw))), [])
+
+
 if __name__ == '__main__':
     unittest.main()
