@@ -2504,7 +2504,7 @@ func signInCommands() -> [Command] {
             let names = args.strings("sites")
             let file = args.string("sitesFile").map { URL(fileURLWithPath: $0) } ?? sitesFile  // the caller's, like cwd
             requestSitesFiles.insert(file)  // its keepSession sites are kept too
-            guard let operation = args.operation else { return }
+            guard let operation = args.operation else { return reply(.failure(UmbraError(1, "sign-in ran outside a request"))) }
             let active = { engine.runtime.isActive(operation) }
             // --save answers with what it saved and whether the sign-in stuck: its success goes through the check.
             let answer: Reply = { result in
