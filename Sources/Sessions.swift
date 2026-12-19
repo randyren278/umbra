@@ -129,7 +129,11 @@ enum Sessions {
             if was != "signedIn" { memory.signedInAt = now; memory.reminded = false }
             if let recoveredBy {
                 if was == "signedIn" {
-                    memory.lapses.append(Lapse(at: now, gap: gap ?? 0, lived: now - (memory.signedInAt ?? now), strategy: strategy, recovered: true))
+                    let recordedGap: Double
+                    if let gap { recordedGap = gap } else { recordedGap = 0 }
+                    let since: Double
+                    if let signedInAt = memory.signedInAt { since = signedInAt } else { since = now }
+                    memory.lapses.append(Lapse(at: now, gap: recordedGap, lived: now - since, strategy: strategy, recovered: true))
                     memory.signedInAt = now
                     if let gap { memory.fatal = min(memory.fatal ?? gap, gap) }
                 }
@@ -153,8 +157,12 @@ enum Sessions {
             memory.state = "signedOut"
             memory.signedOutAt = now
             if was == "signedIn" {
-                let lived = now - (memory.signedInAt ?? now)
-                memory.lapses.append(Lapse(at: now, gap: gap ?? 0, lived: lived, strategy: strategy, recovered: false))
+                let since: Double
+                if let signedInAt = memory.signedInAt { since = signedInAt } else { since = now }
+                let lived = now - since
+                let recordedGap: Double
+                if let gap { recordedGap = gap } else { recordedGap = 0 }
+                memory.lapses.append(Lapse(at: now, gap: recordedGap, lived: lived, strategy: strategy, recovered: false))
                 if let gap { memory.fatal = min(memory.fatal ?? gap, gap) }
                 if override == nil { memory.strategy = next(after: strategy, memory) }
                 if memory.reason == nil || memory.reason == "unauthorized" {
@@ -192,7 +200,8 @@ enum Sessions {
         let all = load()
         var domains = Set<String>()
         for site in sites where site.keepSignedIn == true || site.keepSession == true {
-            for host in all[site.name]?.idpDomains ?? [] { domains.insert(host) }
+            guard let entry = all[site.name] else { continue }
+            for host in entry.idpDomains { domains.insert(host) }
         }
         return domains
     }
@@ -337,9 +346,18 @@ func sessionMark(_ site: Site, done: @escaping (SessionMark) -> Void) {
     withCookiesLoaded {  // a fresh process's store reads empty until a page has loaded; the mark would then always move
         store.httpCookieStore.getAllCookies { cookies in
             let scoped = cookies.filter { $0.within(site.domain) }
-            let maxExpiry = scoped.filter { !$0.isSessionOnly && ours[Converted.key($0)] == nil }
-                .compactMap { $0.expiresDate?.timeIntervalSince1970 }.max() ?? 0
-            let lines = scoped.map { "\($0.name)\t\($0.domain)\t\($0.path)\t\($0.value)" }.sorted()
+            let maxExpiry: Double
+            if let latest = scoped.filter({ !$0.isSessionOnly && ours[Converted.key($0)] == nil })
+                .compactMap({ $0.expiresDate?.timeIntervalSince1970 }).max() {
+                maxExpiry = latest
+            } else {
+                maxExpiry = 0
+            }
+            let lines = scoped.map {
+                let exp: String
+                if let date = $0.expiresDate { exp = String(Int(date.timeIntervalSince1970)) } else { exp = "session" }
+                return "\($0.name)\t\($0.domain)\t\($0.path)\t\(exp)"
+            }.sorted()
             done(SessionMark(maxExpiry: maxExpiry, cookieHash: sha256Hex(lines.joined(separator: "\n"))))
         }
     }
