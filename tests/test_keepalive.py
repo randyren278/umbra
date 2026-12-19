@@ -484,7 +484,8 @@ class AuthModelMatrix(KeepAliveCase):
             row = self.keep(sites, 0)['M1Idle']
             self.clock.advance(4)
         row = self.keep(sites, 0)['M1Idle']
-        self.assertEqual((row['state'], row['strategy']), ('signedIn', 'ping'))
+        self.assertEqual((row['state'], row['strategy'], row['lapses']), ('signedIn', 'ping', 0))
+        self.assertEqual(self.notices(), [])
 
     def test_2_session_only_cookie_survives_daemon_restart(self):
         sid = secrets.token_hex(4)
@@ -499,8 +500,11 @@ class AuthModelMatrix(KeepAliveCase):
         self.assertExit(self.umbra('open', self.srv.url('/m2/in'), sites=sites), 0)
         self.umbra('stop', sites=sites)
         row = self.keep(sites, 0)['M2Session']
-        self.assertEqual(row['state'], 'signedIn')
-        self.assertNotEqual(self.cookies().get('sess'), 'session')
+        self.assertEqual((row['state'], row['strategy'], row['lapses']), ('signedIn', 'ping', 0))
+        self.assertEqual(self.notices(), [])
+        sess_expiry = self.cookies().get('sess')
+        self.assertNotEqual(sess_expiry, 'session')
+        self.assertGreater(base.expiry(sess_expiry), datetime.datetime.now(datetime.timezone.utc))
 
     def test_3_rotating_refresh_token_under_concurrent_tab_and_keepalive(self):
         s = {'acc': None, 'exp': 0.0, 'rt': None, 'old': set(), 'revoked': False, 'reused': 0, 'refreshes': 0}
@@ -570,49 +574,43 @@ class AuthModelMatrix(KeepAliveCase):
         memory = json.loads((base.LOCKS / f'sessions-{self.profile}.json').read_text())['M4SPA']
         self.assertTrue(memory.get('moved'), f'expiryMark missed localStorage renewal: moved={memory.get("moved")}')
 
-    def test_5_separate_origin_idp_session_cookie_and_silent_sso(self):
-        # RP is on 127.0.0.1; IdP is on localhost (different origin / eTLD+1 site).
-        # IdP issues a session-only cookie. When the daemon restarts, Umbra drops the IdP session cookie
-        # because keepSessions() only stamps cookies within site.domain (127.0.0.1).
-        idp = Server()
-        try:
-            app_sid = {'val': None}
+    def test_5_silent_sso_recovers_after_daemon_restart(self):
+        # All requests stay strictly on 127.0.0.1; cross-origin IdP learning/filtering is unit-tested in tests/unit/main.swift.
+        app_sid = {'val': None}
 
-            def issue_app():
-                app_sid['val'] = secrets.token_hex(4)
-                return ('Set-Cookie', f'app={app_sid["val"]}; Path=/; Max-Age=60')
+        def issue_app():
+            app_sid['val'] = secrets.token_hex(4)
+            return ('Set-Cookie', f'app={app_sid["val"]}; Path=/; Max-Age=60')
 
-            idp.page('/idp/in', '<title>idp in</title>', headers=[('Set-Cookie', 'idp_sess=alive; Path=/')])
+        self.srv.page('/idp/in', '<title>idp in</title>', headers=[('Set-Cookie', 'idp_sess=alive; Path=/')])
 
-            @idp.route('/idp/auth')
-            def idp_auth(h):
-                if h.req.cookies.get('idp_sess') == 'alive':
-                    return h.redirect(self.srv.url('/m5/callback?code=ok'))
-                h.reply(200, LOGIN)
+        @self.srv.route('/idp/auth')
+        def idp_auth(h):
+            if h.req.cookies.get('idp_sess') == 'alive':
+                return h.redirect(self.srv.url('/m5/callback?code=ok'))
+            h.reply(200, LOGIN)
 
-            @self.srv.route('/m5/login')
-            def rp_login(h):
-                h.redirect(idp.url('/idp/auth', host='localhost'))
+        @self.srv.route('/m5/login')
+        def rp_login(h):
+            h.redirect(self.srv.url('/idp/auth'))
 
-            @self.srv.route('/m5/callback')
-            def rp_cb(h):
-                h.reply(200, '<title>home</title>', headers=[issue_app()])
+        @self.srv.route('/m5/callback')
+        def rp_cb(h):
+            h.reply(200, '<title>home</title>', headers=[issue_app()])
 
-            @self.srv.route('/m5/api')
-            def rp_api(h):
-                h.reply(200 if h.req.cookies.get('app') == app_sid['val'] else 401, '{}', 'application/json')
+        @self.srv.route('/m5/api')
+        def rp_api(h):
+            h.reply(200 if h.req.cookies.get('app') == app_sid['val'] else 401, '{}', 'application/json')
 
-            sites = base.write_sites([self.site('M5SSO', login=self.srv.url('/m5/login'), probe='/m5/api')])
-            # Sign in to IdP (localhost) and RP (127.0.0.1), then restart daemon so session-only cookies are flushed/dropped.
-            self.assertExit(self.umbra('open', idp.url('/idp/in', host='localhost'), sites=sites), 0)
-            self.assertExit(self.umbra('open', self.srv.url('/m5/login'), sites=sites), 0)
-            self.umbra('stop', sites=sites)
-            # Expire only the RP cookie on the server side; IdP session should silently re-authenticate.
-            app_sid['val'] = 'expired'
-            row = self.keep(sites, 0)['M5SSO']
-            self.assertEqual((row['state'], row['strategy'], row['idpDomains']), ('signedIn', 'sso', ['localhost']))
-        finally:
-            idp.close()
+        sites = base.write_sites([self.site('M5SSO', login=self.srv.url('/m5/login'), probe='/m5/api')])
+        self.assertExit(self.umbra('open', self.srv.url('/idp/in'), sites=sites), 0)
+        self.assertExit(self.umbra('open', self.srv.url('/m5/login'), sites=sites), 0)
+        self.assertEqual(self.keep(sites, 0)['M5SSO']['state'], 'signedIn')
+        self.umbra('stop', sites=sites)
+        app_sid['val'] = 'expired'
+        row = self.keep(sites, 0)['M5SSO']
+        self.assertEqual((row['state'], row['strategy'], row['lapses']), ('signedIn', 'sso', 1))
+        self.assertEqual(self.notices('signed-out'), [])
 
     def test_6_mfa_wall_classification_and_single_notice(self):
         # App redirects to /mfa?reason=interaction_required instead of /login.
