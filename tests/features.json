@@ -85,6 +85,6 @@
   },
   "the repo's own gates": {
     "commands": [],
-    "tests": ["test_lint", "test_prose", "test_safety", "test_runner", "test_mutate", "test_qwen_lane", "test_models", "test_tested", "test_verify", "test_ci_time", "test_offline", "test_contracts", "test_loosened", "test_merge_guard", "test_pycheck", "test_dead", "test_bench", "test_bench_results", "test_doc_style", "test_grade_orders", "test_grade_settings", "test_ghread", "test_lint_comments", "test_lint_strip", "test_site_helpers", "test_site_data", "test_site_next", "test_lint_rules", "test_lint_ratchet", "test_lint_returns", "test_lint_races", "test_lint_deadrefs", "test_lint_note", "test_observe_tasks", "test_contracts_features", "test_offline_engage", "test_loosened_removals", "test_mutate_owners"]
+    "tests": ["test_lint", "test_prose", "test_safety", "test_runner", "test_mutate", "test_qwen_lane", "test_models", "test_tested", "test_verify", "test_ci_time", "test_offline", "test_contracts", "test_loosened", "test_merge_guard", "test_pycheck", "test_dead", "test_bench", "test_bench_results", "test_doc_style", "test_grade_orders", "test_grade_settings", "test_ghread", "test_lint_comments", "test_lint_strip", "test_site_helpers", "test_site_data", "test_site_next", "test_lint_rules", "test_lint_ratchet", "test_lint_returns", "test_lint_races", "test_lint_deadrefs", "test_lint_note", "test_observe_tasks", "test_contracts_features", "test_offline_engage", "test_loosened_removals", "test_mutate_owners", "test_release_notes"]
   }
 }
