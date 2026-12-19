@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Redraw the README's benchmark panels from the measurement JSON they report."""
+"""Redraw the README's benchmark panels, and the hero's caption, from the measurement JSON they report."""
 import hashlib
 import html
 import json
@@ -41,6 +41,81 @@ def paragraph(x, y, value, width, size=24, color=PAPER, weight=400):
 
 def frame(width, height, title, desc, body):
     return svg(width, height, html.escape(title), html.escape(desc), card(width, height) + body)
+
+
+def token_result():
+    """The audited token benchmark: (results, median total per arm, the percent fewer tokens it supports)."""
+    token_path = ROOT / 'docs/evaluation/observation-tokens/results.json'
+    token_data = json.loads(token_path.read_text())
+    audit = json.loads(token_path.with_name('verification.json').read_text())
+    assert audit['resultsSha256'] == hashlib.sha256(token_path.read_bytes()).hexdigest() and not audit['errors']
+    assert token_data['eligibleForHeadline'] and not token_data['pilot'] and not token_data['errors']
+    summaries = token_data['summary']
+    assert len(token_data['runs']) == 9 and all(len(r['states']) == 27 and not r['errors'] for r in token_data['runs'])
+    totals = {arm: statistics.median(summaries[arm]['tokens']) for arm in summaries}
+    reduction = math.floor(100 * min(1 - max(summaries['umbra']['tokens']) / min(summaries[arm]['tokens']) for arm in ['chromium', 'webkit']))
+    assert reduction >= 10
+    return token_data, totals, reduction
+
+
+# The hero shows only the metrics where Umbra beats both Playwright browsers by at least this much.
+STRONG = 3
+
+
+def hero_picture(mobile):
+    data = json.loads((ROOT / 'docs/evaluation/latency/results.json').read_text())
+    assert not data['errors']
+    width, margin = (600, 36) if mobile else (1200, 48)
+    usable = width - 2 * margin
+    metrics = [('click', 'CLICKS + DOM UPDATE', 'clicks', BLUE), ('snapshot', 'ACCESSIBILITY SNAPSHOTS', 'page reads', VIOLET)]
+    values = {metric: {key: data['metrics'][metric][key]['p50'] for key in ('umbra_socket', 'chromium', 'webkit')} for metric, *_ in metrics}
+    for metric, v in values.items():
+        assert min(v['chromium'], v['webkit']) >= STRONG * v['umbra_socket'], f'{metric} is not a strong bar'
+    lead = values['click']
+    title = f"{math.floor(lead['chromium'] / lead['umbra_socket'])}× faster clicks than Playwright."
+    body, used = paragraph(margin, 84, title, usable, 40 if mobile else 48, PAPER, 700)
+    y = 84 + used
+    chunk, used = paragraph(margin, y, 'Your agent spends its time deciding, not waiting on the browser.', usable, 24, MUTED)
+    body += chunk
+    top = y + used + 22
+    cell_width = usable if mobile else (usable - 24) / 2
+    descriptions, bottom = [], top
+    for index, (metric, label, noun, color) in enumerate(metrics):
+        v = values[metric]
+        native, chromium, webkit = v['umbra_socket'], v['chromium'], v['webkit']
+        x = margin if mobile else margin + index * (cell_width + 24)
+        card_y = bottom + 24 * index if mobile else top
+        inner = cell_width - 48
+        benefit = f'100 {noun}: {100 * native / 1000:.2f}\u00a0s in Umbra, {100 * chromium / 1000:.2f}\u00a0s in Playwright Chromium.'
+        cell = text(x + 24, card_y + 36, label, 20, color, inner, 650)
+        cell += text(x + 24, card_y + 116, f'{chromium / native:.1f}×', 78, PAPER, inner, 700)
+        cell += text(x + 24, card_y + 154, 'faster than Playwright Chromium', 22, MUTED, inner)
+        cell += text(x + 24, card_y + 190, f'{webkit / native:.1f}× vs Playwright WebKit', 22, color, inner, 600)
+        chunk, used = paragraph(x + 24, card_y + 232, benefit, inner, 20, PAPER)
+        cell += chunk
+        bars = card_y + 232 + used + 18
+        for row, (name, value, fill) in enumerate([('Umbra', native, CYAN), ('Playwright Chromium', chromium, BLUE), ('Playwright WebKit', webkit, VIOLET)]):
+            baseline = bars + row * 44
+            cell += text(x + 24, baseline, name, 20, MUTED, inner - 112)
+            cell += text(x + cell_width - 120, baseline, f'{value:.2f} ms', 20, PAPER, 100)
+            cell += f'<rect x="{x + 24:g}" y="{baseline + 10:g}" width="{inner:g}" height="6" rx="3" fill="#ffffff" fill-opacity="0.08"/>'
+            cell += f'<rect x="{x + 24:g}" y="{baseline + 10:g}" width="{inner * value / max(native, chromium, webkit):g}" height="6" rx="3" fill="{fill}"/>'
+        height = bars + 3 * 44 - card_y
+        body += f'<rect x="{x:g}" y="{card_y:g}" width="{cell_width:g}" height="{height:g}" rx="18" fill="#11192b" stroke="#2f3b55"/>' + cell
+        bottom = max(bottom, card_y + height)
+        descriptions.append(f'{label}: Umbra {native:.2f} ms; Playwright Chromium {chromium:.2f} ms ({chromium / native:.1f}×); Playwright WebKit {webkit:.2f} ms ({webkit / native:.1f}×). {benefit}')
+    return frame(width, bottom + 36, title, title + ' ' + ' '.join(descriptions), body)
+
+
+def hero_caption():
+    """The markdown under the hero: its one-line caption, then the token claim, both from the data they report."""
+    data = json.loads((ROOT / 'docs/evaluation/latency/results.json').read_text())
+    token_data, _, reduction = token_result()
+    states = token_data['summary']['umbra']['statesPerRepeat']
+    return (f"*Local pages, over the daemon socket · {data['runs']}-run medians · {data['machine']['cpu']}. "
+            f"A CLI call costs more, and a real site adds its own load time.* [Every benchmark and its caveats](#full-benchmarks)\n\n"
+            f"**{reduction}% fewer tokens than Playwright MCP** across a {states}-state task with `observe`: "
+            f"cheaper agent runs, and more of the context window left for the work.")
 
 
 def competitive_picture(mobile):
@@ -92,16 +167,8 @@ def competitive_picture(mobile):
         body += chunk
         y += used + 8
     description = '; '.join(descriptions) + '. ' + footer + ' ' + scope
-    token_path = ROOT / 'docs/evaluation/observation-tokens/results.json'
-    token_data = json.loads(token_path.read_text())
-    audit = json.loads(token_path.with_name('verification.json').read_text())
-    assert audit['resultsSha256'] == hashlib.sha256(token_path.read_bytes()).hexdigest() and not audit['errors']
-    assert token_data['eligibleForHeadline'] and not token_data['pilot'] and not token_data['errors']
+    token_data, totals, reduction = token_result()
     summaries = token_data['summary']
-    assert len(token_data['runs']) == 9 and all(len(r['states']) == 27 and not r['errors'] for r in token_data['runs'])
-    totals = {arm: statistics.median(summaries[arm]['tokens']) for arm in summaries}
-    reduction = math.floor(100 * min(1 - max(summaries['umbra']['tokens']) / min(summaries[arm]['tokens']) for arm in ['chromium', 'webkit']))
-    assert reduction >= 10
     y += 18
     token_top = y
     token_body = text(margin + 24, y + 38, 'STATEFUL MCP OBSERVATIONS', 20, CYAN, usable - 48, 650)
@@ -163,10 +230,11 @@ def picture(desktop, mobile, document, alt):
 
 
 README_PANELS = [
-    ('competitive-benchmarks', competitive_picture), ('why-umbra', why_picture),
+    ('hero-benchmark', hero_picture), ('competitive-benchmarks', competitive_picture), ('why-umbra', why_picture),
     ('low-memory-comparison', lambda mobile: low_memory.comparison(json.loads(low_memory.DATA.read_text()), mobile)),
     ('low-memory-reads', lambda mobile: low_memory.coverage(json.loads(low_memory.DATA.read_text()), mobile)),
 ]
+CAPTIONS = {'hero-benchmark': hero_caption}
 
 
 def readme_panels():
@@ -179,7 +247,7 @@ def readme_panels():
             name = f'{kind}{"-mobile" if mobile else ""}-{hashlib.sha256(source.encode()).hexdigest()[:10]}.svg'
             files[name] = source; names.append(name)
         description = ET.fromstring(files[names[0]]).find('{http://www.w3.org/2000/svg}desc').text
-        blocks[kind] = picture(*names, 'README.md', description)
+        blocks[kind] = picture(*names, 'README.md', description) + (f'\n\n{CAPTIONS[kind]()}' if kind in CAPTIONS else '')
     return files, blocks
 
 
