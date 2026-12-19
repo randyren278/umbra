@@ -156,7 +156,10 @@ private final class Execution {
         var values = context(["interactive": true, "max": 4000])
         if let tab { values["tab"] = tab }
         values["since"] = since
-        engine.runtime.run(command: "observe", args: values) { done(try? $0.get()) }
+        engine.runtime.run(command: "observe", args: values) { result in
+            guard case .success(let page) = result else { return done(nil) }
+            done(page)
+        }
     }
 
     func start() {
