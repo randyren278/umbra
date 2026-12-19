@@ -3,6 +3,7 @@
 // JavaScript can refresh), so each site gets the cheapest action that has worked for it.
 // Every file here is per profile, mode 0600, and holds names and times, never cookie values.
 import AppKit
+import CryptoKit
 import WebKit
 
 func privateFile(_ kind: String, _ ext: String) -> URL {
@@ -64,7 +65,10 @@ struct Memory: Codable {
     var lapses: [Lapse] = []
     var notified = false
     var reminded = false
-    var moved = false      // a render has moved a cookie's expiry forward
+    var moved = false      // a render has moved a cookie's expiry, cookie digest or localStorage digest
+    var reason: String?    // classified cause of the latest lapse or inconclusive check
+    var idpDomains: [String] = []  // upstream SSO/IdP domains learned from top-level login redirects
+    var storageHash: String?       // one-way SHA-256 of site localStorage state (never raw values)
 
     /// The idle limit is above the longest gap survived and at most the shortest fatal one; gaps
     /// that contradict each other mean something else (a fixed lifetime) ended those sessions.
@@ -109,7 +113,7 @@ enum Sessions {
 
     /// Takes in one check's answer. `contact` says a request reached the site (offline runs don't count).
     static func record(_ memory: inout Memory, _ result: Signed, contact: Bool, strategy: String, recoveredBy: String?,
-                       override: KeepAlive?, at now: Double) -> Event? {
+                       override: KeepAlive?, at now: Double, reason: String? = nil) -> Event? {
         let gap = memory.lastContact.map { now - $0 }
         if contact { memory.lastContact = now }
         memory.checkedAt = now
@@ -121,11 +125,18 @@ enum Sessions {
                 if was == "signedIn", let gap { memory.survived = max(memory.survived, gap) }
             }
             memory.state = "signedIn"
+            memory.reason = nil
             if was != "signedIn" { memory.signedInAt = now; memory.reminded = false }
-            if let recoveredBy, was == "signedIn" {
-                memory.lapses.append(Lapse(at: now, gap: gap ?? 0, lived: now - (memory.signedInAt ?? now), strategy: strategy, recovered: true))
-                memory.signedInAt = now
-                if let gap { memory.fatal = min(memory.fatal ?? gap, gap) }
+            if let recoveredBy {
+                if was == "signedIn" {
+                    let recordedGap: Double
+                    if let gap { recordedGap = gap } else { recordedGap = 0 }
+                    let since: Double
+                    if let signedInAt = memory.signedInAt { since = signedInAt } else { since = now }
+                    memory.lapses.append(Lapse(at: now, gap: recordedGap, lived: now - since, strategy: strategy, recovered: true))
+                    memory.signedInAt = now
+                    if let gap { memory.fatal = min(memory.fatal ?? gap, gap) }
+                }
                 if override == nil { memory.strategy = recoveredBy }
             }
             if was == "signedOut" {
@@ -141,19 +152,58 @@ enum Sessions {
             return nil
         case .no:
             let was = memory.state
+            if let reason { memory.reason = reason }
             guard was != "signedOut" else { return nil }
             memory.state = "signedOut"
             memory.signedOutAt = now
             if was == "signedIn" {
-                let lived = now - (memory.signedInAt ?? now)
-                memory.lapses.append(Lapse(at: now, gap: gap ?? 0, lived: lived, strategy: strategy, recovered: false))
+                let since: Double
+                if let signedInAt = memory.signedInAt { since = signedInAt } else { since = now }
+                let lived = now - since
+                let recordedGap: Double
+                if let gap { recordedGap = gap } else { recordedGap = 0 }
+                memory.lapses.append(Lapse(at: now, gap: recordedGap, lived: lived, strategy: strategy, recovered: false))
                 if let gap { memory.fatal = min(memory.fatal ?? gap, gap) }
                 if override == nil { memory.strategy = next(after: strategy, memory) }
+                if memory.reason == nil || memory.reason == "unauthorized" {
+                    if memory.lifetime != nil && !memory.moved { memory.reason = "absolute_expired" }
+                    else if memory.idle != nil { memory.reason = "idle_expired" }
+                }
             }
             return .lapse
         case .unknown, .checking:
+            if let reason { memory.reason = reason }
             return nil
         }
+    }
+
+    private static let ignoredIdpSuffixes = [
+        "google-analytics.com", "googletagmanager.com", "doubleclick.net", "googlesyndication.com",
+        "facebook.net", "fbcdn.net", "cloudfront.net", "fastly.net", "akamaihd.net", "jsdelivr.net", "unpkg.com",
+    ]
+
+    /// Records a cross-origin top-level IdP/SSO domain learned for `site` so its session-only cookies
+    /// survive daemon restarts alongside the relying-party app's cookies.
+    static func recordIdpDomain(_ site: Site, host: String) {
+        let bare = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        guard !bare.isEmpty, bare != site.domain.lowercased(), !bare.hasSuffix("." + site.domain.lowercased()),
+              !ignoredIdpSuffixes.contains(where: { bare == $0 || bare.hasSuffix("." + $0) }) else { return }
+        var all = load()
+        var memory = all[site.name] ?? Memory()
+        guard !memory.idpDomains.contains(bare) else { return }
+        memory.idpDomains.append(bare)
+        all[site.name] = memory
+        if let data = try? JSONEncoder().encode(all) { writePrivate(data, to: privateFile("sessions", "json")) }
+    }
+
+    static func allIdpDomains(for sites: [Site]) -> Set<String> {
+        let all = load()
+        var domains = Set<String>()
+        for site in sites where site.keepSignedIn == true || site.keepSession == true {
+            guard let entry = all[site.name] else { continue }
+            for host in entry.idpDomains { domains.insert(host) }
+        }
+        return domains
     }
 
     /// ping, then render when pings didn't keep it; a render that never moved a cookie's expiry and
@@ -167,10 +217,13 @@ enum Sessions {
         let iso = ISO8601DateFormatter()
         func time(_ value: Double?) -> Any { value.map { iso.string(from: Date(timeIntervalSince1970: $0)) } ?? NSNull() }
         var entry: [String: Any] = ["strategy": override?.rawValue ?? memory.strategy ?? "ping", "state": memory.state,
+                                    "lastKnownState": memory.state,
                                     "signedInAt": time(memory.signedInAt), "lastContact": time(memory.lastContact),
                                     "lastSignedIn": time(memory.lastYes), "signedOutAt": time(memory.signedOutAt),
                                     "lapses": memory.lapses.count, "notified": memory.notified,
                                     "interval": memory.interval]
+        if let reason = memory.reason { entry["reason"] = reason }
+        if !memory.idpDomains.isEmpty { entry["idpDomains"] = memory.idpDomains }
         if let idle = memory.idle { entry["idleLimit"] = ["over": idle.over, "upTo": idle.upTo] }
         if let lifetime = memory.lifetime { entry["lifetime"] = lifetime }
         return entry
@@ -190,17 +243,23 @@ final class Refresh: NSObject, WKNavigationDelegate {
     private static var running: Set<Refresh> = []
     private let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 900), configuration: configuration())
     private let requests = Requests()
-    private var done: (() -> Void)?
+    private let site: Site?
+    private var done: ((String?) -> Void)?
     private var timer: Alarm?
     private let began = clock.now
     private var loaded = false
     private var quiet = 0  // looks in a row with none of the page's requests under way
 
-    static func run(_ url: URL, done: @escaping () -> Void) {
-        running.insert(Refresh(url, done))
+    static func run(_ url: URL, site: Site? = nil, done: @escaping () -> Void) {
+        running.insert(Refresh(url, site: site) { _ in done() })
     }
 
-    private init(_ url: URL, _ done: @escaping () -> Void) {
+    static func runMeasuring(_ url: URL, site: Site, done: @escaping (_ storageHash: String?) -> Void) {
+        running.insert(Refresh(url, site: site, done))
+    }
+
+    private init(_ url: URL, site: Site?, _ done: @escaping (String?) -> Void) {
+        self.site = site
         self.done = done
         super.init()
         let controller = web.configuration.userContentController
@@ -222,9 +281,21 @@ final class Refresh: NSObject, WKNavigationDelegate {
         guard let done else { return }
         self.done = nil
         timer?.cancel()
-        web.stopLoading()
-        DispatchQueue.main.async { Refresh.running.remove(self) }
-        persist(then: done)
+        let complete = { (hash: String?) in
+            self.web.stopLoading()
+            DispatchQueue.main.async { Refresh.running.remove(self) }
+            persist { done(hash) }
+        }
+        guard loaded, let site, site.owns(web.url) else { return complete(nil) }
+        let script = "(() => { try { const pairs = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); pairs.push(k + '\\t' + (localStorage.getItem(k) ?? '')); } pairs.sort(); return pairs.join('\\n'); } catch { return ''; } })()"
+        web.evaluateJavaScript(script, in: nil, in: .defaultClient) { result in
+            guard case .success(let value) = result, let text = value as? String, !text.isEmpty else { return complete(nil) }
+            complete(sha256Hex(text))
+        }
+    }
+
+    func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        if let site, let host = webView.url?.host { Sessions.recordIdpDomain(site, host: host) }
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -234,6 +305,7 @@ final class Refresh: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loaded = true
+        if let site, let host = webView.url?.host { Sessions.recordIdpDomain(site, host: host) }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -243,6 +315,15 @@ final class Refresh: NSObject, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code != NSURLErrorCancelled { finish() }
     }
+}
+
+func sha256Hex(_ text: String) -> String {
+    SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+}
+
+struct SessionMark {
+    let maxExpiry: Double
+    let cookieHash: String
 }
 
 extension Site {
@@ -258,14 +339,26 @@ extension Site {
     var checkedByRequest: Bool { probeScript == nil && (probe != nil || cookie != nil) || probeScript != nil && probeURL != nil }
 }
 
-/// The latest expiry among a site's own persistent cookies (not the ones Umbra stamped), to tell
-/// whether the site renewed its session when visited.
-func expiryMark(_ site: Site, done: @escaping (Double) -> Void) {
+/// Snapshot of a site's persistent cookie max expiry plus an in-memory SHA-256 digest of its cookie
+/// state (never logged or saved), so rotating session cookies and SPA renewals count as movement.
+func sessionMark(_ site: Site, done: @escaping (SessionMark) -> Void) {
     let ours = Converted.load()
     withCookiesLoaded {  // a fresh process's store reads empty until a page has loaded; the mark would then always move
         store.httpCookieStore.getAllCookies { cookies in
-            done(cookies.filter { $0.within(site.domain) && !$0.isSessionOnly && ours[Converted.key($0)] == nil }
-                .compactMap { $0.expiresDate?.timeIntervalSince1970 }.max() ?? 0)
+            let scoped = cookies.filter { $0.within(site.domain) }
+            let maxExpiry: Double
+            if let latest = scoped.filter({ !$0.isSessionOnly && ours[Converted.key($0)] == nil })
+                .compactMap({ $0.expiresDate?.timeIntervalSince1970 }).max() {
+                maxExpiry = latest
+            } else {
+                maxExpiry = 0
+            }
+            let lines = scoped.map {
+                let exp: String
+                if let date = $0.expiresDate { exp = String(Int(date.timeIntervalSince1970)) } else { exp = "session" }
+                return "\($0.name)\t\($0.domain)\t\($0.path)\t\(exp)"
+            }.sorted()
+            done(SessionMark(maxExpiry: maxExpiry, cookieHash: sha256Hex(lines.joined(separator: "\n"))))
         }
     }
 }

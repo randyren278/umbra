@@ -304,12 +304,32 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         waiting.forEach { $0(result) }
     }
 
+    var ssoOriginSite: Site?
+    var ssoCrossOrigins: [String] = []
+
+    func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        if let url = webView.url, let host = url.host, let originSite = ssoOriginSite, !originSite.owns(url) {
+            if !ssoCrossOrigins.contains(host) { ssoCrossOrigins.append(host) }
+        }
+    }
+
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         navigations += 1
+        if let url = webView.url, let site = knownSites().first(where: { ($0.keepSignedIn == true || $0.keepSession == true) && $0.owns(url) }) {
+            ssoOriginSite = site
+            ssoCrossOrigins = []
+        } else if let originSite = ssoOriginSite, let url = webView.url, let host = url.host, !originSite.owns(url) {
+            if !ssoCrossOrigins.contains(host) { ssoCrossOrigins.append(host) }
+        }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         dirty = false
+        if let originSite = ssoOriginSite, let url = webView.url, originSite.owns(url), !ssoCrossOrigins.isEmpty {
+            for host in ssoCrossOrigins { Sessions.recordIdpDomain(originSite, host: host) }
+            ssoCrossOrigins = []
+            ssoOriginSite = nil
+        }
         emitEvent(self, "url", ["url": webView.url?.absoluteString ?? "", "status": status as Any? ?? NSNull()])
         finishLoading(.success(()))
     }

@@ -460,5 +460,190 @@ class Notices(KeepAliveCase):
         self.assertExit(self.umbra('keep-signed-in', sites=bad), 78)
 
 
+class AuthModelMatrix(KeepAliveCase):
+    """Evidence matrix for the 7 modern web auth models against Umbra's current keep-signed-in."""
+
+    def test_1_idle_timeout_cookie_survives_ping(self):
+        state = {'sid': None, 'last': 0.0}
+
+        @self.srv.route('/m1/in')
+        def sign_in(h):
+            state.update(sid=secrets.token_hex(4), last=self.clock.now())
+            h.reply(200, '<title>in</title>', headers=[('Set-Cookie', f'sid={state["sid"]}; Path=/; Max-Age=3600')])
+
+        @self.srv.route('/m1/api')
+        def api(h):
+            ok = state['sid'] and h.req.cookies.get('sid') == state['sid'] and self.clock.now() - state['last'] <= 7
+            if ok:
+                state['last'] = self.clock.now()
+            h.reply(200 if ok else 401, '{}', 'application/json')
+
+        sites = base.write_sites([self.site('M1Idle', probe='/m1/api')])
+        self.sign_in(sites, '/m1/in')
+        for _ in range(3):
+            row = self.keep(sites, 0)['M1Idle']
+            self.clock.advance(4)
+        row = self.keep(sites, 0)['M1Idle']
+        self.assertEqual((row['state'], row['strategy']), ('signedIn', 'ping'))
+
+    def test_2_session_only_cookie_survives_daemon_restart(self):
+        sid = secrets.token_hex(4)
+        self.srv.page('/m2/in', '<title>in</title>', headers=[('Set-Cookie', f'sess={sid}; Path=/')])
+
+        @self.srv.route('/m2/api')
+        def api(h):
+            h.reply(200 if h.req.cookies.get('sess') == sid else 401, '{}', 'application/json')
+
+        sites = base.write_sites([self.site('M2Session', cookie='sess', probe='/m2/api')])
+        # Sign in inside a running daemon, stop it cleanly, then verify a fresh process stays signed in.
+        self.assertExit(self.umbra('open', self.srv.url('/m2/in'), sites=sites), 0)
+        self.umbra('stop', sites=sites)
+        row = self.keep(sites, 0)['M2Session']
+        self.assertEqual(row['state'], 'signedIn')
+        self.assertNotEqual(self.cookies().get('sess'), 'session')
+
+    def test_3_rotating_refresh_token_under_concurrent_tab_and_keepalive(self):
+        s = {'acc': None, 'exp': 0.0, 'rt': None, 'old': set(), 'revoked': False, 'reused': 0, 'refreshes': 0}
+        self.srv.page('/m3/app', '<title>app</title><script>setTimeout(() => fetch("/m3/refresh", {method: "POST"}), 150)</script>')
+
+        @self.srv.route('/m3/in')
+        def sign_in(h):
+            s.update(acc=secrets.token_hex(4), exp=self.clock.now() + 4, rt=secrets.token_hex(4), revoked=False)
+            h.reply(200, '<title>in</title>', headers=[
+                ('Set-Cookie', f'acc={s["acc"]}; Path=/; Max-Age=3600'),
+                ('Set-Cookie', f'rt={s["rt"]}; Path=/; Max-Age=3600'),
+            ])
+
+        @self.srv.route('/m3/api')
+        def api(h):
+            ok = not s['revoked'] and h.req.cookies.get('acc') == s['acc'] and self.clock.now() < s['exp']
+            h.reply(200 if ok else 401, '{}', 'application/json')
+
+        @self.srv.route('/m3/refresh')
+        def refresh(h):
+            token = h.req.cookies.get('rt')
+            if s['revoked'] or token != s['rt']:
+                if token in s['old']:
+                    s['reused'] += 1
+                    s['revoked'] = True
+                return h.reply(401, '{}', 'application/json')
+            s['old'].add(token)
+            s.update(rt=secrets.token_hex(4), acc=secrets.token_hex(4), exp=self.clock.now() + 4)
+            s['refreshes'] += 1
+            time.sleep(1.0)
+            h.reply(200, '{}', 'application/json', [
+                ('Set-Cookie', f'acc={s["acc"]}; Path=/; Max-Age=3600'),
+                ('Set-Cookie', f'rt={s["rt"]}; Path=/; Max-Age=3600'),
+            ])
+
+        sites = base.write_sites([self.site('M3Rotate', probe='/m3/api', keepAlive='render')])
+        self.assertExit(self.umbra('open', self.srv.url('/m3/in'), '--tab', 'live', sites=sites), 0)
+        self.clock.advance(5)
+        # Concurrent live agent tab navigation + scheduled keep-signed-in in the same daemon.
+        tab = base.spawn('open', self.srv.url('/m3/app'), '--tab', 'live', profile=self.profile, sites=sites)
+        keep_proc = base.spawn('keep-signed-in', '--json', profile=self.profile, sites=sites)
+        tab.communicate(timeout=40)
+        keep_out, keep_err = keep_proc.communicate(timeout=40)
+        self.umbra('stop', sites=sites)
+        self.assertEqual(s['reused'], 0, f'rotating refresh token reused and revoked (reused={s["reused"]}, refreshes={s["refreshes"]})')
+        self.assertEqual(keep_proc.returncode, 0, f'keep-signed-in failed: {keep_err}')
+
+    def test_4_spa_localstorage_token_refresh_and_demotion(self):
+        # SPA stores its session token only in localStorage (no persistent HTTP cookies set).
+        # expiryMark() sees 0 before and 0 after Refresh, so moved stays False and 2 lapses demote it to remind.
+        self.srv.page('/m4/in', '<title>in</title><script>localStorage.setItem("tok", "t1"); localStorage.setItem("exp", "100");</script>')
+        self.srv.page('/m4/app', '''<title>spa</title><script>
+            if (localStorage.getItem("tok")) {
+                localStorage.setItem("tok", "t" + (parseInt(localStorage.getItem("exp") || "0", 10) + 10));
+                localStorage.setItem("exp", String(parseInt(localStorage.getItem("exp") || "0", 10) + 10));
+            }
+        </script>''')
+        probe_script = 'return Boolean(localStorage.getItem("tok"));'
+        sites = base.write_sites([self.site('M4SPA', login=self.srv.url('/m4/app'), probe=None, probeScript=probe_script, keepAlive='render')])
+        self.assertExit(self.umbra('open', self.srv.url('/m4/in'), sites=sites), 0)
+        self.umbra('stop', sites=sites)
+        row = self.keep(sites, 0)['M4SPA']
+        self.assertEqual(row['state'], 'signedIn')
+        memory = json.loads((base.LOCKS / f'sessions-{self.profile}.json').read_text())['M4SPA']
+        self.assertTrue(memory.get('moved'), f'expiryMark missed localStorage renewal: moved={memory.get("moved")}')
+
+    def test_5_separate_origin_idp_session_cookie_and_silent_sso(self):
+        # RP is on 127.0.0.1; IdP is on localhost (different origin / eTLD+1 site).
+        # IdP issues a session-only cookie. When the daemon restarts, Umbra drops the IdP session cookie
+        # because keepSessions() only stamps cookies within site.domain (127.0.0.1).
+        idp = Server()
+        try:
+            app_sid = {'val': None}
+
+            def issue_app():
+                app_sid['val'] = secrets.token_hex(4)
+                return ('Set-Cookie', f'app={app_sid["val"]}; Path=/; Max-Age=60')
+
+            idp.page('/idp/in', '<title>idp in</title>', headers=[('Set-Cookie', 'idp_sess=alive; Path=/')])
+
+            @idp.route('/idp/auth')
+            def idp_auth(h):
+                if h.req.cookies.get('idp_sess') == 'alive':
+                    return h.redirect(self.srv.url('/m5/callback?code=ok'))
+                h.reply(200, LOGIN)
+
+            @self.srv.route('/m5/login')
+            def rp_login(h):
+                h.redirect(idp.url('/idp/auth', host='localhost'))
+
+            @self.srv.route('/m5/callback')
+            def rp_cb(h):
+                h.reply(200, '<title>home</title>', headers=[issue_app()])
+
+            @self.srv.route('/m5/api')
+            def rp_api(h):
+                h.reply(200 if h.req.cookies.get('app') == app_sid['val'] else 401, '{}', 'application/json')
+
+            sites = base.write_sites([self.site('M5SSO', login=self.srv.url('/m5/login'), probe='/m5/api')])
+            # Sign in to IdP (localhost) and RP (127.0.0.1), then restart daemon so session-only cookies are flushed/dropped.
+            self.assertExit(self.umbra('open', idp.url('/idp/in', host='localhost'), sites=sites), 0)
+            self.assertExit(self.umbra('open', self.srv.url('/m5/login'), sites=sites), 0)
+            self.umbra('stop', sites=sites)
+            # Expire only the RP cookie on the server side; IdP session should silently re-authenticate.
+            app_sid['val'] = 'expired'
+            row = self.keep(sites, 0)['M5SSO']
+            self.assertEqual((row['state'], row['strategy']), ('signedIn', 'sso'))
+        finally:
+            idp.close()
+
+    def test_6_mfa_wall_classification_and_single_notice(self):
+        # App redirects to /mfa?reason=interaction_required instead of /login.
+        # Current code reports generic signedOut without classifying interaction_required / MFA.
+        self.srv.page('/mfa', '<title>Verify identity</title><form><input name=otp></form>')
+
+        @self.srv.route('/m6/api')
+        def api(h):
+            h.redirect('/mfa')
+
+        sites = base.write_sites([self.site('M6MFA', probe='/m6/api')])
+        row = self.keep(sites, 3)['M6MFA']
+        self.assertEqual(row['state'], 'signedOut')
+        self.assertIn('reason', row, f'expected failure classification field in row: {row}')
+
+    def test_7_transient_503_does_not_lapse_or_notify(self):
+        status = {'code': 200}
+
+        @self.srv.route('/m7/api')
+        def api(h):
+            h.reply(status['code'], '{}', 'application/json')
+
+        sites = base.write_sites([self.site('M7Flaky', probe='/m7/api')])
+        first = self.keep(sites, 0)['M7Flaky']
+        self.assertEqual(first['state'], 'signedIn')
+        status['code'] = 503
+        self.clock.advance(2)
+        second = self.keep(sites, 4)['M7Flaky']
+        self.assertEqual(second['state'], 'unknown')
+        self.assertEqual(second['lastKnownState'], 'signedIn')
+        self.assertEqual(second['reason'], 'server_error')
+        self.assertEqual(second['lastContact'], first['lastContact'])
+        self.assertEqual(self.notices('signed-out'), [])
+
+
 if __name__ == '__main__':
     unittest.main()
