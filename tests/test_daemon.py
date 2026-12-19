@@ -616,6 +616,16 @@ class SessionCommandTests(SessionCase):
         r = self.umbra('eval', 'return 1', '--tab', 'nosuch')
         self.assertExit(r, 64)
 
+    def test_eval_a_number_json_cannot_hold(self):
+        # NaN and Infinity have no JSON form; the reply once made the daemon abort instead of answering.
+        self.open(self.srv.url('/a'))
+        for script, value in [('return NaN', None), ('return -Infinity', None), ('return [1, NaN]', [1, None]),
+                              ('return parseFloat("x")', None)]:
+            with self.subTest(script):
+                self.assertEqual(self.json('eval', script)['value'], value)
+        self.assertEqual([self.eval(s) for s in ['return NaN', 'return -Infinity', 'return Infinity']], ['NaN', '-Infinity', 'Infinity'])
+        self.assertEqual(self.eval('return 6 * 7'), '42')  # the daemon is still there
+
     def test_eval(self):
         self.open(self.srv.url('/a'))
         self.assertEqual(self.eval('return window.pageGlobal'), 'from page')
