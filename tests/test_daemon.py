@@ -292,10 +292,10 @@ class LifecycleTests(SessionCase):
                     front = front_pid()
                     self.assertNotEqual(front, pid, 'the daemon became the frontmost app')
                     time.sleep(0.1)
-                # An app in front that quits meanwhile hands focus to the next one (twice on the server:
-                # 28282 then 8116 gone, ChatGPT and Finder in front), which is no launch of ours.
-                if not is_umbra(before) and subprocess.run(['kill', '-0', str(before)], capture_output=True).returncode == 0:
-                    self.assertEqual(front, before)
+                # Focus may move to an app that isn't ours: the one in front quits (ChatGPT, Finder took over) or
+                # another app raises itself (MATLAB's crash reporter, 2026-12-19). No Umbra process may take it.
+                if front != before:
+                    self.assertFalse(is_umbra(front), f'focus moved from {before} to an umbra process, {front}')
                 base.stop_daemons([profile])
 
     def test_stop(self):
