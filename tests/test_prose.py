@@ -91,6 +91,21 @@ class ReadmeNumberTests(unittest.TestCase):
                 path = REPO / 'assets/docs' / name
                 self.assertTrue(path.exists() and path.read_text() == source, f'{name} is stale: run python3 assets/doc_figures.py')
 
+    def test_the_readme_brags_before_it_measures(self):
+        # What only Umbra does comes before the hero; the full panels, and every comparison of Umbra with
+        # itself, wait in the closed Full benchmarks section that the hero's caption links to.
+        readme = (REPO / 'README.md').read_text()
+        at = lambda kind: readme.index(f'<!-- runtime-panel: {kind} -->')
+        hero = readme[at('hero-benchmark'):readme.index('<!-- /runtime-panel -->', at('hero-benchmark'))]
+        closed = readme.index('<details>', readme.index('## Full benchmarks'))
+        self.assertLess(at('why-umbra'), at('hero-benchmark'))
+        self.assertLess(at('hero-benchmark'), closed)
+        for kind in ('competitive-benchmarks', 'low-memory-comparison', 'low-memory-reads'):
+            with self.subTest(panel=kind):
+                self.assertLess(closed, at(kind), f'{kind} belongs in the closed Full benchmarks section')
+        self.assertIn('over the daemon socket', hero)
+        self.assertIn('](#full-benchmarks)', hero)
+
 
 class AssetTests(unittest.TestCase):
     def setUp(self):

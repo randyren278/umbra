@@ -3,7 +3,7 @@
   <img src="assets/penumbra-header.svg" width="100%" alt="Umbra wordmark beside the Penumbra eclipse, with violet braille streamlines and one amber trail.">
 </picture>
 
-**A signed-in browser for agents on your Mac.** Umbra runs native WebKit in the background. Sign in once in Umbra's Accounts window, then use the same session from your shell or an MCP client.
+**An extremely fast, signed-in browser for agents on your Mac.** Umbra runs native WebKit in the background. Sign in once in Umbra's Accounts window, then use the same session from your shell or an MCP client.
 
 [Install](#install) · [See a browsing session](#see-what-an-agent-sees) · [Benchmarks](#benchmarks) · [Commands](#commands) · [Safety](#safety)
 
@@ -35,6 +35,30 @@ To connect Codex, Claude Code, Claude Desktop or Cursor, print the MCP configura
 umbra mcp --print-config
 ```
 
+## Why Umbra
+
+<!-- runtime-panel: why-umbra -->
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/docs/why-umbra-mobile-cc34dc033d.svg">
+  <img src="assets/docs/why-umbra-b2bdc3f5a3.svg" width="100%" alt="Native to your Mac: WebKit is already there. A small Swift app gives your agent direct browser commands. Sign in once. Keep going: Persistent accounts in Umbra’s own store. Your agents pick up the session across commands. Your screen stays yours: Browse invisibly in the background. Bring a page forward for sign-in or a human handoff. One session. Every tool: Shell, MCP, Python, TypeScript and Swift share live tabs. Bring Codex, Claude Code or Cursor. Agents that work together: Named tabs, ownership leases, bounded admission, deadlines and cancellation coordinate parallel work. Read less. Do more: Observe changes, extract typed records, batch checked steps and resume explicit checkpoints.">
+</picture>
+<!-- /runtime-panel -->
+
+Python, TypeScript and Swift clients are single files in [sdk/](sdk/); each one's header shows how to use it.
+
+## Benchmarks
+
+<!-- runtime-panel: hero-benchmark -->
+<picture>
+  <source media="(max-width: 600px)" srcset="assets/docs/hero-benchmark-mobile-7caa78771c.svg">
+  <img src="assets/docs/hero-benchmark-d9324ae960.svg" width="100%" alt="10× faster clicks than Playwright. CLICKS + DOM UPDATE: Umbra 1.52 ms; Playwright Chromium 16.02 ms (10.5×); Playwright WebKit 65.85 ms (43.3×). 100 clicks: 0.15 s in Umbra, 1.60 s in Playwright Chromium. ACCESSIBILITY SNAPSHOTS: Umbra 0.94 ms; Playwright Chromium 3.57 ms (3.8×); Playwright WebKit 4.41 ms (4.7×). 100 page reads: 0.09 s in Umbra, 0.36 s in Playwright Chromium.">
+</picture>
+
+*Local pages, over the daemon socket · 20-run medians · Apple M1 Pro. A CLI call costs more, and a real site adds its own load time.* [Every benchmark and its caveats](#full-benchmarks)
+
+**50% fewer tokens than Playwright MCP** across a 27-state task with `observe`: cheaper agent runs, and more of the context window left for the work.
+<!-- /runtime-panel -->
+
 ## See what an agent sees
 
 A snapshot turns a page into a compact list of headings and controls. An agent can act on a ref such as `e1`, then snapshot again after navigation. The tab and its sign-in carry over between commands.
@@ -52,7 +76,35 @@ $ umbra click e1
 clicked link "Orders →" (e1) → Orders · Northwind Ops · http://127.0.0.1:8765/app/orders
 ```
 
-## Benchmarks
+## Opt-in low-memory sessions
+
+Use declared API sessions for supported same-origin JSON routes without creating a browser. For browser tasks that can run without visibility-dependent rendering, opt a new tab into nonvisual mode:
+
+```sh
+umbra open example.com --new --tab reading --nonvisual
+umbra dom read --tab reading
+umbra dom find --tab reading --query urgent
+umbra render --tab reading
+```
+
+Native input and capture switch the tab to full rendering on their own; `render` does it without reloading. [Memory results](#full-benchmarks)
+
+## Commands
+
+`umbra help` lists every command, `umbra help <command>` explains one, `umbra help sites` describes the sites file, and `umbra schema` gives every parameter as JSON.
+
+## Safety
+
+- An agent on a signed-in site can read, click and submit as you. Give it only the profiles you would trust it with; `--profile NAME` keeps a separate store.
+- Umbra never types your passwords and never prints a cookie value. Anyone who can read your home folder can reuse the sessions in its store, as with any browser.
+- `keepSession` and `keepSignedIn` keep cookies on disk and visit sites with them. Turn them on only where a site needs it, on a Mac you trust.
+- For a scheduled job, run Umbra from a LaunchAgent with absolute paths, since launchd's PATH lacks `~/.local/bin`. Give the job its own `--profile` when it needs a separate identity, and debug the script against a throwaway profile first.
+- A build under another bundle identifier gets an empty store, so every site signs out.
+
+## Full benchmarks
+
+<details>
+<summary>Every panel, its caveats and raw results</summary>
 
 <!-- runtime-panel: competitive-benchmarks -->
 <picture>
@@ -74,29 +126,7 @@ The speed figures are local pages measured over the daemon socket. A CLI call co
 
 The hybrid keeps three supported API views and one live WebKit fallback. Measurements use the same signed-in-like local tasks on an M1 Pro, with new isolated profiles and all views retained. Physical footprint includes daemon and WebKit helpers; it is not summed RSS or globally deduplicated RAM. [Raw results](docs/evaluation/low-memory/results.json).
 
-## Runtime and clients
-
-<!-- runtime-panel: why-umbra -->
-<picture>
-  <source media="(max-width: 600px)" srcset="assets/docs/why-umbra-mobile-cc34dc033d.svg">
-  <img src="assets/docs/why-umbra-b2bdc3f5a3.svg" width="100%" alt="Native to your Mac: WebKit is already there. A small Swift app gives your agent direct browser commands. Sign in once. Keep going: Persistent accounts in Umbra’s own store. Your agents pick up the session across commands. Your screen stays yours: Browse invisibly in the background. Bring a page forward for sign-in or a human handoff. One session. Every tool: Shell, MCP, Python, TypeScript and Swift share live tabs. Bring Codex, Claude Code or Cursor. Agents that work together: Named tabs, ownership leases, bounded admission, deadlines and cancellation coordinate parallel work. Read less. Do more: Observe changes, extract typed records, batch checked steps and resume explicit checkpoints.">
-</picture>
-<!-- /runtime-panel -->
-
-Python, TypeScript and Swift clients are single files in [sdk/](sdk/); each one's header shows how to use it.
-
-## Opt-in low-memory sessions
-
-Use declared API sessions for supported same-origin JSON routes without creating a browser. For browser tasks that can run without visibility-dependent rendering, opt a new tab into nonvisual mode:
-
-```sh
-umbra open example.com --new --tab reading --nonvisual
-umbra dom read --tab reading
-umbra dom find --tab reading --query urgent
-umbra render --tab reading
-```
-
-The tab retains its WebKit view and JavaScript state. Native input and capture promote it automatically; `render` promotes explicitly without reloading. Promotion is sticky, and the offscreen window remains invisible. Animation frames may pause before promotion. Ordinary browser commands retain their existing defaults.
+A nonvisual tab retains its WebKit view and JavaScript state. Native input and capture promote it automatically; `render` promotes explicitly without reloading. Promotion is sticky, and the offscreen window remains invisible. Animation frames may pause before promotion. Ordinary browser commands retain their existing defaults.
 
 <!-- runtime-panel: low-memory-reads -->
 <picture>
@@ -107,16 +137,6 @@ The tab retains its WebKit view and JavaScript state. Native input and capture p
 
 `api read` uses declared GET/HEAD routes. `dom read/find/links` reads bounded main-document structure without style, geometry or input; CSS-hidden text may be included. Native input, geometry and pixels need the full browser. These explicit contracts expand no-render task coverage; they do not demonstrate a further RAM reduction over efficient C3 reads.
 
-## Commands
-
-`umbra help` lists every command, `umbra help <command>` explains one, `umbra help sites` describes the sites file, and `umbra schema` gives every parameter as JSON.
-
-## Safety
-
-- An agent on a signed-in site can read, click and submit as you. Give it only the profiles you would trust it with; `--profile NAME` keeps a separate store.
-- Umbra never types your passwords and never prints a cookie value. Anyone who can read your home folder can reuse the sessions in its store, as with any browser.
-- `keepSession` and `keepSignedIn` keep cookies on disk and visit sites with them. Turn them on only where a site needs it, on a Mac you trust.
-- For a scheduled job, run Umbra from a LaunchAgent with absolute paths, since launchd's PATH lacks `~/.local/bin`. Give the job its own `--profile` when it needs a separate identity, and debug the script against a throwaway profile first.
-- A build under another bundle identifier gets an empty store, so every site signs out.
+</details>
 
 [MIT](LICENSE) © 2026 Randy Ren

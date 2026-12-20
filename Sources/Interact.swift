@@ -834,7 +834,7 @@ func interactCommands() -> [Command] {
             let text = args.string("text") ?? ""
             if let target = args.string("target") { return typeInto(tab, args, target: target, text: text, clear: false, reply: reply) }
             tab.umbra("focused") { result in
-                let info = (try? result.get()) ?? [:]
+                guard case .success(let info) = result else { if case .failure(let error) = result { reply(.failure(error)) }; return }
                 if info["picker"] as? Bool == true {
                     return reply(.failure(UmbraError(64, "\(label(info)) has focus, and typing into it could open a native popup; use select or fill instead")))
                 }
@@ -880,7 +880,7 @@ func interactCommands() -> [Command] {
                         if opensPicker(key) {
                             return tab.afterInput("Key") {
                                 tab.umbra("focused") { result in
-                                    let now = (try? result.get()) ?? [:]
+                                    guard case .success(let now) = result else { if case .failure(let error) = result { reply(.failure(error)) }; return }
                                     if now["picker"] as? Bool == true {
                                         return reply(.failure(UmbraError(64, "\(label(now)) has focus, and that key would open a native popup; use select or fill instead")))
                                     }
@@ -895,7 +895,8 @@ func interactCommands() -> [Command] {
                         guard let command = editCommand(key) else { continue }
                         return tab.afterInput("Key") {
                             tab.umbra("keyPrevented") { result in
-                                if (try? result.get())?["prevented"] as? Bool != true { tab.edit(command) }
+                                guard case .success(let page) = result else { if case .failure(let error) = result { reply(.failure(error)) }; return }
+                                if page["prevented"] as? Bool != true { tab.edit(command) }
                                 next(finished)
                             }
                         }
@@ -946,7 +947,7 @@ func interactCommands() -> [Command] {
                 tab.mouse(.mouseMoved, tab.windowPoint(info))
                 tab.afterInput("Mouse") {
                     tab.umbra("observed") { result in
-                        let seen = (try? result.get()) ?? [:]
+                        guard case .success(let seen) = result else { if case .failure(let error) = result { reply(.failure(error)) }; return }
                         let fields = outcome(tab, Before(tab, engine), "hovering over \(label(info))", seen.merging(["ref": info["ref"] ?? "", "element": info["desc"] ?? "", "x": info["x"] ?? 0, "y": info["y"] ?? 0]) { $1 })
                         reply(.success(fields))
                     }
@@ -984,7 +985,7 @@ func interactCommands() -> [Command] {
                     var last: (Int?, Int?) = (startY, startX), still = 0, polls = 0
                     func watch() {
                         tab.umbra("scrollState", ref.map { ["ref": $0] } ?? [:]) { result in
-                            let state = (try? result.get()) ?? [:]
+                            guard case .success(let state) = result else { if case .failure(let error) = result { reply(.failure(error)) }; return }
                             let now = (state["y"] as? Int, state["x"] as? Int)
                             polls += 1
                             still = now == last ? still + 1 : 0
@@ -999,7 +1000,12 @@ func interactCommands() -> [Command] {
                 }
             }
             guard let target = args.string("target") else {
-                if let to { return tab.umbra("scrollState", ["to": to]) { result in report((try? result.get()) ?? [:], "scrolled") } }
+                if let to {
+                    return tab.umbra("scrollState", ["to": to]) { result in
+                        guard case .success(let state) = result else { if case .failure(let error) = result { reply(.failure(error)) }; return }
+                        report(state, "scrolled")
+                    }
+                }
                 return wheel(nil)
             }
             locate(tab, ["target": target, "action": "scroll", "hitTest": false], until: deadlines(args).act, absent: args.number("_absent")) { located in
@@ -1007,7 +1013,8 @@ func interactCommands() -> [Command] {
                 if let to { return tab.umbra("scrollState", ["ref": info["ref"] ?? "", "to": to]) { result in report((try? result.get()) ?? [:], "scrolled") } }
                 if args.number("dx") == nil && args.number("dy") == nil {
                     return tab.umbra("scrollState", ["ref": info["ref"] ?? "", "reveal": true]) { result in
-                        report(((try? result.get()) ?? [:]).merging(["ref": info["ref"] ?? ""]) { $1 }, "brought \(label(info)) into view;")
+                        guard case .success(let state) = result else { if case .failure(let error) = result { reply(.failure(error)) }; return }
+                        report(state.merging(["ref": info["ref"] ?? ""]) { $1 }, "brought \(label(info)) into view;") // lint:allow silent-default locate always sets ref; the line had this default before
                     }
                 }
                 wheel(info)
@@ -1030,7 +1037,8 @@ func interactCommands() -> [Command] {
                     let did = "dragged \(label(source)) to \(label(target))"
                     if source["draggable"] as? Bool == true {
                         return tab.umbra("syntheticDrag", ["from": source["ref"] ?? "", "to": target["ref"] ?? ""]) { result in
-                            let accepted = (try? result.get())?["accepted"] as? Bool == true
+                            guard case .success(let page) = result else { if case .failure(let error) = result { reply(.failure(error)) }; return }
+                            let accepted = page["accepted"] as? Bool == true
                             reply(.success(["method": "synthetic", "accepted": accepted, "trusted": false,
                                             "text": did + " with HTML5 drag events" + (accepted ? "" : "; the target did not accept the drop")]))
                         }
@@ -1164,7 +1172,11 @@ func interactCommands() -> [Command] {
             func attempt() {
                 guard operation == tab.operation else { return }
                 tab.umbra("get", a) { result in
-                    let info = (try? result.get()) ?? [:]
+                    let info: [String: Any]
+                    switch result {
+                    case .success(let value): info = value
+                    case .failure(let error): info = ["message": error.message]
+                    }
                     switch info["status"] as? String {
                     case "ok":
                         var out = info
@@ -1284,7 +1296,13 @@ func checkCommand(_ name: String, _ want: Bool) -> Command {
             tab.afterInput("Mouse") {
                 aftermath(tab, engine, before, deadline: total) { fields in
                     tab.umbra("stateOf", ["ref": info["ref"] ?? ""]) { result in
-                        let now = (try? result.get())?["checked"] as? Bool
+                        let now: Bool?
+                        switch result {
+                        case .success(let state): now = state["checked"] as? Bool
+                        case .failure(let error):
+                            guard fields["navigated"] as? Bool == true else { return reply(.failure(error)) }
+                            now = nil
+                        }
                         guard now == want || fields["navigated"] as? Bool == true else {
                             return reply(.failure(UmbraError(2, "clicked \(label(info)) but it is still \(want ? "unchecked" : "checked")")))
                         }

@@ -27,7 +27,8 @@ func pageInfo(_ tab: Tab, title: String? = nil, url: String? = nil) -> [String: 
 /// can lag a just-finished load.
 func report(_ tab: Tab, _ reply: @escaping Reply) {
     tab.run("return [document.title, location.href]") { result in
-        let pair = (try? result.get()) as? [String]
+        guard case .success(let value) = result else { return reply(.success(pageInfo(tab))) }
+        let pair = value as? [String]
         reply(.success(pageInfo(tab, title: pair?.first, url: pair?.last)))
     }
 }
@@ -45,7 +46,8 @@ private let landingJS = "return [document.title, location.href, [...document.que
 func landed(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply,
             again: ((@escaping (Result<Void, UmbraError>) -> Void) -> Void)? = nil, until: String? = nil, requested: URL? = nil) {
     tab.run(landingJS, in: umbraWorld) { result in
-        let parts = (try? result.get()) as? [Any]
+        var parts: [Any]?
+        if case .success(let value) = result { parts = value as? [Any] }
         var info = pageInfo(tab, title: parts?[0] as? String, url: parts?[1] as? String)
         let wall = parts?[2] as? Bool == true
         let file = args.string("sitesFile").map { URL(fileURLWithPath: $0) } ?? sitesFile

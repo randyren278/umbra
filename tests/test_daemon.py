@@ -292,8 +292,10 @@ class LifecycleTests(SessionCase):
                     front = front_pid()
                     self.assertNotEqual(front, pid, 'the daemon became the frontmost app')
                     time.sleep(0.1)
-                if not is_umbra(before):
-                    self.assertEqual(front, before)
+                # Focus may move to an app that isn't ours: the one in front quits (ChatGPT, Finder took over) or
+                # another app raises itself (MATLAB's crash reporter, 2026-12-19). No Umbra process may take it.
+                if front != before:
+                    self.assertFalse(is_umbra(front), f'focus moved from {before} to an umbra process, {front}')
                 base.stop_daemons([profile])
 
     def test_stop(self):
@@ -613,6 +615,16 @@ class SessionCommandTests(SessionCase):
         self.assertEqual(self.eval('return document.title', '--tab', 'right'), 'Page B')
         r = self.umbra('eval', 'return 1', '--tab', 'nosuch')
         self.assertExit(r, 64)
+
+    def test_eval_a_number_json_cannot_hold(self):
+        # NaN and Infinity have no JSON form; the reply once made the daemon abort instead of answering.
+        self.open(self.srv.url('/a'))
+        for script, value in [('return NaN', None), ('return -Infinity', None), ('return [1, NaN]', [1, None]),
+                              ('return parseFloat("x")', None)]:
+            with self.subTest(script):
+                self.assertEqual(self.json('eval', script)['value'], value)
+        self.assertEqual([self.eval(s) for s in ['return NaN', 'return -Infinity', 'return Infinity']], ['NaN', '-Infinity', 'Infinity'])
+        self.assertEqual(self.eval('return 6 * 7'), '42')  # the daemon is still there
 
     def test_eval(self):
         self.open(self.srv.url('/a'))

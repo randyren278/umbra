@@ -67,7 +67,7 @@ let overview = """
     umbra: the headless browser built for agents (native WebKit, invisible, signed in)
 
     Session (a daemon keeps tabs alive between commands):
-    \(registry.map { "  \($0.name.padding(toLength: 10, withPad: " ", startingAt: 0)) \($0.help.components(separatedBy: ". ").first!.trimmingCharacters(in: ["."]))" }.joined(separator: "\n"))
+    \(registry.map { "  \($0.name.padding(toLength: registry.map(\.name.count).max() ?? 10, withPad: " ", startingAt: 0)) \($0.help.components(separatedBy: ". ").first!.trimmingCharacters(in: ["."]))" }.joined(separator: "\n"))
 
     Also:
       mcp        Serve every command as an MCP tool over stdio

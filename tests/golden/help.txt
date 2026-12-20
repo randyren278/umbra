@@ -13,92 +13,92 @@ usage: umbra read <url> [--cookie NAME] [--wait SECONDS] [--until JS] [--timeout
 umbra: the headless browser built for agents (native WebKit, invisible, signed in)
 
 Session (a daemon keeps tabs alive between commands):
-  open       Load a URL in a tab (the current one, or --tab NAME, created if new) and wait for it to load
-  render     Promote a windowless tab to normal offscreen rendering without reloading it
-  back       Go back in the tab's history
-  forward    Go forward in the tab's history
-  reload     Reload the page
-  tabs       List open tabs; * marks the current one
-  tab        Make a tab current, open a new one, or close one
-  eval       Run JavaScript in the page as the body of an async function; prints what it returns
-  wait       Wait until a selector is visible, text appears, the URL matches, a JavaScript condition holds, an element is gone, or the network is idle
-  downloads  Files the page downloaded in this tab, with where they were saved
-  handoff    Show the tab to the person so they can do a step Umbra can't (2FA, CAPTCHA, consent); returns when they close the window or --until holds, and hides it again
-  cookies    Cookie names, domains and expiry in this profile's store
-  status     The daemon's profile, uptime and tabs
-  stop       Close every tab and stop this profile's daemon
-  read       Load a page in a scratch tab, run a script (or return its HTML), and close it
-  fetch      GET a URL with the browser's session, from a page on the same site; returns status and body
-  download   Download a URL with the browser's session to a file, replacing it once complete
-  snapshot   Outline the page for reading and acting: one line per element with its role, name, state, value and ref
-  click      Click an element with a trusted native mouse click
-  fill       Replace what a text field, textarea or contenteditable holds with a value, typed as trusted input
-  type       Type text as trusted input without clearing the field first
-  press      Press keys or chords as trusted keyboard input, in order, on the focused element (or --target, focused first)
-  select     Choose options in a <select> by value or visible label (several for a multi-select), then fire input and change
-  check      Make a checkbox, radio button or switch checked: clicks it natively only if it isn't, then verifies
-  uncheck    Make a checkbox or switch unchecked: clicks it natively only if it is checked, then verifies
-  hover      Move the mouse over an element (a native mouse move), for menus and tooltips that open on hover
-  scroll     Scroll the page or a scrollable element with native mouse-wheel input
-  drag       Drag one element onto another
-  upload     Upload files through a file input
-  dialog     Set how the next alert, confirm or prompt is answered, and list the dialogs this tab has seen
-  focus      Move keyboard focus to an element (for press or type without --target)
-  get        Read one element for a quick check: prints its text, or a field's value
-  screenshot Capture the page as an image: the visible viewport by default, the whole scrolling page with --full (up to 16384 CSS px tall), or one element with --target (an e<N> ref from `snapshot`, text=…, or a CSS selector; it is scrolled into view first)
-  pdf        Save the whole page (not just the viewport) as a PDF file, as WebKit renders it on screen: one tall page, selectable text and working links
-  text       The visible text of the page, or of one element with --target, as the browser lays it out (innerText): hidden elements are left out and blocks are separated by line breaks
-  markdown   The page as markdown: headings, paragraphs, lists, links and images with absolute URLs, GFM tables, fenced code blocks, quotes and emphasis
-  html       The page's current HTML (the live DOM, after scripts ran)
-  links      Every link on the page as {text, href}: absolute URLs, each once, in page order
-  console    What the page logged: console.log/info/warn/error/debug calls, failed console.assert, uncaught exceptions and unhandled promise rejections, each with level, text, time and source URL and line, since the current page started loading (up to the last 500; iframes included)
-  network    The tab's requests: page documents (with HTTP status and MIME type), fetch and XMLHttpRequest calls (method, status, duration, size) and every resource from the browser's resource timing (images, scripts, stylesheets…), plus resources that failed to load, since the current page started loading (up to the last 1000; iframes included)
-  block      Stop the tab from loading kinds of content, to make pages faster and quieter: images, fonts, media, stylesheets, scripts, and trackers (common analytics and ad hosts such as Google Analytics, Tag Manager, DoubleClick, the Facebook pixel, Hotjar, Segment, Mixpanel and Amplitude)
-  viewport   Set the tab's viewport size in CSS pixels, as a responsive-design check would
-  info       A quick orientation on the current page: URL, title, HTTP status, viewport and device pixel ratio, scroll position, document size, readyState, visibilityState, and how many links, forms, images and iframes it has
-  sign-in    Show the person Umbra's sign-in window
-  sign-out   Remove a site's cookies from this profile, so its next sign-in starts fresh
-  keep-signe Keep sites from signing you out for being idle: Umbra visits each site marked keepSignedIn in the sites file every ten minutes, from a launch agent that runs this command
-  runtime    Inspect bounded scheduler, memory pressure, admission and queue counters
-  tasks      List pending requests and the last 128 completion records (no command arguments)
-  cancel     Cancel a request by its --request identifier; requires matching agent/task
-  lease      Acquire or renew exclusive agent/task ownership of a tab; release with --release
-  observe    Observe the page, or return a line replacement patch against --since baseline
-  extract    Deterministically extract table rows/cells, typed form fields, or list items with source refs
-  watch      Wait for a DOM condition using mutation and input/change/load events; no polling or retained log
-  capabiliti Report browser observation capabilities and explicit limitations
-  batch      Execute 1...64 JSON command steps in order, stop on failure, and return bounded action receipts
-  workflow   Run a parameterized JSON workflow with an atomic, secret-free checkpoint
-  at-login   Keep this profile's daemon running from login, so the first command after a while answers in milliseconds instead of starting a browser
-  habits     What this profile uses and when, from a local log of the pages it opens (origin and path; never queries or content)
-  resources  Set this tab's resource preset: lean blocks images/fonts/media/trackers; balanced blocks trackers; visual blocks nothing
-  http       Read public UTF-8 HTML/text/JSON through bounded ephemeral HTTP without creating a WebKit tab
-  inspector  Start an on-demand, token-protected loopback dashboard with queue/ownership metadata, requested screenshots and human takeover
-  record     Explicitly start/stop a bounded PNG frame recording of this tab
-  diagnose   Write a bounded diagnostic JSON bundle (mode 0600, at most 512 KiB)
-  frames     List registered main and cross-origin frames by stable document id
-  frame      Run a supported operation in a registered frame: snapshot, observe, extract, get, watch, eval, click, fill, check, uncheck, select
-  pointer    Send trusted native pointer input at CSS viewport coordinates, including canvas content
-  events     Subscribe to bounded native URL/dialog/download/network events for a named tab without blocking its action queue
-  processes  Read best-effort native memory and cumulative CPU for this daemon and attributable WebKit processes
-  doctor     Checks this install and the sites file, read-only: opens no window, signs nothing out, edits no file, stops no daemon, never prints a cookie value
-  api        Use an explicitly declared same-origin JSON API session without a browser
-  dom        Explicit structural live-DOM read, find or links without style/layout, hit testing, scrolling or input
-  learn      Save the JSON reads this tab's page made (fetch and XMLHttpRequest GETs answered 2xx with JSON, on the page's own site) as named routes of SITE, so `call SITE ROUTE` (and an MCP tool SITE_ROUTE in new MCP sessions) gets the same data with the browser's session in one request, without the page
-  routes     The routes `learn` saved, for one site or all, as `site route  GET url`: {param}s are required by `call`, query values are defaults
-  call       GET a learned route (see `routes`) with the browser's signed-in session and return its JSON, without loading the site's page
-  trigger    Run a command, or wake Claude Code or Codex, when a signed-in page or a learned route changes
-  explore    Learn a whole site's JSON reads from the page this tab is on: runs `learn SITE` here, then loads the site's links (same host only) one page at a time in a scratch tab, breadth first, letting each page settle and learning it, until --pages pages
-  learn-form Save the visible forms on this tab's page as actions of SITE, so `act SITE ACTION` fills (and with --submit, submits) one in a single call
-  forms      The form actions `learn-forms` saved, for one site or all, as `site action  METHOD page  fields` (* marks a required field; {param}s in the page are required by `act --params`)
-  act        Run a form action learned by learn-forms: load its page in a tab (default act-SITE), find the form again (same action path, method and fields), and fill --values (a JSON object, field name → value: text, an option's value or label for a select or radio, true or false for a checkbox, a list for several) with native input
-  sync       Store a learned route's rows (see `routes`) in Umbra's local database, fetched with the browser's signed-in session, so `query` answers from them without a tab
-  query      Read Umbra's local database (rows stored by `sync`) with one SQL SELECT; `tables` lists the views SITE_ROUTE and their columns
-  changes    What `sync` found added, changed or removed in Umbra's local database, newest first: for every site, one SITE, or SITE/ROUTE
-  tables     The views `query` can read in Umbra's local database, one per synced route (SITE_ROUTE): columns, row count and last sync time
-  compile    Record what a tab does and compile it into a program of the site's own requests
-  programs   The programs `compile stop` saved, for one site or all, as `site name (params: a, b) N steps`
-  run        Run a program `compile stop` saved: `run SITE NAME --params JSON [--commit]`
+  open           Load a URL in a tab (the current one, or --tab NAME, created if new) and wait for it to load
+  render         Promote a windowless tab to normal offscreen rendering without reloading it
+  back           Go back in the tab's history
+  forward        Go forward in the tab's history
+  reload         Reload the page
+  tabs           List open tabs; * marks the current one
+  tab            Make a tab current, open a new one, or close one
+  eval           Run JavaScript in the page as the body of an async function; prints what it returns
+  wait           Wait until a selector is visible, text appears, the URL matches, a JavaScript condition holds, an element is gone, or the network is idle
+  downloads      Files the page downloaded in this tab, with where they were saved
+  handoff        Show the tab to the person so they can do a step Umbra can't (2FA, CAPTCHA, consent); returns when they close the window or --until holds, and hides it again
+  cookies        Cookie names, domains and expiry in this profile's store
+  status         The daemon's profile, uptime and tabs
+  stop           Close every tab and stop this profile's daemon
+  read           Load a page in a scratch tab, run a script (or return its HTML), and close it
+  fetch          GET a URL with the browser's session, from a page on the same site; returns status and body
+  download       Download a URL with the browser's session to a file, replacing it once complete
+  snapshot       Outline the page for reading and acting: one line per element with its role, name, state, value and ref
+  click          Click an element with a trusted native mouse click
+  fill           Replace what a text field, textarea or contenteditable holds with a value, typed as trusted input
+  type           Type text as trusted input without clearing the field first
+  press          Press keys or chords as trusted keyboard input, in order, on the focused element (or --target, focused first)
+  select         Choose options in a <select> by value or visible label (several for a multi-select), then fire input and change
+  check          Make a checkbox, radio button or switch checked: clicks it natively only if it isn't, then verifies
+  uncheck        Make a checkbox or switch unchecked: clicks it natively only if it is checked, then verifies
+  hover          Move the mouse over an element (a native mouse move), for menus and tooltips that open on hover
+  scroll         Scroll the page or a scrollable element with native mouse-wheel input
+  drag           Drag one element onto another
+  upload         Upload files through a file input
+  dialog         Set how the next alert, confirm or prompt is answered, and list the dialogs this tab has seen
+  focus          Move keyboard focus to an element (for press or type without --target)
+  get            Read one element for a quick check: prints its text, or a field's value
+  screenshot     Capture the page as an image: the visible viewport by default, the whole scrolling page with --full (up to 16384 CSS px tall), or one element with --target (an e<N> ref from `snapshot`, text=…, or a CSS selector; it is scrolled into view first)
+  pdf            Save the whole page (not just the viewport) as a PDF file, as WebKit renders it on screen: one tall page, selectable text and working links
+  text           The visible text of the page, or of one element with --target, as the browser lays it out (innerText): hidden elements are left out and blocks are separated by line breaks
+  markdown       The page as markdown: headings, paragraphs, lists, links and images with absolute URLs, GFM tables, fenced code blocks, quotes and emphasis
+  html           The page's current HTML (the live DOM, after scripts ran)
+  links          Every link on the page as {text, href}: absolute URLs, each once, in page order
+  console        What the page logged: console.log/info/warn/error/debug calls, failed console.assert, uncaught exceptions and unhandled promise rejections, each with level, text, time and source URL and line, since the current page started loading (up to the last 500; iframes included)
+  network        The tab's requests: page documents (with HTTP status and MIME type), fetch and XMLHttpRequest calls (method, status, duration, size) and every resource from the browser's resource timing (images, scripts, stylesheets…), plus resources that failed to load, since the current page started loading (up to the last 1000; iframes included)
+  block          Stop the tab from loading kinds of content, to make pages faster and quieter: images, fonts, media, stylesheets, scripts, and trackers (common analytics and ad hosts such as Google Analytics, Tag Manager, DoubleClick, the Facebook pixel, Hotjar, Segment, Mixpanel and Amplitude)
+  viewport       Set the tab's viewport size in CSS pixels, as a responsive-design check would
+  info           A quick orientation on the current page: URL, title, HTTP status, viewport and device pixel ratio, scroll position, document size, readyState, visibilityState, and how many links, forms, images and iframes it has
+  sign-in        Show the person Umbra's sign-in window
+  sign-out       Remove a site's cookies from this profile, so its next sign-in starts fresh
+  keep-signed-in Keep sites from signing you out for being idle: Umbra visits each site marked keepSignedIn in the sites file every ten minutes, from a launch agent that runs this command
+  runtime        Inspect bounded scheduler, memory pressure, admission and queue counters
+  tasks          List pending requests and the last 128 completion records (no command arguments)
+  cancel         Cancel a request by its --request identifier; requires matching agent/task
+  lease          Acquire or renew exclusive agent/task ownership of a tab; release with --release
+  observe        Observe the page, or return a line replacement patch against --since baseline
+  extract        Deterministically extract table rows/cells, typed form fields, or list items with source refs
+  watch          Wait for a DOM condition using mutation and input/change/load events; no polling or retained log
+  capabilities   Report browser observation capabilities and explicit limitations
+  batch          Execute 1...64 JSON command steps in order, stop on failure, and return bounded action receipts
+  workflow       Run a parameterized JSON workflow with an atomic, secret-free checkpoint
+  at-login       Keep this profile's daemon running from login, so the first command after a while answers in milliseconds instead of starting a browser
+  habits         What this profile uses and when, from a local log of the pages it opens (origin and path; never queries or content)
+  resources      Set this tab's resource preset: lean blocks images/fonts/media/trackers; balanced blocks trackers; visual blocks nothing
+  http           Read public UTF-8 HTML/text/JSON through bounded ephemeral HTTP without creating a WebKit tab
+  inspector      Start an on-demand, token-protected loopback dashboard with queue/ownership metadata, requested screenshots and human takeover
+  record         Explicitly start/stop a bounded PNG frame recording of this tab
+  diagnose       Write a bounded diagnostic JSON bundle (mode 0600, at most 512 KiB)
+  frames         List registered main and cross-origin frames by stable document id
+  frame          Run a supported operation in a registered frame: snapshot, observe, extract, get, watch, eval, click, fill, check, uncheck, select
+  pointer        Send trusted native pointer input at CSS viewport coordinates, including canvas content
+  events         Subscribe to bounded native URL/dialog/download/network events for a named tab without blocking its action queue
+  processes      Read best-effort native memory and cumulative CPU for this daemon and attributable WebKit processes
+  doctor         Checks this install and the sites file, read-only: opens no window, signs nothing out, edits no file, stops no daemon, never prints a cookie value
+  api            Use an explicitly declared same-origin JSON API session without a browser
+  dom            Explicit structural live-DOM read, find or links without style/layout, hit testing, scrolling or input
+  learn          Save the JSON reads this tab's page made (fetch and XMLHttpRequest GETs answered 2xx with JSON, on the page's own site) as named routes of SITE, so `call SITE ROUTE` (and an MCP tool SITE_ROUTE in new MCP sessions) gets the same data with the browser's session in one request, without the page
+  routes         The routes `learn` saved, for one site or all, as `site route  GET url`: {param}s are required by `call`, query values are defaults
+  call           GET a learned route (see `routes`) with the browser's signed-in session and return its JSON, without loading the site's page
+  trigger        Run a command, or wake Claude Code or Codex, when a signed-in page or a learned route changes
+  explore        Learn a whole site's JSON reads from the page this tab is on: runs `learn SITE` here, then loads the site's links (same host only) one page at a time in a scratch tab, breadth first, letting each page settle and learning it, until --pages pages
+  learn-forms    Save the visible forms on this tab's page as actions of SITE, so `act SITE ACTION` fills (and with --submit, submits) one in a single call
+  forms          The form actions `learn-forms` saved, for one site or all, as `site action  METHOD page  fields` (* marks a required field; {param}s in the page are required by `act --params`)
+  act            Run a form action learned by learn-forms: load its page in a tab (default act-SITE), find the form again (same action path, method and fields), and fill --values (a JSON object, field name → value: text, an option's value or label for a select or radio, true or false for a checkbox, a list for several) with native input
+  sync           Store a learned route's rows (see `routes`) in Umbra's local database, fetched with the browser's signed-in session, so `query` answers from them without a tab
+  query          Read Umbra's local database (rows stored by `sync`) with one SQL SELECT; `tables` lists the views SITE_ROUTE and their columns
+  changes        What `sync` found added, changed or removed in Umbra's local database, newest first: for every site, one SITE, or SITE/ROUTE
+  tables         The views `query` can read in Umbra's local database, one per synced route (SITE_ROUTE): columns, row count and last sync time
+  compile        Record what a tab does and compile it into a program of the site's own requests
+  programs       The programs `compile stop` saved, for one site or all, as `site name (params: a, b) N steps`
+  run            Run a program `compile stop` saved: `run SITE NAME --params JSON [--commit]`
 
 Also:
   mcp        Serve every command as an MCP tool over stdio

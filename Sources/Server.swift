@@ -21,6 +21,7 @@ func jsonSafe(_ value: Any) -> Any {
     case let list as [Any]: return list.map(jsonSafe)
     case let date as Date: return ISO8601DateFormatter().string(from: date)
     case let data as Data: return data.base64EncodedString()
+    case let number as NSNumber where !number.doubleValue.isFinite: return NSNull()  // JSON has no NaN or Infinity, and writing one aborts
     case is NSNull, is String, is NSNumber: return value
     default: return String(describing: value)
     }

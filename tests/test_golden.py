@@ -86,6 +86,10 @@ class GoldenTests(unittest.TestCase):
         pages = [f'$ umbra help\n{umbra("help")}'] + [f'$ umbra help {name}\n{umbra("help", name)}' for name in names]
         self.assertGolden('help.txt', '\n'.join(pages))
 
+    def test_help_lists_every_command_by_its_whole_name(self):
+        listed = [line.split()[0] for line in umbra('help').split('Session (a daemon', 1)[1].split('\nAlso:')[0].splitlines()[1:] if line.strip()]
+        self.assertEqual(listed, [c['name'] for c in schema()['commands']])
+
     def test_mcp_tools(self):
         self.assertGolden('mcp-tools.json', json.dumps(tools(), indent=1, sort_keys=True, ensure_ascii=False) + '\n')
 

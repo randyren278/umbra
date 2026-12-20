@@ -66,6 +66,8 @@ func rendered(_ value: Any?) -> String? {
     switch value {
     case let string as String: return string
     case let bool as NSNumber where CFGetTypeID(bool) == CFBooleanGetTypeID(): return bool.boolValue ? "true" : "false"
+    case let number as NSNumber where !number.doubleValue.isFinite:
+        return number.doubleValue.isNaN ? "NaN" : number.doubleValue < 0 ? "-Infinity" : "Infinity"
     case let object where JSONSerialization.isValidJSONObject(object):
         return String(data: try! JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes, .sortedKeys]), encoding: .utf8)!
     default: return String(describing: value)

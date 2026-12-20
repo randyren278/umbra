@@ -141,7 +141,8 @@ func exploreCommands() -> [Command] {
                                                    details: error.details.merging(summary("signed out")) { _, new in new })))
                         return done(false)
                     }
-                    let info = (try? landing.get()) ?? [:]
+                    var info: [String: Any] = [:]
+                    if case .success(let value) = landing { info = value }
                     let here = (info["url"] as? String).flatMap(URL.init(string:)).map(unfragmented) ?? page.web.url ?? start
                     record["url"] = here.absoluteString
                     seen.insert(here.absoluteString)
