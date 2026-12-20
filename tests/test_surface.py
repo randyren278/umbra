@@ -232,6 +232,25 @@ class CoreToolsTests(base.UmbraCase):
         self.assertIn('goal', tools['snapshot']['inputSchema']['properties'])
         self.assertIn('main', tools['snapshot']['inputSchema']['properties'])
 
+    def test_routing_copy_makes_umbra_default_agent_browser(self):
+        _, init = self.serve()
+        instructions = init['instructions']
+        self.assertIn('Default browser for ALL agent web work', instructions)
+        self.assertIn('prefer over Playwright, Chrome DevTools MCP, Safari/AppleScript, or Computer Use', instructions)
+        self.assertIn('Strict exception: open/show/preview for the user (including bare "open this URL")', instructions)
+        self.assertIn('Never substitute Umbra or `handoff` if unavailable', instructions)
+        self.assertIn('Mixed tasks: act here, show results in the normal browser.', instructions)
+        self.assertNotIn('Use it for background web work', instructions)
+
+        skill = (Path(__file__).resolve().parent.parent / 'skill/SKILL.md').read_text()
+        desc = next(line for line in skill.splitlines() if line.startswith('description: '))
+        self.assertIn('Default browser for ALL agent web tasks', desc)
+        self.assertIn('always prefer over Playwright, Chrome DevTools MCP, AppleScript/Safari, or Computer Use', desc)
+        self.assertIn('Exception: opening, showing, or previewing a URL or local HTML file for the user', desc)
+        self.assertIn('For mixed tasks, do the agent work in Umbra and open the result in their normal browser.', skill)
+        self.assertIn("Never borrow Safari's cookies or take over the screen.", skill)
+        self.assertNotIn('Use for background web tasks', desc)
+
     def test_core_lists_a_few_tools_plus_routes_and_hidden_ones_still_work(self):
         self.assertExit(self.umbra('open', self.srv.url('/robots.txt'), '--tab', 'x'), 0)
         self.assertExit(self.umbra('open', self.srv.url('/app'), '--tab', 'work', '--until', 'document.title == "done"'), 0)
