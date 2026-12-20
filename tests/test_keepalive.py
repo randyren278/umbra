@@ -571,8 +571,14 @@ class AuthModelMatrix(KeepAliveCase):
         self.umbra('stop', sites=sites)
         row = self.keep(sites, 0)['M4SPA']
         self.assertEqual(row['state'], 'signedIn')
-        memory = json.loads((base.LOCKS / f'sessions-{self.profile}.json').read_text())['M4SPA']
-        self.assertTrue(memory.get('moved'), f'expiryMark missed localStorage renewal: moved={memory.get("moved")}')
+        first_mem = json.loads((base.LOCKS / f'sessions-{self.profile}.json').read_text())['M4SPA']
+        self.assertFalse(first_mem.get('moved'), 'first baseline capture must not mark moved without prior hash')
+        self.assertEqual(len(first_mem.get('storageHash') or ''), 64)
+        row = self.keep(sites, 0)['M4SPA']
+        self.assertEqual(row['state'], 'signedIn')
+        second_mem = json.loads((base.LOCKS / f'sessions-{self.profile}.json').read_text())['M4SPA']
+        self.assertTrue(second_mem.get('moved'), f'expiryMark missed localStorage renewal: moved={second_mem.get("moved")}')
+        self.assertNotEqual(second_mem.get('storageHash'), first_mem.get('storageHash'))
 
     def test_5_separate_origin_idp_session_cookie_and_silent_sso(self):
         # RP is on 127.0.0.1; IdP is on localhost (separate loopback origin/domain).

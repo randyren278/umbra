@@ -225,7 +225,7 @@ func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
                         memory.moved = true
                     }
                     if let storageHash {
-                        if memory.storageHash != storageHash { memory.moved = true }
+                        if let previous = memory.storageHash, previous != storageHash { memory.moved = true }
                         memory.storageHash = storageHash
                     }
                     check()
