@@ -668,6 +668,22 @@ func testClockFires() {
     }
 }
 
+func idpDomainLearning() {
+    let file = privateFile("sessions", "json")
+    let previous = try? Data(contentsOf: file)
+    defer {
+        if let previous { writePrivate(previous, to: file) } else { try? FileManager.default.removeItem(at: file) }
+    }
+    let site = Site(name: "TestIdpUnit", domain: "app.test", login: "https://app.test/login", keepSignedIn: true)
+    Sessions.recordIdpDomain(site, host: "idp.test")
+    Sessions.recordIdpDomain(site, host: "app.test")
+    Sessions.recordIdpDomain(site, host: "sub.app.test")
+    Sessions.recordIdpDomain(site, host: "google-analytics.com")
+    Sessions.recordIdpDomain(site, host: "d123.cloudfront.net")
+    let learned = Sessions.allIdpDomains(for: [site])
+    check(learned == ["idp.test"], "idpDomainLearning records cross-origin IdP and filters trackers/same-domain", "\(learned)")
+}
+
 let properties: [(String, () -> Void)] = [
     ("alias", aliasIdempotentAndInCharset), ("learned/resolve", learnedResolveRoundTrip), ("resolve", resolveStaysOnRoute),
     ("query parameters", queryParametersAreDistinct), ("recordKeys", recordKeysDistinct), ("inferShape", inferShapeProperties),
@@ -675,7 +691,7 @@ let properties: [(String, () -> Void)] = [
     ("login page names", loginPageNames), ("site fields", siteFieldsHelped), ("updates", updatesKeepEveryChange),
     ("login page decisions", loginPageDecisions),
     ("login links", loginLinksClean), ("doctor", doctorFindings), ("doctor redacts", doctorRedacts),
-    ("keep-signed-in timing", keepSignedInTiming), ("test clock", testClockFires),
+    ("keep-signed-in timing", keepSignedInTiming), ("idp domain learning", idpDomainLearning), ("test clock", testClockFires),
 ]
 
 loadRegistry()

@@ -157,17 +157,24 @@ func knownSites() -> [Site] {
     ((try? readSites()) ?? sites) + requestSitesFiles.flatMap { (try? readSites($0)) ?? [] }
 }
 
+func noteIdpDomain(_ site: Site, host: String) {
+    Sessions.recordIdpDomain(site, host: host)
+}
+
 /// Gives the session-only cookies of kept sites a 30-day expiry, which WebKit would otherwise drop
 /// at the end of a run, and renews the ones given earlier (a site that never sets them again would
 /// otherwise end the session 30 days after the first stamp).
 func keepSessions(then done: @escaping () -> Void) {
     let kept = knownSites()
+    let idpDomains = Sessions.allIdpDomains(for: kept)
     let converted = Converted.load()
     store.httpCookieStore.getAllCookies { cookies in
         var stamped: [String: Double] = [:]
         let expiry = clock.now.addingTimeInterval(30 * 86400)
         let lasting = cookies.compactMap { cookie -> HTTPCookie? in
-            guard kept.contains(where: { ($0.keepSession == true || $0.keepSignedIn == true) && cookie.within($0.domain) }) else { return nil }
+            let matchesSite = kept.contains(where: { ($0.keepSession == true || $0.keepSignedIn == true) && cookie.within($0.domain) })
+            let matchesIdp = idpDomains.contains(where: { cookie.within($0) })
+            guard matchesSite || matchesIdp else { return nil }
             let key = Converted.key(cookie)
             let ours = converted[key].map { abs((cookie.expiresDate?.timeIntervalSince1970 ?? 0) - $0) < 5 } ?? false
             guard cookie.isSessionOnly || ours else { return nil }

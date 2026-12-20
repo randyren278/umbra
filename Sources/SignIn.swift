@@ -242,6 +242,8 @@ final class Check: NSObject, WKNavigationDelegate {
     private static var running: Set<Check> = []
     /// Why the latest check of each site couldn't tell ("HTTP 503"), for the window and the log.
     static var why: [String: String] = [:]
+    /// Classified cause of the latest failed or inconclusive check per site.
+    static var lastReason: [String: String] = [:]
     /// Sites (or, for a bare visit, URLs) whose latest request got an answer: the site was reached, even if the answer settled nothing.
     static var heard: Set<String> = []
     private let web = WKWebView(frame: .zero, configuration: configuration())
@@ -264,6 +266,7 @@ final class Check: NSObject, WKNavigationDelegate {
     static func runNow(_ site: Site, done: @escaping (Signed) -> Void) {
         let done = { (result: Signed) in
             if result != .unknown { why[site.name] = nil }
+            if result == .yes { lastReason[site.name] = nil }
             done(result)
         }
         if site.probeScript != nil {
@@ -322,18 +325,40 @@ final class Check: NSObject, WKNavigationDelegate {
         done(result)
     }
 
+    private static let mfaSteps = #/mfa|2fa|two-?factor|otp|verif|challenge|checkpoint|interaction_required/#.ignoresCase()
+
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         let status = (navigationResponse.response as? HTTPURLResponse)?.statusCode ?? 0
+        let finalURL = navigationResponse.response.url
         decisionHandler(.cancel)
-        Check.heard.insert(site ?? target.absoluteString)
+        // Only treat non-5xx/non-429 responses as reachable auth contact.
+        let transient = status == 429 || (500..<600).contains(status)
+        if !transient { Check.heard.insert(site ?? target.absoluteString) }
         // Redirected (to a login page, say) or refused means signed out, whatever that page answered;
         // any other answer (a 503, a 429, a bot check) can't tell.
-        let redirected = navigationResponse.response.url?.path != target.path
+        let redirected = finalURL?.path != target.path
+        let reason: String?
+        if let finalURL, redirected {
+            if let siteName = site, let host = finalURL.host, host != target.host {
+                if let matched = knownSites().first(where: { $0.name == siteName }) {
+                    Sessions.recordIdpDomain(matched, host: host)
+                }
+            }
+            if finalURL.absoluteString.firstMatch(of: Check.mfaSteps) != nil { reason = "interaction_required" }
+            else { reason = "redirected_to_login" }
+        } else if status == 401 { reason = "unauthorized" }
+        else if status == 403 { reason = "forbidden_or_waf" }
+        else if status == 429 { reason = "rate_limited" }
+        else if (500..<600).contains(status) { reason = "server_error" }
+        else if (200..<300).contains(status) { reason = nil }
+        else { reason = "http_\(status)" }
+        if let site { Check.lastReason[site] = reason }
         finish(redirected || [401, 403].contains(status) ? .no : (200..<300).contains(status) ? .yes : .unknown, "HTTP \(status)")
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if let site { Check.lastReason[site] = "unreachable" }
         finish(.unknown, error.localizedDescription)
     }
 }
@@ -501,13 +526,30 @@ final class Arrival: NSObject, WKNavigationDelegate {
         }
     }
 
+    private static let mfaSteps = #/mfa|2fa|two-?factor|otp|verif|challenge|checkpoint|interaction_required/#.ignoresCase()
+
     private func finish(_ result: Signed, _ reason: String? = nil) {
         guard let done else { return }
         self.done = nil
         timer?.invalidate()
+        if result == .yes { Check.lastReason[site.name] = nil }
+        else if let reason {
+            if reason.contains("no answer in") { Check.lastReason[site.name] = "probe_timeout" }
+            else if reason.contains("signed-in script failed") { Check.lastReason[site.name] = "probe_script_error" }
+            else if reason.contains("failed to load") { Check.lastReason[site.name] = "page_load_failed" }
+            else if reason.contains("isn't a link") { Check.lastReason[site.name] = "invalid_login_url" }
+            else { Check.lastReason[site.name] = "probe_unknown" }
+        } else if result == .no {
+            let mfa = web.url?.absoluteString.firstMatch(of: Arrival.mfaSteps) != nil
+            Check.lastReason[site.name] = mfa ? "interaction_required" : "signed_out_page"
+        }
         web.stopLoading()
         DispatchQueue.main.async { Arrival.running.remove(self) }  // not inside a WebKit callback
         done(result, reason)
+    }
+
+    func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        if let host = webView.url?.host, !site.owns(webView.url) { Sessions.recordIdpDomain(site, host: host) }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -526,6 +568,7 @@ final class Arrival: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loaded = true
+        if let host = webView.url?.host, !site.owns(webView.url) { Sessions.recordIdpDomain(site, host: host) }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -538,6 +581,8 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     static var landed: [String: URL] = [:]  // where Done left each page: --save checks it after the page closes
     /// Whether a handoff window is up; set by the daemon, which owns the tabs.
     static var handingOff: () -> Bool = { false }
+    /// Whether a live agent tab on `site` is currently busy; set by the daemon.
+    static var tabBusy: (Site) -> Bool = { _ in false }
 
     private struct Waiter {
         let id = UUID()
@@ -971,6 +1016,10 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     /// back on the site's domain (single sign-on pages often live elsewhere).
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if navigationResponse.isForMainFrame, webView === page, let site = current,
+           let host = navigationResponse.response.url?.host, !site.owns(navigationResponse.response.url) {
+            Sessions.recordIdpDomain(site, host: host)
+        }
         guard navigationResponse.isForMainFrame, webView === page, let site = current, site.checkable,
               site.cookie != nil || site.owns(navigationResponse.response.url) else { return decisionHandler(.allow) }
         // A script needs the app to finish initializing; a changed cookie alone is not its session.

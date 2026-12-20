@@ -156,17 +156,25 @@ func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
             turn.release()
             done(memory, result)
         }
-        let finish = { (result: Signed, reached: Bool, by: String?) in
+        let finish = { (result: Signed, reached: Bool, by: String?, reason: String?) in
             let event = Sessions.record(&memory, result, contact: reached, strategy: strategy, recoveredBy: by,
-                                        override: site.keepAlive, at: seen)
+                                        override: site.keepAlive, at: seen, reason: reason)
             let say = { (kind: String, title: String, body: String) in
                 Notify.post(kind, site: site.name, title: title, body: body) { end(result) }
             }
             switch event {
             case .lapse where !memory.notified:
                 memory.notified = true
+                let detail: String
+                if memory.reason == "interaction_required" {
+                    detail = "; it requires MFA or interactive verification"
+                } else if memory.strategy == "remind" {
+                    detail = "; it ends sessions at a fixed age, so Umbra will tell you before the next one ends"
+                } else {
+                    detail = ""
+                }
                 say("signed-out", "\(site.name) signed out",
-                    "Run `umbra sign-in \(site.name)` to sign in again" + (memory.strategy == "remind" ? "; it ends sessions at a fixed age, so Umbra will tell you before the next one ends" : ""))
+                    "Run `umbra sign-in \(site.name)` to sign in again" + detail)
             case .recovered: say("recovered", "\(site.name) signed in", "\(site.name) is signed in again")
             case .remind:
                 say("remind", "\(site.name) will sign out soon", "Its sessions last about \(Int((memory.lifetime ?? 0).rounded())) seconds; run `umbra sign-in \(site.name)` to start a new one")
@@ -175,23 +183,51 @@ func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
         }
         let recover = { (result: Signed, reached: Bool) in
             seen = keepNow()
-            guard result == .no, memory.state == "signedIn" else { return finish(result, reached, nil) }
-            let steps = [(site.appPage.flatMap { site.checkedByRequest ? $0 : nil }, "render"), (site.checkedByRequest ? URL(string: site.login) : nil, "sso")]
-                .compactMap { url, how in url.map { ($0, how) } }
+            let reason = Check.lastReason[site.name]
+            guard result == .no, reason != "interaction_required",
+                  memory.state == "signedIn" || !memory.idpDomains.isEmpty else {
+                return finish(result, reached, nil, reason)
+            }
+            var steps: [(URL, String)] = []
+            if let app = site.appPage, site.checkedByRequest { steps.append((app, "render")) }
+            if let loginURL = URL(string: site.login), site.checkedByRequest || site.probeScript != nil {
+                steps.append((loginURL, "sso"))
+            }
             func attempt(_ steps: ArraySlice<(URL, String)>) {
-                guard let (url, how) = steps.first else { return finish(.no, reached, nil) }
-                Refresh.run(url) {
-                    probe(site) { again, heard in again == .yes ? finish(.yes, heard, how) : attempt(steps.dropFirst()) }
+                guard let (url, how) = steps.first else { return finish(.no, reached, nil, Check.lastReason[site.name] ?? reason) }
+                Refresh.run(url, site: site) {
+                    probe(site) { again, heard in
+                        if again == .yes { return finish(.yes, heard, how, nil) }
+                        if Check.lastReason[site.name] == "interaction_required" {
+                            return finish(.no, heard, nil, "interaction_required")
+                        }
+                        attempt(steps.dropFirst())
+                    }
                 }
             }
             attempt(steps[...])
         }
         let check = { probe(site, done: recover) }
         guard strategy == "render", let page = site.appPage else { return check() }
-        expiryMark(site) { before in
-            Refresh.run(page) {
-                expiryMark(site) { after in
-                    if after > before + 1 { memory.moved = true }
+        // Avoid spawning a competing Refresh WKWebView if a live agent tab on this site is actively busy:
+        // wait briefly for the tab to finish refreshing, then check the resulting session.
+        if SignInWindow.tabBusy(site) {
+            func waitIdle(_ waited: Double = 0) {
+                guard SignInWindow.tabBusy(site), waited < 10 else { return check() }
+                wallClock.after(0.25, on: .main) { waitIdle(waited + 0.25) }
+            }
+            return waitIdle()
+        }
+        sessionMark(site) { before in
+            Refresh.runMeasuring(page, site: site) { storageHash in
+                sessionMark(site) { after in
+                    if after.maxExpiry > before.maxExpiry + 1 || after.cookieHash != before.cookieHash {
+                        memory.moved = true
+                    }
+                    if let storageHash {
+                        if let previous = memory.storageHash, previous != storageHash { memory.moved = true }
+                        memory.storageHash = storageHash
+                    }
                     check()
                 }
             }

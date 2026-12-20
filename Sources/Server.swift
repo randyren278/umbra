@@ -104,6 +104,9 @@ final class Daemon {
         chmod(socketPath, 0o600)
         takeLock()  // the store: waits for a one-shot run already under way
         SignInWindow.handingOff = { self.engine.tabs.contains { $0.handoff != nil } }
+        SignInWindow.tabBusy = { site in
+            self.engine.tabs.contains { ($0.busy > 0 || Date().timeIntervalSince($0.lastUsed) < 3) && site.owns($0.web.url) }
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             if !SignInWindow.handingOff() && SignInWindow.shown == nil { NSApp.deactivate() }
         }
