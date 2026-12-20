@@ -27,7 +27,7 @@ ifneq ($(DEVELOPER_DIR),)
 export DEVELOPER_DIR
 endif
 
-.PHONY: build dev install uninstall test check mutate icon release clean help
+.PHONY: build dev install uninstall test check check-fast mutate icon release clean help
 
 build: $(SIGNED)
 
@@ -128,6 +128,28 @@ check:
 	@typeset -F SECONDS; python3 scripts/ci_time.py cap && printf '%-36s %5.1fs\n' 'time-to-green cap' $$SECONDS
 	@typeset -F SECONDS; for f in tests/*.sh scripts/*.sh; do zsh -n $$f || exit 1; done && sh -n install.sh && printf '%-36s %5.1fs\n' 'zsh -n, sh -n' $$SECONDS
 
+# Same static checks without the pinned Xcode version gate, so local runs catch lint/deps/verify issues before pushing.
+check-fast: SHELL := /bin/zsh
+check-fast:
+	@mkdir -p $(BUILD)/check
+	@typeset -F SECONDS; xcrun swiftc -dump-ast -j $(JOBS) -swift-version 5 -warnings-as-errors -target $(shell uname -m)-apple-macos$(MINOS) \
+		$(wildcard Sources/*.swift) >$(BUILD)/check/ast.txt 2>&1 \
+		|| { grep -E -A4 '^[^ (].*\.swift:[0-9]+:[0-9]+: (error|warning)' $(BUILD)/check/ast.txt; exit 1 } && printf '%-36s %5.1fs\n' 'swiftc -warnings-as-errors' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/lint.py --ast $(BUILD)/check/ast.txt && printf '%-36s %5.1fs\n' 'scripts/lint.py' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/lint.py --prose && printf '%-36s %5.1fs\n' 'scripts/lint.py --prose' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/lint.py --safety && printf '%-36s %5.1fs\n' 'scripts/lint.py --safety' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/deps.py $(BUILD)/check/ast.txt scripts/deps.txt && printf '%-36s %5.1fs\n' 'scripts/deps.py' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/lint.py --format && printf '%-36s %5.1fs\n' 'swift-format ratchet' $$SECONDS
+	@typeset -F SECONDS; xcrun swiftc -typecheck -swift-version 5 -warnings-as-errors -target $(shell uname -m)-apple-macos$(MINOS) sdk/swift/Umbra.swift \
+		&& printf '%-36s %5.1fs\n' 'sdk/swift typecheck' $$SECONDS
+	@typeset -F SECONDS; node --no-warnings -e "require('node:module').stripTypeScriptTypes(require('node:fs').readFileSync('sdk/typescript/umbra.ts', 'utf8'))" \
+		&& printf '%-36s %5.1fs\n' 'sdk/typescript syntax' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/pycheck.py && printf '%-36s %5.1fs\n' 'scripts/pycheck.py' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/dead.py && printf '%-36s %5.1fs\n' 'scripts/dead.py' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/verify.py && printf '%-36s %5.1fs\n' 'scripts/verify.py' $$SECONDS
+	@typeset -F SECONDS; python3 scripts/ci_time.py cap && printf '%-36s %5.1fs\n' 'time-to-green cap' $$SECONDS
+	@typeset -F SECONDS; for f in tests/*.sh scripts/*.sh; do zsh -n $$f || exit 1; done && sh -n install.sh && printf '%-36s %5.1fs\n' 'zsh -n, sh -n' $$SECONDS
+
 # Tests the build output, never the installed app.
 test: build
 	UMBRA=$(abspath $(BIN)) tests/run.sh
@@ -165,6 +187,7 @@ help:
 	@echo 'make build      compile $(APP) and sign it ad hoc as $(ID)'
 	@echo 'make dev        the same unoptimized into build-dev/, in seconds, for trying a change'
 	@echo 'make check      the static gate before tests: warnings, lint and dependency rules, SDKs, Python, shell'
+	@echo 'make check-fast the same static checks without the pinned Xcode version check'
 	@echo 'make test       run tests/run.sh against $(APP)'
 	@echo 'make mutate     the mutation gate: no test-surviving mutant of tests/mutants.json files goes unlisted'
 	@echo 'make install    copy the app to $(APPDIR) and link umbra into $(BINDIR)'
