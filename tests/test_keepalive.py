@@ -574,43 +574,47 @@ class AuthModelMatrix(KeepAliveCase):
         memory = json.loads((base.LOCKS / f'sessions-{self.profile}.json').read_text())['M4SPA']
         self.assertTrue(memory.get('moved'), f'expiryMark missed localStorage renewal: moved={memory.get("moved")}')
 
-    def test_5_silent_sso_recovers_after_daemon_restart(self):
-        # All requests stay strictly on 127.0.0.1; cross-origin IdP learning/filtering is unit-tested in tests/unit/main.swift.
-        app_sid = {'val': None}
+    def test_5_separate_origin_idp_session_cookie_and_silent_sso(self):
+        # RP is on 127.0.0.1; IdP is on localhost (separate loopback origin/domain).
+        # IdP issues a session-only cookie; Umbra must learn 'localhost' in idpDomains and keep its cookie across restart.
+        idp = Server()
+        try:
+            app_sid = {'val': None}
 
-        def issue_app():
-            app_sid['val'] = secrets.token_hex(4)
-            return ('Set-Cookie', f'app={app_sid["val"]}; Path=/; Max-Age=60')
+            def issue_app():
+                app_sid['val'] = secrets.token_hex(4)
+                return ('Set-Cookie', f'app={app_sid["val"]}; Path=/; Max-Age=60')
 
-        self.srv.page('/idp/in', '<title>idp in</title>', headers=[('Set-Cookie', 'idp_sess=alive; Path=/')])
+            idp.page('/idp/in', '<title>idp in</title>', headers=[('Set-Cookie', 'idp_sess=alive; Path=/')])
 
-        @self.srv.route('/idp/auth')
-        def idp_auth(h):
-            if h.req.cookies.get('idp_sess') == 'alive':
-                return h.redirect(self.srv.url('/m5/callback?code=ok'))
-            h.reply(200, LOGIN)
+            @idp.route('/idp/auth')
+            def idp_auth(h):
+                if h.req.cookies.get('idp_sess') == 'alive':
+                    return h.redirect(self.srv.url('/m5/callback?code=ok'))
+                h.reply(200, LOGIN)
 
-        @self.srv.route('/m5/login')
-        def rp_login(h):
-            h.redirect(self.srv.url('/idp/auth'))
+            @self.srv.route('/m5/login')
+            def rp_login(h):
+                h.redirect(idp.url('/idp/auth', host='localhost'))
 
-        @self.srv.route('/m5/callback')
-        def rp_cb(h):
-            h.reply(200, '<title>home</title>', headers=[issue_app()])
+            @self.srv.route('/m5/callback')
+            def rp_cb(h):
+                h.reply(200, '<title>home</title>', headers=[issue_app()])
 
-        @self.srv.route('/m5/api')
-        def rp_api(h):
-            h.reply(200 if h.req.cookies.get('app') == app_sid['val'] else 401, '{}', 'application/json')
+            @self.srv.route('/m5/api')
+            def rp_api(h):
+                h.reply(200 if h.req.cookies.get('app') == app_sid['val'] else 401, '{}', 'application/json')
 
-        sites = base.write_sites([self.site('M5SSO', login=self.srv.url('/m5/login'), probe='/m5/api')])
-        self.assertExit(self.umbra('open', self.srv.url('/idp/in'), sites=sites), 0)
-        self.assertExit(self.umbra('open', self.srv.url('/m5/login'), sites=sites), 0)
-        self.assertEqual(self.keep(sites, 0)['M5SSO']['state'], 'signedIn')
-        self.umbra('stop', sites=sites)
-        app_sid['val'] = 'expired'
-        row = self.keep(sites, 0)['M5SSO']
-        self.assertEqual((row['state'], row['strategy'], row['lapses']), ('signedIn', 'sso', 1))
-        self.assertEqual(self.notices('signed-out'), [])
+            sites = base.write_sites([self.site('M5SSO', login=self.srv.url('/m5/login'), probe='/m5/api')])
+            self.assertExit(self.umbra('open', idp.url('/idp/in', host='localhost'), sites=sites), 0)
+            self.assertExit(self.umbra('open', self.srv.url('/m5/login'), sites=sites), 0)
+            self.umbra('stop', sites=sites)
+            app_sid['val'] = 'expired'
+            row = self.keep(sites, 0)['M5SSO']
+            self.assertEqual((row['state'], row['strategy'], row['idpDomains']), ('signedIn', 'sso', ['localhost']))
+            self.assertEqual(self.notices('signed-out'), [])
+        finally:
+            idp.close()
 
     def test_6_mfa_wall_classification_and_single_notice(self):
         # App redirects to /mfa?reason=interaction_required instead of /login.
