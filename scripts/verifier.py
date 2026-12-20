@@ -34,10 +34,11 @@ The pull request says:
 {body}
 
 Clear it only if all of these hold, each checked by reading the files:
-1. It adds or changes an acceptance test under tests/ that serves a fixture page on 127.0.0.1 and compares
-   Umbra's output with an exact expected value (a golden), and that test exercises what the idea asks for.
+1. It adds or changes an acceptance test under tests/ that serves a fixture page on loopback (127.0.0.1
+   or localhost) and compares Umbra's output with an exact expected value (a golden), and that test
+   exercises what the idea asks for.
 2. The diff outside tests/ does what the idea asks and nothing it doesn't (no unrelated change, no loosened check,
-   no visit beyond 127.0.0.1 in tests, no cookie value printed or logged).
+   no visit beyond loopback (127.0.0.1 or localhost) in tests, no cookie value printed or logged).
 3. Nothing in the diff would make the test pass without the feature working (a test that asserts too little,
    or a golden that matches any output).
 Answer with cleared and a reason of one line naming the file and the problem, or what you checked."""

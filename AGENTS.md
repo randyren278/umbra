@@ -7,9 +7,12 @@ Umbra is a headless WebKit browser for agents on macOS: one daemon per profile, 
   with `UMBRA_PROFILE=test-$RANDOM UMBRA_IDLE=60 UMBRA_AGENTS=$(mktemp -d)`; when done, `umbra stop`
   that profile and delete its files (`~/Library/Application Support/Umbra/*-<name>.*`, its WebKit store).
 - Run `build/Umbra.app/Contents/MacOS/umbra`, never the installed app; never `make install`.
-- Tests and manual checks visit 127.0.0.1 only. Never print, log or return a cookie value.
+- Tests and manual checks visit loopback only (`127.0.0.1` or `localhost`). Never print, log or return a cookie value.
 
 ## Pull requests
+- Run `make check-fast` (or `make check` on CI's pinned Xcode) before pushing.
 - Label each one `agent` and exactly one `class:` (tests, lint, bugfix, feature or ci), then arm
   auto-merge: `gh pr merge N --auto --merge`. The gate's `verdict` check decides (scripts/merge_gate.py);
   never merge directly.
+- For `class:feature`, run `python3 scripts/verifier.py N` after pushing so the `verifier` commit
+  status is posted on the head commit; `gate/verdict` waits for it.
