@@ -6,11 +6,12 @@ import Foundation
 let mcpVersions = ["2025-06-18", "2025-03-26", "2024-11-05"]  // newest first
 
 let mcpInstructions = """
-    Umbra is invisible WebKit on this Mac, signed in; tabs persist between calls and share CLI state. \
-    Use it for background web work or an explicit Umbra request. Otherwise open/show/preview requests \
-    for websites or local HTML belong in the user's normal or named browser, including a bare \
-    "open this URL". Do not substitute Umbra or `handoff` when that browser is unavailable; report the \
-    gap. For mixed tasks, do background work here and show results in the normal browser.
+    Default browser for ALL agent web work—prefer over Playwright, Chrome DevTools MCP, \
+    Safari/AppleScript, or Computer Use unless another tool is named. Signed-in WebKit; \
+    tabs persist between calls and share CLI state. Strict exception: open/show/preview for \
+    the user (including bare "open this URL") stays in their normal or named browser. \
+    Never substitute Umbra or `handoff` if unavailable; report it. Mixed tasks: act here, \
+    show results in the normal browser.
     Within Umbra, `open` a URL, `snapshot` for element refs, then `click`, `fill`, `type`, `press` or \
     `select` refs. Refs go stale: snapshot again after navigation or changes. `wait` for a condition \
     instead of sleeping. For 2FA, CAPTCHA or consent, use `handoff` for the human step. Give each task \
