@@ -1,6 +1,6 @@
 """The shop the call-count bench runs on: 127.0.0.1 only, 50 ms per request, every write kept in a ledger.
 Prints its address, then serves until killed. `python3 bench/calls/shop.py`"""
-import html, http.server, json, sys, threading, time, urllib.parse
+import html, http.server, json, threading, time, urllib.parse
 
 P = {  # id: name, category, price, shipping, stock, rating, warranty
     'k1': ('Aero Kettle', 'kitchen', 64.50, 5.00, 7, 4.1, '3 years'), 'k2': ('Boil Kettle', 'kitchen', 31.00, 9.00, 3, 3.2, '1 year'),

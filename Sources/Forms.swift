@@ -398,7 +398,7 @@ func pageForms(_ tab: Tab, _ done: @escaping ([String: FormAction]) -> Void) {
 /// An action on one line: its name, then its fields (* required) with what a choice takes.
 func brief(_ name: String, _ form: FormAction) -> String {
     name + "  " + form.fields.map { field in
-        let options = (field.options ?? []).map(\.value).filter { !$0.isEmpty }
+        let options = field.options.map { $0.map(\.value).filter { !$0.isEmpty } } ?? []  // lint:allow silent-default a field without choices lists none
         return field.name + (field.required ? "*" : "") + (options.isEmpty ? "" : "[" + options.prefix(8).joined(separator: "|") + (options.count > 8 ? "|…" : "") + "]")
     }.joined(separator: " ")
 }
@@ -431,8 +431,7 @@ func formCommands() -> [Command] {
                         let alike = seen.forms.filter { shape($0) == key }.count > 1
                         let action = action(form, route, alike: alike)
                         let old = before.keys.sorted().filter { !taken.contains($0) && before[$0]!.url == route.url }
-                        var name = old.first { action.locator.id != nil && before[$0]!.locator.id == action.locator.id } ?? old.first { before[$0]!.identity == key } ?? ""
-                        if name.isEmpty { name = freeName(form, actions) }
+                        let name = old.first { action.locator.id != nil && before[$0]!.locator.id == action.locator.id } ?? old.first { before[$0]!.identity == key } ?? freeName(form, actions)
                         taken.insert(name)
                         actions[name] = action
                         saved.append(name)
@@ -470,169 +469,173 @@ func formCommands() -> [Command] {
                          Param(name: "params", kind: .string, help: "JSON object of the page's {params}"),
                          Param(name: "submit", kind: .boolean, help: "Press the submit button (otherwise only fill and preview)"),
                          Param(name: "tab", kind: .string, help: "Tab to work in (default: act-SITE, created if new; for here, the current tab)"), lookParam],
-                usesTab: false, timeout: 120) { args, engine, reply in
-            let site = args.string("site") ?? ""
-            guard site == "here" else {
-                do { return act(args, engine, try readForms()[site] ?? [:], on: nil, reply) } catch { return reply(.failure(error as! UmbraError)) }
+                usesTab: false, timeout: 120, run: withForms { args, engine, actions, page, reply in
+            let site = args.string("site") ?? "", name = args.string("action") ?? ""
+            guard let form = actions[name] else {
+                let known = actions.isEmpty ? "no forms it can fill" : actions.keys.sorted().joined(separator: ", ")
+                return reply(.failure(UmbraError(64, page == nil ? "no form action \(name) for \(site); `forms` lists what was learned" : "no form \(name) on this page; it has \(known)")))
             }
-            guard let tab = pick(args, engine, reply) else { return }
-            settled(tab) { pageForms(tab) { act(args, engine, $0, on: tab, reply) } }
-        },
+            let values: [String: Any], params: [String: Any]
+            switch (jsonObject(args, "values"), jsonObject(args, "params")) {
+            case (.failure(let error), _), (_, .failure(let error)): return reply(.failure(error))
+            case (.success(let v), .success(let p)): values = v; params = p
+            }
+            if let key = values.keys.sorted().first(where: credential) {
+                return reply(.failure(UmbraError(64, "act won't fill \(key): it looks like a credential or one-time code; type those yourself with fill")))
+            }
+            let known = form.fields.map(\.name)
+            if let key = values.keys.sorted().first(where: { !known.contains($0) }) {
+                return reply(.failure(UmbraError(64, "\(name) has no field \(key); its fields are \(known.joined(separator: ", "))")))
+            }
+            let url: URL
+            switch page?.web.url.map(Result.success) ?? resolve(Route(url: form.url, query: form.query, examples: form.examples), params) {
+            case .failure(let error): return reply(.failure(error))
+            case .success(let resolved): url = resolved
+            }
+            let tabName = page?.name ?? args.string("tab") ?? "act-\(site)"
+            let tab: Tab
+            if let open = engine.tabs.first(where: { $0.name == tabName }) {
+                if let error = engine.runtime.ownerError(open, args) { return reply(.failure(error)) }
+                guard open.handoff == nil, open.busy == 0 else { return reply(.failure(UmbraError(1, "tab \(tabName) is busy; try again, or pass another --tab"))) }
+                tab = open
+            } else {
+                if let error = engine.runtime.admissionError(newTab: true) { return reply(.failure(error)) }
+                tab = engine.open(name: tabName, select: false)
+            }
+            // The tab is this request's while it runs, as a command's own tab is (see Runtime.drain).
+            let operation = args.operation
+            let hold = tab.hold(operation)
+            if let operation {
+                engine.runtime.onCancel(operation) { [weak tab] in tab?.cancelOperation() }
+                engine.runtime.onFinish(operation, hold.release)
+            }
+            let run = { (command: String, input: [String: Any], done: @escaping Reply) in
+                engine.runtime.nested(command, input.merging(["tab": tabName]) { $1 }, of: args, done)
+            }
+            let others = actions.filter { $0.key != name && $0.value.url == form.url && $0.value.action != nil }.values
+                .map { ["action": $0.action!, "method": $0.method, "submit": $0.submit, "fields": $0.fields.map(\.name)] as [String: Any] }
+            let want: [String: Any] = ["id": form.locator.id ?? NSNull(), "name": form.locator.name ?? NSNull(), "action": form.action ?? NSNull(),
+                                       "method": form.method, "fields": form.fields.map(\.name), "others": others]
+            var blocked: [String] = []
+            let finish: Reply = { [weak tab] result in tab?.allowNavigation = nil; tab.map { looking($0, engine, args, reply) }?(result) ?? reply(result) }
+            if let operation { engine.runtime.onCancel(operation) { [weak tab] in tab?.allowNavigation = nil } }
+            let token = UUID().uuidString.lowercased()
+            var marks = 0
+            // Each command gets its control from the form found again just before it, so a page that
+            // changed in between can't turn one control's address into another's.
+            func mark(_ target: [String: Any], _ done: @escaping (String) -> Void) {
+                marks += 1
+                formJS(tab, ["op": "mark", "want": want, "token": "\(token)-\(marks)"].merging(target) { $1 }) { result in
+                    guard case .success(let json) = result else { if case .failure(let e) = result { finish(.failure(e)) }; return }
+                    let got = object(json)
+                    if let sel = got["sel"] as? String { return done(sel) }
+                    finish(.failure(lost(got, form, site: site, name: name, page: tab.web.url.map(bare) ?? url.absoluteString)))
+                }
+            }
+            tab.status = nil
+            // Loaded here rather than through open, which would make this tab the caller's current one.
+            let begin: Reply = { opened in
+                if case .failure(let error) = opened { return reply(.failure(error)) }
+                // Until it presses the learned button, nothing act does may send the form: a page that
+                // submits when a field changes is stopped. Its own fetch or XHR can't be.
+                tab.allowNavigation = { url in blocked.append(bare(url)); return false }
+                formJS(tab, ["op": "find", "want": want]) { result in
+                    guard case .success(let json) = result else { if case .failure(let e) = result { finish(.failure(e)) }; return }
+                    let found = object(json)
+                    guard let live = found["fields"] as? [String: Any] else {
+                        return finish(.failure(lost(found, form, site: site, name: name, page: tab.web.url.map(bare) ?? url.absoluteString)))
+                    }
+                    let plan: [Step]
+                    switch steps(form, values, live, site: site) {
+                    case .failure(let error): return finish(.failure(error))
+                    case .success(let list): plan = list
+                    }
+                    let start = found["url"] as? String ?? ""
+                    var base: [String: Any] = ["site": site, "action": name, "found": found["how"] ?? "", "submit": form.submit]
+                    var notes: [String] = []
+                    func fill(_ index: Int, then: @escaping () -> Void) {
+                        guard index < plan.count else { return then() }
+                        let step = plan[index]
+                        mark(step.control) { sel in
+                            run(step.command, step.args.merging(["target": sel]) { $1 }) { result in
+                                if case .failure(let error) = result { return finish(.failure(UmbraError(error.code, "\(step.field): \(error.message)", details: error.details))) }
+                                fill(index + 1, then: then)
+                            }
+                        }
+                    }
+                    fill(0) {
+                        if !blocked.isEmpty {
+                            base["blocked"] = blocked
+                            notes.append("the page tried to send the form when a field changed; Umbra stopped it: " + blocked.joined(separator: ", "))
+                        }
+                        guard args.bool("submit") else {
+                            return formJS(tab, ["op": "read", "want": want]) { read in
+                                let state: [String: Any]
+                                switch read {
+                                case .failure(let error):
+                                    return finish(.failure(UmbraError(error.code, "\(site) \(name): could not read the form back after filling it: \(error.message)", details: error.details)))
+                                case .success(let text): state = object(text)
+                                }
+                                let shownValues = state["values"] as? [String: Any] ?? [:], invalid = state["invalid"] as? [String: String] ?? [:]
+                                let messages = state["messages"] as? [String] ?? []
+                                let now = state["url"] as? String ?? url.absoluteString
+                                if !start.isEmpty, now != start {
+                                    base["moved"] = now
+                                    notes.append("the page changed its address to \(now) while filling (no new page loaded; a script may have saved something)")
+                                }
+                                let button = form.submit.isEmpty ? "Enter" : "\"\(form.submit)\""
+                                var lines = ["filled \(site) \(name) at \(now); not submitted (--submit would press \(button))"]
+                                lines += form.fields.filter { shownValues.keys.contains($0.name) }.map { "  \($0.name) = \(literal(shownValues[$0.name]))" }
+                                if !invalid.isEmpty { lines.append("invalid:"); lines += invalid.sorted { $0.key < $1.key }.map { "  \($0.key): \($0.value)" } }
+                                if !messages.isEmpty { lines.append("messages:"); lines += messages.map { "  " + $0 } }
+                                lines += notes
+                                base.merge(["submitted": false, "url": now, "values": shownValues, "invalid": invalid,
+                                            "messages": messages, "text": lines.joined(separator: "\n")]) { $1 }
+                                finish(.success(base))
+                            }
+                        }
+                        let target: [String: Any] = form.submit.isEmpty
+                            ? ["enter": form.fields.filter { !["checkbox", "radio", "select", "textarea"].contains($0.type) }.map(\.name)]
+                            : ["press": form.submit]
+                        mark(target) { sel in
+                            tab.allowNavigation = nil
+                            run(form.submit.isEmpty ? "press" : "click", form.submit.isEmpty ? ["target": sel, "keys": ["Enter"]] : ["target": sel]) { pressed in
+                                guard case .success(let value) = pressed else { return finish(pressed) }
+                                let navigated = value["navigated"] as? Bool == true || value["newTab"] != nil
+                                formJS(tab, ["op": "read", "want": navigated ? NSNull() : want]) { read in
+                                    let state = object((try? read.get()) ?? "")
+                                    let invalid = state["invalid"] as? [String: String] ?? [:], messages = state["messages"] as? [String] ?? []
+                                    if !navigated, !invalid.isEmpty {
+                                        return finish(.failure(UmbraError(4, "the page did not accept the form: " + invalid.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "; "),
+                                                                          details: ["invalid": invalid, "messages": messages])))
+                                    }
+                                    var text = "submitted \(site) \(name): \(value["text"] as? String ?? "")"
+                                    if !messages.isEmpty { text += "\nmessages:\n" + messages.map { "  " + $0 }.joined(separator: "\n") }
+                                    if !notes.isEmpty { text += "\n" + notes.joined(separator: "\n") }
+                                    base.merge(["submitted": true, "navigated": navigated, "url": value["url"] ?? state["url"] ?? "", "title": value["title"] ?? state["title"] ?? "",
+                                                "changed": value["changed"] ?? [], "messages": messages, "text": text]) { $1 }
+                                    finish(.success(base))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            tab.wake(render: true) { page == nil ? tab.load(url, done: settle(tab, engine, Args(values: [:]), begin, requested: url)) : begin(.success([:])) }
+        }),
     ]
 }
 
-/// Fills one of a site's `actions`, and with --submit sends it. `page`: the tab that already shows the form; otherwise its page is loaded.
-private func act(_ args: Args, _ engine: Engine, _ actions: [String: FormAction], on page: Tab?, _ reply: @escaping Reply) {
-    let site = args.string("site") ?? "", name = args.string("action") ?? ""
-    guard let form = actions[name] else {
-        let known = actions.isEmpty ? "no forms it can fill" : actions.keys.sorted().joined(separator: ", ")
-        return reply(.failure(UmbraError(64, page == nil ? "no form action \(name) for \(site); `forms` lists what was learned" : "no form \(name) on this page; it has \(known)")))
-    }
-    let values: [String: Any], params: [String: Any]
-    switch (jsonObject(args, "values"), jsonObject(args, "params")) {
-    case (.failure(let error), _), (_, .failure(let error)): return reply(.failure(error))
-    case (.success(let v), .success(let p)): values = v; params = p
-    }
-    if let key = values.keys.sorted().first(where: credential) {
-        return reply(.failure(UmbraError(64, "act won't fill \(key): it looks like a credential or one-time code; type those yourself with fill")))
-    }
-    let known = form.fields.map(\.name)
-    if let key = values.keys.sorted().first(where: { !known.contains($0) }) {
-        return reply(.failure(UmbraError(64, "\(name) has no field \(key); its fields are \(known.joined(separator: ", "))")))
-    }
-    let url: URL
-    switch page?.web.url.map(Result.success) ?? resolve(Route(url: form.url, query: form.query, examples: form.examples), params) {
-    case .failure(let error): return reply(.failure(error))
-    case .success(let resolved): url = resolved
-    }
-    let tabName = page?.name ?? args.string("tab") ?? "act-\(site)"
-    let tab: Tab
-    if let open = engine.tabs.first(where: { $0.name == tabName }) {
-        if let error = engine.runtime.ownerError(open, args) { return reply(.failure(error)) }
-        guard open.handoff == nil, open.busy == 0 else { return reply(.failure(UmbraError(1, "tab \(tabName) is busy; try again, or pass another --tab"))) }
-        tab = open
-    } else {
-        if let error = engine.runtime.admissionError(newTab: true) { return reply(.failure(error)) }
-        tab = engine.open(name: tabName, select: false)
-    }
-    // The tab is this request's while it runs, as a command's own tab is (see Runtime.drain).
-    let operation = args.operation
-    let hold = tab.hold(operation)
-    if let operation {
-        engine.runtime.onCancel(operation) { [weak tab] in tab?.cancelOperation() }
-        engine.runtime.onFinish(operation, hold.release)
-    }
-    let run = { (command: String, input: [String: Any], done: @escaping Reply) in
-        engine.runtime.nested(command, input.merging(["tab": tabName]) { $1 }, of: args, done)
-    }
-    let others = actions.filter { $0.key != name && $0.value.url == form.url && $0.value.action != nil }.values
-        .map { ["action": $0.action!, "method": $0.method, "submit": $0.submit, "fields": $0.fields.map(\.name)] as [String: Any] }
-    let want: [String: Any] = ["id": form.locator.id ?? NSNull(), "name": form.locator.name ?? NSNull(), "action": form.action ?? NSNull(),
-                               "method": form.method, "fields": form.fields.map(\.name), "others": others]
-    var blocked: [String] = []
-    let finish: Reply = { [weak tab] result in tab?.allowNavigation = nil; tab.map { looking($0, engine, args, reply) }?(result) ?? reply(result) }
-    if let operation { engine.runtime.onCancel(operation) { [weak tab] in tab?.allowNavigation = nil } }
-    let token = UUID().uuidString.lowercased()
-    var marks = 0
-    // Each command gets its control from the form found again just before it, so a page that
-    // changed in between can't turn one control's address into another's.
-    func mark(_ target: [String: Any], _ done: @escaping (String) -> Void) {
-        marks += 1
-        formJS(tab, ["op": "mark", "want": want, "token": "\(token)-\(marks)"].merging(target) { $1 }) { result in
-            guard case .success(let json) = result else { if case .failure(let e) = result { finish(.failure(e)) }; return }
-            let got = object(json)
-            if let sel = got["sel"] as? String { return done(sel) }
-            finish(.failure(lost(got, form, site: site, name: name, page: tab.web.url.map(bare) ?? url.absoluteString)))
+/// act's forms: a site's saved ones, or with `here` those of the page its tab shows (`page`), found now.
+private func withForms(_ act: @escaping (Args, Engine, [String: FormAction], Tab?, @escaping Reply) -> Void) -> (Args, Engine, @escaping Reply) -> Void {
+    { args, engine, reply in
+        let site = args.string("site")
+        guard site == "here" else {
+            // A site nothing was learned for has no forms, and act says so.
+            do { return act(args, engine, try readForms().first { $0.key == site }?.value ?? [:], nil, reply) }  // lint:allow silent-default see above
+            catch { return reply(.failure(error as! UmbraError)) }
         }
+        guard let tab = pick(args, engine, reply) else { return }
+        settled(tab) { pageForms(tab) { act(args, engine, $0, tab, reply) } }
     }
-    tab.status = nil
-    // Loaded here rather than through open, which would make this tab the caller's current one.
-    let begin: Reply = { opened in
-        if case .failure(let error) = opened { return reply(.failure(error)) }
-        // Until it presses the learned button, nothing act does may send the form: a page that
-        // submits when a field changes is stopped. Its own fetch or XHR can't be.
-        tab.allowNavigation = { url in blocked.append(bare(url)); return false }
-        formJS(tab, ["op": "find", "want": want]) { result in
-            guard case .success(let json) = result else { if case .failure(let e) = result { finish(.failure(e)) }; return }
-            let found = object(json)
-            guard let live = found["fields"] as? [String: Any] else {
-                return finish(.failure(lost(found, form, site: site, name: name, page: tab.web.url.map(bare) ?? url.absoluteString)))
-            }
-            let plan: [Step]
-            switch steps(form, values, live, site: site) {
-            case .failure(let error): return finish(.failure(error))
-            case .success(let list): plan = list
-            }
-            let start = found["url"] as? String ?? ""
-            var base: [String: Any] = ["site": site, "action": name, "found": found["how"] ?? "", "submit": form.submit]
-            var notes: [String] = []
-            func fill(_ index: Int, then: @escaping () -> Void) {
-                guard index < plan.count else { return then() }
-                let step = plan[index]
-                mark(step.control) { sel in
-                    run(step.command, step.args.merging(["target": sel]) { $1 }) { result in
-                        if case .failure(let error) = result { return finish(.failure(UmbraError(error.code, "\(step.field): \(error.message)", details: error.details))) }
-                        fill(index + 1, then: then)
-                    }
-                }
-            }
-            fill(0) {
-                if !blocked.isEmpty {
-                    base["blocked"] = blocked
-                    notes.append("the page tried to send the form when a field changed; Umbra stopped it: " + blocked.joined(separator: ", "))
-                }
-                guard args.bool("submit") else {
-                    return formJS(tab, ["op": "read", "want": want]) { read in
-                        let state: [String: Any]
-                        switch read {
-                        case .failure(let error):
-                            return finish(.failure(UmbraError(error.code, "\(site) \(name): could not read the form back after filling it: \(error.message)", details: error.details)))
-                        case .success(let text): state = object(text)
-                        }
-                        let shownValues = state["values"] as? [String: Any] ?? [:], invalid = state["invalid"] as? [String: String] ?? [:]
-                        let messages = state["messages"] as? [String] ?? []
-                        let now = state["url"] as? String ?? url.absoluteString
-                        if !start.isEmpty, now != start {
-                            base["moved"] = now
-                            notes.append("the page changed its address to \(now) while filling (no new page loaded; a script may have saved something)")
-                        }
-                        let button = form.submit.isEmpty ? "Enter" : "\"\(form.submit)\""
-                        var lines = ["filled \(site) \(name) at \(now); not submitted (--submit would press \(button))"]
-                        lines += form.fields.filter { shownValues.keys.contains($0.name) }.map { "  \($0.name) = \(literal(shownValues[$0.name]))" }
-                        if !invalid.isEmpty { lines.append("invalid:"); lines += invalid.sorted { $0.key < $1.key }.map { "  \($0.key): \($0.value)" } }
-                        if !messages.isEmpty { lines.append("messages:"); lines += messages.map { "  " + $0 } }
-                        lines += notes
-                        base.merge(["submitted": false, "url": now, "values": shownValues, "invalid": invalid,
-                                    "messages": messages, "text": lines.joined(separator: "\n")]) { $1 }
-                        finish(.success(base))
-                    }
-                }
-                let target: [String: Any] = form.submit.isEmpty
-                    ? ["enter": form.fields.filter { !["checkbox", "radio", "select", "textarea"].contains($0.type) }.map(\.name)]
-                    : ["press": form.submit]
-                mark(target) { sel in
-                    tab.allowNavigation = nil
-                    run(form.submit.isEmpty ? "press" : "click", form.submit.isEmpty ? ["target": sel, "keys": ["Enter"]] : ["target": sel]) { pressed in
-                        guard case .success(let value) = pressed else { return finish(pressed) }
-                        let navigated = value["navigated"] as? Bool == true || value["newTab"] != nil
-                        formJS(tab, ["op": "read", "want": navigated ? NSNull() : want]) { read in
-                            let state = object((try? read.get()) ?? "")
-                            let invalid = state["invalid"] as? [String: String] ?? [:], messages = state["messages"] as? [String] ?? []
-                            if !navigated, !invalid.isEmpty {
-                                return finish(.failure(UmbraError(4, "the page did not accept the form: " + invalid.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "; "),
-                                                                  details: ["invalid": invalid, "messages": messages])))
-                            }
-                            var text = "submitted \(site) \(name): \(value["text"] as? String ?? "")"
-                            if !messages.isEmpty { text += "\nmessages:\n" + messages.map { "  " + $0 }.joined(separator: "\n") }
-                            if !notes.isEmpty { text += "\n" + notes.joined(separator: "\n") }
-                            base.merge(["submitted": true, "navigated": navigated, "url": value["url"] ?? state["url"] ?? "", "title": value["title"] ?? state["title"] ?? "",
-                                        "changed": value["changed"] ?? [], "messages": messages, "text": text]) { $1 }
-                            finish(.success(base))
-                        }
-                    }
-                }
-            }
-        }
-    }
-    tab.wake(render: true) { page == nil ? tab.load(url, done: settle(tab, engine, Args(values: [:]), begin, requested: url)) : begin(.success([:])) }
 }

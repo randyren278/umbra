@@ -1,7 +1,7 @@
 """The errands of the call-count bench. Each is asked once, in a person's words, and graded from the site's
 ledger and the answer. DEV is for tuning the skill's text; TASKS are scored and were fixed before any scored run."""
 import re
-from shop import ORDERS, P, REVIEWS
+from shop import ORDERS, REVIEWS
 
 processing = sum(s == 'processing' for _, s, _ in ORDERS)
 refunded = sum(t for _, s, t in ORDERS if s == 'refunded')

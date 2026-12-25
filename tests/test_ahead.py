@@ -87,7 +87,7 @@ class AheadTests(base.UmbraCase):
     def test_a_script_refuses_what_a_step_may_not_be(self):
         for body, why in (('await umbra.stop()', 'not a command a script can run'), ('await umbra.keepSignedIn()', 'not a command'),
                           ('await umbra.script("return 1")', 'not a command'), ('await umbra.open()', 'needs url'),
-                          ('await umbra.open("about:blank", {nope: 1})', 'no option nope'), ('return 1 +', 'SyntaxError')):
+                          ('await umbra.open("about:blank", {nope: 1})', 'no option nope'), ('return 1 +', 'SyntaxError'), ('', 'script needs JavaScript')):
             with self.subTest(body=body):
                 failed = self.umbra('script', body)
                 self.assertNotEqual(failed.code, 0)

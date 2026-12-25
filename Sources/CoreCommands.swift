@@ -246,7 +246,7 @@ func coreCommands() -> [Command] {
             guard let tab = pick(args, engine, reply) else { return }
             tab.run(returning(args.string("script") ?? "return document.title")) { result in
                 switch result {
-                case .success(let value): reply(.success(["value": rendered(value) == nil ? NSNull() : value.map(jsonSafe) ?? NSNull(), "text": rendered(value) ?? ""]))
+                case .success(let value): reply(.success(["value": rendered(value) == nil ? NSNull() : value.map(jsonSafe) ?? NSNull(), "text": rendered(value) ?? ""]))  // lint:allow silent-default nothing returned prints nothing
                 case .failure(let error): reply(.failure(error))
                 }
             }

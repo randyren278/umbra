@@ -103,33 +103,34 @@ func scriptCommands() -> [Command] {
                 params: [Param(name: "body", kind: .string, help: "JavaScript (async function body); `-` or omitted reads stdin on the CLI", positional: true),
                          Param(name: "tab", kind: .string, help: "Tab its commands act on (default: the current tab)")],
                 usesTab: false, timeout: 120) { args, engine, reply in
+            guard let body = args.string("body"), !body.isEmpty else { return reply(.failure(UmbraError(64, "script needs JavaScript, as an argument or on stdin"))) }
             guard let (tab, finish) = scratch(engine, "script", args, reply) else { return }
             let script = Script(engine, args), controller = tab.web.configuration.userContentController
             controller.addScriptMessageHandler(script, contentWorld: scriptWorld, name: "umbraScript")
             var done = false
             // Closing the tab doesn't stop a loop that never yields; ending its web process does.
             if let operation = args.operation { engine.runtime.onFinish(operation) { if !done { tab.restartWebProcess() } } }
-            tab.run(scriptJS, ["body": args.string("body") ?? ""], in: scriptWorld) { result in
+            tab.run(scriptJS, ["body": body], in: scriptWorld) { result in
                 done = true
                 controller.removeScriptMessageHandler(forName: "umbraScript", contentWorld: scriptWorld)
-                let page = { (done: @escaping (String) -> Void) in
-                    guard script.ran.isEmpty == false else { return done("") }
-                    outline(engine, args.string("tab"), args) { done($0?["text"] as? String ?? "") }
+                let page = { (done: @escaping (String?) -> Void) in
+                    guard !script.ran.isEmpty else { return done(nil) }
+                    outline(engine, args.string("tab"), args) { done($0?["text"] as? String) }
                 }
                 switch result {
                 case .failure(let error):
                     // The page as it stands goes with the failure: what the caller needs to try again.
                     page { text in
                         let after = script.ran.isEmpty ? "" : "\nafter: " + script.ran.joined(separator: ", ")
-                        finish(.failure(UmbraError(error.code, error.message + after + (text.isEmpty ? "" : "\npage:\n" + text), details: ["ran": script.ran])))
+                        finish(.failure(UmbraError(error.code, error.message + after + (text.map { "\npage:\n" + $0 } ?? ""), details: ["ran": script.ran])))
                     }
                 case .success(let value):
-                    let got = (value as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any] ?? [:]
-                    let log = got["log"] as? [String] ?? [], returned = got["value"] ?? NSNull()
-                    let reply = { (text: String) in
-                        finish(.success(["value": returned, "log": log, "ran": script.ran, "text": (log + (text.isEmpty ? [] : [text])).joined(separator: "\n")]))
+                    guard let got = (value as? String).flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) }) as? [String: Any],
+                          let log = got["log"] as? [String], let returned = got["value"] else { return finish(.failure(UmbraError(1, "the script's answer is not JSON"))) }
+                    let answer = { (text: String?) in
+                        finish(.success(["value": returned, "log": log, "ran": script.ran, "text": (log + [text].compactMap { $0 }).joined(separator: "\n")]))
                     }
-                    returned is NSNull && log.isEmpty ? page(reply) : reply(rendered(returned is NSNull ? nil : returned) ?? "")
+                    returned is NSNull && log.isEmpty ? page(answer) : answer(rendered(returned))
                 }
             }
         },

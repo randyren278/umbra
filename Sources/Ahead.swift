@@ -23,9 +23,9 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
         let opened = value["newTab"] as? String
         let shown = engine.tabs.first { $0.name == opened } ?? tab
         outline(engine, shown.name, args) { page in
-            guard let page, let text = page["text"] as? String else { return reply(.success(value)) }
+            guard let page, let text = page["text"] as? String, let done = value["text"] as? String else { return reply(.success(value)) }
             pageForms(shown) { forms in
-                var lines = [value["text"] as? String ?? "", text]
+                var lines = [done, text]
                 if !forms.isEmpty { lines.append("forms, each filled and sent in one call: umbra act here NAME --values '{\"field\": \"value\"}' --submit --look") }
                 lines += forms.sorted { $0.key < $1.key }.map { "  " + brief($0.key, $0.value) }
                 value["page"] = ["url": page["url"] ?? NSNull(), "title": page["title"] ?? NSNull(), "text": text]
@@ -41,24 +41,31 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
 /// told about them finds them where it would start browsing.
 func offering(_ reply: @escaping Reply) -> Reply {
     { result in
-        guard case .success(var value) = result, let host = (value["url"] as? String).flatMap(URL.init(string:))?.host else { return reply(result) }
-        let here = { (url: Any?) in (url as? String).flatMap { $0.split(separator: "/").dropFirst().first }.map { $0 == host || $0.hasPrefix(host + ":") } ?? false }
+        guard case .success(var value) = result, let text = value["text"] as? String, let host = (value["url"] as? String).flatMap(URL.init(string:))?.host else { return reply(result) }
+        let here = { (url: Any?) in (url as? String).flatMap { $0.split(separator: "/").dropFirst().first }.map { $0 == host || $0.hasPrefix(host + ":") } == true }
         var lines: [String] = []
-        for (site, programs) in ((try? readPrograms()) ?? [:]).sorted(by: { $0.key < $1.key }) {
+        let programs: Programs, forms: Forms, routes: Routes
+        do { (programs, forms, routes) = (try readPrograms(), try readForms(), try readRoutes()) } catch {
+            // The page did open: say what is wrong with the saved file beside it.
+            value["text"] = text + "\n" + ((error as? UmbraError)?.message ?? "\(error)")
+            return reply(.success(value))
+        }
+        for (site, programs) in programs.sorted(by: { $0.key < $1.key }) {
             for (name, program) in programs.sorted(by: { $0.key < $1.key }) where here(program["origin"]) {
-                let names = (program["params"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+                guard let params = program["params"] as? [[String: Any]] else { continue }
+                let names = params.compactMap { $0["name"] as? String }
                 lines.append("umbra run \(site) \(name) --params '{\(names.map { "\"\($0)\": …" }.joined(separator: ", "))}'  (add --commit to do it for real)")
             }
         }
-        for (site, forms) in ((try? readForms()) ?? [:]).sorted(by: { $0.key < $1.key }) {
+        for (site, forms) in forms.sorted(by: { $0.key < $1.key }) {
             for (name, form) in forms.sorted(by: { $0.key < $1.key }) where here(form.url) { lines.append("umbra act \(site) \(brief(name, form))") }
         }
-        for (site, routes) in ((try? readRoutes()) ?? [:]).sorted(by: { $0.key < $1.key }) {
+        for (site, routes) in routes.sorted(by: { $0.key < $1.key }) {
             for (name, route) in routes.sorted(by: { $0.key < $1.key }) where here(route.url) { lines.append("umbra call \(site) \(name)") }
         }
         guard !lines.isEmpty else { return reply(result) }
         value["saved"] = lines
-        value["text"] = (value["text"] as? String ?? "") + "\nsaved for this site, faster than browsing:\n" + lines.prefix(8).map { "  " + $0 }.joined(separator: "\n")
+        value["text"] = text + "\nsaved for this site, faster than browsing:\n" + lines.prefix(8).map { "  " + $0 }.joined(separator: "\n")
         reply(.success(value))
     }
 }
