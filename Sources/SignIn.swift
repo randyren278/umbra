@@ -487,7 +487,7 @@ final class Requests: NSObject, WKScriptMessageHandler {
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        let words = (message.body as? String)?.split(separator: " ").map(String.init) ?? []
+        guard let words = (message.body as? String)?.split(separator: " ").map(String.init) else { return }
         switch words.first {
         case "start" where words.count == 2: started[words[1]] = wallClock.now
         case "end" where words.count == 2: started[words[1]] = nil
