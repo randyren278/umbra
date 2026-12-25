@@ -1,4 +1,10 @@
 {
+ "notes": [
+  "before: 237cf80 and its skill; after: this change, measured before eval learned to answer nothing for a value that cannot leave the page",
+  "FRESH errands were written after a first scored run (10 errands: 36% fewer calls, 30% less time) had been read; that run led to eval answering a bare expression and one skill sentence",
+  "the first run also failed settings in both arms because the shop never saved it; the stars errand is a tie and its grader was tightened after the run",
+  "one model, one small fast shop on 127.0.0.1, errands written by the author of the change"
+ ],
  "model": "claude-sonnet-5-6",
  "repeats": 5,
  "summary": {
