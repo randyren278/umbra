@@ -4,6 +4,24 @@ import CryptoKit
 private let executionLimit = 64
 private let definitionLimit = 262144
 
+/// Commands that run or manage other commands: never a step of one.
+let coordinators: Set = ["batch", "workflow", "script", "stop", "lease", "cancel", "runtime", "tasks", "sign-in", "keep-signed-in", "inspector", "record"]
+
+/// Refuses values a command doesn't take, by name and by type.
+func validate(_ command: Command, _ args: [String: Any]) throws {
+    let params = parameters(command)
+    for (key, value) in args {
+        guard let param = params.first(where: { $0.name == key }) else { throw UmbraError(64, "\(command.name) has no parameter \(key)") }
+        switch param.kind {
+        case .string: guard value is String else { throw UmbraError(64, "\(key) must be a string") }
+        case .number: guard let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.isFinite else { throw UmbraError(64, "\(key) must be a number") }
+        case .boolean: guard let n = value as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() else { throw UmbraError(64, "\(key) must be a boolean") }
+        case .array: guard value is [String] else { throw UmbraError(64, "\(key) must be an array of strings") }
+        }
+    }
+    if let missing = command.params.first(where: { $0.required && args[$0.name] == nil }) { throw UmbraError(64, "\(command.name) needs \(missing.name)") }
+}
+
 private struct Step {
     let command: String
     let args: [String: Any]
@@ -16,24 +34,13 @@ private func steps(_ value: Any) throws -> [Step] {
     guard let rows = value as? [[String: Any]], !rows.isEmpty, rows.count <= executionLimit else {
         throw UmbraError(64, "steps must contain 1...\(executionLimit) command objects")
     }
-    let forbidden = Set(["batch", "workflow", "stop", "lease", "cancel", "runtime", "tasks", "sign-in", "keep-signed-in", "inspector", "record"])
     return try rows.map { row in
-        guard let name = row["command"] as? String, let command = lookup(name), !forbidden.contains(command.name),
+        guard let name = row["command"] as? String, let command = lookup(name), !coordinators.contains(command.name),
               row["args"] == nil || row["args"] is [String: Any] else {
             throw UmbraError(64, "each step needs a supported non-coordinator command and an args object")
         }
         let args = row["args"] as? [String: Any] ?? [:]
-        let params = parameters(command)
-        for (key, value) in args {
-            guard let param = params.first(where: { $0.name == key }) else { throw UmbraError(64, "\(name) has no parameter \(key)") }
-            switch param.kind {
-            case .string: guard value is String else { throw UmbraError(64, "\(key) must be a string") }
-            case .number: guard let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.isFinite else { throw UmbraError(64, "\(key) must be a number") }
-            case .boolean: guard let n = value as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() else { throw UmbraError(64, "\(key) must be a boolean") }
-            case .array: guard value is [String] else { throw UmbraError(64, "\(key) must be an array of strings") }
-            }
-        }
-        if let missing = command.params.first(where: { $0.required && args[$0.name] == nil }) { throw UmbraError(64, "\(name) needs \(missing.name)") }
+        try validate(command, args)
         for key in ["before", "after"] where row[key] != nil {
             guard let condition = row[key] as? [String: Any], !condition.isEmpty,
                   Set(condition.keys).isSubset(of: ["js", "url", "text", "selector", "gone"]), condition.values.allSatisfy({ $0 is String }) else {

@@ -1,0 +1,64 @@
+// What the caller would ask for next, answered with the command it just ran: the page as it now is
+// (--look), the forms on it as one-call actions, and what Umbra already knows how to do on this site.
+import Foundation
+
+let lookParam = Param(name: "look", kind: .boolean, help: "Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions")
+private let lookBudget = 6000
+
+/// The page's outline as `observe` gives it, or nil when it can't be read.
+func outline(_ engine: Engine, _ tab: String?, _ args: Args, _ done: @escaping ([String: Any]?) -> Void) {
+    var values: [String: Any] = ["max": lookBudget]
+    values["tab"] = tab
+    engine.runtime.nested("observe", values, of: args) { result in
+        guard case .success(let page) = result else { return done(nil) }
+        done(page)
+    }
+}
+
+/// With --look, a successful reply also carries the page and its forms. Any failure to read them leaves the reply alone.
+func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply) -> Reply {
+    guard args.bool("look") else { return reply }
+    return { result in
+        guard case .success(var value) = result else { return reply(result) }
+        let opened = value["newTab"] as? String
+        let shown = engine.tabs.first { $0.name == opened } ?? tab
+        outline(engine, shown.name, args) { page in
+            guard let page, let text = page["text"] as? String else { return reply(.success(value)) }
+            pageForms(shown) { forms in
+                var lines = [value["text"] as? String ?? "", text]
+                if !forms.isEmpty { lines.append("forms, each filled and sent in one call: umbra act here NAME --values '{\"field\": \"value\"}' --submit --look") }
+                lines += forms.sorted { $0.key < $1.key }.map { "  " + brief($0.key, $0.value) }
+                value["page"] = ["url": page["url"] ?? NSNull(), "title": page["title"] ?? NSNull(), "text": text]
+                value["forms"] = forms.keys.sorted()
+                value["text"] = lines.joined(separator: "\n")
+                reply(.success(value))
+            }
+        }
+    }
+}
+
+/// After open: the programs, form actions and routes saved for this site, so an agent that was never
+/// told about them finds them where it would start browsing.
+func offering(_ reply: @escaping Reply) -> Reply {
+    { result in
+        guard case .success(var value) = result, let host = (value["url"] as? String).flatMap(URL.init(string:))?.host else { return reply(result) }
+        let here = { (url: Any?) in (url as? String).flatMap { $0.split(separator: "/").dropFirst().first }.map { $0 == host || $0.hasPrefix(host + ":") } ?? false }
+        var lines: [String] = []
+        for (site, programs) in ((try? readPrograms()) ?? [:]).sorted(by: { $0.key < $1.key }) {
+            for (name, program) in programs.sorted(by: { $0.key < $1.key }) where here(program["origin"]) {
+                let names = (program["params"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+                lines.append("umbra run \(site) \(name) --params '{\(names.map { "\"\($0)\": …" }.joined(separator: ", "))}'  (add --commit to do it for real)")
+            }
+        }
+        for (site, forms) in ((try? readForms()) ?? [:]).sorted(by: { $0.key < $1.key }) {
+            for (name, form) in forms.sorted(by: { $0.key < $1.key }) where here(form.url) { lines.append("umbra act \(site) \(brief(name, form))") }
+        }
+        for (site, routes) in ((try? readRoutes()) ?? [:]).sorted(by: { $0.key < $1.key }) {
+            for (name, route) in routes.sorted(by: { $0.key < $1.key }) where here(route.url) { lines.append("umbra call \(site) \(name)") }
+        }
+        guard !lines.isEmpty else { return reply(result) }
+        value["saved"] = lines
+        value["text"] = (value["text"] as? String ?? "") + "\nsaved for this site, faster than browsing:\n" + lines.prefix(8).map { "  " + $0 }.joined(separator: "\n")
+        reply(.success(value))
+    }
+}

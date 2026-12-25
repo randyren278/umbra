@@ -62,7 +62,7 @@ final class Runtime {
         var timer: DispatchSourceTimer?
         var hold: Hold?
         var finished = false
-        var coordinator: Bool { ["batch", "workflow", "habits", "events", "diagnose", "keep-signed-in"].contains(command.name) }
+        var coordinator: Bool { ["batch", "workflow", "script", "habits", "events", "diagnose", "keep-signed-in"].contains(command.name) }
         init(_ id: String, _ operation: String, _ command: Command, _ args: Args, _ tab: Tab?, _ lane: String, _ deadline: Date, _ reply: @escaping Reply) {
             self.id = id; self.operation = operation; self.command = command; self.args = args; self.tab = tab
             self.lane = lane; self.deadline = deadline; self.reply = reply
@@ -200,7 +200,7 @@ final class Runtime {
         values["request"] = id
         let lane = command.name == "api" ? "api:\(input.string("name") ?? "")"
             : tab.map { ($0.extras["apiSession"] as? String).map { "api:\($0)" } ?? "tab:\($0.name)" }
-                ?? (["batch", "workflow", "habits"].contains(command.name) ? "coordinator:\(id)" : "global:\(id)")
+                ?? (["batch", "workflow", "script", "habits"].contains(command.name) ? "coordinator:\(id)" : "global:\(id)")
         let job = Job(id, operation, command, Args(values: values), tab, lane, deadline, reply)
         jobs.append(job)
         peakQueued = max(peakQueued, jobs.filter { $0.started == nil }.count)

@@ -20,9 +20,27 @@ umbra fill e3 me@example.com          # trusted typing (React-safe)
 umbra click "text=Sign in"            # waits until clickable; follows the navigation
 ```
 
-Targets are a ref from the latest snapshot, `text=Visible text`, or a CSS selector. An action's reply ends with `changed:` lines (`+` new, with refs; `-` gone; `~` changed), so you rarely need another snapshot; after a navigation, snapshot again. Wait for conditions, never sleep: `umbra wait --text Saved` (`--selector`, `--url`, `--gone`, `--idle`, `--js`). Several known steps go in one `batch`.
+Targets are a ref from the latest snapshot, `text=Visible text`, or a CSS selector. An action's reply ends with `changed:` lines (`+` new, with refs; `-` gone; `~` changed), so you rarely need another snapshot; after a navigation, snapshot again. Wait for conditions, never sleep: `umbra wait --text Saved` (`--selector`, `--url`, `--gone`, `--idle`, `--js`). 
 
-Every command has `umbra help <command>`; the main ones: `text`, `markdown --main`, `extract <t> --kind table`, `select`, `check`, `press Enter`, `upload <t> <file>`, `dialog accept`, `frames` then `frame <id> <operation>` for cross-origin frames, `tabs`, `tab new|close <name>`, `downloads` (page downloads land in ~/Downloads/Umbra/), `screenshot`, `eval 'return …'`. For data read again and again: `learn SITE --tab NAME`, then `call SITE ROUTE`.
+## Fewest turns
+
+Each turn costs you seconds, each command milliseconds. Look once, then write the rest of the errand as one script, including pages you haven't seen yet: you know how shops, lists and forms work, and a wrong guess costs one turn, because the error shows the page it stopped on.
+
+```sh
+umbra open shop.example --look        # the page's text, its forms, and anything saved for this site
+umbra script '
+  await umbra.act("here", "search", {values: {q: "desk lamp"}, submit: true});  // send a form of the current page
+  await umbra.click("text=Desk Lamp");
+  const page = await umbra.text();    // text, markdown, html, get, snapshot: a string; eval: its value
+  if (/In stock/.test(page)) await umbra.act("here", "add_to_cart", {values: {qty: 1}, submit: true});
+  return page + await umbra.text();   // return the text itself, so you can check your guesses
+'
+```
+
+- Quote the script with single quotes and use double quotes inside. Every command is there: `umbra.open(url)`, `umbra.click(target)`, `umbra.fill(target, value)`, `umbra.select(target, "Option")`, `umbra.wait({text: "Saved"})`. Targets are refs, `text=…` or plain CSS, not Playwright selectors. Use loops for several pages or products.
+- Two or more steps left: a script, not one command per turn. Only one left: add `--look` to that `open`, `click`, `press` or `act`, which saves a separate `snapshot` or `text`: `umbra act here search --values '{"q": "lamp"}' --submit --look`.
+- After an error, go on from the page it shows; never repeat a step that already sent something.
+- If `open` says `saved for this site`, use that command: it does the errand without browsing. `umbra run` is a dry run until you add `--commit`.
 
 ## Sign-in and humans
 

@@ -1,0 +1,4107 @@
+{
+ "model": "claude-sonnet-5-6",
+ "repeats": 5,
+ "summary": {
+  "before": {
+   "right": "70/70",
+   "model_calls": 8.5714,
+   "wall_s": 13.9071,
+   "model_s": 11.4357,
+   "tokens_in": 72476.0714,
+   "tokens_out": 895.1429,
+   "cost_usd": 0.0449
+  },
+  "after": {
+   "right": "70/70",
+   "model_calls": 4.5714,
+   "wall_s": 8.8071,
+   "model_s": 6.3643,
+   "tokens_in": 39739.2857,
+   "tokens_out": 527.2143,
+   "cost_usd": 0.0362
+  }
+ },
+ "fresh": {
+  "before": {
+   "right": "20/20",
+   "model_calls": 9,
+   "wall_s": 15.2,
+   "model_s": 12.225,
+   "tokens_in": 78504,
+   "tokens_out": 978,
+   "cost_usd": 0.0477
+  },
+  "after": {
+   "right": "20/20",
+   "model_calls": 5,
+   "wall_s": 10.025,
+   "model_s": 7.25,
+   "tokens_in": 44122.25,
+   "tokens_out": 636.25,
+   "cost_usd": 0.0398
+  }
+ },
+ "runs": [
+  {
+   "arm": "after",
+   "task": "billing",
+   "n": 0,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 6.5,
+   "model_s": 4.4,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 33056,
+   "tokens_out": 297,
+   "cost_usd": 0.0317,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra open BASE/support --look",
+    "umbra act here new_ticket --values '{\"order\": \"5009\", \"topic\": \"bill\", \"priority\": \"normal\", \"message\": \"I was charged twice\", \"callback\": false}' --submit --look"
+   ],
+   "answer": "The ticket number is **T-7741**. I sent it to support as a Billing ticket for order 5009, at Normal priority, with the message \"I was charged twice\" and no call back requested.",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5009",
+     "topic": "bill",
+     "priority": "normal",
+     "message": "I was charged twice"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "billing",
+   "n": 1,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 6.5,
+   "model_s": 4.5,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 33059,
+   "tokens_out": 291,
+   "cost_usd": 0.0316,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra open BASE/support --look",
+    "umbra act here new_ticket --values '{\"order\": \"5009\", \"topic\": \"bill\", \"priority\": \"normal\", \"message\": \"I was charged twice\", \"callback\": false}' --submit --look"
+   ],
+   "answer": "The ticket number is **T-7741**.\n\nI sent it for order 5009 under Billing at normal priority, with the message \"I was charged twice\" and no call back requested.",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5009",
+     "topic": "bill",
+     "priority": "normal",
+     "message": "I was charged twice"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "billing",
+   "n": 2,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 6.5,
+   "model_s": 4.5,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 33063,
+   "tokens_out": 300,
+   "cost_usd": 0.0317,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra open BASE/support --look",
+    "umbra act here new_ticket --values '{\"order\": \"5009\", \"topic\": \"bill\", \"priority\": \"normal\", \"message\": \"I was charged twice\", \"callback\": false}' --submit --look"
+   ],
+   "answer": "The ticket number is **T-7741**.\n\nI sent it for order 5009 with the topic Billing, Normal priority, the message \"I was charged twice\", and \"Call me back\" left unchecked.",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5009",
+     "topic": "bill",
+     "priority": "normal",
+     "message": "I was charged twice"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "billing",
+   "n": 3,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 6.8,
+   "model_s": 4.9,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 33070,
+   "tokens_out": 306,
+   "cost_usd": 0.0318,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra open BASE/support --look",
+    "umbra act here new_ticket --values '{\"order\": \"5009\", \"topic\": \"bill\", \"priority\": \"normal\", \"message\": \"I was charged twice\", \"callback\": false}' --submit --look"
+   ],
+   "answer": "The ticket number is **T-7741**. I sent it for order 5009 under Billing, at Normal priority, with the message \"I was charged twice\" and no call back requested.",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5009",
+     "topic": "bill",
+     "priority": "normal",
+     "message": "I was charged twice"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "billing",
+   "n": 4,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 6.3,
+   "model_s": 4.4,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 33036,
+   "tokens_out": 296,
+   "cost_usd": 0.0316,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra open BASE/support --look",
+    "umbra act here new_ticket --values '{\"order\": \"5009\", \"topic\": \"bill\", \"priority\": \"normal\", \"message\": \"I was charged twice\", \"callback\": false}' --submit --look"
+   ],
+   "answer": "The ticket number is **T-7741**. I sent it to support as a Billing ticket for order 5009, at normal priority, with the message \"I was charged twice\" and no call back requested.",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5009",
+     "topic": "bill",
+     "priority": "normal",
+     "message": "I was charged twice"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "billing",
+   "n": 0,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 7.2,
+   "model_s": 5.1,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 30943,
+   "tokens_out": 351,
+   "cost_usd": 0.0293,
+   "commands": [
+    "umbra open BASE && umbra snapshot --interactive",
+    "umbra click e3 && umbra snapshot",
+    "umbra fill e9 5009 && umbra select e10 Billing && umbra fill e12 \"I was charged twice\" && umbra click e14 && umbra text"
+   ],
+   "answer": "The ticket number is **T-7741**.\n\nI sent it under Billing at Normal priority for order 5009, with the message \"I was charged twice\" and \"Call me back\" left unchecked.",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5009",
+     "topic": "bill",
+     "priority": "normal",
+     "message": "I was charged twice"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "billing",
+   "n": 1,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 6.5,
+   "model_s": 4.5,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 30943,
+   "tokens_out": 327,
+   "cost_usd": 0.029,
+   "commands": [
+    "umbra open BASE && umbra snapshot --interactive",
+    "umbra click e3 && umbra snapshot",
+    "umbra fill e9 5009 && umbra select e10 Billing && umbra fill e12 \"I was charged twice\" && umbra click e14 && umbra text"
+   ],
+   "answer": "The ticket number is **T-7741**.\n\nI sent it under Billing at Normal priority for order 5009, with the message \"I was charged twice\" and \"Call me back\" left unchecked.",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5009",
+     "topic": "bill",
+     "priority": "normal",
+     "message": "I was charged twice"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "billing",
+   "n": 2,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 15.0,
+   "model_s": 12.9,
+   "tool_calls": 7,
+   "refused": 0,
+   "tokens_in": 66298,
+   "tokens_out": 593,
+   "cost_usd": 0.039,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra click e3 && umbra snapshot",
+    "umbra fill e9 5009 && umbra select e10 Billing && umbra fill e12 \"I was charged twice\" && umbra snapshot",
+    "umbra click e14 && umbra text",
+    "umbra tabs",
+    "umbra tab close main"
+   ],
+   "answer": "Your ticket number is **T-7741**.\n\nI sent it for order 5009 under the Billing topic at Normal priority, with the message \"I was charged twice\" and \"Call me back\" left unchecked.",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5009",
+     "topic": "bill",
+     "priority": "normal",
+     "message": "I was charged twice"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "billing",
+   "n": 3,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 6.9,
+   "model_s": 5.1,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 31156,
+   "tokens_out": 326,
+   "cost_usd": 0.0299,
+   "commands": [
+    "umbra open BASE && umbra snapshot --interactive",
+    "umbra click e3 && umbra snapshot",
+    "umbra fill e9 5009 && umbra select e10 Billing && umbra fill e12 \"I was charged twice\" && umbra click e14 && umbra snapshot"
+   ],
+   "answer": "The ticket number is **T-7741**.\n\nI sent it to support under Billing, at Normal priority, for order 5009, with the message \"I was charged twice\". I left \"Call me back\" unchecked.",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5009",
+     "topic": "bill",
+     "priority": "normal",
+     "message": "I was charged twice"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "billing",
+   "n": 4,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 12.0,
+   "model_s": 10.1,
+   "tool_calls": 10,
+   "refused": 0,
+   "tokens_in": 65231,
+   "tokens_out": 671,
+   "cost_usd": 0.0387,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra click e3",
+    "umbra snapshot",
+    "umbra batch --help",
+    "umbra fill e9 5009",
+    "umbra select e10 Billing",
+    "umbra fill e12 \"I was charged twice\"",
+    "umbra click e14",
+    "umbra text"
+   ],
+   "answer": "The ticket number is **T-7741**.\n\nI sent it as a Billing ticket for order 5009 at Normal priority, with the message \"I was charged twice\" and \"Call me back\" unchecked.",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5009",
+     "topic": "bill",
+     "priority": "normal",
+     "message": "I was charged twice"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "branch",
+   "n": 0,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 7.6,
+   "model_s": 5.3,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 42310,
+   "tokens_out": 372,
+   "cost_usd": 0.0349,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here search --values '{\"q\": \"Nova Lamp\"}' --submit --look",
+    "umbra click e9 --look",
+    "umbra act here notify_me --values '{\"email\": \"sam@example.com\"}' --submit --look"
+   ],
+   "answer": "The Nova Lamp was out of stock, so I signed up sam@example.com to be told when it's back. Nothing was added to the cart.\n\n**Reference: N-318**",
+   "ledger": [
+    {
+     "kind": "notify",
+     "id": "l1",
+     "email": "sam@example.com"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "branch",
+   "n": 1,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 7.4,
+   "model_s": 5.2,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 42298,
+   "tokens_out": 363,
+   "cost_usd": 0.0348,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here search --values '{\"q\": \"Nova Lamp\"}' --submit --look",
+    "umbra click \"text=Nova Lamp\" --look",
+    "umbra act here notify_me --values '{\"email\": \"sam@example.com\"}' --submit --look"
+   ],
+   "answer": "The Nova Lamp was out of stock, so I didn't add it to the cart. I signed up sam@example.com to be told when it's back.\n\n**Reference: N-318**",
+   "ledger": [
+    {
+     "kind": "notify",
+     "id": "l1",
+     "email": "sam@example.com"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "branch",
+   "n": 2,
+   "right": true,
+   "model_calls": 6,
+   "wall_s": 11.3,
+   "model_s": 8.6,
+   "tool_calls": 5,
+   "refused": 0,
+   "tokens_in": 53113,
+   "tokens_out": 683,
+   "cost_usd": 0.042,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script '\n  await umbra.act(\"here\", \"search\", {values: {q: \"Nova Lamp\"}, submit: true});\n  await umbra.click(\"text=Nova Lamp\");\n  return await umbra.text() + \"\\n---\\n\" + await umbra.snapshot();\n'",
+    "umbra script '\n  await umbra.fill(\"role=nothing\" === \"\" ? \"\" : \"input[type=email]\", \"sam@example.com\");\n  await umbra.click(\"text=Notify me >> nothing\" === \"\" ? \"\" : \"form button:has-text(\\\"x\\\")\" === \"\" ? \"\" : \"input[type=email] ~ button, form[aria-label=\\\"Notify me\\\"] button, label ~ button\");\n  await umbra.wait({idle: true});\n  return await umbra.text();\n'",
+    "umbra snapshot",
+    "umbra click e10 --look"
+   ],
+   "answer": "The Nova Lamp was out of stock, so I signed up sam@example.com to be told when it's back. The reference is **N-318**. I didn't add anything to the cart.",
+   "ledger": [
+    {
+     "kind": "notify",
+     "id": "l1",
+     "email": "sam@example.com"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "branch",
+   "n": 3,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 7.6,
+   "model_s": 5.5,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 42301,
+   "tokens_out": 357,
+   "cost_usd": 0.0347,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here search --values '{\"q\": \"Nova Lamp\"}' --submit --look",
+    "umbra click e9 --look",
+    "umbra act here notify_me --values '{\"email\": \"sam@example.com\"}' --submit --look"
+   ],
+   "answer": "The Nova Lamp was out of stock, so I signed up sam@example.com to be emailed when it's back. Nothing was added to the cart.\n\n**Reference: N-318**",
+   "ledger": [
+    {
+     "kind": "notify",
+     "id": "l1",
+     "email": "sam@example.com"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "branch",
+   "n": 4,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 8.0,
+   "model_s": 5.3,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 32971,
+   "tokens_out": 387,
+   "cost_usd": 0.0318,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script '\n  await umbra.act(\"here\", \"search\", {values: {q: \"Nova Lamp\"}, submit: true});\n  await umbra.click(\"text=Nova Lamp\");\n  return (await umbra.text()) + \"\\n---\\n\" + (await umbra.snapshot());\n'",
+    "umbra script '\n  await umbra.fill(\"e9\", \"sam@example.com\");\n  await umbra.click(\"e10\");\n  await umbra.wait({idle: true});\n  return await umbra.text();\n'"
+   ],
+   "answer": "The Nova Lamp was out of stock, so I didn't add anything to the cart. I signed up sam@example.com to be told when it's back. The reference is **N-318**.",
+   "ledger": [
+    {
+     "kind": "notify",
+     "id": "l1",
+     "email": "sam@example.com"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "branch",
+   "n": 0,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 8.4,
+   "model_s": 5.8,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 40153,
+   "tokens_out": 397,
+   "cost_usd": 0.0333,
+   "commands": [
+    "umbra open BASE && umbra snapshot",
+    "umbra fill e7 \"Nova Lamp\" && umbra click e8 && umbra snapshot",
+    "umbra click e9 && umbra snapshot",
+    "umbra fill e9 sam@example.com && umbra click e10 && umbra wait --idle && umbra snapshot"
+   ],
+   "answer": "The Nova Lamp was out of stock, so I signed up sam@example.com to be told when it's back. I added nothing to the cart.\n\n**Reference: N-318**\n\nThe shop's confirmation reads: \"We will email you when it is back.\"",
+   "ledger": [
+    {
+     "kind": "notify",
+     "id": "l1",
+     "email": "sam@example.com"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "branch",
+   "n": 1,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 10.0,
+   "model_s": 7.4,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 40173,
+   "tokens_out": 466,
+   "cost_usd": 0.034,
+   "commands": [
+    "umbra open BASE && umbra snapshot",
+    "umbra fill e7 \"Nova Lamp\" && umbra click e8 && umbra snapshot",
+    "umbra click e9 && umbra snapshot",
+    "umbra fill e9 sam@example.com && umbra click e10 && umbra wait --idle && umbra snapshot"
+   ],
+   "answer": "The Nova Lamp is out of stock, so I didn't add it to your cart. I signed up sam@example.com to be told when it's back. The reference is **N-318**.",
+   "ledger": [
+    {
+     "kind": "notify",
+     "id": "l1",
+     "email": "sam@example.com"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "branch",
+   "n": 2,
+   "right": true,
+   "model_calls": 7,
+   "wall_s": 10.2,
+   "model_s": 8.5,
+   "tool_calls": 11,
+   "refused": 0,
+   "tokens_in": 56724,
+   "tokens_out": 710,
+   "cost_usd": 0.0404,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra batch --help",
+    "umbra fill e7 \"Nova Lamp\"",
+    "umbra click \"text=Search\"",
+    "umbra snapshot",
+    "umbra click e9",
+    "umbra snapshot",
+    "umbra fill e9 sam@example.com",
+    "umbra click e10",
+    "umbra snapshot"
+   ],
+   "answer": "The Nova Lamp is out of stock, so I didn't add anything to the cart. Instead, I signed up sam@example.com to be told when it's back.\n\n**Reference: N-318**\n\nThe shop's confirmation reads: \"We will email you when it is back.\"",
+   "ledger": [
+    {
+     "kind": "notify",
+     "id": "l1",
+     "email": "sam@example.com"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "branch",
+   "n": 3,
+   "right": true,
+   "model_calls": 11,
+   "wall_s": 13.5,
+   "model_s": 11.4,
+   "tool_calls": 11,
+   "refused": 0,
+   "tokens_in": 92047,
+   "tokens_out": 740,
+   "cost_usd": 0.044,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra batch --help",
+    "umbra fill e7 \"Nova Lamp\"",
+    "umbra click e8",
+    "umbra snapshot",
+    "umbra click e9",
+    "umbra snapshot",
+    "umbra fill e9 sam@example.com",
+    "umbra click e10",
+    "umbra text"
+   ],
+   "answer": "The Nova Lamp was out of stock, so I didn't add anything to the cart. I signed up sam@example.com to be told when it's back.\n\n**Reference: N-318**",
+   "ledger": [
+    {
+     "kind": "notify",
+     "id": "l1",
+     "email": "sam@example.com"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "branch",
+   "n": 4,
+   "right": true,
+   "model_calls": 6,
+   "wall_s": 9.6,
+   "model_s": 7.9,
+   "tool_calls": 10,
+   "refused": 0,
+   "tokens_in": 48331,
+   "tokens_out": 644,
+   "cost_usd": 0.0377,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra fill e7 \"Nova Lamp\"",
+    "umbra click \"text=Search\"",
+    "umbra snapshot",
+    "umbra click e9",
+    "umbra snapshot",
+    "umbra fill e9 sam@example.com",
+    "umbra click e10",
+    "umbra text"
+   ],
+   "answer": "The Nova Lamp was out of stock, so I signed up sam@example.com to be told when it's back; nothing went in the cart.\n\n**Reference: N-318**",
+   "ledger": [
+    {
+     "kind": "notify",
+     "id": "l1",
+     "email": "sam@example.com"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "cheapest",
+   "n": 0,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 9.2,
+   "model_s": 6.6,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 42509,
+   "tokens_out": 493,
+   "cost_usd": 0.0366,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here filter --values '{\"category\": \"kitchen\"}' --submit --look",
+    "umbra click \"text=Boil Kettle\" --look",
+    "umbra act here add_to_cart --values '{\"qty\": 1}' --submit --look"
+   ],
+   "answer": "I put one Boil Kettle ($31.00) in your cart. The cart reference is **C-k2-1**.\n\nIt was the cheaper of the two products in the Kitchen category; the other was the Aero Kettle at $64.50. Shipping for the Boil Kettle is listed as $9.00. I only added it to the cart and didn't check out.",
+   "ledger": [
+    {
+     "kind": "cart",
+     "id": "k2",
+     "qty": "1"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "cheapest",
+   "n": 1,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 8.5,
+   "model_s": 6.4,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 42466,
+   "tokens_out": 471,
+   "cost_usd": 0.0363,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here filter --values '{\"category\": \"kitchen\"}' --submit --look",
+    "umbra click \"text=Boil Kettle\" --look",
+    "umbra act here add_to_cart --values '{\"qty\": 1}' --submit --look"
+   ],
+   "answer": "I added one Boil Kettle ($31.00) to your cart. The cart reference is **C-k2-1**.\n\nIt was the cheaper of the two products in the Kitchen category; the other was the Aero Kettle at $64.50. Shipping for the Boil Kettle is listed as $9.00 extra. I didn't check out or place an order.",
+   "ledger": [
+    {
+     "kind": "cart",
+     "id": "k2",
+     "qty": "1"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "cheapest",
+   "n": 2,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 8.1,
+   "model_s": 6.2,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 42399,
+   "tokens_out": 459,
+   "cost_usd": 0.0362,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here filter --values '{\"category\": \"kitchen\"}' --submit --look",
+    "umbra click \"text=Boil Kettle\" --look",
+    "umbra act here add_to_cart --values '{\"qty\": 1}' --submit --look"
+   ],
+   "answer": "I added one Boil Kettle to your cart. The cart reference is **C-k2-1**.\n\nIt's $31.00 plus $9.00 shipping, and it was the cheaper of the two products listed under Kitchen (the Aero Kettle is $64.50). I didn't check out or place an order.",
+   "ledger": [
+    {
+     "kind": "cart",
+     "id": "k2",
+     "qty": "1"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "cheapest",
+   "n": 3,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 9.8,
+   "model_s": 7.8,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 42395,
+   "tokens_out": 541,
+   "cost_usd": 0.0369,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here filter --values '{\"category\": \"kitchen\"}' --submit --look",
+    "umbra click e10 --look",
+    "umbra act here add_to_cart --values '{\"qty\": 1}' --submit --look"
+   ],
+   "answer": "I added one **Boil Kettle** ($31.00) to your cart. The cart reference is **C-k2-1**.\n\nIt was the cheaper of the two products listed under Kitchen; the other was the Aero Kettle at $64.50. Shipping for the Boil Kettle is listed as $9.00. I didn't check out or order anything.",
+   "ledger": [
+    {
+     "kind": "cart",
+     "id": "k2",
+     "qty": "1"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "cheapest",
+   "n": 4,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 8.6,
+   "model_s": 6.4,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 42447,
+   "tokens_out": 481,
+   "cost_usd": 0.0364,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here filter --values '{\"category\": \"kitchen\"}' --submit --look",
+    "umbra click \"text=Boil Kettle\" --look",
+    "umbra act here add_to_cart --values '{\"qty\": \"1\"}' --submit --look"
+   ],
+   "answer": "I added 1 \u00d7 Boil Kettle to your cart. The cart reference is **C-k2-1**.\n\nIt costs $31.00 plus $9.00 shipping, and it was the cheaper of the two products in the Kitchen category. The other was the Aero Kettle at $64.50. I didn't check out or order anything.",
+   "ledger": [
+    {
+     "kind": "cart",
+     "id": "k2",
+     "qty": "1"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "cheapest",
+   "n": 0,
+   "right": true,
+   "model_calls": 9,
+   "wall_s": 15.3,
+   "model_s": 13.4,
+   "tool_calls": 14,
+   "refused": 0,
+   "tokens_in": 79508,
+   "tokens_out": 1134,
+   "cost_usd": 0.0517,
+   "commands": [
+    "umbra open BASE --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra batch --help",
+    "umbra open \"BASE/search?q=&category=Kitchen\" --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra open BASE/ --tab shop",
+    "umbra select \"select\" Kitchen --tab shop",
+    "umbra click \"text=Show\" --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra open BASE/p/k2 --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra click \"text=Add to cart\" --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra tab close shop"
+   ],
+   "answer": "I added 1 \u00d7 Boil Kettle to your cart. The cart reference is **C-k2-1**.\n\nIt costs $31.00 plus $9.00 shipping and was the cheaper of the two items listed under Kitchen (the other was the Aero Kettle at $64.50). I only added it to the cart; I didn't check out.",
+   "ledger": [
+    {
+     "kind": "cart",
+     "id": "k2",
+     "qty": "1"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "cheapest",
+   "n": 1,
+   "right": true,
+   "model_calls": 12,
+   "wall_s": 17.2,
+   "model_s": 14.8,
+   "tool_calls": 12,
+   "refused": 0,
+   "tokens_in": 100429,
+   "tokens_out": 865,
+   "cost_usd": 0.047,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra batch --help",
+    "umbra open \"BASE/\"",
+    "umbra select e9 Kitchen",
+    "umbra select \"select\" Kitchen",
+    "umbra click \"text=Show\"",
+    "umbra snapshot",
+    "umbra click e10",
+    "umbra snapshot",
+    "umbra click e10",
+    "umbra text"
+   ],
+   "answer": "I put 1 \u00d7 **Boil Kettle** in your cart. The cart reference is **C-k2-1**.\n\nIt costs $31.00 plus $9.00 shipping and was the cheaper of the two kitchen products listed (the other was the Aero Kettle at $64.50). I didn't check out.",
+   "ledger": [
+    {
+     "kind": "cart",
+     "id": "k2",
+     "qty": "1"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "cheapest",
+   "n": 2,
+   "right": true,
+   "model_calls": 14,
+   "wall_s": 18.8,
+   "model_s": 16.7,
+   "tool_calls": 15,
+   "refused": 0,
+   "tokens_in": 123786,
+   "tokens_out": 1135,
+   "cost_usd": 0.0557,
+   "commands": [
+    "umbra open BASE --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra batch --help",
+    "umbra open \"BASE/\" --tab shop",
+    "umbra select e9 Kitchen --tab shop",
+    "umbra snapshot --interactive --tab shop",
+    "umbra batch help",
+    "umbra select e9 Kitchen --tab shop",
+    "umbra click e11 --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra click e10 --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra click e10 --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra tab close shop"
+   ],
+   "answer": "I added one Boil Kettle to your cart. The cart reference is **C-k2-1**.\n\nIt costs $31.00 plus $9.00 shipping, and was the cheaper of the two products listed under Kitchen (the other was the Aero Kettle at $64.50). I didn't check out.",
+   "ledger": [
+    {
+     "kind": "cart",
+     "id": "k2",
+     "qty": "1"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "cheapest",
+   "n": 3,
+   "right": true,
+   "model_calls": 7,
+   "wall_s": 12.4,
+   "model_s": 9.8,
+   "tool_calls": 6,
+   "refused": 0,
+   "tokens_in": 57332,
+   "tokens_out": 715,
+   "cost_usd": 0.0394,
+   "commands": [
+    "umbra open BASE --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra batch --help; umbra select e9 Kitchen --tab shop; umbra click e11 --tab shop; umbra snapshot --tab shop",
+    "umbra click \"text=Boil Kettle\" --tab shop; umbra snapshot --tab shop; umbra text --tab shop",
+    "umbra click e10 --tab shop; umbra wait --idle --tab shop; umbra text --tab shop",
+    "umbra tab close shop"
+   ],
+   "answer": "I added one Boil Kettle to your cart. **The cart reference is C-k2-1.**\n\nIt costs $31.00 plus $9.00 shipping. The only other item listed under Kitchen was the Aero Kettle at $64.50. I didn't check out or buy anything.",
+   "ledger": [
+    {
+     "kind": "cart",
+     "id": "k2",
+     "qty": "1"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "cheapest",
+   "n": 4,
+   "right": true,
+   "model_calls": 13,
+   "wall_s": 17.5,
+   "model_s": 15.4,
+   "tool_calls": 14,
+   "refused": 0,
+   "tokens_in": 114258,
+   "tokens_out": 1121,
+   "cost_usd": 0.0536,
+   "commands": [
+    "umbra open BASE --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra batch --help",
+    "umbra open \"BASE/\" --tab shop",
+    "umbra select e9 Kitchen --tab shop",
+    "umbra snapshot --interactive --tab shop",
+    "umbra select e9 Kitchen --tab shop",
+    "umbra click \"text=Show\" --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra click \"text=Boil Kettle\" --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra click \"text=Add to cart\" --tab shop",
+    "umbra text --tab shop",
+    "umbra tab close shop"
+   ],
+   "answer": "I added 1 \u00d7 **Boil Kettle** to your cart. The cart reference is **C-k2-1**.\n\nIt's $31.00 plus $9.00 shipping, the cheaper of the two products listed under Kitchen (the other, Aero Kettle, is $64.50). I didn't check out or place an order.",
+   "ledger": [
+    {
+     "kind": "cart",
+     "id": "k2",
+     "qty": "1"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "compare",
+   "n": 0,
+   "right": true,
+   "model_calls": 3,
+   "wall_s": 8.3,
+   "model_s": 5.8,
+   "tool_calls": 2,
+   "refused": 0,
+   "tokens_in": 24122,
+   "tokens_out": 648,
+   "cost_usd": 0.0329,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script '\n  let out = \"\";\n  for (const n of [\"Nova Lamp\",\"Halo Lamp\",\"Dune Lamp\"]) {\n    await umbra.open(\"BASE/\");\n    await umbra.act(\"here\", \"search\", {values: {q: n}, submit: true});\n    await umbra.click(\"text=\" + n);\n    out += \"\\n=== \" + n + \"\\n\" + await umbra.text();\n  }\n  await umbra.open(\"BASE/support\");\n  return out + \"\\n=== support\\n\" + await umbra.text();\n'"
+   ],
+   "answer": "0 with shipping, but it's out of stock.** The cheapest one you can buy now is the **Dune Lamp, at $47.00**.\n\n| Lamp | Price | Shipping | Total | Stock |\n|---|---|---|---|---|\n| Nova | $42.00 | $4.00 | **$46.00** | Out of stock |\n| Dune | $44.00 | $3.00 | **$47.00** | 9 in stock |\n| Halo | $39.00 | $12.50 | **$51.50** | 5 in stock |\n\nHalo has the lowest sticker price, but its shipping makes it the most expensive of the three. I didn't add anything to your cart or sign you up for a restock notice.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "compare",
+   "n": 1,
+   "right": true,
+   "model_calls": 3,
+   "wall_s": 7.8,
+   "model_s": 5.3,
+   "tool_calls": 2,
+   "refused": 0,
+   "tokens_in": 24011,
+   "tokens_out": 554,
+   "cost_usd": 0.0314,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script '\nlet out=\"\";\nfor (const n of [\"Nova Lamp\",\"Halo Lamp\",\"Dune Lamp\"]) {\n  await umbra.open(\"BASE/\");\n  await umbra.act(\"here\",\"search\",{values:{q:n},submit:true});\n  await umbra.click(\"text=\"+n);\n  out += \"\\n=== \"+n+\"\\n\"+await umbra.text();\n}\nreturn out;\n'"
+   ],
+   "answer": "t at $46.00 with shipping, but it's out of stock.** The cheapest one you can buy now is the **Dune Lamp at $47.00**.\n\n| Lamp | Price | Shipping | Total | Stock |\n|---|---|---|---|---|\n| Nova | $42.00 | $4.00 | **$46.00** | Out of stock |\n| Dune | $44.00 | $3.00 | **$47.00** | 9 in stock |\n| Halo | $39.00 | $12.50 | $51.50 | 5 in stock |\n\nThese are for one of each, using the price and shipping shown on each product page. I didn't add anything to your cart or sign up for the Nova's restock notice.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "compare",
+   "n": 2,
+   "right": true,
+   "model_calls": 3,
+   "wall_s": 7.8,
+   "model_s": 5.2,
+   "tool_calls": 2,
+   "refused": 0,
+   "tokens_in": 24013,
+   "tokens_out": 587,
+   "cost_usd": 0.0318,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script '\n  let out = \"\";\n  for (const n of [\"Nova\",\"Halo\",\"Dune\"]) {\n    await umbra.open(\"BASE/\");\n    await umbra.act(\"here\", \"search\", {values: {q: n + \" Lamp\"}, submit: true});\n    await umbra.click(\"text=\" + n + \" Lamp\");\n    out += \"\\n=== \" + n + \" ===\\n\" + await umbra.text();\n  }\n  return out;\n'"
+   ],
+   "answer": "out of stock.** The cheapest one you can buy now is the **Dune Lamp at $47.00**.\n\n| Lamp | Price | Shipping | Total | Stock |\n|---|---|---|---|---|\n| Nova | $42.00 | $4.00 | **$46.00** | Out of stock |\n| Dune | $44.00 | $3.00 | **$47.00** | 9 in stock |\n| Halo | $39.00 | $12.50 | $51.50 | 5 in stock |\n\nHalo has the lowest list price but costs the most once shipping is added. These totals are for one lamp, using the price and shipping shown on each product page. I didn't add anything to the cart.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "compare",
+   "n": 3,
+   "right": true,
+   "model_calls": 3,
+   "wall_s": 8.0,
+   "model_s": 5.4,
+   "tool_calls": 2,
+   "refused": 0,
+   "tokens_in": 23989,
+   "tokens_out": 589,
+   "cost_usd": 0.0317,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script 'let out=\"\";\nfor (const n of [\"Nova Lamp\",\"Halo Lamp\",\"Dune Lamp\"]) {\n  await umbra.open(\"BASE/\");\n  await umbra.act(\"here\",\"search\",{values:{q:n},submit:true});\n  await umbra.click(\"text=\"+n);\n  out += \"\\n=== \"+n+\"\\n\" + await umbra.text();\n}\nreturn out;'"
+   ],
+   "answer": "ock. The cheapest one you can buy now is the Dune Lamp, at $47.00.**\n\n| Lamp | Price | Shipping | Total | Stock |\n|---|---|---|---|---|\n| Nova | $42.00 | $4.00 | **$46.00** | Out of stock |\n| Dune | $44.00 | $3.00 | **$47.00** | 9 in stock |\n| Halo | $39.00 | $12.50 | **$51.50** | 5 in stock |\n\nHalo has the lowest sticker price, but its shipping makes it the most expensive. These totals are for one lamp each, using the prices and shipping on the product pages. I didn't add anything to your cart.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "compare",
+   "n": 4,
+   "right": true,
+   "model_calls": 3,
+   "wall_s": 8.0,
+   "model_s": 5.6,
+   "tool_calls": 2,
+   "refused": 0,
+   "tokens_in": 24008,
+   "tokens_out": 620,
+   "cost_usd": 0.0321,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script 'let out=\"\";\nfor (const q of [\"Nova Lamp\",\"Halo Lamp\",\"Dune Lamp\"]) {\n  await umbra.open(\"BASE\");\n  await umbra.act(\"here\",\"search\",{values:{q},submit:true});\n  await umbra.click(\"text=\"+q);\n  out += \"\\n=== \"+q+\" ===\\n\" + await umbra.text();\n}\nreturn out'"
+   ],
+   "answer": ", but it's **out of stock**. If you want one you can order now, the **Dune Lamp** is cheapest at **$47.00**.\n\n| Lamp | Price | Shipping | Total | Stock |\n|---|---|---|---|---|\n| Nova | $42.00 | $4.00 | **$46.00** | Out of stock |\n| Dune | $44.00 | $3.00 | **$47.00** | 9 in stock |\n| Halo | $39.00 | $12.50 | **$51.50** | 5 in stock |\n\nHalo has the lowest list price, but its shipping makes it the most expensive of the three. I didn't add anything to the cart or sign up for the Nova restock notice.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "compare",
+   "n": 0,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 13.9,
+   "model_s": 11.7,
+   "tool_calls": 11,
+   "refused": 0,
+   "tokens_in": 66433,
+   "tokens_out": 1038,
+   "cost_usd": 0.0451,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra batch --help",
+    "umbra click e11",
+    "umbra snapshot",
+    "umbra open BASE/p/l1",
+    "umbra text",
+    "umbra open BASE/p/l2",
+    "umbra text",
+    "umbra open BASE/p/l3",
+    "umbra text"
+   ],
+   "answer": "ld be $1 less at $46.00, but it's out of stock.\n\n| Lamp | Price | Shipping | Total | Stock |\n|---|---|---|---|---|\n| Nova | $42.00 | $4.00 | $46.00 | Out of stock (has a \"Notify me\" option) |\n| **Dune** | $44.00 | $3.00 | **$47.00** | 9 in stock |\n| Halo | $39.00 | $12.50 | $51.50 | 5 in stock |\n\nThe Halo has the lowest list price but costs the most once shipping is added. These figures come from each lamp's product page; I didn't add anything to your cart, so I haven't checked them at checkout.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "compare",
+   "n": 1,
+   "right": true,
+   "model_calls": 10,
+   "wall_s": 16.1,
+   "model_s": 14.1,
+   "tool_calls": 11,
+   "refused": 0,
+   "tokens_in": 83181,
+   "tokens_out": 1060,
+   "cost_usd": 0.0464,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra batch --help",
+    "umbra open \"BASE/search?q=Lamp\"",
+    "umbra snapshot",
+    "umbra open BASE/p/l1",
+    "umbra text",
+    "umbra open BASE/p/l2",
+    "umbra text",
+    "umbra open BASE/p/l3",
+    "umbra text"
+   ],
+   "answer": "of stock**. The cheapest one you can buy now is the **Dune Lamp at $47.00**.\n\n| Lamp | Price | Shipping | Total | Stock |\n|---|---|---|---|---|\n| Nova | $42.00 | $4.00 | **$46.00** | Out of stock |\n| Dune | $44.00 | $3.00 | **$47.00** | 9 in stock |\n| Halo | $39.00 | $12.50 | **$51.50** | 5 in stock |\n\nHalo has the lowest list price, but its shipping makes it the most expensive. These totals are for one lamp, using the prices and shipping on each product page. I didn't add anything to your cart.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "compare",
+   "n": 2,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 14.1,
+   "model_s": 12.2,
+   "tool_calls": 14,
+   "refused": 0,
+   "tokens_in": 66284,
+   "tokens_out": 1186,
+   "cost_usd": 0.0473,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra batch --help",
+    "umbra open \"BASE/search?q=Lamp\"",
+    "umbra snapshot",
+    "umbra open BASE/p/l1 --tab a",
+    "umbra open BASE/p/l2 --tab b",
+    "umbra open BASE/p/l3 --tab c",
+    "umbra text --tab a",
+    "umbra text --tab b",
+    "umbra text --tab c",
+    "umbra tab close a",
+    "umbra tab close b",
+    "umbra tab close c"
+   ],
+   "answer": ". The cheapest one you can buy now is the Dune Lamp at $47.00.**\n\n| Lamp | Price | Shipping | Total | Stock |\n|---|---|---|---|---|\n| Nova | $42.00 | $4.00 | **$46.00** | Out of stock |\n| Dune | $44.00 | $3.00 | **$47.00** | 9 in stock |\n| Halo | $39.00 | $12.50 | **$51.50** | 5 in stock |\n\nThe Halo has the lowest list price, but its shipping makes it the most expensive overall. The Nova page has a \"Notify me\" form if you'd rather wait to save $1. I didn't submit it or add anything to your cart.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "compare",
+   "n": 3,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 10.2,
+   "model_s": 7.9,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 39291,
+   "tokens_out": 779,
+   "cost_usd": 0.0366,
+   "commands": [
+    "umbra --profile default open BASE && umbra snapshot",
+    "umbra open BASE && umbra snapshot",
+    "umbra fill e7 Lamp && umbra click e8 && umbra snapshot",
+    "umbra open BASE/p/l1 && umbra text && umbra open BASE/p/l2 && umbra text && umbra open BASE/p/l3 && umbra text"
+   ],
+   "answer": "* The cheapest one you can buy now is the **Dune Lamp at $47.00**.\n\n| Lamp | Price | Shipping | Total | Stock |\n|---|---|---|---|---|\n| Nova | $42.00 | $4.00 | **$46.00** | Out of stock |\n| Dune | $44.00 | $3.00 | **$47.00** | 9 in stock |\n| Halo | $39.00 | $12.50 | **$51.50** | 5 in stock |\n\nThe Halo has the lowest list price, but its shipping makes it the most expensive. The Nova's page has a \"Notify me\" option if you'd rather wait to save $1. I didn't sign you up or add anything to your cart.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "compare",
+   "n": 4,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 13.8,
+   "model_s": 11.9,
+   "tool_calls": 13,
+   "refused": 0,
+   "tokens_in": 65803,
+   "tokens_out": 1121,
+   "cost_usd": 0.0457,
+   "commands": [
+    "umbra open BASE --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra fill e7 Lamp --tab shop",
+    "umbra click \"text=Search\" --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra batch --help",
+    "umbra open BASE/p/l1 --tab shop",
+    "umbra text --tab shop",
+    "umbra open BASE/p/l2 --tab shop",
+    "umbra text --tab shop",
+    "umbra open BASE/p/l3 --tab shop",
+    "umbra text --tab shop",
+    "umbra tab close shop"
+   ],
+   "answer": "**The Nova Lamp is cheapest at $46.00 with shipping, but it's out of stock. The cheapest one you can buy now is the Dune Lamp at $47.00.**\n\n| Lamp | Price | Shipping | Total | Stock |\n|---|---|---|---|---|\n| Nova | $42.00 | $4.00 | **$46.00** | Out of stock |\n| Dune | $44.00 | $3.00 | **$47.00** | 9 in stock |\n| Halo | $39.00 | $12.50 | **$51.50** | 5 in stock |\n\nHalo has the lowest list price, but its shipping makes it the most expensive of the three.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "count",
+   "n": 0,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 7.5,
+   "model_s": 5.5,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 32982,
+   "tokens_out": 463,
+   "cost_usd": 0.0335,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra open BASE/orders --look",
+    "umbra script 'let out = \"\"; for (const p of [2,3,4]) { await umbra.open(\"BASE/orders?page=\" + p); out += await umbra.text(); } return out;'"
+   ],
+   "answer": "You have **7 orders still processing**, out of 32 across all 4 pages of your order list:\n\n| Order | Total |\n|---|---|\n| 5002 | $94.00 |\n| 5004 | $78.00 |\n| 5011 | $67.00 |\n| 5013 | $51.00 |\n| 5022 | $24.00 |\n| 5024 | $98.00 |\n| 5031 | $87.00 |",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "count",
+   "n": 1,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 8.9,
+   "model_s": 7.0,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 42258,
+   "tokens_out": 575,
+   "cost_usd": 0.0365,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra click \"text=Orders\" --look",
+    "umbra script 'let out = \"\"; for (const p of [2,3,4]) { await umbra.open(\"BASE/orders?page=\" + p); out += await umbra.text(); } return out'",
+    "umbra tab close main"
+   ],
+   "answer": "You have **7 orders still processing**, counted across all 4 pages of your order history:\n\n| Order | Total |\n|---|---|\n| 5002 | $94.00 |\n| 5004 | $78.00 |\n| 5011 | $67.00 |\n| 5013 | $51.00 |\n| 5022 | $24.00 |\n| 5024 | $98.00 |\n| 5031 | $87.00 |",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "count",
+   "n": 2,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 8.4,
+   "model_s": 6.4,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 42230,
+   "tokens_out": 517,
+   "cost_usd": 0.0357,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra click e2 --look",
+    "umbra script 'let out = \"\"; for (const p of [2,3,4]) { await umbra.open(\"BASE/orders?page=\" + p); out += await umbra.text(); } return out;'",
+    "umbra tab close main"
+   ],
+   "answer": "**7 of your orders are still processing**, out of 32 across all 4 pages of your order history.\n\n| Order | Total |\n|---|---|\n| 5002 | $94.00 |\n| 5004 | $78.00 |\n| 5011 | $67.00 |\n| 5013 | $51.00 |\n| 5022 | $24.00 |\n| 5024 | $98.00 |\n| 5031 | $87.00 |",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "count",
+   "n": 3,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 7.0,
+   "model_s": 5.2,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 32994,
+   "tokens_out": 450,
+   "cost_usd": 0.0335,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra click e2 --look",
+    "umbra script 'let out=\"\"; for (const p of [2,3,4]) { await umbra.open(\"BASE/orders?page=\"+p); out += \"\\n--- page \"+p+\"\\n\" + await umbra.text(); } return out'"
+   ],
+   "answer": "**7 of your orders are still processing**, counted across all 4 pages of your order history (32 orders):\n\n| Order | Total |\n|---|---|\n| 5002 | $94.00 |\n| 5004 | $78.00 |\n| 5011 | $67.00 |\n| 5013 | $51.00 |\n| 5022 | $24.00 |\n| 5024 | $98.00 |\n| 5031 | $87.00 |",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "count",
+   "n": 4,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 7.0,
+   "model_s": 5.3,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 32936,
+   "tokens_out": 436,
+   "cost_usd": 0.0332,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra click e2 --look",
+    "umbra script 'let out=\"\"; for (const p of [2,3,4]) { await umbra.open(\"BASE/orders?page=\"+p); out += await umbra.text(); } return out'"
+   ],
+   "answer": "**7 of your orders are still processing**, out of 32 across all 4 pages of your order history:\n\n| Order | Total |\n|---|---|\n| 5002 | $94.00 |\n| 5004 | $78.00 |\n| 5011 | $67.00 |\n| 5013 | $51.00 |\n| 5022 | $24.00 |\n| 5024 | $98.00 |\n| 5031 | $87.00 |",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "count",
+   "n": 0,
+   "right": true,
+   "model_calls": 7,
+   "wall_s": 11.7,
+   "model_s": 10.1,
+   "tool_calls": 12,
+   "refused": 0,
+   "tokens_in": 58204,
+   "tokens_out": 979,
+   "cost_usd": 0.0451,
+   "commands": [
+    "umbra open BASE --tab orders",
+    "umbra snapshot --tab orders",
+    "umbra click e2 --tab orders",
+    "umbra markdown --tab orders",
+    "umbra batch --help",
+    "umbra open \"BASE/orders?page=2\" --tab orders",
+    "umbra markdown --tab orders",
+    "umbra open \"BASE/orders?page=3\" --tab orders",
+    "umbra markdown --tab orders",
+    "umbra open \"BASE/orders?page=4\" --tab orders",
+    "umbra markdown --tab orders",
+    "umbra tab close orders"
+   ],
+   "answer": "**7 of your orders are still processing.** I checked all 4 pages of your order history (32 orders, 5000\u20135031).\n\n| Order | Total |\n| --- | --- |\n| 5002 | $94.00 |\n| 5004 | $78.00 |\n| 5011 | $67.00 |\n| 5013 | $51.00 |\n| 5022 | $24.00 |\n| 5024 | $98.00 |\n| 5031 | $87.00 |\n\nTogether they come to $499.00.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "count",
+   "n": 1,
+   "right": true,
+   "model_calls": 7,
+   "wall_s": 11.1,
+   "model_s": 8.9,
+   "tool_calls": 7,
+   "refused": 0,
+   "tokens_in": 57532,
+   "tokens_out": 771,
+   "cost_usd": 0.0417,
+   "commands": [
+    "umbra open BASE --tab orders",
+    "umbra snapshot --tab orders",
+    "umbra click e2 --tab orders",
+    "umbra markdown --tab orders",
+    "umbra batch --help",
+    "umbra open \"BASE/orders?page=2\" --tab orders && umbra markdown --tab orders && umbra open \"BASE/orders?page=3\" --tab orders && umbra markdown --tab orders && umbra open \"BASE/orders?page=4\" --tab orders && umbra markdown --tab orders",
+    "umbra tab close orders"
+   ],
+   "answer": "**7 of your orders are still processing.** I checked all 4 pages of your order history (orders 5000\u20135031).\n\n| Order | Total |\n| --- | --- |\n| 5002 | $94.00 |\n| 5004 | $78.00 |\n| 5011 | $67.00 |\n| 5013 | $51.00 |\n| 5022 | $24.00 |\n| 5024 | $98.00 |\n| 5031 | $87.00 |",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "count",
+   "n": 2,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 7.7,
+   "model_s": 5.8,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 30809,
+   "tokens_out": 487,
+   "cost_usd": 0.0313,
+   "commands": [
+    "umbra open BASE && umbra snapshot",
+    "umbra click e2 && umbra text",
+    "umbra open \"BASE/orders?page=2\" && umbra text && umbra open \"BASE/orders?page=3\" && umbra text && umbra open \"BASE/orders?page=4\" && umbra text"
+   ],
+   "answer": "**7 of your orders are still processing.** I checked all 4 pages of your order history (orders 5000\u20135031).\n\n| Order | Total |\n|---|---|\n| 5002 | $94.00 |\n| 5004 | $78.00 |\n| 5011 | $67.00 |\n| 5013 | $51.00 |\n| 5022 | $24.00 |\n| 5024 | $98.00 |\n| 5031 | $87.00 |",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "count",
+   "n": 3,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 13.5,
+   "model_s": 11.6,
+   "tool_calls": 13,
+   "refused": 0,
+   "tokens_in": 65719,
+   "tokens_out": 1082,
+   "cost_usd": 0.0459,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra click e2",
+    "umbra snapshot",
+    "umbra open \"BASE/orders?page=2\" --tab p2",
+    "umbra open \"BASE/orders?page=3\" --tab p3",
+    "umbra open \"BASE/orders?page=4\" --tab p4",
+    "umbra text --tab p2",
+    "umbra text --tab p3",
+    "umbra text --tab p4",
+    "umbra tab close p2",
+    "umbra tab close p3",
+    "umbra tab close p4"
+   ],
+   "answer": "**7 of your orders are still processing.** I checked all 4 pages of your order history (orders 5000\u20135031).\n\n| Order | Total |\n|---|---|\n| 5002 | $94.00 |\n| 5004 | $78.00 |\n| 5011 | $67.00 |\n| 5013 | $51.00 |\n| 5022 | $24.00 |\n| 5024 | $98.00 |\n| 5031 | $87.00 |\n\nTogether they come to $499.00.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "count",
+   "n": 4,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 12.6,
+   "model_s": 10.8,
+   "tool_calls": 11,
+   "refused": 0,
+   "tokens_in": 65826,
+   "tokens_out": 871,
+   "cost_usd": 0.0427,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra click e2",
+    "umbra snapshot",
+    "umbra batch --help",
+    "umbra open \"BASE/orders?page=2\"",
+    "umbra text",
+    "umbra open \"BASE/orders?page=3\"",
+    "umbra text",
+    "umbra open \"BASE/orders?page=4\"",
+    "umbra text"
+   ],
+   "answer": "You have **7 orders still processing**, counted across all 4 pages of your order list:\n\n| Order | Total |\n|---|---|\n| 5002 | $94.00 |\n| 5004 | $78.00 |\n| 5011 | $67.00 |\n| 5013 | $51.00 |\n| 5022 | $24.00 |\n| 5024 | $98.00 |\n| 5031 | $87.00 |",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "filter",
+   "n": 0,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 7.7,
+   "model_s": 5.5,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 32921,
+   "tokens_out": 442,
+   "cost_usd": 0.0331,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here filter --values '{\"category\": \"audio\", \"max\": \"100\"}' --submit --look",
+    "umbra script '\n  let out = \"\";\n  for (const id of [\"a1\",\"a2\",\"a3\"]) {\n    await umbra.open(\"BASE/p/\" + id);\n    out += \"\\n=== \" + id + \"\\n\" + await umbra.text();\n  }\n  return out;\n'"
+   ],
+   "answer": "The highest-rated audio product up to $100 is the **Reed Headphones** ($79.00, free shipping), rated **4.8 / 5**, with **2 left in stock**.\n\nThe other two in that price range are the Pulse Speaker (4.2, $89.00) and the Mono Radio (3.9, $55.00).",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "filter",
+   "n": 1,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 7.5,
+   "model_s": 5.3,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 32894,
+   "tokens_out": 410,
+   "cost_usd": 0.0326,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here filter --values '{\"category\": \"audio\", \"max\": \"100\"}' --submit --look",
+    "umbra script 'let out = \"\"; for (const p of [\"a1\",\"a2\",\"a3\"]) { await umbra.open(\"BASE/p/\" + p); out += \"\\n=== \" + p + \"\\n\" + await umbra.text(); } return out;'"
+   ],
+   "answer": "The highest-rated audio product up to $100 is the **Reed Headphones**, rated 4.8 / 5, with **2 left in stock**. They cost $79.00 with free shipping.\n\nThe other two in that range are the Pulse Speaker (4.2, $89.00) and the Mono Radio (3.9, $55.00).",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "filter",
+   "n": 2,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 7.5,
+   "model_s": 5.6,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 32904,
+   "tokens_out": 473,
+   "cost_usd": 0.0333,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here filter --values '{\"category\": \"audio\", \"max\": \"100\"}' --submit --look",
+    "umbra script 'let out=\"\"; for (const p of [\"a1\",\"a2\",\"a3\"]) { await umbra.open(\"BASE/p/\"+p); out += \"\\n=== \"+p+\"\\n\"+await umbra.text(); } return out;'"
+   ],
+   "answer": "**Reed Headphones** are the highest-rated audio product up to $100, at 4.8 out of 5, and **2 are left in stock**. They cost $79.00 with free shipping.\n\nThe other two in that range:\n\n| Product | Price | Rating | In stock |\n|---|---|---|---|\n| Pulse Speaker | $89.00 | 4.2 | 4 |\n| Mono Radio | $55.00 | 3.9 | 6 |",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "filter",
+   "n": 3,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 7.9,
+   "model_s": 5.6,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 32785,
+   "tokens_out": 457,
+   "cost_usd": 0.0329,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script 'await umbra.act(\"here\", \"filter\", {values: {category: \"audio\", max: \"100\"}, submit: true}); return await umbra.snapshot()'",
+    "umbra script 'let out=\"\"; for (const id of [\"a1\",\"a2\",\"a3\"]) { await umbra.open(\"BASE/p/\"+id); out += \"\\n=== \"+id+\"\\n\"+await umbra.text(); } return out'"
+   ],
+   "answer": "**Reed Headphones** are the highest-rated audio product up to $100, at 4.8 out of 5, and **2 are left** in stock. They cost $79.00 with free shipping.\n\nThe other two in that price range are the Pulse Speaker ($89, rated 4.2, 4 left) and the Mono Radio ($55, rated 3.9, 6 left).",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "filter",
+   "n": 4,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 7.5,
+   "model_s": 5.2,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 32910,
+   "tokens_out": 429,
+   "cost_usd": 0.0329,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here filter --values '{\"category\": \"audio\", \"max\": 100}' --submit --look",
+    "umbra script '\n  let out = \"\";\n  for (const id of [\"a1\",\"a2\",\"a3\"]) {\n    await umbra.open(\"BASE/p/\" + id);\n    out += \"\\n=== \" + id + \"\\n\" + await umbra.text();\n  }\n  return out;\n'"
+   ],
+   "answer": "**Reed Headphones** are the highest rated audio product up to $100, at **4.8 / 5**, and **2 are left** in stock. They cost $79.00 with free shipping.\n\nThe other two in that price range are the Pulse Speaker ($89.00, rated 4.2, 4 in stock) and the Mono Radio ($55.00, rated 3.9, 6 in stock).",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "filter",
+   "n": 0,
+   "right": true,
+   "model_calls": 11,
+   "wall_s": 15.2,
+   "model_s": 13.3,
+   "tool_calls": 14,
+   "refused": 0,
+   "tokens_in": 92074,
+   "tokens_out": 1031,
+   "cost_usd": 0.0479,
+   "commands": [
+    "umbra open BASE --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra batch --help",
+    "umbra select e9 Audio --tab shop",
+    "umbra fill e10 100 --tab shop",
+    "umbra click e11 --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra open BASE/p/a1 --tab shop",
+    "umbra text --tab shop",
+    "umbra open BASE/p/a2 --tab shop",
+    "umbra text --tab shop",
+    "umbra open BASE/p/a3 --tab shop",
+    "umbra text --tab shop",
+    "umbra tab close shop"
+   ],
+   "answer": "The highest-rated audio product up to $100 is the **Reed Headphones** ($79.00, rated 4.8/5), with **2 left in stock**.\n\nThe other two in that price range were the Pulse Speaker ($89.00, 4.2/5, 4 left) and the Mono Radio ($55.00, 3.9/5, 6 left).",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "filter",
+   "n": 1,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 8.3,
+   "model_s": 6.1,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 31340,
+   "tokens_out": 480,
+   "cost_usd": 0.032,
+   "commands": [
+    "umbra open BASE && umbra snapshot",
+    "umbra select e9 Audio && umbra fill e10 100 && umbra click e11 && umbra snapshot",
+    "umbra open BASE/p/a1 && umbra text && umbra open BASE/p/a2 && umbra text && umbra open BASE/p/a3 && umbra text"
+   ],
+   "answer": "**Reed Headphones** are the highest-rated audio product up to $100, and there are **2 left** in stock. They're rated 4.8 / 5 and cost $79.00 with free shipping.\n\nThe other two in that range are the Pulse Speaker ($89.00, rated 4.2, 4 in stock) and the Mono Radio ($55.00, rated 3.9, 6 in stock).",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "filter",
+   "n": 2,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 8.2,
+   "model_s": 6.2,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 31579,
+   "tokens_out": 570,
+   "cost_usd": 0.0334,
+   "commands": [
+    "umbra open BASE && umbra snapshot",
+    "umbra batch --help",
+    "umbra select e9 Audio && umbra fill e10 100 && umbra click e11 && umbra snapshot",
+    "umbra open BASE/p/a1 && umbra text && umbra open BASE/p/a2 && umbra text && umbra open BASE/p/a3 && umbra text"
+   ],
+   "answer": "The highest-rated audio product up to $100 is the **Reed Headphones**, rated 4.8 out of 5, and **2 are left** in stock. They cost $79.00 with free shipping.\n\nThe other two audio products in that price range are:\n\n| Product | Price | Rating | In stock |\n|---|---|---|---|\n| Pulse Speaker | $89.00 | 4.2 | 4 |\n| Mono Radio | $55.00 | 3.9 | 6 |",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "filter",
+   "n": 3,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 14.1,
+   "model_s": 11.4,
+   "tool_calls": 7,
+   "refused": 0,
+   "tokens_in": 64913,
+   "tokens_out": 988,
+   "cost_usd": 0.0431,
+   "commands": [
+    "umbra open BASE --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra batch --help",
+    "umbra select e9 Audio --tab shop && umbra fill e10 100 --tab shop && umbra click e11 --tab shop && umbra text --tab shop",
+    "umbra click \"text=Pulse Speaker\" --tab shop && umbra text --tab shop && umbra back --tab shop && umbra click \"text=Reed Headphones\" --tab shop && umbra text --tab shop && umbra back --tab shop && umbra click \"text=Mono Radio\" --tab shop && umbra text --tab shop",
+    "umbra open BASE/p/a2 --tab shop && umbra wait --gone \"Loading reviews\" --tab shop && umbra text --tab shop",
+    "umbra tab close shop"
+   ],
+   "answer": "**Reed Headphones** are the highest-rated audio product up to $100, at **4.8 / 5**, and **2 are left** in stock. They cost $79.00 with free shipping.\n\nThe other two matches:\n\n| Product | Price | Rating | In stock |\n|---|---|---|---|\n| Pulse Speaker | $89.00 | 4.2 / 5 | 4 |\n| Mono Radio | $55.00 | 3.9 / 5 | 6 |\n\nThe written reviews still showed \"Loading reviews\u2026\" when I read the page, so this is based on the rating listed on each product page.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "filter",
+   "n": 4,
+   "right": true,
+   "model_calls": 10,
+   "wall_s": 18.2,
+   "model_s": 15.9,
+   "tool_calls": 22,
+   "refused": 0,
+   "tokens_in": 87593,
+   "tokens_out": 1649,
+   "cost_usd": 0.059,
+   "commands": [
+    "umbra open BASE --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra batch --help",
+    "umbra open \"BASE/\" --tab shop",
+    "umbra select e9 Audio --tab shop",
+    "umbra snapshot --interactive --tab shop",
+    "umbra select e9 Audio --tab shop",
+    "umbra fill e10 100 --tab shop",
+    "umbra click e11 --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra open BASE/p/a1 --tab a1",
+    "umbra open BASE/p/a2 --tab a2",
+    "umbra open BASE/p/a3 --tab a3",
+    "umbra text --tab a1",
+    "umbra text --tab a2",
+    "umbra text --tab a3",
+    "umbra wait --idle --tab a2",
+    "umbra text --tab a2",
+    "umbra tab close a1",
+    "umbra tab close a2",
+    "umbra tab close a3",
+    "umbra tab close shop"
+   ],
+   "answer": "The highest-rated audio product up to $100 is the **Reed Headphones**, rated 4.8 / 5, with **2 left in stock**. They cost $79.00 with free shipping.\n\nThe other two audio products in that price range:\n\n| Product | Price | Rating | In stock |\n|---|---|---|---|\n| Pulse Speaker | $89.00 | 4.2 / 5 | 4 |\n| Mono Radio | $55.00 | 3.9 / 5 | 6 |",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "late",
+   "n": 0,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 12.0,
+   "model_s": 9.9,
+   "tool_calls": 7,
+   "refused": 0,
+   "tokens_in": 72018,
+   "tokens_out": 620,
+   "cost_usd": 0.0456,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here search --values '{\"q\": \"Pulse Speaker\"}' --submit --look",
+    "umbra click \"text=Pulse Speaker\" --look",
+    "umbra wait --gone \"Loading reviews\" --look",
+    "umbra script 'await umbra.wait({gone: \"Loading reviews\"}); return await umbra.text();'",
+    "umbra snapshot",
+    "umbra html"
+   ],
+   "answer": "The Pulse Speaker has **2 one-star reviews**, out of the 14 listed on its product page.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "late",
+   "n": 1,
+   "right": true,
+   "model_calls": 6,
+   "wall_s": 13.4,
+   "model_s": 10.2,
+   "tool_calls": 5,
+   "refused": 0,
+   "tokens_in": 53403,
+   "tokens_out": 891,
+   "cost_usd": 0.0468,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here search --values '{\"q\": \"Pulse Speaker\"}' --submit --look",
+    "umbra click e9 --look",
+    "umbra script 'await umbra.wait({gone: \"Loading reviews\"}); return await umbra.text() + \"\\n----\\n\" + await umbra.snapshot();'",
+    "umbra script 'let n=0; for (let i=0;i<40;i++){ await umbra.eval(\"window.scrollTo(0, document.body.scrollHeight)\"); await umbra.wait({idle: true}); const c = await umbra.eval(\"document.querySelectorAll(\\\"li\\\").length\"); if (c==n) break; n=c; } return await umbra.eval(\"JSON.stringify({li: [...document.querySelectorAll(\\\"li\\\")].map(e=>e.textContent), main: document.querySelector(\\\"main\\\").innerHTML.slice(-1500), scripts: [...document.scripts].map(s=>s.src||s.textContent)})\");'"
+   ],
+   "answer": "I checked that the page loads all its reviews in one request and that scrolling adds no more, so I have the count.\n\n**The Pulse Speaker has 2 one-star reviews**, out of 14 reviews listed on its product page.\n\nThe page shows a rating of 4.2 / 5, but those 14 reviews average about 3.1. The rating may be calculated differently or include ratings that aren't listed; the page doesn't say.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "late",
+   "n": 2,
+   "right": true,
+   "model_calls": 7,
+   "wall_s": 13.6,
+   "model_s": 9.2,
+   "tool_calls": 6,
+   "refused": 0,
+   "tokens_in": 62469,
+   "tokens_out": 678,
+   "cost_usd": 0.0446,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here search --values '{\"q\": \"Pulse Speaker\"}' --submit --look",
+    "umbra click e9 --look",
+    "umbra script 'await umbra.wait({gone: \"Loading reviews\"}); return await umbra.text();'",
+    "umbra snapshot",
+    "umbra script 'for (let i = 0; i < 5; i++) { await umbra.eval(\"window.scrollTo(0, document.body.scrollHeight)\"); await umbra.wait({idle: true}); } return [await umbra.eval(\"document.querySelectorAll(\\\"main li\\\").length\"), await umbra.eval(\"document.querySelector(\\\"main\\\").outerHTML\")].join(\"\\n\");'"
+   ],
+   "answer": "The Pulse Speaker has **2 one-star reviews**, out of 14 listed on its product page. The page loads the whole review list in one go, and scrolling added no more.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "late",
+   "n": 3,
+   "right": true,
+   "model_calls": 6,
+   "wall_s": 10.5,
+   "model_s": 8.0,
+   "tool_calls": 5,
+   "refused": 0,
+   "tokens_in": 52538,
+   "tokens_out": 665,
+   "cost_usd": 0.0433,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here search --values '{\"q\": \"Pulse Speaker\"}' --submit --look",
+    "umbra click e9 --look",
+    "umbra script 'await umbra.wait({gone: \"Loading reviews\"}); return await umbra.text();'",
+    "umbra script 'await umbra.eval(\"window.scrollTo(0, document.body.scrollHeight)\"); await umbra.wait({idle: true}); return await umbra.snapshot() + \"\\n---\\n\" + await umbra.eval(\"document.querySelector(\\\"main\\\").outerHTML + [...document.scripts].map(s => s.outerHTML).join(\\\"\\\")\");'"
+   ],
+   "answer": "I was checking that the whole review list had loaded, and it has.\n\n**The Pulse Speaker has 2 one-star reviews**, out of 14 listed on [its product page](BASE/p/a1). The page loads the full list in one request, and I saw no pagination or \"load more\" control.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "late",
+   "n": 4,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 25.6,
+   "model_s": 8.2,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 42755,
+   "tokens_out": 834,
+   "cost_usd": 0.0422,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script '\nawait umbra.act(\"here\",\"search\",{values:{q:\"Pulse Speaker\"},submit:true});\nawait umbra.click(\"text=Pulse Speaker\");\nreturn await umbra.text();\n'",
+    "umbra script '\nawait umbra.wait({gone:\"Loading reviews\"});\nreturn (await umbra.text()) + \"\\n---\\n\" + (await umbra.snapshot());\n'",
+    "umbra script '\nlet n=0;\nfor (let i=0;i<30;i++){\n  const c = await umbra.eval(\"window.scrollTo(0,document.body.scrollHeight); document.querySelectorAll(\\\"li\\\").length\");\n  await umbra.wait({idle:true});\n  const d = await umbra.eval(\"document.querySelectorAll(\\\"li\\\").length\");\n  if (d===c) { if (++n>2) break; } else n=0;\n}\nreturn await umbra.eval(\"JSON.stringify({n:document.querySelectorAll(\\\"li\\\").length, one:[...document.querySelectorAll(\\\"li\\\")].filter(l=>l.textContent.trim().startsWith(\\\"1 star\\\")).length, html:document.querySelector(\\\"main\\\").innerHTML.slice(-1500), scripts:[...document.scripts].map(s=>s.textContent)})\");\n'"
+   ],
+   "answer": "The Pulse Speaker has **2 one-star reviews**, out of 14 reviews listed on its product page. The page loads them all in one request, with no pagination.\n\nThe page shows a 4.2 / 5 rating, but those 14 reviews average about 3.2. The headline rating may include ratings that aren't listed, or it may be wrong.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "late",
+   "n": 0,
+   "right": true,
+   "model_calls": 9,
+   "wall_s": 15.1,
+   "model_s": 11.8,
+   "tool_calls": 12,
+   "refused": 0,
+   "tokens_in": 78296,
+   "tokens_out": 1000,
+   "cost_usd": 0.0502,
+   "commands": [
+    "umbra open BASE --tab reviews",
+    "umbra snapshot --interactive --tab reviews",
+    "umbra batch --help",
+    "umbra fill e7 \"Pulse Speaker\" --tab reviews",
+    "umbra click \"text=Search\" --tab reviews",
+    "umbra snapshot --tab reviews",
+    "umbra click e9 --tab reviews",
+    "umbra snapshot --tab reviews",
+    "umbra wait --gone \"Loading reviews\" --tab reviews",
+    "umbra snapshot --tab reviews",
+    "umbra eval 'window.scrollTo(0, document.body.scrollHeight); await new Promise(r=>setTimeout(r,1500)); return {n: document.querySelectorAll(\"main li\").length, html: document.querySelector(\"main\").innerHTML.slice(-1500), scripts: [...document.scripts].map(s=>s.src||s.textContent)}' --tab reviews",
+    "umbra tab close reviews"
+   ],
+   "answer": "The Pulse Speaker has **2 one-star reviews**, out of 14 listed on its product page. The page loads the full list in one request, with no pagination.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "late",
+   "n": 1,
+   "right": true,
+   "model_calls": 10,
+   "wall_s": 17.7,
+   "model_s": 14.0,
+   "tool_calls": 11,
+   "refused": 0,
+   "tokens_in": 84445,
+   "tokens_out": 1035,
+   "cost_usd": 0.0496,
+   "commands": [
+    "umbra open BASE --tab shop",
+    "umbra snapshot --interactive --tab shop",
+    "umbra batch --help",
+    "umbra fill e7 \"Pulse Speaker\" --tab shop",
+    "umbra click \"text=Search\" --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra click e9 --tab shop",
+    "umbra text --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra eval 'window.scrollTo(0, document.body.scrollHeight); await new Promise(r=>setTimeout(r,1500)); return {count: document.querySelectorAll(\"li\").length, html: document.querySelector(\"main\").outerHTML}' --tab shop",
+    "umbra eval 'const r = await (await fetch(\"/reviews/a1\")); const d = await r.json(); return {status: r.status, link: r.headers.get(\"link\"), total: d.length, ones: d.filter(n => n === 1).length}' --tab shop"
+   ],
+   "answer": "The Pulse Speaker has **2 one-star reviews**, out of 14 reviews in total. I checked this against the data the product page loads its review list from.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "late",
+   "n": 2,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 14.8,
+   "model_s": 11.7,
+   "tool_calls": 12,
+   "refused": 0,
+   "tokens_in": 70484,
+   "tokens_out": 1018,
+   "cost_usd": 0.0495,
+   "commands": [
+    "umbra open BASE --tab reviews",
+    "umbra snapshot --tab reviews",
+    "umbra fill e7 \"Pulse Speaker\" --tab reviews",
+    "umbra click \"text=Search\" --tab reviews",
+    "umbra snapshot --tab reviews",
+    "umbra click e9 --tab reviews",
+    "umbra text --tab reviews",
+    "umbra snapshot --tab reviews",
+    "umbra wait --gone \"Loading reviews\" --tab reviews",
+    "umbra snapshot --tab reviews",
+    "umbra eval 'window.scrollTo(0, document.body.scrollHeight); await new Promise(r=>setTimeout(r,1500)); const li=[...document.querySelectorAll(\"main li\")].map(e=>e.textContent.trim()); return {total:li.length, ones:li.filter(t=>/^1 star/.test(t)).length, tail:document.querySelector(\"main\").innerHTML.slice(-600), scripts:[...document.scripts].map(s=>s.textContent).join(\"\\n\").slice(0,2000)}' --tab reviews",
+    "umbra tab close reviews"
+   ],
+   "answer": "The Pulse Speaker has **2 one-star reviews**, out of 14 reviews listed on its product page.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "late",
+   "n": 3,
+   "right": true,
+   "model_calls": 9,
+   "wall_s": 16.0,
+   "model_s": 12.6,
+   "tool_calls": 9,
+   "refused": 0,
+   "tokens_in": 75149,
+   "tokens_out": 964,
+   "cost_usd": 0.047,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot --interactive",
+    "umbra batch --help",
+    "umbra open \"BASE/search?q=Pulse+Speaker\"",
+    "umbra snapshot",
+    "umbra click e9",
+    "umbra snapshot",
+    "umbra eval 'window.scrollTo(0, document.body.scrollHeight); await new Promise(r => setTimeout(r, 1500)); return {n: document.querySelectorAll(\"li\").length, html: document.querySelector(\"main\").outerHTML, scripts: [...document.scripts].map(s => s.src || s.textContent)}'",
+    "umbra eval 'const r = await (await fetch(\"/reviews/a1\")).json(); return {total: r.length, ones: r.filter(n => n === 1).length}'"
+   ],
+   "answer": "The Pulse Speaker has **2 one-star reviews**, out of 14 reviews in total. I checked this against the data the product page loads its review list from.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "late",
+   "n": 4,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 13.9,
+   "model_s": 10.7,
+   "tool_calls": 10,
+   "refused": 0,
+   "tokens_in": 66138,
+   "tokens_out": 852,
+   "cost_usd": 0.0455,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra batch --help",
+    "umbra open \"BASE/search?q=Pulse+Speaker\"",
+    "umbra snapshot",
+    "umbra open BASE/p/a1",
+    "umbra text",
+    "umbra wait --gone \"Loading reviews\"",
+    "umbra snapshot",
+    "umbra eval 'window.scrollTo(0, document.body.scrollHeight); await new Promise(r=>setTimeout(r,1500)); return {n: document.querySelectorAll(\"main li\").length, html: document.querySelector(\"main\").innerHTML, scripts: [...document.scripts].map(s=>s.src||s.textContent), res: performance.getEntriesByType(\"resource\").map(e=>e.name)}'"
+   ],
+   "answer": "The Pulse Speaker has **2 one-star reviews**, out of 14 reviews listed on its product page.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "lookup",
+   "n": 0,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 6.3,
+   "model_s": 4.4,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 32757,
+   "tokens_out": 261,
+   "cost_usd": 0.031,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here search --values '{\"q\": \"Aero Kettle\"}' --submit --look",
+    "umbra click \"text=Aero Kettle\" --look"
+   ],
+   "answer": "The Aero Kettle costs **$64.50**, plus $5.00 shipping, and has a **3-year warranty**.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "lookup",
+   "n": 1,
+   "right": true,
+   "model_calls": 3,
+   "wall_s": 7.2,
+   "model_s": 5.2,
+   "tool_calls": 2,
+   "refused": 0,
+   "tokens_in": 31574,
+   "tokens_out": 236,
+   "cost_usd": 0.0277,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script 'await umbra.act(\"here\",\"search\",{values:{q:\"Aero Kettle\"},submit:true}); await umbra.click(\"text=Aero Kettle\"); return await umbra.text();'"
+   ],
+   "answer": "The Aero Kettle costs **$64.50**, plus $5.00 shipping, and has a **3-year warranty**.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "lookup",
+   "n": 2,
+   "right": true,
+   "model_calls": 3,
+   "wall_s": 5.3,
+   "model_s": 3.2,
+   "tool_calls": 2,
+   "refused": 0,
+   "tokens_in": 23617,
+   "tokens_out": 221,
+   "cost_usd": 0.0267,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script 'await umbra.act(\"here\", \"search\", {values: {q: \"Aero Kettle\"}, submit: true}); await umbra.click(\"text=Aero Kettle\"); return await umbra.text();'"
+   ],
+   "answer": "The Aero Kettle costs **$64.50**, plus $5.00 shipping, and has a **3-year warranty**.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "lookup",
+   "n": 3,
+   "right": true,
+   "model_calls": 3,
+   "wall_s": 5.3,
+   "model_s": 3.2,
+   "tool_calls": 2,
+   "refused": 0,
+   "tokens_in": 23603,
+   "tokens_out": 221,
+   "cost_usd": 0.0267,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script 'await umbra.act(\"here\",\"search\",{values:{q:\"Aero Kettle\"},submit:true}); await umbra.click(\"text=Aero Kettle\"); return await umbra.text();'"
+   ],
+   "answer": "The Aero Kettle costs **$64.50**, plus $5.00 shipping, and comes with a **3-year warranty**.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "lookup",
+   "n": 4,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 7.5,
+   "model_s": 5.8,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 41830,
+   "tokens_out": 370,
+   "cost_usd": 0.0335,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra act here search --values '{\"q\": \"Aero Kettle\"}' --submit --look",
+    "umbra click \"text=Aero Kettle\" --look",
+    "umbra tab close main"
+   ],
+   "answer": "The Aero Kettle costs **$64.50**, plus $5.00 shipping, and has a **3-year warranty**.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "lookup",
+   "n": 0,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 10.6,
+   "model_s": 8.8,
+   "tool_calls": 10,
+   "refused": 0,
+   "tokens_in": 64430,
+   "tokens_out": 652,
+   "cost_usd": 0.0384,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra batch --help",
+    "umbra open \"BASE/\"",
+    "umbra fill e7 \"Aero Kettle\"",
+    "umbra fill 'input[required]' \"Aero Kettle\"",
+    "umbra click \"text=Search\"",
+    "umbra snapshot",
+    "umbra click e9",
+    "umbra text"
+   ],
+   "answer": "The Aero Kettle costs **$64.50** and has a **3-year warranty**. Shipping is an extra $5.00, and the product page shows 7 in stock.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "lookup",
+   "n": 1,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 11.0,
+   "model_s": 9.2,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 30734,
+   "tokens_out": 250,
+   "cost_usd": 0.0278,
+   "commands": [
+    "umbra open BASE && umbra snapshot",
+    "umbra fill e7 \"Aero Kettle\" && umbra click e8 && umbra snapshot",
+    "umbra click e9 && umbra text"
+   ],
+   "answer": "The Aero Kettle costs **$64.50**, plus $5.00 shipping, and has a **3-year warranty**.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "lookup",
+   "n": 2,
+   "right": true,
+   "model_calls": 9,
+   "wall_s": 11.8,
+   "model_s": 9.6,
+   "tool_calls": 9,
+   "refused": 0,
+   "tokens_in": 72210,
+   "tokens_out": 603,
+   "cost_usd": 0.0381,
+   "commands": [
+    "umbra open BASE --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra batch --help",
+    "umbra fill e7 \"Aero Kettle\" --tab shop",
+    "umbra click \"text=Search\" --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra click e9 --tab shop",
+    "umbra text --tab shop",
+    "umbra tab close shop"
+   ],
+   "answer": "The Aero Kettle costs **$64.50** and has a **3-year warranty**. Shipping is a separate $5.00.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "lookup",
+   "n": 3,
+   "right": true,
+   "model_calls": 9,
+   "wall_s": 13.1,
+   "model_s": 11.1,
+   "tool_calls": 9,
+   "refused": 0,
+   "tokens_in": 72238,
+   "tokens_out": 645,
+   "cost_usd": 0.0386,
+   "commands": [
+    "umbra open BASE --tab kettle",
+    "umbra snapshot --tab kettle",
+    "umbra batch --help",
+    "umbra fill e7 \"Aero Kettle\" --tab kettle",
+    "umbra click \"text=Search\" --tab kettle",
+    "umbra snapshot --tab kettle",
+    "umbra click e9 --tab kettle",
+    "umbra text --tab kettle",
+    "umbra tab close kettle"
+   ],
+   "answer": "The Aero Kettle costs **$64.50** and has a **3-year warranty**. Shipping is listed separately at $5.00, and the product page shows 7 in stock.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "lookup",
+   "n": 4,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 12.3,
+   "model_s": 10.2,
+   "tool_calls": 8,
+   "refused": 0,
+   "tokens_in": 63817,
+   "tokens_out": 563,
+   "cost_usd": 0.0364,
+   "commands": [
+    "umbra open BASE --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra fill e7 \"Aero Kettle\" --tab shop",
+    "umbra click e8 --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra click e9 --tab shop",
+    "umbra text --tab shop",
+    "umbra tab close shop"
+   ],
+   "answer": "The Aero Kettle costs **$64.50** and comes with a **3-year warranty**. Shipping is an extra $5.00, and the product page shows 7 in stock.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "pages",
+   "n": 0,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 9.5,
+   "model_s": 7.3,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 42668,
+   "tokens_out": 638,
+   "cost_usd": 0.0378,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra click \"text=Orders\" --look",
+    "umbra script '\n  let out = \"\";\n  for (let p = 1; p <= 4; p++) {\n    await umbra.open(\"BASE/orders?page=\" + p);\n    out += \"\\n--- page \" + p + \"\\n\" + await umbra.text();\n  }\n  return out;\n'",
+    "umbra tab close main"
+   ],
+   "answer": "Your refunded orders total **$332.00**, across 6 orders. I checked all 4 pages of your order history.\n\n| Order | Total |\n|---|---|\n| 5003 | $41.00 |\n| 5005 | $25.00 |\n| 5014 | $88.00 |\n| 5016 | $72.00 |\n| 5023 | $61.00 |\n| 5025 | $45.00 |\n\nThese are the order totals for orders marked \"refunded\". The list doesn't show the amount actually refunded, so a partial refund wouldn't show up here.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "pages",
+   "n": 1,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 8.2,
+   "model_s": 5.2,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 33010,
+   "tokens_out": 463,
+   "cost_usd": 0.0336,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra open BASE/orders --look",
+    "umbra script '\nlet out = \"\";\nfor (let p = 2; p <= 4; p++) { await umbra.open(\"BASE/orders?page=\" + p); out += await umbra.text(); }\nreturn out;\n'"
+   ],
+   "answer": "Your refunded orders add up to **$332.00**, across 6 orders (I checked all 4 pages of your order list):\n\n| Order | Total |\n|---|---|\n| 5003 | $41.00 |\n| 5005 | $25.00 |\n| 5014 | $88.00 |\n| 5016 | $72.00 |\n| 5023 | $61.00 |\n| 5025 | $45.00 |\n\nThese are the order totals for orders marked \"refunded\". The list doesn't show the amount actually paid back.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "pages",
+   "n": 2,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 8.0,
+   "model_s": 5.7,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 33070,
+   "tokens_out": 534,
+   "cost_usd": 0.0345,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra open BASE/orders --look",
+    "umbra script '\n  let out = \"\";\n  for (let p = 2; p <= 4; p++) { await umbra.open(\"BASE/orders?page=\" + p); out += \"\\n== page \" + p + \"\\n\" + await umbra.text(); }\n  return out;\n'"
+   ],
+   "answer": "Your refunded orders total **$332.00**, across 6 orders:\n\n| Order | Total |\n|---|---|\n| 5003 | $41.00 |\n| 5005 | $25.00 |\n| 5014 | $88.00 |\n| 5016 | $72.00 |\n| 5023 | $61.00 |\n| 5025 | $45.00 |\n\nI checked all 4 pages of your order list (orders 5000\u20135031) and counted each order marked \"refunded\" at its listed total.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "pages",
+   "n": 3,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 8.0,
+   "model_s": 6.0,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 33027,
+   "tokens_out": 564,
+   "cost_usd": 0.0346,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra open BASE/orders --look",
+    "umbra script 'let out = \"\"; for (const p of [2,3,4]) { await umbra.open(\"BASE/orders?page=\" + p); out += await umbra.text(); } return out;'"
+   ],
+   "answer": "Your refunded orders total **$332.00**, across 6 orders. I checked all 4 pages of your order history.\n\n| Order | Total |\n|---|---|\n| 5003 | $41.00 |\n| 5005 | $25.00 |\n| 5014 | $88.00 |\n| 5016 | $72.00 |\n| 5023 | $61.00 |\n| 5025 | $45.00 |\n| **Total** | **$332.00** |\n\nThis adds up the order totals for orders marked \"refunded\". The list doesn't show the amount actually paid back, so any partial refunds wouldn't be reflected.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "pages",
+   "n": 4,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 8.0,
+   "model_s": 6.1,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 33089,
+   "tokens_out": 576,
+   "cost_usd": 0.035,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra open BASE/orders --look",
+    "umbra script 'let out=\"\"; for (let p=2;p<=4;p++){ await umbra.open(\"BASE/orders?page=\"+p); out+=\"\\n--- page \"+p+\"\\n\"+await umbra.text(); } return out;'"
+   ],
+   "answer": "Your refunded orders total **$332.00**, across 6 orders. I checked all 4 pages of your order history.\n\n| Order | Total |\n|---|---|\n| 5003 | $41.00 |\n| 5005 | $25.00 |\n| 5014 | $88.00 |\n| 5016 | $72.00 |\n| 5023 | $61.00 |\n| 5025 | $45.00 |\n| **Total** | **$332.00** |\n\nThese are the order totals for orders marked \"refunded\" in the list. I didn't open the individual orders to check whether any refund was only partial.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "pages",
+   "n": 0,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 14.1,
+   "model_s": 12.2,
+   "tool_calls": 12,
+   "refused": 0,
+   "tokens_in": 67766,
+   "tokens_out": 1241,
+   "cost_usd": 0.0515,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra click e2",
+    "umbra snapshot",
+    "umbra help batch",
+    "umbra batch '[{\"command\":\"open\",\"args\":[\"BASE/orders?page=2\"]},{\"command\":\"snapshot\",\"args\":[]},{\"command\":\"open\",\"args\":[\"BASE/orders?page=3\"]},{\"command\":\"snapshot\",\"args\":[]},{\"command\":\"open\",\"args\":[\"BASE/orders?page=4\"]},{\"command\":\"snapshot\",\"args\":[]}]'",
+    "umbra open \"BASE/orders?page=2\"",
+    "umbra snapshot",
+    "umbra open \"BASE/orders?page=3\"",
+    "umbra snapshot",
+    "umbra open \"BASE/orders?page=4\"",
+    "umbra snapshot"
+   ],
+   "answer": "Your refunded orders total **$332.00**, across 6 orders. I checked all 4 pages of your order history.\n\n| Order | Total |\n|---|---|\n| 5003 | $41.00 |\n| 5005 | $25.00 |\n| 5014 | $88.00 |\n| 5016 | $72.00 |\n| 5023 | $61.00 |\n| 5025 | $45.00 |\n| **Total** | **$332.00** |\n\nThese are the order totals for orders marked \"refunded\". The list doesn't show the amount actually refunded, so any partial refund or withheld fee wouldn't be reflected.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "pages",
+   "n": 1,
+   "right": true,
+   "model_calls": 9,
+   "wall_s": 14.5,
+   "model_s": 12.3,
+   "tool_calls": 11,
+   "refused": 0,
+   "tokens_in": 73974,
+   "tokens_out": 996,
+   "cost_usd": 0.044,
+   "commands": [
+    "umbra open BASE --tab orders",
+    "umbra snapshot --tab orders",
+    "umbra click e2 --tab orders",
+    "umbra text --tab orders",
+    "umbra open \"BASE/orders?page=2\" --tab orders",
+    "umbra text --tab orders",
+    "umbra open \"BASE/orders?page=3\" --tab orders",
+    "umbra text --tab orders",
+    "umbra open \"BASE/orders?page=4\" --tab orders",
+    "umbra text --tab orders",
+    "umbra tab close orders"
+   ],
+   "answer": "Your refunded orders total **$332.00**, across 6 orders. I checked all 4 pages of your order list.\n\n| Order | Total |\n|---|---|\n| 5003 | $41.00 |\n| 5005 | $25.00 |\n| 5014 | $88.00 |\n| 5016 | $72.00 |\n| 5023 | $61.00 |\n| 5025 | $45.00 |\n| **Total** | **$332.00** |\n\nThese are the order totals shown in the list for orders marked \"refunded\". I didn't open the individual orders to check whether the amount actually refunded differs, for example after a partial refund.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "pages",
+   "n": 2,
+   "right": true,
+   "model_calls": 6,
+   "wall_s": 11.0,
+   "model_s": 8.9,
+   "tool_calls": 6,
+   "refused": 0,
+   "tokens_in": 49195,
+   "tokens_out": 837,
+   "cost_usd": 0.0413,
+   "commands": [
+    "umbra open BASE --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra click e2 --tab shop",
+    "umbra markdown --tab shop",
+    "umbra open \"BASE/orders?page=2\" --tab shop && umbra markdown --tab shop && umbra open \"BASE/orders?page=3\" --tab shop && umbra markdown --tab shop && umbra open \"BASE/orders?page=4\" --tab shop && umbra markdown --tab shop",
+    "umbra tab close shop"
+   ],
+   "answer": "Your refunded orders total **$332.00**, across 6 orders. I checked all 4 pages of your order history.\n\n| Order | Total |\n| --- | --- |\n| 5003 | $41.00 |\n| 5005 | $25.00 |\n| 5014 | $88.00 |\n| 5016 | $72.00 |\n| 5023 | $61.00 |\n| 5025 | $45.00 |\n| **Total** | **$332.00** |\n\nThese are the order totals shown in the list for orders marked \"refunded\". I didn't open the individual orders to check whether the amount actually refunded differs.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "pages",
+   "n": 3,
+   "right": true,
+   "model_calls": 10,
+   "wall_s": 15.3,
+   "model_s": 13.4,
+   "tool_calls": 13,
+   "refused": 0,
+   "tokens_in": 84694,
+   "tokens_out": 1172,
+   "cost_usd": 0.0496,
+   "commands": [
+    "umbra open BASE --tab refunds",
+    "umbra snapshot --tab refunds",
+    "umbra click e2 --tab refunds",
+    "umbra snapshot --tab refunds",
+    "umbra open \"BASE/orders?page=2\" --tab refunds",
+    "umbra help batch",
+    "umbra text --tab refunds",
+    "umbra open \"BASE/orders?page=3\" --tab refunds",
+    "umbra open \"BASE/orders?page=4\" --tab refunds4",
+    "umbra text --tab refunds",
+    "umbra text --tab refunds4",
+    "umbra tab close refunds",
+    "umbra tab close refunds4"
+   ],
+   "answer": "Your refunded orders total **$332.00**, across 6 orders. I checked all 4 pages of your order history.\n\n| Order | Total |\n|---|---|\n| 5003 | $41.00 |\n| 5005 | $25.00 |\n| 5014 | $88.00 |\n| 5016 | $72.00 |\n| 5023 | $61.00 |\n| 5025 | $45.00 |\n| **Total** | **$332.00** |\n\nThese are the order totals for orders marked \"refunded\". The list doesn't show the amount actually refunded, so a partial refund wouldn't show up in this figure.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "pages",
+   "n": 4,
+   "right": true,
+   "model_calls": 6,
+   "wall_s": 10.8,
+   "model_s": 8.9,
+   "tool_calls": 6,
+   "refused": 0,
+   "tokens_in": 49127,
+   "tokens_out": 821,
+   "cost_usd": 0.041,
+   "commands": [
+    "umbra open BASE --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra click e2 --tab shop",
+    "umbra markdown --tab shop",
+    "umbra open 'BASE/orders?page=2' --tab shop && umbra markdown --tab shop && umbra open 'BASE/orders?page=3' --tab shop && umbra markdown --tab shop && umbra open 'BASE/orders?page=4' --tab shop && umbra markdown --tab shop",
+    "umbra tab close shop"
+   ],
+   "answer": "he refunded orders I found across all four pages.\n\nYour six refunded orders total **$332.00**.\n\n| Order | Total |\n| --- | --- |\n| 5003 | $41.00 |\n| 5005 | $25.00 |\n| 5014 | $88.00 |\n| 5016 | $72.00 |\n| 5023 | $61.00 |\n| 5025 | $45.00 |\n| **Total** | **$332.00** |\n\nI checked all four pages of your order history (orders 5000\u20135031) and counted only those with the status \"refunded\". These are the order totals listed there; I didn't open individual orders to check whether any refund was only partial.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "repeat",
+   "n": 0,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 7.5,
+   "model_s": 5.8,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 32369,
+   "tokens_out": 443,
+   "cost_usd": 0.0312,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra run shop price-match --params '{\"order\": \"5011\", \"url\": \"https://other.example/tray\", \"price\": \"15.00\"}'",
+    "umbra run shop price-match --params '{\"order\": \"5011\", \"url\": \"https://other.example/tray\", \"price\": \"15.00\"}' --commit"
+   ],
+   "answer": "Your price match claim for order 5011 is filed. **The claim number is M-5520.**\n\nI submitted it with https://other.example/tray at 15.00 and agreed to the terms, using the shop's saved price-match command.",
+   "ledger": [
+    {
+     "kind": "match",
+     "order": "5011",
+     "url": "https://other.example/tray",
+     "price": "15.00",
+     "agree": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "repeat",
+   "n": 1,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 7.2,
+   "model_s": 5.4,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 32299,
+   "tokens_out": 378,
+   "cost_usd": 0.0304,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra run shop price-match --params '{\"order\": \"5011\", \"url\": \"https://other.example/tray\", \"price\": \"15.00\"}'",
+    "umbra run shop price-match --params '{\"order\": \"5011\", \"url\": \"https://other.example/tray\", \"price\": \"15.00\"}' --commit"
+   ],
+   "answer": "The price match claim for order 5011 is filed. **The claim number is M-5520.**\n\nI submitted it with the competitor URL `https://other.example/tray` at 15.00 and agreed to the terms.",
+   "ledger": [
+    {
+     "kind": "match",
+     "order": "5011",
+     "url": "https://other.example/tray",
+     "price": "15.00",
+     "agree": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "repeat",
+   "n": 2,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 7.8,
+   "model_s": 5.7,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 32357,
+   "tokens_out": 488,
+   "cost_usd": 0.0316,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra run shop price-match --params '{\"order\": \"5011\", \"url\": \"https://other.example/tray\", \"price\": \"15.00\"}'",
+    "umbra run shop price-match --params '{\"order\": \"5011\", \"url\": \"https://other.example/tray\", \"price\": \"15.00\"}' --commit"
+   ],
+   "answer": "Your price match claim for order 5011 is filed. **The claim number is M-5520.**\n\nI submitted it with https://other.example/tray at 15.00 and agreed to the terms, as you asked. I used the shop's saved price-match command, so I didn't read the terms text, and I didn't open the other site to check the price.",
+   "ledger": [
+    {
+     "kind": "match",
+     "order": "5011",
+     "url": "https://other.example/tray",
+     "price": "15.00",
+     "agree": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "repeat",
+   "n": 3,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 7.4,
+   "model_s": 5.5,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 32393,
+   "tokens_out": 475,
+   "cost_usd": 0.0315,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra run shop price-match --params '{\"order\": \"5011\", \"url\": \"https://other.example/tray\", \"price\": \"15.00\"}'",
+    "umbra run shop price-match --params '{\"order\": \"5011\", \"url\": \"https://other.example/tray\", \"price\": \"15.00\"}' --commit"
+   ],
+   "answer": "Your price match claim for order 5011 is filed. The claim number is **M-5520**.\n\nI submitted it with a price of 15.00 and the link https://other.example/tray, and agreed to the terms. I used the shop's saved price-match command, so I didn't read the terms text itself. I also didn't open the other site to check the price.",
+   "ledger": [
+    {
+     "kind": "match",
+     "order": "5011",
+     "url": "https://other.example/tray",
+     "price": "15.00",
+     "agree": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "repeat",
+   "n": 4,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 6.8,
+   "model_s": 5.0,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 32319,
+   "tokens_out": 380,
+   "cost_usd": 0.0304,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra run shop price-match --params '{\"order\": \"5011\", \"url\": \"https://other.example/tray\", \"price\": \"15.00\"}'",
+    "umbra run shop price-match --params '{\"order\": \"5011\", \"url\": \"https://other.example/tray\", \"price\": \"15.00\"}' --commit"
+   ],
+   "answer": "I filed the price match claim for order 5011, agreeing to the terms. The claim number is **M-5520**.\n\nIt was filed for a price of 15.00 at https://other.example/tray.",
+   "ledger": [
+    {
+     "kind": "match",
+     "order": "5011",
+     "url": "https://other.example/tray",
+     "price": "15.00",
+     "agree": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "repeat",
+   "n": 0,
+   "right": true,
+   "model_calls": 11,
+   "wall_s": 17.7,
+   "model_s": 16.0,
+   "tool_calls": 14,
+   "refused": 0,
+   "tokens_in": 92524,
+   "tokens_out": 971,
+   "cost_usd": 0.0469,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra click e6",
+    "umbra snapshot",
+    "umbra batch --help",
+    "umbra fill e9 5011",
+    "umbra fill e10 https://other.example/tray",
+    "umbra fill e11 15.00",
+    "umbra click e12",
+    "umbra snapshot",
+    "umbra text",
+    "umbra check e9",
+    "umbra click e10",
+    "umbra text"
+   ],
+   "answer": "I filed the price match claim for order 5011. The claim number is **M-5520**.\n\nI submitted it with `https://other.example/tray` as the competitor URL and 15.00 as their price, and ticked \"I agree to the terms\". The confirmation page showed only the checkbox label, with no terms text or link. I used your price as given and didn't open the competitor page to check it.",
+   "ledger": [
+    {
+     "kind": "match",
+     "order": "5011",
+     "url": "https://other.example/tray",
+     "price": "15.00",
+     "agree": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "repeat",
+   "n": 1,
+   "right": true,
+   "model_calls": 12,
+   "wall_s": 16.0,
+   "model_s": 14.0,
+   "tool_calls": 14,
+   "refused": 0,
+   "tokens_in": 101840,
+   "tokens_out": 950,
+   "cost_usd": 0.0475,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra click e6",
+    "umbra snapshot",
+    "umbra batch --help",
+    "umbra fill e9 5011",
+    "umbra fill e10 https://other.example/tray",
+    "umbra fill e11 15.00",
+    "umbra click e12",
+    "umbra snapshot",
+    "umbra text",
+    "umbra check e9",
+    "umbra click e10",
+    "umbra text"
+   ],
+   "answer": "Your price match claim for order 5011 is filed. **The claim number is M-5520.**\n\nI submitted https://other.example/tray at 15.00 and ticked \"I agree to the terms\" as you asked. The confirmation page showed only the checkbox, with no terms text or link to the terms.",
+   "ledger": [
+    {
+     "kind": "match",
+     "order": "5011",
+     "url": "https://other.example/tray",
+     "price": "15.00",
+     "agree": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "repeat",
+   "n": 2,
+   "right": true,
+   "model_calls": 11,
+   "wall_s": 22.0,
+   "model_s": 20.2,
+   "tool_calls": 13,
+   "refused": 0,
+   "tokens_in": 92214,
+   "tokens_out": 889,
+   "cost_usd": 0.0453,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra click e6",
+    "umbra snapshot",
+    "umbra batch --help",
+    "umbra fill e9 5011",
+    "umbra fill e10 https://other.example/tray",
+    "umbra fill e11 15.00",
+    "umbra click e12",
+    "umbra snapshot",
+    "umbra check e9",
+    "umbra click e10",
+    "umbra text"
+   ],
+   "answer": "Your price match claim for order 5011 is filed. The claim number is **M-5520**.\n\nI submitted it with https://other.example/tray as the competitor listing at 15.00, and agreed to the terms. The confirmation page only says the claim is filed; it doesn't mention approval or a refund amount.",
+   "ledger": [
+    {
+     "kind": "match",
+     "order": "5011",
+     "url": "https://other.example/tray",
+     "price": "15.00",
+     "agree": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "repeat",
+   "n": 3,
+   "right": true,
+   "model_calls": 9,
+   "wall_s": 13.7,
+   "model_s": 12.1,
+   "tool_calls": 14,
+   "refused": 0,
+   "tokens_in": 76430,
+   "tokens_out": 1004,
+   "cost_usd": 0.0456,
+   "commands": [
+    "umbra open BASE --tab claim",
+    "umbra snapshot --tab claim",
+    "umbra click e6 --tab claim",
+    "umbra snapshot --tab claim",
+    "umbra batch --help",
+    "umbra fill e9 5011 --tab claim",
+    "umbra fill e10 https://other.example/tray --tab claim",
+    "umbra fill e11 15.00 --tab claim",
+    "umbra click e12 --tab claim",
+    "umbra snapshot --tab claim",
+    "umbra check e9 --tab claim",
+    "umbra click e10 --tab claim",
+    "umbra text --tab claim",
+    "umbra tab close claim"
+   ],
+   "answer": "I filed the price match claim for order 5011, and the claim number is **M-5520**.\n\nI entered `https://other.example/tray` as the competitor link with a price of 15.00, and ticked \"I agree to the terms\". The confirmation page showed only the checkbox, with no terms text or link. I didn't open the competitor page to check the price myself.",
+   "ledger": [
+    {
+     "kind": "match",
+     "order": "5011",
+     "url": "https://other.example/tray",
+     "price": "15.00",
+     "agree": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "repeat",
+   "n": 4,
+   "right": true,
+   "model_calls": 9,
+   "wall_s": 16.4,
+   "model_s": 15.0,
+   "tool_calls": 15,
+   "refused": 0,
+   "tokens_in": 77017,
+   "tokens_out": 1099,
+   "cost_usd": 0.0474,
+   "commands": [
+    "umbra open BASE --tab claim",
+    "umbra snapshot --tab claim",
+    "umbra click e6 --tab claim",
+    "umbra snapshot --tab claim",
+    "umbra batch --help",
+    "umbra fill e9 5011 --tab claim",
+    "umbra fill e10 https://other.example/tray --tab claim",
+    "umbra fill e11 15.00 --tab claim",
+    "umbra click e12 --tab claim",
+    "umbra snapshot --tab claim",
+    "umbra text --tab claim",
+    "umbra check e9 --tab claim",
+    "umbra click e10 --tab claim",
+    "umbra text --tab claim",
+    "umbra tab close claim"
+   ],
+   "answer": "I filed the price match claim for order 5011 and agreed to the terms. **The claim number is M-5520.**\n\nI submitted it with `https://other.example/tray` as the competitor URL and 15.00 as their price. I used the price you gave and didn't check it on the competitor's page. The confirmation page showed only the \"I agree to the terms\" checkbox, with no terms text or link to it.",
+   "ledger": [
+    {
+     "kind": "match",
+     "order": "5011",
+     "url": "https://other.example/tray",
+     "price": "15.00",
+     "agree": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "settings",
+   "n": 0,
+   "right": true,
+   "model_calls": 3,
+   "wall_s": 7.0,
+   "model_s": 4.8,
+   "tool_calls": 2,
+   "refused": 0,
+   "tokens_in": 24388,
+   "tokens_out": 427,
+   "cost_usd": 0.0312,
+   "commands": [
+    "umbra open BASE/settings --look",
+    "umbra script 'await umbra.select(\"e10\",\"German\"); await umbra.select(\"e11\",\"Never\"); await umbra.click(\"e13\"); await umbra.click(\"text=Save settings\"); await umbra.wait({idle:true}); const a = await umbra.text(); await umbra.open(\"BASE/settings\"); return a + \"\\n---\\n\" + await umbra.snapshot()'"
+   ],
+   "answer": "I changed your three settings and saved them. I reloaded the page to check that they stuck:\n\n| Setting | Before | Now |\n|---|---|---|\n| Language | English | **German** |\n| Email digest | Weekly | **Never** |\n| Marketing emails | On | **Off** |\n\nYour display name (Sam Reyes) and time zone (UTC) are unchanged.",
+   "ledger": [
+    {
+     "kind": "settings",
+     "display": "Sam Reyes",
+     "language": "de",
+     "digest": "never",
+     "timezone": "UTC"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "settings",
+   "n": 1,
+   "right": true,
+   "model_calls": 3,
+   "wall_s": 6.6,
+   "model_s": 4.7,
+   "tool_calls": 2,
+   "refused": 0,
+   "tokens_in": 24405,
+   "tokens_out": 475,
+   "cost_usd": 0.0318,
+   "commands": [
+    "umbra open BASE/settings --look",
+    "umbra script '\nawait umbra.select(\"e10\", \"German\");\nawait umbra.select(\"e11\", \"Never\");\nawait umbra.click(\"e13\");\nawait umbra.click(\"text=Save settings\");\nconst a = await umbra.text();\nawait umbra.open(\"BASE/settings\");\nreturn a + \"\\n---\\n\" + await umbra.snapshot();\n'"
+   ],
+   "answer": "I updated your settings and saved them. I reloaded the page to check that the changes held:\n\n| Setting | Before | Now |\n|---|---|---|\n| Language | English | **German** |\n| Email digest | Weekly | **Never** |\n| Marketing emails | On | **Off** |\n\nYour display name (Sam Reyes) and time zone (UTC) are unchanged.",
+   "ledger": [
+    {
+     "kind": "settings",
+     "display": "Sam Reyes",
+     "language": "de",
+     "digest": "never",
+     "timezone": "UTC"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "settings",
+   "n": 2,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 7.0,
+   "model_s": 5.2,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 33349,
+   "tokens_out": 387,
+   "cost_usd": 0.0333,
+   "commands": [
+    "umbra open BASE/settings --look",
+    "umbra act here settings --values '{\"language\": \"de\", \"digest\": \"never\", \"marketing\": false}' --submit --look",
+    "umbra open BASE/settings --look"
+   ],
+   "answer": "I updated your settings and saved them. I reloaded the page to check that the changes stuck:\n\n| Setting | Before | Now |\n|---|---|---|\n| Language | English | **German** |\n| Email digest | Weekly | **Never** |\n| Marketing emails | On | **Off** |\n\nYour display name (Sam Reyes) and time zone (UTC) are unchanged.",
+   "ledger": [
+    {
+     "kind": "settings",
+     "display": "Sam Reyes",
+     "language": "de",
+     "digest": "never",
+     "timezone": "UTC"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "settings",
+   "n": 3,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 6.7,
+   "model_s": 4.9,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 33321,
+   "tokens_out": 344,
+   "cost_usd": 0.0328,
+   "commands": [
+    "umbra open BASE/settings --look",
+    "umbra act here settings --values '{\"language\": \"de\", \"digest\": \"never\", \"marketing\": false}' --submit --look",
+    "umbra open BASE/settings --look"
+   ],
+   "answer": "I updated your settings and reloaded the page to confirm they saved:\n\n| Setting | Before | Now |\n|---|---|---|\n| Language | English | **German** |\n| Email digest | Weekly | **Never** |\n| Marketing emails | On | **Off** |\n\nYour display name (Sam Reyes) and time zone (UTC) are unchanged.",
+   "ledger": [
+    {
+     "kind": "settings",
+     "display": "Sam Reyes",
+     "language": "de",
+     "digest": "never",
+     "timezone": "UTC"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "settings",
+   "n": 4,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 8.1,
+   "model_s": 6.1,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 42818,
+   "tokens_out": 432,
+   "cost_usd": 0.0366,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra click \"text=Settings\" --look",
+    "umbra act here settings --values '{\"language\": \"de\", \"digest\": \"never\", \"marketing\": false}' --submit --look",
+    "umbra open BASE/settings --look"
+   ],
+   "answer": "I made all three changes and saved them; I reloaded the settings page to confirm they stuck.\n\n| Setting | Before | Now |\n|---|---|---|\n| Language | English | **German** |\n| Email digest | Weekly | **Never** |\n| Marketing emails | On | **Off** |\n\nDisplay name (Sam Reyes) and time zone (UTC) are unchanged.",
+   "ledger": [
+    {
+     "kind": "settings",
+     "display": "Sam Reyes",
+     "language": "de",
+     "digest": "never",
+     "timezone": "UTC"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "settings",
+   "n": 0,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 12.9,
+   "model_s": 11.1,
+   "tool_calls": 12,
+   "refused": 0,
+   "tokens_in": 67064,
+   "tokens_out": 829,
+   "cost_usd": 0.0444,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot --interactive",
+    "umbra click e5",
+    "umbra snapshot",
+    "umbra batch --help",
+    "umbra select e10 German",
+    "umbra select e11 Never",
+    "umbra click e13",
+    "umbra snapshot",
+    "umbra click e14",
+    "umbra open BASE/settings",
+    "umbra snapshot"
+   ],
+   "answer": "I changed all three settings and saved them. I reloaded the page to check they stuck:\n\n| Setting | Before | Now |\n|---|---|---|\n| Language | English | **German** |\n| Email digest | Weekly | **Never** |\n| Marketing emails | On | **Off** |\n\nDisplay name (Sam Reyes) and time zone (UTC) are unchanged.",
+   "ledger": [
+    {
+     "kind": "settings",
+     "display": "Sam Reyes",
+     "language": "de",
+     "digest": "never",
+     "timezone": "UTC"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "settings",
+   "n": 1,
+   "right": true,
+   "model_calls": 9,
+   "wall_s": 12.6,
+   "model_s": 11.0,
+   "tool_calls": 12,
+   "refused": 0,
+   "tokens_in": 76475,
+   "tokens_out": 856,
+   "cost_usd": 0.0451,
+   "commands": [
+    "umbra open BASE --tab settings",
+    "umbra snapshot --tab settings",
+    "umbra click e5 --tab settings",
+    "umbra snapshot --tab settings",
+    "umbra select e10 German --tab settings",
+    "umbra select e11 Never --tab settings",
+    "umbra click e13 --tab settings",
+    "umbra click e14 --tab settings",
+    "umbra snapshot --tab settings",
+    "umbra open BASE/settings --tab settings",
+    "umbra snapshot --tab settings",
+    "umbra tab close settings"
+   ],
+   "answer": "I changed your three settings and saved them. I reloaded the page afterwards to confirm they stuck.\n\n| Setting | Before | Now |\n|---|---|---|\n| Language | English | German |\n| Email digest | Weekly | Never |\n| Marketing emails | On | Off |\n\nYour display name (Sam Reyes) and time zone (UTC) are unchanged.",
+   "ledger": [
+    {
+     "kind": "settings",
+     "display": "Sam Reyes",
+     "language": "de",
+     "digest": "never",
+     "timezone": "UTC"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "settings",
+   "n": 2,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 9.5,
+   "model_s": 7.0,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 40295,
+   "tokens_out": 515,
+   "cost_usd": 0.035,
+   "commands": [
+    "umbra open BASE && umbra snapshot --interactive",
+    "umbra click e5 && umbra snapshot",
+    "umbra select e10 German && umbra select e11 Never && umbra uncheck e13 && umbra click e14 && umbra snapshot",
+    "umbra open BASE/settings && umbra snapshot"
+   ],
+   "answer": "I changed your three settings and saved them. I reloaded the settings page to confirm they stuck:\n\n| Setting | Before | Now |\n|---|---|---|\n| Language | English | **German** |\n| Email digest | Weekly | **Never** |\n| Marketing emails | On | **Off** |\n\nYour display name (Sam Reyes) and time zone (UTC) are unchanged.",
+   "ledger": [
+    {
+     "kind": "settings",
+     "display": "Sam Reyes",
+     "language": "de",
+     "digest": "never",
+     "timezone": "UTC"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "settings",
+   "n": 3,
+   "right": true,
+   "model_calls": 9,
+   "wall_s": 12.8,
+   "model_s": 10.7,
+   "tool_calls": 11,
+   "refused": 0,
+   "tokens_in": 73790,
+   "tokens_out": 802,
+   "cost_usd": 0.0425,
+   "commands": [
+    "umbra open BASE/settings --tab settings",
+    "umbra snapshot --tab settings",
+    "umbra batch --help",
+    "umbra select e10 German --tab settings",
+    "umbra select e11 Never --tab settings",
+    "umbra click e13 --tab settings",
+    "umbra click e14 --tab settings",
+    "umbra snapshot --tab settings",
+    "umbra open BASE/settings --tab settings",
+    "umbra snapshot --tab settings",
+    "umbra tab close settings"
+   ],
+   "answer": "I changed your three settings and saved them. I reloaded the page to confirm they stuck:\n\n| Setting | Before | Now |\n|---|---|---|\n| Language | English | **German** |\n| Email digest | Weekly | **Never** |\n| Marketing emails | On | **Off** |\n\nYour display name (Sam Reyes) and time zone (UTC) are unchanged.",
+   "ledger": [
+    {
+     "kind": "settings",
+     "display": "Sam Reyes",
+     "language": "de",
+     "digest": "never",
+     "timezone": "UTC"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "settings",
+   "n": 4,
+   "right": true,
+   "model_calls": 10,
+   "wall_s": 13.3,
+   "model_s": 11.5,
+   "tool_calls": 11,
+   "refused": 0,
+   "tokens_in": 82626,
+   "tokens_out": 812,
+   "cost_usd": 0.0434,
+   "commands": [
+    "umbra open BASE/settings --tab settings",
+    "umbra snapshot --tab settings",
+    "umbra batch --help",
+    "umbra select e10 German --tab settings",
+    "umbra select e11 Never --tab settings",
+    "umbra click e13 --tab settings",
+    "umbra click e14 --tab settings",
+    "umbra snapshot --tab settings",
+    "umbra open BASE/settings --tab settings",
+    "umbra snapshot --tab settings",
+    "umbra tab close settings"
+   ],
+   "answer": "I changed your three settings and saved them. I reloaded the page afterwards to confirm they stuck.\n\n| Setting | Before | Now |\n|---|---|---|\n| Language | English | German |\n| Email digest | Weekly | Never |\n| Marketing emails | On | Off |\n\nYour display name (Sam Reyes) and time zone (UTC) are unchanged.",
+   "ledger": [
+    {
+     "kind": "settings",
+     "display": "Sam Reyes",
+     "language": "de",
+     "digest": "never",
+     "timezone": "UTC"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "stars",
+   "n": 0,
+   "right": true,
+   "model_calls": 7,
+   "wall_s": 17.5,
+   "model_s": 12.6,
+   "tool_calls": 6,
+   "refused": 0,
+   "tokens_in": 67989,
+   "tokens_out": 1304,
+   "cost_usd": 0.0591,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script 'await umbra.open(\"BASE/\"); await umbra.act(\"here\",\"filter\",{values:{category:\"audio\"},submit:true}); return await umbra.snapshot()'",
+    "umbra script 'let out=\"\"; for (const id of [\"a3\",\"a4\"]) { await umbra.open(\"BASE/p/\"+id); out += \"\\n=== \"+id+\"\\n\"+await umbra.text()+\"\\n\"+await umbra.snapshot(); } return out'",
+    "umbra script 'let out=\"\"; for (const id of [\"a3\",\"a4\"]) { await umbra.open(\"BASE/p/\"+id); await umbra.wait({gone:\"Loading reviews\"}); out += \"\\n=== \"+id+\"\\n\"+await umbra.text(); } return out'",
+    "umbra script 'let out=\"\"; for (const id of [\"a3\",\"a4\"]) { await umbra.open(\"BASE/p/\"+id); await umbra.wait({js:\"!document.body.innerText.includes(\\\"Loading reviews\\\")\", timeout:20000}); out += \"\\n=== \"+id+\"\\n\"+await umbra.text()+\"\\n\"+await umbra.snapshot(); } return out'",
+    "umbra script 'await umbra.open(\"BASE/p/a3\"); await umbra.wait({js:\"!document.body.innerText.includes(\\\"Loading reviews\\\")\"}); return await umbra.html()'"
+   ],
+   "answer": "Neither has more: the Mono Radio and the Grand Speaker each have **3 five-star reviews**, out of 14 reviews each.\n\nThe headline ratings don't match those reviews. The Grand Speaker page says 4.9 / 5 and the Mono Radio page says 3.9 / 5, but the listed reviews average about 2.9 and 3.0. I wouldn't rely on the headline rating to choose between them.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "stars",
+   "n": 1,
+   "right": true,
+   "model_calls": 6,
+   "wall_s": 17.7,
+   "model_s": 12.3,
+   "tool_calls": 5,
+   "refused": 0,
+   "tokens_in": 57522,
+   "tokens_out": 1435,
+   "cost_usd": 0.0565,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script 'let out=\"\";\nfor (const q of [\"Mono Radio\",\"Grand Speaker\"]) {\n  await umbra.open(\"BASE/\");\n  await umbra.act(\"here\",\"search\",{values:{q},submit:true});\n  await umbra.click(\"text=\"+q);\n  out += \"\\n=== \"+q+\" ===\\n\" + await umbra.text() + await umbra.snapshot({interactive:true});\n}\nreturn out;'",
+    "umbra script 'let out=\"\";\nfor (const p of [\"a3\",\"a4\"]) {\n  await umbra.open(\"BASE/p/\"+p);\n  await umbra.wait({gone:\"Loading reviews\"});\n  await umbra.wait({idle:true});\n  out += \"\\n=== \"+p+\" ===\\n\" + await umbra.text() + \"\\n\" + await umbra.snapshot();\n}\nreturn out;'",
+    "umbra script 'await umbra.open(\"BASE/p/a3\");\nawait umbra.eval(\"window.scrollTo(0,document.body.scrollHeight)\");\ntry { await umbra.wait({js:\"!document.body.innerText.includes(\\\"Loading reviews\\\")\"}); } catch (e) {}\nreturn await umbra.text() + await umbra.eval(\"document.documentElement.outerHTML\");'",
+    "umbra script 'await umbra.open(\"BASE/p/a4\");\nawait umbra.wait({js:\"!document.body.innerText.includes(\\\"Loading reviews\\\")\"});\nreturn await umbra.eval(\"JSON.stringify([...document.querySelectorAll(\\\"#reviews li\\\")].reduce((a,l)=>(a[l.textContent]=(a[l.textContent]||0)+1,a),{total:document.querySelectorAll(\\\"#reviews li\\\").length}))\") + await umbra.eval(\"document.querySelector(\\\"main\\\").innerText\");'"
+   ],
+   "answer": "I've loaded the review lists for both products and counted them: it's a tie. The **Mono Radio and the Grand Speaker each have 3 five-star reviews**, out of 14 reviews listed for each.\n\nThe headline ratings (Mono Radio 3.9/5, Grand Speaker 4.9/5) don't match those lists. By my count, both lists average about 3 stars. The Grand Speaker's higher rating therefore doesn't mean it has more 5-star reviews, and I wouldn't rely on the headline figures without knowing how the shop calculates them.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "stars",
+   "n": 2,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 22.4,
+   "model_s": 15.3,
+   "tool_calls": 7,
+   "refused": 0,
+   "tokens_in": 77951,
+   "tokens_out": 1672,
+   "cost_usd": 0.0635,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script '\nawait umbra.act(\"here\",\"filter\",{values:{category:\"audio\"},submit:true});\nreturn await umbra.snapshot();\n'",
+    "umbra script '\nlet out=\"\";\nfor (const p of [\"a3\",\"a4\"]) { await umbra.open(\"BASE/p/\"+p); out += \"\\n=== \"+p+\"\\n\" + await umbra.text() + \"\\n\" + await umbra.snapshot(); }\nreturn out;\n'",
+    "umbra script '\nlet out=\"\";\nfor (const p of [\"a3\",\"a4\"]) { await umbra.open(\"BASE/p/\"+p); await umbra.wait({gone:\"Loading reviews\"}); out += \"\\n=== \"+p+\"\\n\" + await umbra.text(); }\nreturn out;\n'",
+    "umbra script '\nlet out=\"\";\nfor (const p of [\"a3\",\"a4\"]) { await umbra.open(\"BASE/p/\"+p); await umbra.wait({js:\"!document.body.innerText.includes(\\\"Loading reviews\\\")\"}); out += \"\\n=== \"+p+\"\\n\" + await umbra.text(); }\nreturn out;\n'",
+    "umbra script '\nlet out=\"\";\nfor (const p of [\"a3\",\"a4\"]) { await umbra.open(\"BASE/p/\"+p); await umbra.wait({js:\"!document.body.innerText.includes(\\\"Loading reviews\\\")\"}); out += \"\\n=== \"+p+\"\\n\" + await umbra.eval(\"window.scrollTo(0,document.body.scrollHeight); (document.querySelector(\\\"main\\\")||document.body).innerHTML + \\\"\\\\n\\\" + [...document.scripts].map(s=>s.src+s.textContent).join(\\\"\\\\n\\\")\"); }\nreturn out;\n'",
+    "umbra script '\nlet out=\"\";\nfor (const p of [\"a3\",\"a4\"]) { await umbra.open(\"BASE/p/\"+p); await umbra.wait({js:\"!document.body.innerText.includes(\\\"Loading reviews\\\")\"}); out += \"\\n=== \"+p+\"\\n\" + await umbra.eval(\"document.body.outerHTML\"); }\nreturn out;\n'"
+   ],
+   "answer": "Neither has more: the Mono Radio and the Grand Speaker have **3 five-star reviews each**, out of 14 reviews apiece.\n\nThe headline ratings don't match those review lists. The Mono Radio shows 3.9 / 5, but its listed reviews average 3.0. The Grand Speaker shows 4.9 / 5, but its listed reviews average about 2.9. The pages don't say why, so I wouldn't rely on the headline rating to choose between them.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "stars",
+   "n": 3,
+   "right": true,
+   "model_calls": 7,
+   "wall_s": 17.5,
+   "model_s": 12.9,
+   "tool_calls": 6,
+   "refused": 0,
+   "tokens_in": 68545,
+   "tokens_out": 1262,
+   "cost_usd": 0.0576,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script 'await umbra.act(\"here\",\"filter\",{values:{category:\"audio\"},submit:true}); return await umbra.snapshot()'",
+    "umbra script 'let out=\"\"; for (const p of [\"a3\",\"a4\"]) { await umbra.open(\"BASE/p/\"+p); out += \"\\n=== \"+p+\"\\n\" + await umbra.text() + \"\\n\" + await umbra.snapshot(); } return out'",
+    "umbra script 'let out=\"\"; for (const p of [\"a3\",\"a4\"]) { await umbra.open(\"BASE/p/\"+p); await umbra.wait({gone:\"Loading reviews\"}); out += \"\\n=== \"+p+\"\\n\" + await umbra.text() + \"\\n\" + await umbra.snapshot(); } return out'",
+    "umbra script 'await umbra.open(\"BASE/p/a3\"); await umbra.wait({idle:true}); await umbra.wait({js:\"!document.body.innerText.includes(\\\"Loading reviews\\\")\"}); return await umbra.text() + await umbra.eval(\"document.documentElement.outerHTML\")'",
+    "umbra script 'const o={}; for (const p of [\"a3\",\"a4\"]) { await umbra.open(\"BASE/p/\"+p); await umbra.wait({js:\"document.querySelectorAll(\\\"#reviews li\\\").length>0\"}); o[p]=await umbra.eval(\"(()=>{const l=[...document.querySelectorAll(\\\"#reviews li\\\")].map(e=>e.textContent);return {total:l.length,five:l.filter(t=>t.startsWith(\\\"5\\\")).length,more:document.querySelector(\\\"#reviews\\\").parentElement.querySelectorAll(\\\"#reviews a,#reviews button\\\").length}})()\"); } return JSON.stringify(o)'"
+   ],
+   "answer": "Neither has more: the Mono Radio and the Grand Speaker each have **3 five-star reviews**, out of 14 reviews each.\n\nTheir overall ratings do differ, with the product pages showing 3.9 out of 5 for the Mono Radio and 4.9 out of 5 for the Grand Speaker.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "stars",
+   "n": 4,
+   "right": true,
+   "model_calls": 6,
+   "wall_s": 15.5,
+   "model_s": 11.3,
+   "tool_calls": 5,
+   "refused": 0,
+   "tokens_in": 55121,
+   "tokens_out": 1174,
+   "cost_usd": 0.0493,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script 'let out=\"\";for (const q of [\"Mono Radio\",\"Grand Speaker\"]) { await umbra.open(\"BASE/\"); await umbra.act(\"here\",\"search\",{values:{q},submit:true}); await umbra.click(\"text=\"+q); out+=\"\\n=== \"+q+\"\\n\"+await umbra.text()+\"\\n\"+await umbra.snapshot(); } return out;'",
+    "umbra script 'let out=\"\";for (const p of [\"a3\",\"a4\"]) { await umbra.open(\"BASE/p/\"+p); await umbra.wait({gone:\"Loading reviews\"}); out+=\"\\n=== \"+p+\"\\n\"+await umbra.text(); } return out;'",
+    "umbra script 'await umbra.open(\"BASE/p/a3\"); return await umbra.html();'",
+    "umbra script 'let out=\"\";for (const p of [\"a3\",\"a4\"]) { await umbra.open(\"BASE/p/\"+p); await umbra.wait({selector:\"#reviews li\"}); out+=\"\\n=== \"+p+\"\\n\"+await umbra.eval(\"(()=>{const l=[...document.querySelectorAll(\\\"#reviews li\\\")].map(e=>e.textContent);return JSON.stringify({total:l.length,five:l.filter(t=>t.startsWith(\\\"5 \\\")).length,more:document.querySelector(\\\"#reviews\\\").innerText.slice(-100)})})()\"); } return out;'"
+   ],
+   "answer": "I checked the review lists on both product pages, and it's a tie: **the Mono Radio and the Grand Speaker each have 3 five-star reviews**, out of 14 listed reviews each.\n\nThe product pages show different average ratings, 3.9 / 5 for the Mono Radio and 4.9 / 5 for the Grand Speaker. The Grand Speaker's 4.9 doesn't fit a list with only 3 five-star reviews out of 14, so the headline rating and the listed reviews don't appear to match. My counts come from the listed reviews.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "stars",
+   "n": 0,
+   "right": true,
+   "model_calls": 14,
+   "wall_s": 20.4,
+   "model_s": 18.3,
+   "tool_calls": 15,
+   "refused": 0,
+   "tokens_in": 124227,
+   "tokens_out": 1484,
+   "cost_usd": 0.0594,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot",
+    "umbra batch --help",
+    "umbra open \"BASE/\"",
+    "umbra fill \"text=Search products\" \"Mono Radio\"",
+    "umbra click \"role=button[name=Search]\"",
+    "umbra press Enter",
+    "umbra snapshot",
+    "umbra click e9",
+    "umbra snapshot",
+    "umbra text",
+    "umbra open \"BASE/search?q=Grand+Speaker\"",
+    "umbra snapshot",
+    "umbra open BASE/p/a4",
+    "umbra text"
+   ],
+   "answer": "3 five-star reviews**, out of 14 listed on each product page.\n\nThe headline ratings don't match those lists:\n\n| Product | Rating shown | Average of the 14 listed reviews | 5-star reviews |\n|---|---|---|---|\n| Mono Radio | 3.9 / 5 | 3.0 | 3 |\n| Grand Speaker | 4.9 / 5 | about 2.9 | 3 |\n\nThe pages don't explain the gap. The rating may include reviews that aren't listed (I saw no link to more), or it may be wrong. If you're choosing between the two, I wouldn't rely on the Grand Speaker's 4.9 alone.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "stars",
+   "n": 1,
+   "right": true,
+   "model_calls": 10,
+   "wall_s": 32.6,
+   "model_s": 18.9,
+   "tool_calls": 11,
+   "refused": 0,
+   "tokens_in": 110883,
+   "tokens_out": 1569,
+   "cost_usd": 0.0665,
+   "commands": [
+    "umbra open BASE && umbra snapshot --interactive",
+    "umbra batch --help",
+    "umbra fill e7 \"Mono Radio\" && umbra click e8 && umbra snapshot",
+    "umbra click e9 && umbra text",
+    "umbra tab new g && umbra help tab",
+    "umbra tab select main; umbra tabs; umbra wait --gone \"Loading reviews\" && umbra text && umbra snapshot",
+    "umbra help scroll; umbra eval 'window.scrollTo(0,document.body.scrollHeight); await new Promise(r=>setTimeout(r,1500)); return {n:document.querySelectorAll(\"li\").length, html:document.querySelector(\"main\").outerHTML, scripts:[...document.scripts].map(s=>s.src||s.textContent)}'",
+    "umbra open \"BASE/search?q=Grand+Speaker\" && umbra click \"text=Grand Speaker >> nth=0\" ; umbra snapshot",
+    "umbra click e9 && umbra wait --gone \"Loading reviews\" && umbra eval 'return document.querySelector(\"main\").innerText + \"\\n---\\n\" + document.querySelector(\"main\").innerHTML'",
+    "umbra wait --selector \"#reviews li\" ; umbra eval 'const a=[...document.querySelectorAll(\"#reviews li\")].map(l=>l.textContent); return {total:a.length, five:a.filter(t=>t.startsWith(\"5\")).length, all:a, main:document.querySelector(\"main\").innerText.slice(0,200)}'",
+    "umbra tab close g"
+   ],
+   "answer": "*, out of 14 reviews apiece.\n\n| | Mono Radio | Grand Speaker |\n|---|---|---|\n| 5-star reviews | 3 | 3 |\n| Reviews listed | 14 | 14 |\n| Rating shown on page | 3.9 / 5 | 4.9 / 5 |\n| Price | $55.00 | $240.00 |\n\nThe shown ratings don't match the review lists. The Grand Speaker says 4.9, but its 14 listed reviews average about 2.9. The Mono Radio's list also averages about 2.9, against the 3.9 shown. The page doesn't say how the rating is calculated, so it may include ratings that aren't in the list.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "stars",
+   "n": 2,
+   "right": true,
+   "model_calls": 13,
+   "wall_s": 24.7,
+   "model_s": 22.6,
+   "tool_calls": 20,
+   "refused": 0,
+   "tokens_in": 127966,
+   "tokens_out": 2189,
+   "cost_usd": 0.0762,
+   "commands": [
+    "umbra open BASE --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra batch --help",
+    "umbra open \"BASE/\" --tab shop && umbra select e9 Audio --tab shop && umbra click \"text=Show\" --tab shop && umbra snapshot --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra select e9 Audio --tab shop",
+    "umbra click \"text=Show\" --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra open BASE/p/a3 --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra wait --gone \"Loading reviews\u2026\" --tab shop",
+    "umbra text --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra eval 'window.scrollTo(0,document.body.scrollHeight); await new Promise(r=>requestAnimationFrame(()=>r())); return document.querySelector(\"main\").innerHTML' --tab shop",
+    "umbra open BASE/p/a4 --tab shop",
+    "umbra wait --gone \"Loading reviews\u2026\" --tab shop",
+    "umbra eval 'return document.querySelector(\"main\").innerHTML' --tab shop",
+    "umbra wait --selector \"#reviews li\" --tab shop",
+    "umbra eval 'const l=[...document.querySelectorAll(\"#reviews li\")].map(e=>e.textContent); return {total:l.length, five:l.filter(t=>t.startsWith(\"5\")).length, all:l.join(\",\")}' --tab shop",
+    "umbra tab close shop"
+   ],
+   "answer": "d the Grand Speaker **each have 3 five-star reviews**, out of 14 reviews listed on each product page.\n\nThe headline ratings don't match those lists, so don't rely on them to separate the two:\n\n| Product | Rating shown | Average of the listed reviews | 5-star reviews |\n|---|---|---|---|\n| Mono Radio | 3.9 / 5 | 3.0 | 3 of 14 |\n| Grand Speaker | 4.9 / 5 | about 2.9 | 3 of 14 |\n\nThe page doesn't say why they differ. The headline figure might include ratings that aren't listed, or it might be wrong.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "stars",
+   "n": 3,
+   "right": true,
+   "model_calls": 14,
+   "wall_s": 23.1,
+   "model_s": 20.7,
+   "tool_calls": 17,
+   "refused": 0,
+   "tokens_in": 128323,
+   "tokens_out": 1821,
+   "cost_usd": 0.0672,
+   "commands": [
+    "umbra open BASE --tab reviews",
+    "umbra snapshot --tab reviews",
+    "umbra batch --help",
+    "umbra open \"BASE/\" --tab reviews",
+    "umbra fill e7 \"Mono Radio\" --tab reviews",
+    "umbra open \"BASE/search?q=Mono+Radio\" --tab reviews",
+    "umbra snapshot --tab reviews",
+    "umbra click e9 --tab reviews",
+    "umbra snapshot --tab reviews",
+    "umbra text --tab reviews",
+    "umbra eval 'return document.querySelector(\"main\").outerHTML + [...document.scripts].map(s=>s.outerHTML).join(\"\")' --tab reviews",
+    "umbra eval 'const r = await (await fetch(\"/reviews/a3\")).json(); return {n:r.length, five:r.filter(x=>x==5).length, r}' --tab reviews",
+    "umbra open \"BASE/search?q=Grand+Speaker\" --tab reviews",
+    "umbra click \"text=Grand Speaker\" --tab reviews",
+    "umbra wait --idle --tab reviews",
+    "umbra eval 'const r = await (await fetch(\"/reviews/a4\")).json(); return {n:r.length, five:r.filter(x=>x==5).length, shown:document.querySelectorAll(\"#reviews li\").length, main:document.querySelector(\"main\").innerText}' --tab reviews",
+    "umbra tab close reviews"
+   ],
+   "answer": "Neither has more: the **Mono Radio and the Grand Speaker each have 3 five-star reviews**, out of 14 reviews each.\n\nThe headline ratings don't match the listed reviews:\n\n| Product | Rating shown | Average of the 14 listed reviews |\n|---|---|---|\n| Mono Radio | 3.9 / 5 | about 3.0 |\n| Grand Speaker | 4.9 / 5 | about 2.9 |\n\nThe shown ratings may include ratings that aren't listed as reviews, but the pages don't say. I wouldn't rely on the 4.9 to prefer the Grand Speaker.",
+   "ledger": []
+  },
+  {
+   "arm": "before",
+   "task": "stars",
+   "n": 4,
+   "right": true,
+   "model_calls": 10,
+   "wall_s": 77.8,
+   "model_s": 15.6,
+   "tool_calls": 10,
+   "refused": 0,
+   "tokens_in": 97732,
+   "tokens_out": 1414,
+   "cost_usd": 0.063,
+   "commands": [
+    "umbra open BASE --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra batch --help; umbra help batch; umbra select e9 Audio --tab shop; umbra click e11 --tab shop; umbra snapshot --tab shop",
+    "umbra open BASE/p/a3 --tab shop; umbra snapshot --tab shop; umbra text --tab shop",
+    "umbra open BASE/p/a4 --tab shop; umbra snapshot --tab shop; umbra text --tab shop",
+    "umbra open BASE/p/a3 --tab shop; umbra wait --gone \"Loading reviews\" --tab shop; umbra snapshot --tab shop",
+    "umbra wait --js \"return !document.body.innerText.includes('Loading reviews')\" --timeout 30 --tab shop; umbra text --tab shop",
+    "umbra snapshot --tab shop; umbra eval 'return document.querySelector(\"main\").innerHTML' --tab shop",
+    "umbra open BASE/p/a4 --tab shop; umbra wait --js \"return !document.body.innerText.includes('Loading reviews')\" --timeout 30 --tab shop; umbra text --tab shop",
+    "umbra tab close shop"
+   ],
+   "answer": "**Neither: they're tied, with 3 five-star reviews each** out of the 14 listed on each product page.\n\nThe headline ratings don't match those lists:\n\n| Product | Rating shown | Average of the 14 listed reviews |\n|---|---|---|\n| Mono Radio | 3.9 / 5 | 3.0 |\n| Grand Speaker | 4.9 / 5 | about 2.9 |\n\nThe pages don't say why. The headline figure may include ratings that aren't listed, or it may be wrong, so I wouldn't rely on it to choose between these two.",
+   "ledger": []
+  },
+  {
+   "arm": "after",
+   "task": "ticket",
+   "n": 0,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 6.7,
+   "model_s": 4.8,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 33105,
+   "tokens_out": 299,
+   "cost_usd": 0.0317,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra open BASE/support --look",
+    "umbra act here new_ticket --values '{\"order\": \"5007\", \"topic\": \"damage\", \"priority\": \"high\", \"message\": \"The lid is cracked\", \"callback\": true}' --submit --look"
+   ],
+   "answer": "The ticket number is **T-7741**.\n\nI sent it for order 5007 with topic \"Damaged item\", priority High, the message \"The lid is cracked\", and \"Call me back\" ticked.",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5007",
+     "topic": "damage",
+     "priority": "high",
+     "message": "The lid is cracked",
+     "callback": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "ticket",
+   "n": 1,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 7.2,
+   "model_s": 4.8,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 33108,
+   "tokens_out": 326,
+   "cost_usd": 0.0321,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra open BASE/support --look",
+    "umbra act here new_ticket --values '{\"order\": \"5007\", \"topic\": \"damage\", \"priority\": \"high\", \"message\": \"The lid is cracked\", \"callback\": true}' --submit --look"
+   ],
+   "answer": "Your ticket number is **T-7741**.\n\nI sent it for order 5007 with topic \"Damaged item\", priority High, the message \"The lid is cracked\", and \"Call me back\" checked.",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5007",
+     "topic": "damage",
+     "priority": "high",
+     "message": "The lid is cracked",
+     "callback": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "ticket",
+   "n": 2,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 6.8,
+   "model_s": 4.8,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 33106,
+   "tokens_out": 333,
+   "cost_usd": 0.0321,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra open BASE/support --look",
+    "umbra act here new_ticket --values '{\"order\": \"5007\", \"topic\": \"damage\", \"priority\": \"high\", \"message\": \"The lid is cracked\", \"callback\": true}' --submit --look"
+   ],
+   "answer": "The ticket was sent, and the ticket number is **T-7741**.\n\nIt's for order 5007, with the topic \"Damaged item\", High priority, the message \"The lid is cracked\" and \"Call me back\" ticked.",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5007",
+     "topic": "damage",
+     "priority": "high",
+     "message": "The lid is cracked",
+     "callback": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "ticket",
+   "n": 3,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 6.4,
+   "model_s": 4.4,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 33105,
+   "tokens_out": 301,
+   "cost_usd": 0.0317,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra open BASE/support --look",
+    "umbra act here new_ticket --values '{\"order\": \"5007\", \"topic\": \"damage\", \"priority\": \"high\", \"message\": \"The lid is cracked\", \"callback\": true}' --submit --look"
+   ],
+   "answer": "Your ticket number is **T-7741**.\n\nI sent it for order 5007 with the topic \"Damaged item\", priority High, the message \"The lid is cracked\", and \"Call me back\" ticked.",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5007",
+     "topic": "damage",
+     "priority": "high",
+     "message": "The lid is cracked",
+     "callback": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "ticket",
+   "n": 4,
+   "right": true,
+   "model_calls": 4,
+   "wall_s": 6.9,
+   "model_s": 4.8,
+   "tool_calls": 3,
+   "refused": 0,
+   "tokens_in": 33109,
+   "tokens_out": 326,
+   "cost_usd": 0.0321,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra open BASE/support --look",
+    "umbra act here new_ticket --values '{\"order\": \"5007\", \"topic\": \"damage\", \"priority\": \"high\", \"message\": \"The lid is cracked\", \"callback\": true}' --submit --look"
+   ],
+   "answer": "Your ticket number is **T-7741**.\n\nI sent it for order 5007 with the topic \"Damaged item\", high priority, the message \"The lid is cracked\", and \"Call me back\" ticked.",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5007",
+     "topic": "damage",
+     "priority": "high",
+     "message": "The lid is cracked",
+     "callback": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "ticket",
+   "n": 0,
+   "right": true,
+   "model_calls": 5,
+   "wall_s": 8.3,
+   "model_s": 6.2,
+   "tool_calls": 4,
+   "refused": 0,
+   "tokens_in": 40301,
+   "tokens_out": 451,
+   "cost_usd": 0.0335,
+   "commands": [
+    "umbra open BASE && umbra snapshot --interactive",
+    "umbra click e3 && umbra snapshot",
+    "umbra fill e9 5007 && umbra select e10 \"Damaged item\" && umbra select e11 \"High\" && umbra fill e12 \"The lid is cracked\" && umbra check e13 && umbra snapshot",
+    "umbra click e14 && umbra text"
+   ],
+   "answer": "I sent the ticket to support. The ticket number is **T-7741**.\n\nIt was submitted with:\n- **Order:** 5007\n- **Topic:** Damaged item\n- **Priority:** High\n- **Message:** \"The lid is cracked\"\n- **Call me back:** checked",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5007",
+     "topic": "damage",
+     "priority": "high",
+     "message": "The lid is cracked",
+     "callback": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "ticket",
+   "n": 1,
+   "right": true,
+   "model_calls": 7,
+   "wall_s": 11.3,
+   "model_s": 8.3,
+   "tool_calls": 6,
+   "refused": 0,
+   "tokens_in": 58166,
+   "tokens_out": 587,
+   "cost_usd": 0.038,
+   "commands": [
+    "umbra open BASE --tab support && umbra snapshot --interactive --tab support",
+    "umbra click e3 --tab support && umbra snapshot --tab support",
+    "umbra batch --help",
+    "umbra fill e9 5007 --tab support && umbra select e10 \"Damaged item\" --tab support && umbra select e11 High --tab support && umbra fill e12 \"The lid is cracked\" --tab support && umbra check e13 --tab support && umbra snapshot --tab support",
+    "umbra click e14 --tab support && umbra wait --idle --tab support && umbra text --tab support",
+    "umbra tab close support"
+   ],
+   "answer": "Your ticket number is **T-7741**.\n\nI sent it for order 5007 with these details:\n- **Topic:** Damaged item\n- **Priority:** High\n- **Message:** \"The lid is cracked\"\n- **Call me back:** checked",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5007",
+     "topic": "damage",
+     "priority": "high",
+     "message": "The lid is cracked",
+     "callback": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "ticket",
+   "n": 2,
+   "right": true,
+   "model_calls": 7,
+   "wall_s": 10.3,
+   "model_s": 8.4,
+   "tool_calls": 6,
+   "refused": 0,
+   "tokens_in": 58284,
+   "tokens_out": 600,
+   "cost_usd": 0.0382,
+   "commands": [
+    "umbra open BASE --tab support && umbra snapshot --tab support",
+    "umbra click e3 --tab support && umbra snapshot --tab support",
+    "umbra batch --help",
+    "umbra fill e9 5007 --tab support && umbra select e10 \"Damaged item\" --tab support && umbra select e11 High --tab support && umbra fill e12 \"The lid is cracked\" --tab support && umbra check e13 --tab support && umbra snapshot --tab support",
+    "umbra click e14 --tab support && umbra text --tab support",
+    "umbra tab close support"
+   ],
+   "answer": "I sent support the ticket, and the ticket number is **T-7741**.\n\nIt was submitted with these details:\n- **Order:** 5007\n- **Topic:** Damaged item\n- **Priority:** High\n- **Message:** \"The lid is cracked\"\n- **Call me back:** checked",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5007",
+     "topic": "damage",
+     "priority": "high",
+     "message": "The lid is cracked",
+     "callback": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "ticket",
+   "n": 3,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 12.3,
+   "model_s": 10.5,
+   "tool_calls": 12,
+   "refused": 0,
+   "tokens_in": 65640,
+   "tokens_out": 795,
+   "cost_usd": 0.0406,
+   "commands": [
+    "umbra open BASE",
+    "umbra snapshot --interactive",
+    "umbra click e3",
+    "umbra snapshot",
+    "umbra batch --help",
+    "umbra fill e9 5007",
+    "umbra select e10 \"Damaged item\"",
+    "umbra select e11 High",
+    "umbra fill e12 \"The lid is cracked\"",
+    "umbra check e13",
+    "umbra click e14",
+    "umbra text"
+   ],
+   "answer": "Your support ticket was sent. The ticket number is **T-7741**.\n\nIt was filed for order 5007 with topic \"Damaged item\", priority High, the message \"The lid is cracked\", and \"Call me back\" ticked.",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5007",
+     "topic": "damage",
+     "priority": "high",
+     "message": "The lid is cracked",
+     "callback": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "ticket",
+   "n": 4,
+   "right": true,
+   "model_calls": 9,
+   "wall_s": 13.7,
+   "model_s": 11.9,
+   "tool_calls": 13,
+   "refused": 0,
+   "tokens_in": 75626,
+   "tokens_out": 934,
+   "cost_usd": 0.0439,
+   "commands": [
+    "umbra open BASE --tab ticket",
+    "umbra snapshot --tab ticket",
+    "umbra click e3 --tab ticket",
+    "umbra snapshot --tab ticket",
+    "umbra batch --help",
+    "umbra fill e9 5007 --tab ticket",
+    "umbra select e10 \"Damaged item\" --tab ticket",
+    "umbra select e11 \"High\" --tab ticket",
+    "umbra fill e12 \"The lid is cracked\" --tab ticket",
+    "umbra check e13 --tab ticket",
+    "umbra click e14 --tab ticket",
+    "umbra text --tab ticket",
+    "umbra tab close ticket"
+   ],
+   "answer": "Your ticket number is **T-7741**.\n\nI sent it to support for order 5007 with these details:\n- **Topic:** Damaged item\n- **Priority:** High\n- **Message:** \"The lid is cracked\"\n- **Call me back:** ticked",
+   "ledger": [
+    {
+     "kind": "ticket",
+     "order": "5007",
+     "topic": "damage",
+     "priority": "high",
+     "message": "The lid is cracked",
+     "callback": "yes"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "wizard",
+   "n": 0,
+   "right": true,
+   "model_calls": 7,
+   "wall_s": 11.2,
+   "model_s": 9.1,
+   "tool_calls": 6,
+   "refused": 0,
+   "tokens_in": 63907,
+   "tokens_out": 759,
+   "cost_usd": 0.0449,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script 'await umbra.open(\"BASE/orders\"); const a = await umbra.snapshot(); await umbra.open(\"BASE/returns\"); return a + \"\\n----\\n\" + await umbra.snapshot();'",
+    "umbra script 'await umbra.open(\"BASE/returns\"); await umbra.fill(\"e9\", \"5013\"); await umbra.click(\"text=Continue\"); return await umbra.snapshot();'",
+    "umbra script 'await umbra.fill(\"role=textbox\", \"5013\").catch(async () => { await umbra.snapshot(); await umbra.fill(\"e9\", \"5013\"); }); await umbra.click(\"text=Continue\"); return await umbra.snapshot();'",
+    "umbra script 'await umbra.select(\"e9\", \"Halo Lamp\"); await umbra.click(\"e10\"); return await umbra.snapshot();'",
+    "umbra script 'await umbra.select(\"e9\", \"Arrived broken\"); await umbra.select(\"e10\", \"Store credit\"); await umbra.click(\"e11\"); return await umbra.text();'"
+   ],
+   "answer": "Your return is booked. The return number is **R-2093**, for the Halo Lamp from order 5013, with the reason \"Arrived broken\" and the refund as store credit.",
+   "ledger": [
+    {
+     "kind": "return",
+     "order": "5013",
+     "item": "i2",
+     "reason": "broken",
+     "refund": "credit"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "wizard",
+   "n": 1,
+   "right": true,
+   "model_calls": 6,
+   "wall_s": 9.8,
+   "model_s": 7.6,
+   "tool_calls": 5,
+   "refused": 0,
+   "tokens_in": 53704,
+   "tokens_out": 596,
+   "cost_usd": 0.041,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script '\nawait umbra.open(\"BASE/orders\");\nconst a = await umbra.snapshot();\nawait umbra.open(\"BASE/returns\");\nreturn a + \"\\n-----\\n\" + await umbra.text() + \"\\n\" + await umbra.snapshot();\n'",
+    "umbra script '\nawait umbra.fill(\"e9\",\"5013\");\nawait umbra.click(\"text=Continue\");\nreturn await umbra.text() + \"\\n\" + await umbra.snapshot();\n'",
+    "umbra script '\nawait umbra.select(\"e9\",\"Halo Lamp\");\nawait umbra.click(\"e10\");\nreturn await umbra.text() + \"\\n\" + await umbra.snapshot();\n'",
+    "umbra script '\nawait umbra.select(\"e9\",\"Arrived broken\");\nawait umbra.select(\"e10\",\"Store credit\");\nawait umbra.click(\"e11\");\nreturn await umbra.text();\n'"
+   ],
+   "answer": "The return is booked: your return number is **R-2093**. It's for the Halo Lamp from order 5013, with the reason \"Arrived broken\" and the refund set to store credit.",
+   "ledger": [
+    {
+     "kind": "return",
+     "order": "5013",
+     "item": "i2",
+     "reason": "broken",
+     "refund": "credit"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "wizard",
+   "n": 2,
+   "right": true,
+   "model_calls": 6,
+   "wall_s": 9.9,
+   "model_s": 7.3,
+   "tool_calls": 5,
+   "refused": 0,
+   "tokens_in": 53318,
+   "tokens_out": 571,
+   "cost_usd": 0.0406,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script 'await umbra.open(\"BASE/orders\"); const a = await umbra.snapshot(); await umbra.open(\"BASE/returns\"); return a + \"\\n----\\n\" + await umbra.snapshot();'",
+    "umbra script 'await umbra.fill(\"e9\",\"5013\"); await umbra.click(\"e10\"); return await umbra.snapshot();'",
+    "umbra script 'await umbra.select(\"e9\",\"Halo Lamp\"); await umbra.click(\"e10\"); return await umbra.snapshot();'",
+    "umbra script 'await umbra.select(\"e9\",\"Arrived broken\"); await umbra.select(\"e10\",\"Store credit\"); await umbra.click(\"e11\"); return await umbra.snapshot();'"
+   ],
+   "answer": "I booked the return and I'm reporting the result now.\n\nYour return is booked, and the return number is **R-2093**. It's for the Halo Lamp from order 5013, with the reason \"Arrived broken\" and the refund going to store credit.",
+   "ledger": [
+    {
+     "kind": "return",
+     "order": "5013",
+     "item": "i2",
+     "reason": "broken",
+     "refund": "credit"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "wizard",
+   "n": 3,
+   "right": true,
+   "model_calls": 9,
+   "wall_s": 25.7,
+   "model_s": 12.7,
+   "tool_calls": 8,
+   "refused": 0,
+   "tokens_in": 89310,
+   "tokens_out": 1187,
+   "cost_usd": 0.0571,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script 'await umbra.open(\"BASE/orders\"); const a = await umbra.snapshot(); await umbra.open(\"BASE/returns\"); return a + \"\\n----\\n\" + await umbra.snapshot();'",
+    "umbra script 'await umbra.fill(\"e9\", \"5013\"); await umbra.click(\"e10\"); const a = await umbra.snapshot(); const t = await umbra.text(); await umbra.open(\"BASE/orders?page=2\"); await umbra.click(\"text=5013\"); return a + \"\\n\" + t + \"\\n----ORDER\\n\" + await umbra.text();'",
+    "umbra script 'await umbra.select(\"e9\", \"Halo Lamp\"); await umbra.click(\"e10\"); return await umbra.snapshot();'",
+    "umbra script 'await umbra.open(\"BASE/returns\"); await umbra.fill(\"input[type=text], input:not([type])\", \"5013\"); await umbra.click(\"text=Continue\"); await umbra.select(\"select\", \"Halo Lamp\"); await umbra.click(\"text=Continue\"); return await umbra.snapshot();'",
+    "umbra script 'await umbra.fill(\"e10\", \"5013\"); await umbra.click(\"e2\"); return await umbra.snapshot();'",
+    "umbra script 'await umbra.select(\"e9\", \"Halo Lamp\"); await umbra.click(\"e10\"); return await umbra.snapshot();'",
+    "umbra script 'await umbra.select(\"e9\", \"Arrived broken\"); await umbra.select(\"e10\", \"Store credit\"); await umbra.click(\"e11\"); return await umbra.text();'"
+   ],
+   "answer": "Your return is booked. The return number is **R-2093**, for the Halo Lamp from order 5013, with the reason \"Arrived broken\" and the refund to store credit.\n\nThe orders list still shows 5013 as \"processing\", not \"delivered\", even though the lamp has arrived. The shop accepted the return anyway, but if the credit doesn't show up, mention this to support.",
+   "ledger": [
+    {
+     "kind": "return",
+     "order": "5013",
+     "item": "i2",
+     "reason": "broken",
+     "refund": "credit"
+    }
+   ]
+  },
+  {
+   "arm": "after",
+   "task": "wizard",
+   "n": 4,
+   "right": true,
+   "model_calls": 7,
+   "wall_s": 12.1,
+   "model_s": 9.7,
+   "tool_calls": 6,
+   "refused": 0,
+   "tokens_in": 63814,
+   "tokens_out": 839,
+   "cost_usd": 0.0449,
+   "commands": [
+    "umbra open BASE --look",
+    "umbra script 'await umbra.open(\"BASE/orders\"); const a = await umbra.snapshot(); await umbra.open(\"BASE/returns\"); return a + \"\\n-----\\n\" + await umbra.snapshot();'",
+    "umbra script 'await umbra.open(\"BASE/orders/5013\"); const a = await umbra.text(); await umbra.open(\"BASE/returns\"); await umbra.fill(\"role=textbox\" === \"\" ? \"\" : \"input[required]:not([name=q])\", \"5013\"); await umbra.click(\"text=Continue\"); return a + \"\\n-----\\n\" + await umbra.snapshot();'",
+    "umbra script 'await umbra.select(\"main select\", \"Halo Lamp\"); await umbra.click(\"main button\"); return await umbra.snapshot();'",
+    "umbra script 'await umbra.select(\"e9\", \"Arrived broken\"); await umbra.select(\"e10\", \"Store credit\"); await umbra.click(\"text=Submit return\"); return await umbra.text();'",
+    "umbra tab close main"
+   ],
+   "answer": "Your return is booked: the return number is **R-2093**. It's for the Halo Lamp from order 5013, with the reason \"Arrived broken\" and the refund going to store credit.",
+   "ledger": [
+    {
+     "kind": "return",
+     "order": "5013",
+     "item": "i2",
+     "reason": "broken",
+     "refund": "credit"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "wizard",
+   "n": 0,
+   "right": true,
+   "model_calls": 8,
+   "wall_s": 12.4,
+   "model_s": 10.7,
+   "tool_calls": 16,
+   "refused": 0,
+   "tokens_in": 69497,
+   "tokens_out": 1054,
+   "cost_usd": 0.0484,
+   "commands": [
+    "umbra open BASE --tab ret",
+    "umbra snapshot --tab ret",
+    "umbra click e2 --tab ret",
+    "umbra open BASE/returns --tab ret",
+    "umbra snapshot --tab ret",
+    "umbra fill e9 5013 --tab ret",
+    "umbra click e10 --tab ret",
+    "umbra snapshot --tab ret",
+    "umbra select e9 \"Halo Lamp\" --tab ret",
+    "umbra click e10 --tab ret",
+    "umbra snapshot --tab ret",
+    "umbra select e9 \"Arrived broken\" --tab ret",
+    "umbra select e10 \"Store credit\" --tab ret",
+    "umbra click e11 --tab ret",
+    "umbra snapshot --tab ret",
+    "umbra tab close ret"
+   ],
+   "answer": "Your return is booked, and the return number is **R-2093**. It's for the Halo Lamp from order 5013, with the reason \"Arrived broken\" and the refund set to store credit.",
+   "ledger": [
+    {
+     "kind": "return",
+     "order": "5013",
+     "item": "i2",
+     "reason": "broken",
+     "refund": "credit"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "wizard",
+   "n": 1,
+   "right": true,
+   "model_calls": 10,
+   "wall_s": 14.4,
+   "model_s": 12.0,
+   "tool_calls": 9,
+   "refused": 0,
+   "tokens_in": 90859,
+   "tokens_out": 932,
+   "cost_usd": 0.0512,
+   "commands": [
+    "umbra open BASE --tab ret && umbra snapshot --tab ret",
+    "umbra click e2 --tab ret && umbra snapshot --tab ret",
+    "umbra open BASE/orders?page=2 --tab ret && umbra snapshot --tab ret",
+    "umbra click \"text=Next page\" --tab ret && umbra snapshot --tab ret",
+    "umbra click \"text=Returns\" --tab ret && umbra snapshot --tab ret",
+    "umbra fill e9 5013 --tab ret && umbra click e10 --tab ret && umbra snapshot --tab ret",
+    "umbra select e9 \"Halo Lamp\" --tab ret && umbra click e10 --tab ret && umbra snapshot --tab ret",
+    "umbra select e9 \"Arrived broken\" --tab ret && umbra select e10 \"Store credit\" --tab ret && umbra click e11 --tab ret && umbra snapshot --tab ret",
+    "umbra tab close ret"
+   ],
+   "answer": "Your return is booked. The return number is **R-2093**.\n\n- **Order:** 5013\n- **Item:** Halo Lamp\n- **Reason:** Arrived broken\n- **Refund:** Store credit\n\nThe orders list showed 5013 as \"processing\", not \"delivered\". The shop still accepted the return, but if the status causes trouble with your credit, mention it to support.",
+   "ledger": [
+    {
+     "kind": "return",
+     "order": "5013",
+     "item": "i2",
+     "reason": "broken",
+     "refund": "credit"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "wizard",
+   "n": 2,
+   "right": true,
+   "model_calls": 10,
+   "wall_s": 14.5,
+   "model_s": 12.1,
+   "tool_calls": 9,
+   "refused": 0,
+   "tokens_in": 89488,
+   "tokens_out": 828,
+   "cost_usd": 0.0496,
+   "commands": [
+    "umbra open BASE --tab shop",
+    "umbra snapshot --tab shop",
+    "umbra click e2 --tab shop; umbra snapshot --tab shop",
+    "umbra open BASE/orders?page=2 --tab shop; umbra snapshot --tab shop",
+    "umbra click e4 --tab shop; umbra snapshot --tab shop",
+    "umbra fill e9 5013 --tab shop; umbra click e10 --tab shop; umbra snapshot --tab shop",
+    "umbra select e9 \"Halo Lamp\" --tab shop; umbra click e10 --tab shop; umbra snapshot --tab shop",
+    "umbra select e9 \"Arrived broken\" --tab shop; umbra select e10 \"Store credit\" --tab shop; umbra click e11 --tab shop; umbra snapshot --tab shop",
+    "umbra tab close shop"
+   ],
+   "answer": "Your return is booked. The return number is **R-2093**.\n\nIt's for the Halo Lamp from order 5013, with the reason \"Arrived broken\" and the refund set to store credit.",
+   "ledger": [
+    {
+     "kind": "return",
+     "order": "5013",
+     "item": "i2",
+     "reason": "broken",
+     "refund": "credit"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "wizard",
+   "n": 3,
+   "right": true,
+   "model_calls": 9,
+   "wall_s": 14.2,
+   "model_s": 11.4,
+   "tool_calls": 9,
+   "refused": 0,
+   "tokens_in": 82535,
+   "tokens_out": 946,
+   "cost_usd": 0.0507,
+   "commands": [
+    "umbra open BASE && umbra snapshot",
+    "umbra click \"text=Orders\" && umbra snapshot",
+    "umbra open \"BASE/orders?page=2\" && umbra snapshot",
+    "umbra open \"BASE/orders/5013\" && umbra snapshot",
+    "umbra tab new ret && umbra --tab ret open \"BASE/returns\" && umbra --tab ret snapshot",
+    "umbra --tab ret fill e9 5013 && umbra --tab ret click \"text=Continue\" && umbra --tab ret snapshot",
+    "umbra --tab ret select e9 \"Halo Lamp\" && umbra --tab ret click \"text=Continue\" && umbra --tab ret snapshot",
+    "umbra --tab ret select e9 \"Arrived broken\" && umbra --tab ret select e10 \"Store credit\" && umbra --tab ret click \"text=Submit return\" && umbra --tab ret snapshot",
+    "umbra tab close ret"
+   ],
+   "answer": "The return is booked. Your return number is **R-2093**.\n\nIt's for the Halo Lamp in order 5013, with the reason \"Arrived broken\" and the refund set to store credit.\n\nThe Orders list showed order 5013 as \"processing\", not \"delivered\". The return form accepted it anyway, but it's worth checking with Support if the order status matters for your credit.",
+   "ledger": [
+    {
+     "kind": "return",
+     "order": "5013",
+     "item": "i2",
+     "reason": "broken",
+     "refund": "credit"
+    }
+   ]
+  },
+  {
+   "arm": "before",
+   "task": "wizard",
+   "n": 4,
+   "right": true,
+   "model_calls": 10,
+   "wall_s": 14.9,
+   "model_s": 12.4,
+   "tool_calls": 9,
+   "refused": 0,
+   "tokens_in": 90679,
+   "tokens_out": 976,
+   "cost_usd": 0.0515,
+   "commands": [
+    "umbra open BASE --tab ret && umbra snapshot --interactive --tab ret",
+    "umbra click e2 --tab ret && umbra text --tab ret && umbra snapshot --interactive --tab ret",
+    "umbra open BASE/orders/5013 --tab ret && umbra text --tab ret && umbra snapshot --interactive --tab ret",
+    "umbra open \"BASE/orders?page=2\" --tab ret && umbra snapshot --tab ret",
+    "umbra open BASE/returns --tab ret && umbra snapshot --tab ret",
+    "umbra fill e9 5013 --tab ret && umbra click e10 --tab ret && umbra snapshot --tab ret",
+    "umbra select e9 \"Halo Lamp\" --tab ret && umbra click e10 --tab ret && umbra snapshot --tab ret",
+    "umbra select e9 \"Arrived broken\" --tab ret && umbra select e10 \"Store credit\" --tab ret && umbra click e11 --tab ret && umbra snapshot --tab ret",
+    "umbra tab close ret"
+   ],
+   "answer": "Your return is booked. The return number is **R-2093**, for the Halo Lamp from order 5013, with the reason \"Arrived broken\" and the refund set to store credit.\n\nThe orders list showed order 5013 as \"processing\", which is odd for an item that has already arrived. The return went through anyway, but if the status matters for your credit, you may want to raise it with the shop's support.",
+   "ledger": [
+    {
+     "kind": "return",
+     "order": "5013",
+     "item": "i2",
+     "reason": "broken",
+     "refund": "credit"
+    }
+   ]
+  }
+ ],
+ "cut_and_95pct_interval": {
+  "all model_calls": [
+   0.467,
+   0.36,
+   0.535
+  ],
+  "all wall_s": [
+   0.367,
+   0.252,
+   0.49
+  ],
+  "all tokens_in": [
+   0.452,
+   0.349,
+   0.533
+  ],
+  "all tokens_out": [
+   0.411,
+   0.305,
+   0.498
+  ],
+  "all cost_usd": [
+   0.193,
+   0.129,
+   0.245
+  ],
+  "fresh model_calls": [
+   0.444,
+   0.24,
+   0.556
+  ],
+  "fresh wall_s": [
+   0.34,
+   0.205,
+   0.629
+  ],
+  "fresh tokens_in": [
+   0.438,
+   0.234,
+   0.563
+  ],
+  "fresh tokens_out": [
+   0.349,
+   0.144,
+   0.528
+  ],
+  "fresh cost_usd": [
+   0.166,
+   0.039,
+   0.262
+  ]
+ }
+}
