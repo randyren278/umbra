@@ -17,6 +17,10 @@
      "description": "Absolute UNIX time after which the request must not start",
      "type": "number"
     },
+    "look": {
+     "description": "Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions",
+     "type": "boolean"
+    },
     "new": {
      "description": "Open in a new tab",
      "type": "boolean"
@@ -304,7 +308,7 @@
    "openWorldHint": true,
    "readOnlyHint": false
   },
-  "description": "Run JavaScript in the page as the body of an async function; prints what it returns. Sees the page's own globals.",
+  "description": "Run JavaScript in the page as the body of an async function; prints what it returns, or the value of a single expression. Sees the page's own globals.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -812,6 +816,10 @@
      "description": "Absolute UNIX time after which the request must not start",
      "type": "number"
     },
+    "look": {
+     "description": "Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions",
+     "type": "boolean"
+    },
     "modifiers": {
      "description": "Keys held during the click, comma-separated: Shift,Meta,Alt,Control",
      "type": "string"
@@ -981,6 +989,10 @@
       "type": "string"
      },
      "type": "array"
+    },
+    "look": {
+     "description": "Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions",
+     "type": "boolean"
     },
     "receipt": {
      "description": "Capture detailed target state before and after (two additional script calls)",
@@ -2602,6 +2614,49 @@
    "openWorldHint": true,
    "readOnlyHint": false
   },
+  "description": "Run JavaScript that drives the browser with many commands in one call: `await umbra.open(url)`, `umbra.click(\"text=Next\")`, `umbra.fill(target, value)`, `umbra.act(\"here\", \"search\", {values: {q: \"x\"}, submit: true})`. Every command is there under its own name (learn-forms is learnForms), with its arguments in order, then its options as an object. text, markdown, html, get and snapshot give a string, eval its value, the others their --json reply. A failed command throws an Error with its exit code as .code. Use variables, if, loops and try as usual, and `return` the answer; with nothing returned, the reply is the page's outline.",
+  "inputSchema": {
+   "additionalProperties": false,
+   "properties": {
+    "agent": {
+     "description": "Agent owning the task and any tab lease",
+     "type": "string"
+    },
+    "body": {
+     "description": "JavaScript (async function body); `-` or omitted reads stdin on the CLI",
+     "type": "string"
+    },
+    "deadline": {
+     "description": "Absolute UNIX time after which the request must not start",
+     "type": "number"
+    },
+    "request": {
+     "description": "Caller-chosen request ID for status and cancellation",
+     "type": "string"
+    },
+    "tab": {
+     "description": "Tab its commands act on (default: the current tab)",
+     "type": "string"
+    },
+    "task": {
+     "description": "Task owning the request and any tab lease",
+     "type": "string"
+    },
+    "timeout": {
+     "description": "Seconds before the command gives up",
+     "type": "number"
+    }
+   },
+   "type": "object"
+  },
+  "name": "script"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "openWorldHint": true,
+   "readOnlyHint": false
+  },
   "description": "Keep this profile's daemon running from login, so the first command after a while answers in milliseconds instead of starting a browser. on installs a launch agent that runs umbra status at login and every 5 minutes; off removes it. Idle tabs still close after 15 minutes.",
   "inputSchema": {
    "additionalProperties": false,
@@ -3693,6 +3748,10 @@
      "description": "Absolute UNIX time after which the request must not start",
      "type": "number"
     },
+    "look": {
+     "description": "Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions",
+     "type": "boolean"
+    },
     "params": {
      "description": "JSON object of the page's {params}",
      "type": "string"
@@ -3710,7 +3769,7 @@
      "type": "boolean"
     },
     "tab": {
-     "description": "Tab to work in (default: act-SITE, created if new)",
+     "description": "Tab to work in (default: act-SITE, created if new; for here, the current tab)",
      "type": "string"
     },
     "task": {

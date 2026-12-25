@@ -1,0 +1,189 @@
+"""Fewer turns for the agent: `script` runs many commands in one call, `--look` returns the next read with the
+reply, `act here` fills a form of the page that is open, and `open` names what is saved for the site.
+
+    python3 tests/test_ahead.py [-v] [AheadTests.test_name ...]
+"""
+import json
+import subprocess
+import time
+import unittest
+
+import test_umbra as base
+from server import Server
+
+HOME = """<!doctype html><title>Shop</title><h1>Shop</h1><p>Free delivery today</p>
+<form action="/search" aria-label="Search"><label>Search <input name="q" required></label><button>Go</button></form>
+<form method="post" action="/login"><input name="user"><input type="password" name="pass"><button>Sign in</button></form>
+<form method="post" action="/order" aria-label="Order"><input type="hidden" name="csrf" value="hidden-token-9"><label>Size <select name="size"><option value="">Pick</option><option value="s">Small</option><option value="l">Large</option></select></label>
+<button>Order</button></form><a href="/item">Item</a> <a href="/item" target="_blank">New tab</a>"""
+ROWS = '<!doctype html><title>Cart</title>' + ''.join(f'<form method=post action=/qty><input type=hidden name=item value={i}><input name=qty aria-label=Qty><button>Update</button></form>' for i in (1, 2))
+
+
+class AheadTests(base.UmbraCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = Server()
+        cls.server.page('/', HOME)
+        cls.server.page('/rows', ROWS)
+        cls.server.page('/item', '<!doctype html><title>Item</title><h1>Item</h1><p id=stock>In stock: 4</p><button onclick="document.getElementById(\'stock\').textContent=\'Reserved\'">Reserve</button>')
+        cls.server.route('/search')(lambda h: h.reply(200, f'<!doctype html><title>Results</title><h1>Results for {h.req.query.get("q")}</h1><a href="/item">Item</a>'))
+        cls.server.route('/order')(lambda h: h.reply(200, '<!doctype html><title>Done</title><p role=status>Order O-7</p><p>Packed by hand</p>'))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.close()
+
+    def setUp(self):
+        super().setUp()
+        self.server.log.clear()
+
+    def tearDown(self):
+        self.umbra('stop')
+
+    def ok(self, *args, **kwargs):
+        done = self.umbra(*args, **kwargs)
+        self.assertExit(done, 0)
+        return done.text
+
+    def json(self, *args, **kwargs):
+        return json.loads(self.ok(*args, '--json', **kwargs))
+
+    def script(self, body, *args):
+        return self.json('script', body, *args)
+
+    def posts(self):
+        return [r.path for r in self.server.log if r.method == 'POST']
+
+    # script
+
+    def test_a_script_branches_on_what_it_read_and_returns_it(self):
+        got = self.script(f'''
+            await umbra.open("{self.server.url('/')}");
+            await umbra.act("here", "search", {{values: {{q: "lamp"}}, submit: true}});
+            const found = await umbra.text();
+            if (!found.includes("Results for lamp")) return "no results";
+            await umbra.click("text=Item");
+            const left = Number((await umbra.text("#stock")).match(/\\d+/)[0]);
+            for (let i = 0; i < 1 && left > 3; i++) await umbra.click("text=Reserve");
+            return {{left, now: await umbra.eval("return document.getElementById('stock').textContent")}};''')
+        self.assertEqual(got['value'], {'left': 4, 'now': 'Reserved'})
+        self.assertEqual(got['ran'], ['open', 'act', 'text', 'click', 'text', 'click', 'eval'])
+
+    def test_a_script_reads_stdin_logs_and_shows_the_page_when_it_returns_nothing(self):
+        text = self.ok('script', '-', input=f'await umbra.open("{self.server.url("/item")}")')
+        self.assertIn('In stock: 4', text)
+        self.assertEqual(self.ok('script', 'console.log("a", {b: 1}); return 2').splitlines(), ['a {"b":1}', '2'])
+
+    def test_a_failed_step_can_be_caught_and_an_uncaught_one_reports_the_page(self):
+        self.ok('open', self.server.url('/item'))
+        caught = self.script('try { await umbra.click("#nope", {timeout: 0.3}); } catch (e) { return [e.code, e.message.startsWith("click: ")]; }')
+        self.assertEqual(caught['value'][1], True)
+        self.assertGreater(caught['value'][0], 0)
+        failed = self.umbra('script', 'await umbra.click("text=Reserve"); await umbra.click("#nope", {timeout: 0.3});')
+        self.assertNotEqual(failed.code, 0)
+        self.assertIn('after: click, click', failed.err)
+        self.assertIn('Reserved', failed.err)
+
+    def test_a_script_refuses_what_a_step_may_not_be(self):
+        for body, why in (('await umbra.stop()', 'not a command a script can run'), ('await umbra.keepSignedIn()', 'not a command'),
+                          ('await umbra.script("return 1")', 'not a command'), ('await umbra.open()', 'needs url'),
+                          ('await umbra.open("about:blank", {nope: 1})', 'no option nope'), ('return 1 +', 'SyntaxError'), ('', 'script needs JavaScript')):
+            with self.subTest(body=body):
+                failed = self.umbra('script', body)
+                self.assertNotEqual(failed.code, 0)
+                self.assertIn(why, failed.err)
+        self.assertExit(self.umbra('status'), 0)
+
+    def test_an_endless_script_ends_at_its_deadline_and_the_daemon_answers_on(self):
+        self.ok('open', self.server.url('/item'))
+        for body in ('while (true) {}', 'while (true) await umbra.tabs()'):
+            with self.subTest(body=body):
+                self.assertNotEqual(self.umbra('script', body, '--timeout', '2').code, 0)
+                self.assertIn('In stock', self.ok('text'))
+                self.assertEqual([t['tab'] for t in self.json('tabs')['tabs']], ['main'])
+
+    def test_an_endless_script_leaves_no_process_spinning(self):
+        self.ok('open', self.server.url('/item'))
+        pids = lambda: {row['pid'] for row in self.json('processes')['tabs']}
+        page = pids()
+        running = base.spawn('script', 'while (true) {}', '--timeout', '4', profile=self.profile)
+        deadline = time.monotonic() + 3.5
+        while not (spinning := pids() - page - {None}) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        self.assertEqual(len(spinning), 1)
+        running.communicate(timeout=20)
+        deadline = time.monotonic() + 5
+        while (alive := [p for p in spinning if subprocess.run(['ps', '-p', str(p)], capture_output=True).returncode == 0]) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        self.assertEqual(alive, [])
+
+    def test_eval_answers_a_bare_expression_and_runs_it_once(self):
+        self.ok('open', self.server.url('/item'))
+        for script, value in (('document.title', 'Item'), ('window.n = (window.n || 0) + 1', 1), ('return window.n', 1), ('const a = 2; return a', 2),
+                              ('await Promise.resolve(3)', 3), ('window.n; window.n', None), ('document.title // note', 'Item'), ('({a: [1]})', {'a': [1]}),
+                              ('window', None), ('document.body', None), ('document.querySelectorAll("p")', None), ('(() => 1)', None), ('null', None)):
+            with self.subTest(script=script):
+                self.assertEqual(self.json('eval', script)['value'], value)
+        failed = self.umbra('eval', '0); window.n = 9; (0')
+        self.assertNotEqual(failed.code, 0)
+        self.assertIn('SyntaxError', failed.err)
+        self.assertEqual(self.json('eval', 'window.n')['value'], 1)
+
+    def test_eval_never_runs_its_script_in_the_daemon(self):
+        self.ok('open', self.server.url('/item'))
+        self.assertNotEqual(self.umbra('eval', '0)},(()=>{for(;;);})(),function(){return(0', '--timeout', '3').code, 0)
+        self.assertIn('In stock', self.ok('text', '--timeout', '5'))
+
+    # --look and act here
+
+    def test_look_returns_the_page_and_its_forms_with_the_reply(self):
+        text = self.ok('open', self.server.url('/'), '--look')
+        for part in ('Free delivery today', '  search  q*', '  order  size[s|l]'):
+            self.assertIn(part, text)
+        self.assertNotIn('pass', text.split('forms, each')[1])
+        self.assertNotIn('hidden-token-9', text)
+        self.assertNotIn('Free delivery', self.ok('open', self.server.url('/')))
+        self.assertIn('In stock: 4', self.ok('click', 'text=Item', '--look'))
+
+    def test_look_on_press_shows_the_page_the_key_led_to(self):
+        self.ok('open', self.server.url('/'))
+        self.ok('fill', '[name=q]', 'lamp')
+        self.assertIn('- heading "Results for lamp" [level=1]', self.ok('press', 'Enter', '--target', '[name=q]', '--look'))
+
+    def test_look_after_a_new_tab_shows_the_new_tab(self):
+        self.ok('open', self.server.url('/'))
+        self.assertIn('In stock: 4', self.ok('click', 'text=New tab', '--look'))
+
+    def test_act_here_previews_then_submits_the_open_page_without_loading_it_again(self):
+        self.ok('open', self.server.url('/'))
+        self.assertIn('not submitted', self.ok('act', 'here', 'order', '--values', '{"size": "l"}'))
+        self.assertEqual(self.posts(), [])
+        text = self.ok('act', 'here', 'order', '--values', '{"size": "l"}', '--submit', '--look')
+        self.assertIn('Order O-7', text)
+        self.assertIn('- paragraph: Packed by hand', text)
+        self.assertEqual(self.posts(), ['/order'])
+        self.assertEqual([r.path for r in self.server.log].count('/'), 1)
+        self.assertEqual(self.json('forms')['sites'], [])
+
+    def test_act_here_never_guesses_or_fills_a_credential_form(self):
+        self.ok('open', self.server.url('/rows'))
+        failed = self.umbra('act', 'here', 'update', '--values', '{"qty": "2"}', '--submit')
+        self.assertNotEqual(failed.code, 0)
+        self.assertIn('no forms it can fill', failed.err)
+        self.ok('open', self.server.url('/'))
+        self.assertIn('it has order, search', self.umbra('act', 'here', 'sign_in', '--submit').err)
+        self.assertNotEqual(self.umbra('learn-forms', 'here').code, 0)
+        self.assertEqual(self.posts(), [])
+
+    # saved for this site
+
+    def test_open_names_what_is_saved_for_the_site_and_only_there(self):
+        self.assertNotIn('saved for this site', self.ok('open', self.server.url('/')))
+        self.ok('learn-forms', 'shop')
+        self.assertIn('umbra act shop order  size[s|l]', self.ok('open', self.server.url('/item')))
+        other = self.server.url('/item').replace('127.0.0.1', 'localhost')
+        self.assertNotIn('saved for this site', self.ok('open', other))
+
+
+if __name__ == '__main__':
+    unittest.main()

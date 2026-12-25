@@ -20,7 +20,7 @@ Session (a daemon keeps tabs alive between commands):
   reload         Reload the page
   tabs           List open tabs; * marks the current one
   tab            Make a tab current, open a new one, or close one
-  eval           Run JavaScript in the page as the body of an async function; prints what it returns
+  eval           Run JavaScript in the page as the body of an async function; prints what it returns, or the value of a single expression
   wait           Wait until a selector is visible, text appears, the URL matches, a JavaScript condition holds, an element is gone, or the network is idle
   downloads      Files the page downloaded in this tab, with where they were saved
   handoff        Show the tab to the person so they can do a step Umbra can't (2FA, CAPTCHA, consent); returns when they close the window or --until holds, and hides it again
@@ -69,6 +69,7 @@ Session (a daemon keeps tabs alive between commands):
   capabilities   Report browser observation capabilities and explicit limitations
   batch          Execute 1...64 JSON command steps in order, stop on failure, and return bounded action receipts
   workflow       Run a parameterized JSON workflow with an atomic, secret-free checkpoint
+  script         Run JavaScript that drives the browser with many commands in one call: `await umbra.open(url)`, `umbra.click("text=Next")`, `umbra.fill(target, value)`, `umbra.act("here", "search", {values: {q: "x"}, submit: true})`
   at-login       Keep this profile's daemon running from login, so the first command after a while answers in milliseconds instead of starting a browser
   habits         What this profile uses and when, from a local log of the pages it opens (origin and path; never queries or content)
   resources      Set this tab's resource preset: lean blocks images/fonts/media/trackers; balanced blocks trackers; visual blocks nothing
@@ -111,7 +112,7 @@ Options: --tab NAME, --timeout SECONDS, --agent NAME, --task NAME, --request ID,
 `umbra help <command>` shows a command's parameters.
 
 $ umbra help open
-usage: umbra open <url> [--new] [--nonvisual] [--until <string>] [--sign-in]
+usage: umbra open <url> [--new] [--nonvisual] [--until <string>] [--sign-in] [--look]
 
 Load a URL in a tab (the current one, or --tab NAME, created if new) and wait for it to load.
 
@@ -120,6 +121,7 @@ Load a URL in a tab (the current one, or --tab NAME, created if new) and wait fo
   --nonvisual   Create a windowless tab. Timers/animation frames may pause; native input and capture promote it, or use render explicitly. Chosen only when creating a tab.
   --until       JavaScript condition to wait for after load, across redirects
   --sign-in     If the page is the sign-in wall of a site in the sites file, show the person its sign-in window (waiting up to --timeout seconds, default 60), then open the URL again, instead of failing with exit 3
+  --look        Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions
   --tab         Tab to act on (default: the current tab)
   --timeout     Seconds before the command gives up
   --agent       Agent owning the task and any tab lease
@@ -202,7 +204,7 @@ Make a tab current, open a new one, or close one.
 $ umbra help eval
 usage: umbra eval [<script>]
 
-Run JavaScript in the page as the body of an async function; prints what it returns. Sees the page's own globals.
+Run JavaScript in the page as the body of an async function; prints what it returns, or the value of a single expression. Sees the page's own globals.
 
   script        JavaScript (use `return`); `-` or omitted reads stdin on the CLI
   --tab         Tab to act on (default: the current tab)
@@ -353,7 +355,7 @@ Outline the page for reading and acting: one line per element with its role, nam
   --deadline    Absolute UNIX time after which the request must not start
 
 $ umbra help click
-usage: umbra click <target> [--button <string>] [--count <number>] [--modifiers <string>] [--receipt]
+usage: umbra click <target> [--button <string>] [--count <number>] [--modifiers <string>] [--look] [--receipt]
 
 Click an element with a trusted native mouse click. First waits (up to --timeout, default 10 s) until it is visible, enabled, scrolled into view and not covered; if something covers it, the error names the cover's ref. When the click starts a navigation, waits for the new page and reports its title and URL; a link that opens a new tab reports that tab's name, and a pop-up Umbra refuses (tab limit or low memory) is reported with why. A dialog the click raises is answered as `dialog` set up (accept by default) and reported. A <select> or a date input can't be clicked: use select or fill.
 
@@ -361,6 +363,7 @@ Click an element with a trusted native mouse click. First waits (up to --timeout
   --button      left (default), right or middle
   --count       2 for a double click, 3 for a triple click
   --modifiers   Keys held during the click, comma-separated: Shift,Meta,Alt,Control
+  --look        Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions
   --receipt     Capture detailed target state before and after (two additional script calls)
   --tab         Tab to act on (default: the current tab)
   --timeout     Seconds before the command gives up
@@ -400,12 +403,13 @@ Type text as trusted input without clearing the field first. Types into --target
   --deadline    Absolute UNIX time after which the request must not start
 
 $ umbra help press
-usage: umbra press <keys …> [--target <string>] [--receipt]
+usage: umbra press <keys …> [--target <string>] [--look] [--receipt]
 
 Press keys or chords as trusted keyboard input, in order, on the focused element (or --target, focused first). Keys: Enter, Tab, Escape, Backspace, Delete, ArrowUp/Down/Left/Right, Home, End, PageUp, PageDown, Space, F1–F12 or a single character; chords: Meta+a, Shift+Tab, Control+Enter. Meta+a/c/x/v select all, copy, cut and paste unless the page handles them. Tab moves as in Safari, between text fields and menus; Alt+Tab also reaches buttons, checkboxes and links. Waits for a navigation the keys start (Enter submitting a form).
 
   keys          Keys or chords, pressed one after another
   --target      Element to focus first
+  --look        Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions
   --receipt     Capture detailed target state before and after (two additional script calls)
   --tab         Tab to act on (default: the current tab)
   --timeout     Seconds before the command gives up
@@ -884,6 +888,19 @@ Run a parameterized JSON workflow with an atomic, secret-free checkpoint. Resume
   --request     Caller-chosen request ID for status and cancellation
   --deadline    Absolute UNIX time after which the request must not start
 
+$ umbra help script
+usage: umbra script [<body>] [--tab <string>]
+
+Run JavaScript that drives the browser with many commands in one call: `await umbra.open(url)`, `umbra.click("text=Next")`, `umbra.fill(target, value)`, `umbra.act("here", "search", {values: {q: "x"}, submit: true})`. Every command is there under its own name (learn-forms is learnForms), with its arguments in order, then its options as an object. text, markdown, html, get and snapshot give a string, eval its value, the others their --json reply. A failed command throws an Error with its exit code as .code. Use variables, if, loops and try as usual, and `return` the answer; with nothing returned, the reply is the page's outline.
+
+  body          JavaScript (async function body); `-` or omitted reads stdin on the CLI
+  --tab         Tab its commands act on (default: the current tab)
+  --timeout     Seconds before the command gives up
+  --agent       Agent owning the task and any tab lease
+  --task        Task owning the request and any tab lease
+  --request     Caller-chosen request ID for status and cancellation
+  --deadline    Absolute UNIX time after which the request must not start
+
 $ umbra help at-login
 usage: umbra at-login <state>
 
@@ -1209,7 +1226,7 @@ The form actions `learn-forms` saved, for one site or all, as `site action  METH
   --deadline    Absolute UNIX time after which the request must not start
 
 $ umbra help act
-usage: umbra act <site> <action> [--values <string>] [--params <string>] [--submit] [--tab <string>]
+usage: umbra act <site> <action> [--values <string>] [--params <string>] [--submit] [--tab <string>] [--look]
 
 Run a form action learned by learn-forms: load its page in a tab (default act-SITE), find the form again (same action path, method and fields), and fill --values (a JSON object, field name → value: text, an option's value or label for a select or radio, true or false for a checkbox, a list for several) with native input. Without --submit it only fills and returns a preview: each field's value read back, validation messages, and the button it would press; the page's own navigations are refused while it fills (listed as blocked), though a page script's fetch autosave can't be. With --submit it presses only the learned button and returns the page it led to, what changed and any message the page showed. Refuses unknown fields, and credential-like names: containing token, secret, passw, csrf, xsrf, sessid, sessionid, apikey, credential, signature, nonce, jwt, verifier or passcode, or with the word pass, otp, pin, session, sid, auth, ticket, sig, mfa or totp (code, state and key fill). Exits 4 if the form is gone or its button changed (learn-forms again) or several forms match (ambiguous).
 
@@ -1218,7 +1235,8 @@ Run a form action learned by learn-forms: load its page in a tab (default act-SI
   --values      JSON object of field name → value
   --params      JSON object of the page's {params}
   --submit      Press the submit button (otherwise only fill and preview)
-  --tab         Tab to work in (default: act-SITE, created if new)
+  --tab         Tab to work in (default: act-SITE, created if new; for here, the current tab)
+  --look        Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions
   --timeout     Seconds before the command gives up
   --agent       Agent owning the task and any tab lease
   --task        Task owning the request and any tab lease

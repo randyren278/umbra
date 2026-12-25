@@ -5,6 +5,7 @@
 # Engine use none of SignIn, Server, Interact or Sessions, Runtime never uses Recipes and only main uses main.
 API: Clock, CoreCommands, Engine, Gate, Registry, Runtime, Store
 Activity: Clock, Store
+Ahead: Compile, Engine, Forms, Registry, Routes, Runtime
 BrowserView: Server
 Capture: CaptureObserve, CaptureText, Engine, Faults, Registry, Runtime, Store
 CaptureObserve: Capture, Engine, Events, Registry, Runtime
@@ -14,7 +15,7 @@ Compile: Capture, CompileCapture, CompileJS, CompileRunJS, CoreCommands, Engine,
 CompileCapture:
 CompileJS:
 CompileRunJS:
-CoreCommands: Capture, Engine, Gate, LoginPage, OneShot, Registry, Runtime, Server, SignIn, Store
+CoreCommands: Ahead, Capture, Engine, Gate, LoginPage, OneShot, Registry, Runtime, Server, SignIn, Store
 DaemonReply:
 Database: Engine, Records, Registry, Routes, Runtime, Store
 Doctor: Clock, Gate, KeepSignedIn, Problems, Registry, Sessions, Store, Update
@@ -23,13 +24,13 @@ Events: Clock, Engine, Registry, Runtime
 Execution: Clock, Engine, Gate, Registry, Runtime, Server
 Explore: Capture, CoreCommands, Engine, LoginPage, Registry, Routes, Runtime, Store
 Faults: Store
-Forms: Capture, CoreCommands, Engine, Interact, Registry, Routes, Runtime, Store
+Forms: Ahead, Capture, CoreCommands, Engine, Interact, Registry, Routes, Runtime, Store
 Frames: Engine, Interact, Observe, OneShot, Registry, Runtime, Server, Store
 Gate: 
 Habits: Clock, Engine, KeepSignedIn, Registry, Runtime, Store
 Home: Activity, Clock, Engine, Habits, Registry, Runtime, SignIn
 Inspector: Engine, Faults, Gate, ProcessMetrics, Registry, Runtime, Server
-Interact: CaptureObserve, Clock, Engine, Faults, Gate, InteractJS, Observe, Registry, Runtime
+Interact: Ahead, CaptureObserve, Clock, Engine, Faults, Gate, InteractJS, Observe, Registry, Runtime
 InteractJS:
 KeepSignedIn: Clock, Gate, Notify, Registry, Sessions, SignIn, Store
 LoginPage: SignIn, Store
@@ -46,6 +47,7 @@ Registry:
 Resources: Capture, CaptureObserve, Engine, Gate, Registry, Runtime
 Routes: Capture, CaptureObserve, Clock, Engine, Gate, Records, Registry, Runtime, Store
 Runtime: Activity, Compile, CoreCommands, Engine, Gate, Habits, Interact, Registry, Store
+Script: Ahead, CoreCommands, Engine, Execution, OneShot, Registry, Runtime, Server
 Semantic: Capture, Engine, Registry
 Server: BrowserView, DaemonReply, Engine, Gate, Registry, Runtime, SignIn, Store, Update
 Sessions: Clock, Gate, Server, SignIn, Store
@@ -54,7 +56,7 @@ Store: Clock, Registry
 Triggers: Clock, Database, KeepSignedIn, Records, Registry, Routes, Store
 Update: Registry, Store
 Welcome: Clock, Home, Server, SignIn, Store, Update
-main: API, Capture, Compile, CoreCommands, Database, Doctor, Events, Execution, Explore, Forms, Frames, Habits, Inspector, Interact, KeepSignedIn, MCP, Observe, OneShot, ProcessMetrics, Recording, Registry, Resources, Routes, Runtime, Semantic, Server, SignIn, Store, Triggers, Update
+main: API, Capture, Compile, CoreCommands, Database, Doctor, Events, Execution, Explore, Forms, Frames, Habits, Inspector, Interact, KeepSignedIn, MCP, Observe, OneShot, ProcessMetrics, Recording, Registry, Resources, Routes, Runtime, Script, Semantic, Server, SignIn, Store, Triggers, Update
 
 # Allowed for now: the back-edges from the core into the lanes. Delete each once its edge is gone.
 Engine -> Interact

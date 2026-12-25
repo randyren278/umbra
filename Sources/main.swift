@@ -28,7 +28,7 @@ if getrlimit(RLIMIT_NOFILE, &files) == 0, files.rlim_cur < 10240 {
 }
 
 registry = coreCommands() + interactCommands() + captureCommands() + signInCommands() + keepSignedInCommands()
-registry += runtimeCommands() + observeCommands() + executionCommands() + habitCommands() + resourceCommands() + inspectorCommands()
+registry += runtimeCommands() + observeCommands() + executionCommands() + scriptCommands() + habitCommands() + resourceCommands() + inspectorCommands()
 registry += recordingCommands()
 registry += frameCommands()
 registry += eventCommands()
@@ -367,7 +367,7 @@ default:
     switch parseArguments(found, args) {
     case .failure(let error): fail(error.code, error.message)
     case .success(var values):
-        if found.name == "eval", values["script"] == nil || values["script"] as? String == "-" { values["script"] = stdinText() }
+        if let key = ["eval": "script", "script": "body"][found.name], values[key] == nil || values[key] as? String == "-" { values[key] = stdinText() }
         values["cwd"] = FileManager.default.currentDirectoryPath  // relative paths mean the caller's directory
         values["sitesFile"] = sitesFile.path  // and the caller's sites file, which may not be the daemon's
         let spawn = !["status", "stop", "cookies"].contains(found.name)

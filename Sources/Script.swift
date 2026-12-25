@@ -1,0 +1,138 @@
+// script: many commands in one call. The agent's JavaScript runs in a blank scratch tab's own web process,
+// never in the daemon or in a site's page, so a loop that never ends costs only that tab. `umbra.open(…)`,
+// `umbra.click(…)` and the rest each run one ordinary command as a step of the request.
+import Foundation
+import WebKit
+
+private let scriptWorld = WKContentWorld.world(name: "umbra-script")
+private let scriptSteps = 200
+/// Commands whose answer is their text; eval's is its value, and every other command's is its whole reply.
+private let textual: Set = ["text", "markdown", "html", "get", "snapshot", "observe"]
+
+private let scriptJS = #"""
+const log = [];
+const call = async (name, args) => {
+  const answer = JSON.parse(await webkit.messageHandlers.umbraScript.postMessage(JSON.stringify([name, args])));
+  if ('error' in answer) throw Object.assign(new Error(answer.error), { code: answer.code });
+  return answer.value;
+};
+const umbra = new Proxy({}, { get: (_, name) => typeof name === 'string' && name !== 'then' ? (...args) => call(name, args) : undefined });
+const show = x => typeof x === 'string' ? x : JSON.stringify(x);
+const print = { log: (...xs) => { log.push(xs.map(show).join(' ')); } };
+const AsyncFunction = (async () => {}).constructor;
+const value = await new AsyncFunction('umbra', 'console', body)(umbra, print);
+return JSON.stringify({ value: value === undefined ? null : value, log });
+"""#
+
+/// The script's calls, positional arguments then an options object, as a command's named values.
+private func scriptArguments(_ command: Command, _ given: [Any]) throws -> [String: Any] {
+    var values: [String: Any] = [:], given = given.filter { !($0 is NSNull) }
+    let params = parameters(command), positional = command.params.filter(\.positional)
+    if let options = given.last as? [String: Any] {
+        given.removeLast()
+        for (key, value) in options where !(value is NSNull) { values[kebab(key)] = value }
+    }
+    for param in positional where !given.isEmpty {
+        if param.kind == .array { values[param.name] = given.flatMap { $0 as? [Any] ?? [$0] }; given = [] } else { values[param.name] = given.removeFirst() }
+    }
+    if given.count == 1, given[0] is String, values["target"] == nil, command.params.contains(where: { $0.name == "target" }) {
+        values["target"] = given.removeFirst()  // text("#total") for text --target
+    }
+    guard given.isEmpty else { throw UmbraError(64, "too many arguments; \(usageLine(command))") }
+    for (key, value) in values {
+        guard let param = params.first(where: { $0.name == key }) else { throw UmbraError(64, "\(command.name) has no option \(key); \(usageLine(command))") }
+        switch param.kind {
+        case .string where value is [String: Any] || value is [Any]:  // --values '{…}' is JSON text on the command line
+            values[key] = String(decoding: try JSONSerialization.data(withJSONObject: value), as: UTF8.self)
+        case .string: values[key] = "\(value)"
+        case .array: values[key] = (value as? [Any] ?? [value]).map { "\($0)" }
+        case .number, .boolean: break
+        }
+    }
+    return values
+}
+
+/// learnForms as learn-forms.
+private func kebab(_ name: String) -> String {
+    name.reduce(into: "") { $0 += $1.isUppercase ? "-" + $1.lowercased() : String($1) }
+}
+
+private final class Script: NSObject, WKScriptMessageHandlerWithReply {
+    let engine: Engine, args: Args
+    var ran: [String] = []
+    init(_ engine: Engine, _ args: Args) { self.engine = engine; self.args = args }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        let answer = { (value: [String: Any]) in
+            let data = try? JSONSerialization.data(withJSONObject: jsonSafe(value))
+            replyHandler(data.map { String(decoding: $0, as: UTF8.self) }, data == nil ? "the answer is not JSON" : nil)
+        }
+        do {
+            let call = (message.body as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [Any]
+            guard let name = (call?.first as? String).map(kebab), let given = call?.last as? [Any] else { throw UmbraError(64, "not a command") }
+            guard let command = lookup(name), !coordinators.contains(command.name) else { throw UmbraError(64, "umbra.\(name) is not a command a script can run") }
+            guard ran.count < scriptSteps else { throw UmbraError(64, "a script runs at most \(scriptSteps) commands") }
+            var values = try scriptArguments(command, given)
+            try validate(command, values)
+            ran.append(command.name)
+            for key in ["agent", "task", "deadline", "cwd", "sitesFile"] { values[key] = args.values[key] }
+            values["_parent"] = args.string("request")
+            values["_parentOperation"] = args.operation
+            if values["tab"] == nil, command.usesTab { values["tab"] = args.values["tab"] }
+            engine.runtime.run(command: command.name, args: values) { result in
+                switch result {
+                case .failure(let error): answer(["error": "\(command.name): \(error.message)", "code": Int(error.code)])
+                case .success(let value):
+                    answer(["value": command.name == "eval" ? value["value"] ?? NSNull() : textual.contains(command.name) ? value["text"] ?? value : value])
+                }
+            }
+        } catch let error as UmbraError { answer(["error": error.message, "code": Int(error.code)]) } catch { answer(["error": "\(error)", "code": 64]) }
+    }
+}
+
+func scriptCommands() -> [Command] {
+    [
+        Command(name: "script", help: """
+            Run JavaScript that drives the browser with many commands in one call: `await umbra.open(url)`, `umbra.click("text=Next")`, \
+            `umbra.fill(target, value)`, `umbra.act("here", "search", {values: {q: "x"}, submit: true})`. Every command is there under its own \
+            name (learn-forms is learnForms), with its arguments in order, then its options as an object. text, markdown, html, get and snapshot give a \
+            string, eval its value, the others their --json reply. A failed command throws an Error with its exit code as .code. Use \
+            variables, if, loops and try as usual, and `return` the answer; with nothing returned, the reply is the page's outline.
+            """,
+                params: [Param(name: "body", kind: .string, help: "JavaScript (async function body); `-` or omitted reads stdin on the CLI", positional: true),
+                         Param(name: "tab", kind: .string, help: "Tab its commands act on (default: the current tab)")],
+                usesTab: false, timeout: 120) { args, engine, reply in
+            guard let body = args.string("body"), !body.isEmpty else { return reply(.failure(UmbraError(64, "script needs JavaScript, as an argument or on stdin"))) }
+            guard let (tab, finish) = scratch(engine, "script", args, reply) else { return }
+            let script = Script(engine, args), controller = tab.web.configuration.userContentController
+            controller.addScriptMessageHandler(script, contentWorld: scriptWorld, name: "umbraScript")
+            var done = false
+            // Closing the tab doesn't stop a loop that never yields; ending its web process does.
+            if let operation = args.operation { engine.runtime.onFinish(operation) { if !done { tab.restartWebProcess() } } }
+            tab.run(scriptJS, ["body": body], in: scriptWorld) { result in
+                done = true
+                controller.removeScriptMessageHandler(forName: "umbraScript", contentWorld: scriptWorld)
+                let page = { (done: @escaping (String?) -> Void) in
+                    guard !script.ran.isEmpty else { return done(nil) }
+                    outline(engine, args.string("tab"), args) { done($0?["text"] as? String) }
+                }
+                switch result {
+                case .failure(let error):
+                    // The page as it stands goes with the failure: what the caller needs to try again.
+                    page { text in
+                        let after = script.ran.isEmpty ? "" : "\nafter: " + script.ran.joined(separator: ", ")
+                        finish(.failure(UmbraError(error.code, ([error.message + after] + [text].compactMap { $0 }.map { "page:\n" + $0 }).joined(separator: "\n"), details: ["ran": script.ran])))
+                    }
+                case .success(let value):
+                    guard let got = (value as? String).flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) }) as? [String: Any],
+                          let log = got["log"] as? [String], let returned = got["value"] else { return finish(.failure(UmbraError(1, "the script's answer is not JSON"))) }
+                    let answer = { (text: String?) in
+                        finish(.success(["value": returned, "log": log, "ran": script.ran, "text": (log + [text].compactMap { $0 }).joined(separator: "\n")]))
+                    }
+                    returned is NSNull && log.isEmpty ? page(answer) : answer(rendered(returned))
+                }
+            }
+        },
+    ]
+}

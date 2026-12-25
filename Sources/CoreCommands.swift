@@ -1,5 +1,6 @@
 // Session basics: navigation, tabs, scripts, waiting, handoff and the daemon itself.
 import AppKit
+import JavaScriptCore
 import WebKit
 
 /// Accepts what a person or an agent would type: "example.com", "localhost:3000", a file path.
@@ -149,6 +150,28 @@ private func requestAfter(_ seconds: Double, _ engine: Engine, _ args: Args, _ b
     engine.runtime.onFinish(request) { timer.setEventHandler {}; timer.cancel() }
 }
 
+/// A script that is one expression, returned: as a function body it would run and answer nothing. Only parsed here, never run.
+private func returning(_ script: String) -> String {
+    // JSCheckScriptSyntax parses and never runs, so no script executes in the daemon. A script that closes
+    // the bracket it is put in can fit round ones or square ones, not both.
+    guard let context = JSGlobalContextCreate(nil) else { return script }
+    defer { JSGlobalContextRelease(context) }
+    for (open, close) in [("(", ")"), ("[", "]")] {
+        let source = JSStringCreateWithUTF8CString("(async function () { return \(open)\n\(script)\n\(close) })")
+        defer { JSStringRelease(source) }
+        guard JSCheckScriptSyntax(context, source, nil, 1, nil) else { return script }
+    }
+    // A window, an element or a function can't leave the page: it answers nothing, as it always did, rather than fail after running.
+    return """
+    const __umbraValue = await (
+    \(script)
+    );
+    if (['string', 'number', 'boolean'].includes(typeof __umbraValue)) return __umbraValue;
+    if (!/ (Object|Array)]$/.test(Object.prototype.toString.call(__umbraValue)) && typeof __umbraValue?.toJSON !== 'function') return undefined;
+    try { return JSON.parse(JSON.stringify(__umbraValue)); } catch { return undefined; }
+    """
+}
+
 func coreCommands() -> [Command] {
     [
         Command(name: "open", help: "Load a URL in a tab (the current one, or --tab NAME, created if new) and wait for it to load.",
@@ -156,7 +179,8 @@ func coreCommands() -> [Command] {
                          Param(name: "new", kind: .boolean, help: "Open in a new tab"),
                          Param(name: "nonvisual", kind: .boolean, help: "Create a windowless tab. Timers/animation frames may pause; native input and capture promote it, or use render explicitly. Chosen only when creating a tab."),
                          Param(name: "until", kind: .string, help: "JavaScript condition to wait for after load, across redirects"),
-                         Param(name: "sign-in", kind: .boolean, help: "If the page is the sign-in wall of a site in the sites file, show the person its sign-in window (waiting up to --timeout seconds, default 60), then open the URL again, instead of failing with exit 3")],
+                         Param(name: "sign-in", kind: .boolean, help: "If the page is the sign-in wall of a site in the sites file, show the person its sign-in window (waiting up to --timeout seconds, default 60), then open the URL again, instead of failing with exit 3"),
+                         lookParam],
                 aliases: ["goto", "navigate"], timeout: 60) { args, engine, reply in
             guard let url = normalizeURL(args.string("url") ?? "") else { return reply(.failure(UmbraError(64, "not a URL: \(args.string("url") ?? "")"))) }
             let tab: Tab
@@ -166,6 +190,7 @@ func coreCommands() -> [Command] {
             guard !args.bool("nonvisual") || tab.nonvisual else { return reply(.failure(UmbraError(64, "nonvisual is chosen when a tab is created; use a new tab"))) }
             engine.current = tab
             tab.status = nil
+            let reply = offering(looking(tab, engine, args, reply))
             let again = { (done: @escaping (Result<Void, UmbraError>) -> Void) in tab.load(url, done: done) }
             if url.isFileURL {
                 tab.loading.append(settle(tab, engine, args, reply, again: again, requested: url))
@@ -222,13 +247,13 @@ func coreCommands() -> [Command] {
                 reply(.failure(UmbraError(64, "tab takes select, new or close")))
             }
         },
-        Command(name: "eval", help: "Run JavaScript in the page as the body of an async function; prints what it returns. Sees the page's own globals.",
+        Command(name: "eval", help: "Run JavaScript in the page as the body of an async function; prints what it returns, or the value of a single expression. Sees the page's own globals.",
                 params: [Param(name: "script", kind: .string, help: "JavaScript (use `return`); `-` or omitted reads stdin on the CLI", positional: true)],
                 timeout: 60) { args, engine, reply in
             guard let tab = pick(args, engine, reply) else { return }
-            tab.run(args.string("script") ?? "return document.title") { result in
+            tab.run(returning(args.string("script") ?? "return document.title")) { result in
                 switch result {
-                case .success(let value): reply(.success(["value": value.map(jsonSafe) ?? NSNull(), "text": rendered(value) ?? ""]))
+                case .success(let value): reply(.success(["value": rendered(value) == nil ? NSNull() : value.map(jsonSafe) ?? NSNull(), "text": rendered(value) ?? ""]))  // lint:allow silent-default nothing returned prints nothing
                 case .failure(let error): reply(.failure(error))
                 }
             }

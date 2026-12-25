@@ -784,7 +784,8 @@ func interactCommands() -> [Command] {
                 params: [targetParam(),
                          Param(name: "button", kind: .string, help: "left (default), right or middle"),
                          Param(name: "count", kind: .number, help: "2 for a double click, 3 for a triple click"),
-                         Param(name: "modifiers", kind: .string, help: "Keys held during the click, comma-separated: Shift,Meta,Alt,Control")],
+                         Param(name: "modifiers", kind: .string, help: "Keys held during the click, comma-separated: Shift,Meta,Alt,Control"),
+                         lookParam],
                 timeout: 30) { args, engine, reply in
             guard let tab = withTab(engine, args, reply) else { return }
             let button = args.string("button") ?? "left"
@@ -861,7 +862,8 @@ func interactCommands() -> [Command] {
             reaches buttons, checkboxes and links. Waits for a navigation the keys start (Enter submitting a form).
             """,
                 params: [Param(name: "keys", kind: .array, help: "Keys or chords, pressed one after another", required: true, positional: true),
-                         Param(name: "target", kind: .string, help: "Element to focus first")],
+                         Param(name: "target", kind: .string, help: "Element to focus first"),
+                         lookParam],
                 timeout: 30) { args, engine, reply in
             guard let tab = withTab(engine, args, reply) else { return }
             var keys: [Key] = []
@@ -1204,7 +1206,7 @@ func interactCommands() -> [Command] {
             guard case .success(let tab) = engine.tab(args) else { return c.run(args, engine, reply) }
             let limit = args.number("timeout").flatMap { $0.isFinite ? max(0, $0) : nil } ?? c.timeout
             serial(tab, limit: limit + 1, reply) { done in
-                let done = withChanges(tab, formActionReply(tab, c.name, done))
+                let done = withChanges(tab, formActionReply(tab, c.name, looking(tab, engine, args, done)))
                 if args.string("target") == nil { tab.umbra("begin") { _ in } }  // no locate to start it
                 tab.extras["track"] = true
                 if !args.bool("receipt") {

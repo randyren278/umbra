@@ -369,12 +369,47 @@ func credential(_ name: String) -> Bool {
     return secretStems.contains { letters.contains($0) } || words.contains { credentialWords.contains($0.lowercased()) }
 }
 
+/// A form as the page shows it now, as an action of `route`'s page. `alike`: others on the page look the same.
+private func action(_ form: SeenForm, _ route: Route, alike: Bool) -> FormAction {
+    let locator = FormLocator(id: alike ? nil : form.id, name: alike ? nil : form.name, index: form.index, fields: form.fields.map(\.name))
+    return FormAction(url: route.url, query: [], examples: route.examples, method: form.method, action: template(form.action),
+                      locator: locator, fields: form.fields, submit: form.submit)
+}
+
+private func freeName(_ form: SeenForm, _ taken: [String: FormAction]) -> String {
+    let base = [form.aria, form.heading, form.submit, form.action].map(snake).first { !$0.isEmpty } ?? "form"
+    var name = base, number = 2
+    while taken[name] != nil { name = base.prefix(31 - "_\(number)".count) + "_\(number)"; number += 1 }
+    return name
+}
+
+/// The page's forms as `act here` takes them: found now, never saved. Forms that look alike are left out, as act couldn't tell which one is meant.
+func pageForms(_ tab: Tab, _ done: @escaping ([String: FormAction]) -> Void) {
+    formJS(tab, ["op": "learn"]) { result in
+        guard case .success(let json) = result, let seen = try? JSONDecoder().decode(Seen.self, from: Data(json.utf8)),
+              let page = URL(string: seen.url), let (_, route) = learned(page) else { return done([:]) }
+        let all = seen.forms.map { action($0, route, alike: false) }
+        var named: [String: FormAction] = [:]
+        for (form, act) in zip(seen.forms, all) where all.filter({ $0.identity == act.identity }).count == 1 { named[freeName(form, named)] = act }
+        done(named)
+    }
+}
+
+/// An action on one line: its name, then its fields (* required) with what a choice takes.
+func brief(_ name: String, _ form: FormAction) -> String {
+    name + "  " + form.fields.map { field in
+        let options = field.options.map { $0.map(\.value).filter { !$0.isEmpty } } ?? []  // lint:allow silent-default a field without choices lists none
+        return field.name + (field.required ? "*" : "") + (options.isEmpty ? "" : "[" + options.prefix(8).joined(separator: "|") + (options.count > 8 ? "|…" : "") + "]")
+    }.joined(separator: " ")
+}
+
 func formCommands() -> [Command] {
     [
         Command(name: "learn-forms", help: "Save the visible forms on this tab's page as actions of SITE, so `act SITE ACTION` fills (and with --submit, submits) one in a single call. Each action keeps the page URL (IDs become {params}, query dropped), the method, the action path, how to find the form again, its fields (name, label, type, required, options) and its submit button's label; never what the fields hold. Hidden inputs are left to the page (it keeps its own CSRF tokens). Forms asking for a password, a one-time code or a file, and log-out forms, are never learned. A page without forms saves nothing and is not an error. Learning again updates the same actions.",
                 params: [Param(name: "site", kind: .string, help: "Name for the site: lowercase letters, digits and -", required: true, positional: true)]) { args, engine, reply in
             let site = args.string("site") ?? ""
             guard validSite(site) else { return reply(.failure(UmbraError(64, "site names are lowercase letters, digits and -, at most 32"))) }
+            guard site != "here" else { return reply(.failure(UmbraError(64, "here means the current page to act; pick another site name"))) }
             guard let tab = pick(args, engine, reply) else { return }
             settled(tab) {
                 formJS(tab, ["op": "learn"]) { result in
@@ -394,18 +429,9 @@ func formCommands() -> [Command] {
                         guard !saved.contains(where: { actions[$0]?.identity == key }) else { continue }
                         // Forms that look alike (one per row of a cart) are one action; their ids don't say which row.
                         let alike = seen.forms.filter { shape($0) == key }.count > 1
-                        let id = alike ? nil : form.id
-                        let locator = FormLocator(id: id, name: alike ? nil : form.name, index: form.index, fields: form.fields.map(\.name))
-                        let action = FormAction(url: route.url, query: [], examples: route.examples, method: form.method, action: template(form.action),
-                                                locator: locator, fields: form.fields, submit: form.submit)
+                        let action = action(form, route, alike: alike)
                         let old = before.keys.sorted().filter { !taken.contains($0) && before[$0]!.url == route.url }
-                        var name = old.first { id != nil && before[$0]!.locator.id == id } ?? old.first { before[$0]!.identity == key } ?? ""
-                        if name.isEmpty {
-                            let base = [form.aria, form.heading, form.submit, form.action].map(snake).first { !$0.isEmpty } ?? "form"
-                            name = base
-                            var number = 2
-                            while actions[name] != nil { name = base.prefix(31 - "_\(number)".count) + "_\(number)"; number += 1 }
-                        }
+                        let name = old.first { action.locator.id != nil && before[$0]!.locator.id == action.locator.id } ?? old.first { before[$0]!.identity == key } ?? freeName(form, actions)
                         taken.insert(name)
                         actions[name] = action
                         saved.append(name)
@@ -442,12 +468,13 @@ func formCommands() -> [Command] {
                          Param(name: "values", kind: .string, help: "JSON object of field name → value"),
                          Param(name: "params", kind: .string, help: "JSON object of the page's {params}"),
                          Param(name: "submit", kind: .boolean, help: "Press the submit button (otherwise only fill and preview)"),
-                         Param(name: "tab", kind: .string, help: "Tab to work in (default: act-SITE, created if new)")],
-                usesTab: false, timeout: 120) { args, engine, reply in
+                         Param(name: "tab", kind: .string, help: "Tab to work in (default: act-SITE, created if new; for here, the current tab)"), lookParam],
+                usesTab: false, timeout: 120, run: withForms { args, engine, actions, page, reply in
             let site = args.string("site") ?? "", name = args.string("action") ?? ""
-            let all: Forms
-            do { all = try readForms() } catch { return reply(.failure(error as! UmbraError)) }
-            guard let form = all[site]?[name] else { return reply(.failure(UmbraError(64, "no form action \(name) for \(site); `forms` lists what was learned"))) }
+            guard let form = actions[name] else {
+                let known = actions.isEmpty ? "no forms it can fill" : actions.keys.sorted().joined(separator: ", ")
+                return reply(.failure(UmbraError(64, page == nil ? "no form action \(name) for \(site); `forms` lists what was learned" : "no form \(name) on this page; it has \(known)")))
+            }
             let values: [String: Any], params: [String: Any]
             switch (jsonObject(args, "values"), jsonObject(args, "params")) {
             case (.failure(let error), _), (_, .failure(let error)): return reply(.failure(error))
@@ -461,11 +488,11 @@ func formCommands() -> [Command] {
                 return reply(.failure(UmbraError(64, "\(name) has no field \(key); its fields are \(known.joined(separator: ", "))")))
             }
             let url: URL
-            switch resolve(Route(url: form.url, query: form.query, examples: form.examples), params) {
+            switch page?.web.url.map(Result.success) ?? resolve(Route(url: form.url, query: form.query, examples: form.examples), params) {
             case .failure(let error): return reply(.failure(error))
             case .success(let resolved): url = resolved
             }
-            let tabName = args.string("tab") ?? "act-\(site)"
+            let tabName = page?.name ?? args.string("tab") ?? "act-\(site)"
             let tab: Tab
             if let open = engine.tabs.first(where: { $0.name == tabName }) {
                 if let error = engine.runtime.ownerError(open, args) { return reply(.failure(error)) }
@@ -485,12 +512,12 @@ func formCommands() -> [Command] {
             let run = { (command: String, input: [String: Any], done: @escaping Reply) in
                 engine.runtime.nested(command, input.merging(["tab": tabName]) { $1 }, of: args, done)
             }
-            let others = (all[site] ?? [:]).filter { $0.key != name && $0.value.url == form.url && $0.value.action != nil }.values
+            let others = actions.filter { $0.key != name && $0.value.url == form.url && $0.value.action != nil }.values
                 .map { ["action": $0.action!, "method": $0.method, "submit": $0.submit, "fields": $0.fields.map(\.name)] as [String: Any] }
             let want: [String: Any] = ["id": form.locator.id ?? NSNull(), "name": form.locator.name ?? NSNull(), "action": form.action ?? NSNull(),
                                        "method": form.method, "fields": form.fields.map(\.name), "others": others]
             var blocked: [String] = []
-            let finish: Reply = { [weak tab] result in tab?.allowNavigation = nil; reply(result) }
+            let finish: Reply = { [weak tab] result in tab?.allowNavigation = nil; tab.map { looking($0, engine, args, reply) }?(result) ?? reply(result) }
             if let operation { engine.runtime.onCancel(operation) { [weak tab] in tab?.allowNavigation = nil } }
             let token = UUID().uuidString.lowercased()
             var marks = 0
@@ -507,7 +534,7 @@ func formCommands() -> [Command] {
             }
             tab.status = nil
             // Loaded here rather than through open, which would make this tab the caller's current one.
-            tab.wake(render: true) { tab.load(url, done: settle(tab, engine, Args(values: [:]), { opened in
+            let begin: Reply = { opened in
                 if case .failure(let error) = opened { return reply(.failure(error)) }
                 // Until it presses the learned button, nothing act does may send the form: a page that
                 // submits when a field changes is stopped. Its own fetch or XHR can't be.
@@ -593,7 +620,22 @@ func formCommands() -> [Command] {
                         }
                     }
                 }
-            }, requested: url)) }
-        },
+            }
+            tab.wake(render: true) { page == nil ? tab.load(url, done: settle(tab, engine, Args(values: [:]), begin, requested: url)) : begin(.success([:])) }
+        }),
     ]
+}
+
+/// act's forms: a site's saved ones, or with `here` those of the page its tab shows (`page`), found now.
+private func withForms(_ act: @escaping (Args, Engine, [String: FormAction], Tab?, @escaping Reply) -> Void) -> (Args, Engine, @escaping Reply) -> Void {
+    { args, engine, reply in
+        let site = args.string("site")
+        guard site == "here" else {
+            // A site nothing was learned for has no forms, and act says so.
+            do { return act(args, engine, try readForms().first { $0.key == site }?.value ?? [:], nil, reply) }  // lint:allow silent-default see above
+            catch { return reply(.failure(error as! UmbraError)) }
+        }
+        guard let tab = pick(args, engine, reply) else { return }
+        settled(tab) { pageForms(tab) { act(args, engine, $0, tab, reply) } }
+    }
 }
