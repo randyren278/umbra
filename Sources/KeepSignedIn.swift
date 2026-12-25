@@ -1,6 +1,7 @@
 // Keep signed in: a launch agent runs `umbra keep-signed-in` every ten minutes, and each run visits
 // the sites marked keepSignedIn, so a site that signs you out when idle never sees you idle.
 import AppKit
+import IOKit.pwr_mgt
 import WebKit
 
 let agentLabel = "com.randyren.umbra.keep-signed-in" + (profile.map { "." + $0.replacingOccurrences(of: "/", with: "_") } ?? "")
@@ -132,14 +133,57 @@ func keepNow() -> Double { clock.now.timeIntervalSince1970 }
 
 /// A request to the site, so it counts you as active, that also says whether you're still signed
 /// in: the probe, or the login page loaded for a site with neither probe nor cookie. A site with only
-/// a cookie is visited at its root, then its cookie decides. `reached` says the site answered at all.
+/// a cookie is visited at its root: it is signed in while the cookie is there and the site, once
+/// reached, doesn't send the visit to a sign-in page. `reached` says the site answered at all.
 func probe(_ site: Site, done: @escaping (_ result: Signed, _ reached: Bool) -> Void) {
     Check.heard.remove(site.name)
+    Check.offline.remove(site.name)
     guard site.probeScript == nil, site.probeURL == nil, site.cookie != nil, let root = site.base.flatMap({ URL(string: "/", relativeTo: $0)?.absoluteURL }) else {
         let viaPage = site.probeScript != nil || site.probeURL == nil && site.cookie == nil  // answered by what a page showed
         return Check.runNow(site) { done($0, viaPage ? $0 != .unknown : Check.heard.remove(site.name) != nil) }
     }
-    Check.visit(root) { reached in Check.runNow(site) { done($0, reached) } }
+    Check.visit(site, root) { visit in
+        Check.runNow(site) { result in
+            let reached = visit == .answered || visit == .sentToSignIn
+            guard result == .yes, visit != .answered else { return done(result, reached) }
+            if visit == .sentToSignIn {
+                Check.lastReason[site.name] = "redirected_to_login"
+                return done(.no, true)
+            }
+            if visit == .offline { Check.offline.insert(site.name) }
+            Check.lastReason[site.name] = "unreachable"
+            Check.why[site.name] = visit == .offline ? "the site couldn't be reached" : "the site didn't answer as expected"
+            done(.unknown, false)
+        }
+    }
+}
+
+/// A probe that waits for the network: a run launchd starts as the Mac wakes comes before Wi-Fi does.
+func probeOnline(_ site: Site, waits: ArraySlice<Double> = [2, 4, 8], done: @escaping (_ result: Signed, _ reached: Bool) -> Void) {
+    probe(site) { result, reached in
+        guard result == .unknown, Check.offline.contains(site.name), let wait = waits.first else { return done(result, reached) }
+        wallClock.after(wait, on: .main) { probeOnline(site, waits: waits.dropFirst(), done: done) }
+    }
+}
+
+/// Keeps the Mac awake until released: a visit cut off by sleep may have spent a single-use token
+/// whose replacement never arrives. macOS honors the second kind, which also holds off a closed lid's
+/// sleep, only on power.
+final class Awake {
+    private var ids: [IOPMAssertionID] = []
+
+    init() {
+        for kind in [kIOPMAssertPreventUserIdleSystemSleep, kIOPMAssertionTypePreventSystemSleep] {
+            var id = IOPMAssertionID(0)
+            let name = "Umbra keep-signed-in \(profile ?? "default")"
+            if IOPMAssertionCreateWithName(kind as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), name as CFString, &id) == kIOReturnSuccess { ids.append(id) }
+        }
+    }
+
+    func release() {
+        ids.forEach { IOPMAssertionRelease($0) }
+        ids = []
+    }
 }
 
 /// One site's turn: its strategy's action, the check, and, when a session has just ended, a try at
@@ -149,10 +193,12 @@ func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
     siteTurns.run(site.name, timeout: 150) { turn in
         var memory = Sessions.load()[site.name] ?? Memory()
         let strategy = site.keepAlive?.rawValue ?? memory.strategy ?? "ping"
+        let began = wallClock.now
+        var rendered = false  // this turn's own render loaded the page
         var seen = keepNow()  // when the site answered, not after a recovery's page loads
         let end = { (result: Signed) in
             // A turn that timed out is another run's now, and so is the site's memory.
-            if turn.held { Sessions.save(site.name, memory) }
+            if turn.held { memory = Sessions.save(site.name, memory) }
             turn.release()
             done(memory, result)
         }
@@ -184,17 +230,19 @@ func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
         let recover = { (result: Signed, reached: Bool) in
             seen = keepNow()
             let reason = Check.lastReason[site.name]
+            if let met = Sessions.load()[site.name]?.idpDomains { memory.idpDomains = met }  // this turn's pages may have met one
             guard result == .no, reason != "interaction_required",
                   memory.state == "signedIn" || !memory.idpDomains.isEmpty else {
                 return finish(result, reached, nil, reason)
             }
             var steps: [(URL, String)] = []
-            if let app = site.appPage, site.checkedByRequest { steps.append((app, "render")) }
+            if let app = site.appPage, site.checkedByRequest, !rendered { steps.append((app, "render")) }
             if let loginURL = URL(string: site.login), site.checkedByRequest || site.probeScript != nil {
                 steps.append((loginURL, "sso"))
             }
             func attempt(_ steps: ArraySlice<(URL, String)>) {
-                guard let (url, how) = steps.first else { return finish(.no, reached, nil, Check.lastReason[site.name] ?? reason) }
+                // The run answers at 110 seconds; a page begun after 40 might not be done by then.
+                guard let (url, how) = steps.first, wallClock.now.timeIntervalSince(began) < 40 else { return finish(.no, reached, nil, Check.lastReason[site.name] ?? reason) }
                 Refresh.run(url, site: site) {
                     probe(site) { again, heard in
                         if again == .yes { return finish(.yes, heard, how, nil) }
@@ -207,7 +255,7 @@ func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
             }
             attempt(steps[...])
         }
-        let check = { probe(site, done: recover) }
+        let check = { probeOnline(site, done: recover) }
         guard strategy == "render", let page = site.appPage else { return check() }
         // Avoid spawning a competing Refresh WKWebView if a live agent tab on this site is actively busy:
         // wait briefly for the tab to finish refreshing, then check the resulting session.
@@ -219,7 +267,8 @@ func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
             return waitIdle()
         }
         sessionMark(site) { before in
-            Refresh.runMeasuring(page, site: site) { storageHash in
+            Refresh.runMeasuring(page, site: site) { storageHash, loaded in
+                rendered = loaded
                 sessionMark(site) { after in
                     if after.maxExpiry > before.maxExpiry + 1 || after.cookieHash != before.cookieHash {
                         memory.moved = true
@@ -243,6 +292,7 @@ func visitAll(_ chosen: [Site], scheduled: Bool = false, reply: @escaping Reply)
     var found: [String: Signed] = [:]
     var skipped: Set<String> = []
     let group = DispatchGroup()
+    let awake = Awake()
     for site in chosen {
         let memory = memories[site.name] ?? Memory()
         if scheduled, !Sessions.due(memory, at: keepNow()) {
@@ -263,6 +313,7 @@ func visitAll(_ chosen: [Site], scheduled: Bool = false, reply: @escaping Reply)
     }
     group.notify(queue: .main) {
         persist {
+            awake.release()
             let states = chosen.map { site -> (Site, String) in
                 (site, found[site.name] == .yes ? "signedIn" : found[site.name] == .no ? "signedOut" : "unknown")
             }

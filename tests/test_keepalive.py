@@ -7,12 +7,16 @@ provider's own session sends it back in.
     python3 tests/test_keepalive.py [-v] [TestClass.test_name ...]
 """
 import datetime
+import http.server
 import json
 import os
 import secrets
+import socket
 import stat
+import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -655,6 +659,163 @@ class AuthModelMatrix(KeepAliveCase):
         self.assertEqual(second['reason'], 'server_error')
         self.assertEqual(second['lastContact'], first['lastContact'])
         self.assertEqual(self.notices('signed-out'), [])
+
+
+class LostSessions(KeepAliveCase):
+    """Ways a kept site was reported wrongly or lost while its session, or its identity provider's, was still good."""
+
+    def memory(self, name='Kept'):
+        return json.loads((base.LOCKS / f'sessions-{self.profile}.json').read_text())[name]
+
+    def app_page(self, signed_out):
+        """An app saved by its own address, as a mail app is: signed in, it stays there."""
+        self.srv.page('/set', '<title>in</title>', headers=[('Set-Cookie', 'sess=on; Path=/; Max-Age=3600')])
+        self.srv.route('/mail/u/0')(lambda h: h.reply(200, '<title>Inbox</title><p>3 messages</p><a href="/out" hidden>Sign out</a>')
+                                    if h.req.cookies.get('sess') == 'on' else signed_out(h))
+        return base.write_sites([self.site(login=self.srv.url('/mail/u/0'), probe=None)])
+
+    def test_an_app_saved_by_its_own_address_reads_signed_in(self):
+        self.srv.page('/accounts/login', LOGIN)
+        sites = self.app_page(lambda h: h.redirect('/accounts/login'))
+        self.assertEqual(self.keep(sites, 3)['Kept']['state'], 'signedOut')
+        self.sign_in(sites, '/set')
+        self.assertEqual(self.keep(sites, 0)['Kept']['state'], 'signedIn')
+
+    def test_an_app_address_that_offers_a_way_in_reads_signed_out(self):
+        for page in ['<p>Welcome</p><a href="/x">Sign in</a>', '<p>Welcome</p><input name=username>', '<p>Welcome</p><input type=email>', '']:
+            with self.subTest(page):
+                sites = self.app_page(lambda h, page=page: h.reply(200, '<title>Mail</title>' + page))
+                self.assertEqual(self.keep(sites, 3)['Kept']['state'], 'signedOut')
+
+    def test_an_oauth_code_challenge_is_not_an_mfa_wall(self):
+        app = {'sid': None}
+        self.srv.page('/in', '<title>in</title>', headers=[('Set-Cookie', 'app=first; Path=/; Max-Age=3600'), ('Set-Cookie', 'idp=1; Path=/; Max-Age=3600')])
+        self.srv.page('/oauth/authorize', LOGIN)
+        self.srv.page('/home', '<title>home</title>')
+        self.srv.route('/login')(lambda h: h.redirect('/home', headers=[('Set-Cookie', f'app={app["sid"]}; Path=/; Max-Age=3600')])
+                                 if h.req.cookies.get('idp') == '1' else h.reply(200, LOGIN))
+        self.srv.route('/api/me')(lambda h: h.reply(200, '{}', 'application/json') if h.req.cookies.get('app') == app['sid']
+                                  else h.redirect('/oauth/authorize?code_challenge=abc&code_challenge_method=S256'))
+        sites = base.write_sites([self.site()])
+        app['sid'] = 'first'
+        self.sign_in(sites, '/in')
+        self.keep(sites, 0)
+        app['sid'] = 'second'  # the app's session ends; the identity provider's has not
+        row = self.keep(sites, 0)['Kept']
+        self.assertEqual((row['state'], row['strategy']), ('signedIn', 'sso'))
+        self.assertEqual(self.notices('signed-out'), [])
+
+    def test_an_identity_provider_met_during_a_visit_is_remembered_and_brings_the_site_back(self):
+        idp = Server()
+        try:
+            alive = {'idp': False, 'app': True}
+            idp.route('/auth')(lambda h: h.redirect(self.srv.url('/callback')) if alive['idp'] else h.reply(200, LOGIN))
+            self.srv.route('/login')(lambda h: h.redirect(idp.url('/auth', host='localhost')))
+
+            @self.srv.route('/callback')
+            def callback(h):
+                alive['app'] = True
+                h.reply(200, '<title>home</title>')
+
+            self.srv.route('/api/me')(lambda h: h.reply(200 if alive['app'] else 401, '{}', 'application/json'))
+            sites = base.write_sites([self.site()])
+            self.keep(sites, 0)
+            alive['app'] = False
+            self.assertEqual(self.keep(sites, 3)['Kept']['idpDomains'], ['localhost'])
+            self.assertEqual(self.memory()['idpDomains'], ['localhost'], 'the visit that met it kept it')
+            alive['idp'] = True  # signed in to the provider again, for another site
+            self.assertEqual(self.keep(sites, 0)['Kept']['state'], 'signedIn')
+        finally:
+            idp.close()
+
+    def test_a_page_with_an_endless_request_does_not_use_up_the_visit(self):
+        gone = threading.Event()
+        self.addCleanup(gone.set)
+        page = '<title>app</title><script>fetch("/stream")</script>'
+        self.srv.page('/', page)
+        self.srv.page('/login', page + LOGIN)
+        self.srv.route('/stream')(lambda h: gone.wait(150))
+        alive = {'on': True}
+        self.srv.route('/api/me')(lambda h: h.reply(200 if alive['on'] else 401, '{}', 'application/json'))
+        sites = base.write_sites([self.site()])
+        self.keep(sites, 0)
+        alive['on'] = False
+        self.assertEqual(self.keep(sites, 3)['Kept']['state'], 'signedOut', 'settled, not "no answer in 110 seconds"')
+
+    def test_a_visit_as_the_network_comes_back_waits_for_it(self):
+        self.srv.route('/api/me')(lambda h: h.reply(200, '{}', 'application/json'))
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1', 0))
+            port = probe.getsockname()[1]
+        sites = base.write_sites([self.site(login=f'http://127.0.0.1:{port}/login')])
+        run = base.spawn('keep-signed-in', profile=self.profile, sites=sites)
+        time.sleep(3)
+        back = http.server.ThreadingHTTPServer(('127.0.0.1', port), Fine)
+        threading.Thread(target=back.serve_forever, daemon=True).start()
+        try:
+            out, err = run.communicate(timeout=60)
+            self.assertEqual(run.returncode, 0, out + err)
+        finally:
+            back.shutdown()
+            back.server_close()
+
+    def test_the_mac_is_held_awake_for_a_visit_and_no_longer(self):
+        started = threading.Event()
+
+        @self.srv.route('/api/me')
+        def slow(h):
+            started.set()
+            time.sleep(4)
+            h.reply(200, '{}', 'application/json')
+
+        held = lambda: [line for line in subprocess.run(['pmset', '-g', 'assertions'], capture_output=True, text=True, timeout=20).stdout.splitlines()
+                        if f'Umbra keep-signed-in {self.profile}' in line]
+        run = base.spawn('keep-signed-in', profile=self.profile, sites=base.write_sites([self.site()]))
+        self.assertTrue(started.wait(30))
+        during = held()
+        run.communicate(timeout=60)
+        self.assertEqual(run.returncode, 0)
+        self.assertTrue(during, 'nothing kept the Mac awake mid-visit')
+        self.assertEqual(held(), [])
+
+    def test_a_cookie_alone_does_not_say_signed_in_when_the_site_was_not_reached(self):
+        self.srv.page('/set', '<title>in</title>', headers=[('Set-Cookie', 'sess=on; Path=/; Max-Age=3600')])
+        self.srv.page('/', '<title>home</title>')
+        sites = base.write_sites([self.site(probe=None, cookie='sess')])
+        self.sign_in(sites, '/set')
+        self.assertEqual(self.keep(sites, 0)['Kept']['state'], 'signedIn')
+        self.srv.close()
+        row = self.keep(sites, 4)['Kept']
+        self.assertEqual((row['state'], row['lastKnownState']), ('unknown', 'signedIn'))
+        self.assertEqual(self.notices(), [])
+        self.srv = Server()  # for tearDown
+
+    def test_a_cookie_left_behind_by_an_ended_session_reads_signed_out(self):
+        self.srv.page('/set', '<title>in</title>', headers=[('Set-Cookie', 'sess=on; Path=/; Max-Age=3600')])
+        self.srv.route('/')(lambda h: h.redirect('/login'))
+        sites = base.write_sites([self.site(probe=None, cookie='sess')])
+        self.sign_in(sites, '/set')
+        self.assertEqual(self.keep(sites, 3)['Kept']['state'], 'signedOut')
+
+    def test_a_cookie_site_whose_root_opens_its_saved_app_page_reads_signed_in(self):
+        self.srv.page('/set', '<title>in</title>', headers=[('Set-Cookie', 'sess=on; Path=/; Max-Age=3600')])
+        self.srv.route('/')(lambda h: h.redirect('/inbox'))
+        self.srv.page('/inbox', '<title>Inbox</title>')
+        sites = base.write_sites([self.site(login=self.srv.url('/inbox'), probe=None, cookie='sess')])
+        self.sign_in(sites, '/set')
+        self.assertEqual(self.keep(sites, 0)['Kept']['state'], 'signedIn')
+
+
+class Fine(http.server.BaseHTTPRequestHandler):
+    """Answers every request 200."""
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header('Content-Length', '0')
+        self.end_headers()
 
 
 if __name__ == '__main__':
