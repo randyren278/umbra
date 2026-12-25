@@ -24,7 +24,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_umbra as base
-from server import Server
+from server import Local, Server
 
 LOGIN = '<title>Log in</title><form><input name=user></form>'
 
@@ -750,7 +750,7 @@ class LostSessions(KeepAliveCase):
         sites = base.write_sites([self.site(login=f'http://127.0.0.1:{port}/login')])
         run = base.spawn('keep-signed-in', profile=self.profile, sites=sites)
         time.sleep(3)
-        back = http.server.ThreadingHTTPServer(('127.0.0.1', port), Fine)
+        back = Local(('127.0.0.1', port), Fine)
         threading.Thread(target=back.serve_forever, daemon=True).start()
         try:
             out, err = run.communicate(timeout=60)
