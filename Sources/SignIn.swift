@@ -246,6 +246,10 @@ final class Check: NSObject, WKNavigationDelegate {
     static var lastReason: [String: String] = [:]
     /// Sites (or, for a bare visit, URLs) whose latest request got an answer: the site was reached, even if the answer settled nothing.
     static var heard: Set<String> = []
+    /// Sites (or URLs, as in `heard`) whose latest request never left the Mac or found no host, as just after a wake.
+    static var offline: Set<String> = []
+    /// Where a bare visit's request ended up, by its URL, after any redirects.
+    private static var landed: [String: URL] = [:]
     private let web = WKWebView(frame: .zero, configuration: configuration())
     private let target: URL
     private let site: String?
@@ -300,10 +304,21 @@ final class Check: NSObject, WKNavigationDelegate {
         }
     }
 
-    /// A request for the URL, cancelled once the site answers, whatever it answers.
-    static func visit(_ url: URL, done: @escaping (_ reached: Bool) -> Void) {
-        running.insert(Check(url, nil) { _ in done(heard.remove(url.absoluteString) != nil) })
+    enum Visit { case answered, sentToSignIn, unsettled, offline }
+
+    /// A request for one of the site's pages, cancelled once the site answers, and what that answer says of the session.
+    static func visit(_ site: Site, _ url: URL, done: @escaping (Visit) -> Void) {
+        let key = url.absoluteString
+        running.insert(Check(url, nil) { _ in
+            let end = landed.removeValue(forKey: key)
+            if offline.remove(key) != nil { return done(.offline) }
+            guard heard.remove(key) != nil else { return done(.unsettled) }
+            done(end.map { $0.path != url.path && Landing.isSignIn($0, site) } == true ? .sentToSignIn : .answered)
+        })
     }
+
+    static let offlineCodes: Set<Int> = [NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorCannotConnectToHost,
+                                         NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed]
 
     private init(_ url: URL, _ site: String?, _ done: @escaping (Signed) -> Void) {
         target = url
@@ -325,8 +340,6 @@ final class Check: NSObject, WKNavigationDelegate {
         done(result)
     }
 
-    private static let mfaSteps = #/mfa|2fa|two-?factor|otp|verif|challenge|checkpoint|interaction_required/#.ignoresCase()
-
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         let status = (navigationResponse.response as? HTTPURLResponse)?.statusCode ?? 0
@@ -335,6 +348,7 @@ final class Check: NSObject, WKNavigationDelegate {
         // Only treat non-5xx/non-429 responses as reachable auth contact.
         let transient = status == 429 || (500..<600).contains(status)
         if !transient { Check.heard.insert(site ?? target.absoluteString) }
+        if site == nil { Check.landed[target.absoluteString] = finalURL }
         // Redirected (to a login page, say) or refused means signed out, whatever that page answered;
         // any other answer (a 503, a 429, a bot check) can't tell.
         let redirected = finalURL?.path != target.path
@@ -345,7 +359,7 @@ final class Check: NSObject, WKNavigationDelegate {
                     Sessions.recordIdpDomain(matched, host: host)
                 }
             }
-            if finalURL.absoluteString.firstMatch(of: Check.mfaSteps) != nil { reason = "interaction_required" }
+            if Landing.needsPerson(finalURL) { reason = "interaction_required" }
             else { reason = "redirected_to_login" }
         } else if status == 401 { reason = "unauthorized" }
         else if status == 403 { reason = "forbidden_or_waf" }
@@ -359,6 +373,7 @@ final class Check: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if let site { Check.lastReason[site] = "unreachable" }
+        if Check.offlineCodes.contains((error as NSError).code) { Check.offline.insert(site ?? target.absoluteString) }
         finish(.unknown, error.localizedDescription)
     }
 }
@@ -368,6 +383,25 @@ final class Check: NSObject, WKNavigationDelegate {
 /// at a sign-in step.
 enum Landing {
     private static let steps = #/log-?[io]n|sign-?in|sign_in|sso|saml|oauth|openid|auth|session|password|verif|mfa|2fa|two-?factor|otp|challenge|checkpoint|consent|captcha/#.ignoresCase()
+    private static let signIn = #/(^|[/_.-])(log|sign)[-_]?(in|on)([/_.-]|$)/#.ignoresCase()
+    // Whole words of the path only: every OAuth redirect's query carries a code_challenge.
+    private static let personSteps = #/(^|[/_.-])(mfa|2fa|two-?factor|otp|verify|verification|challenge|checkpoint)([/_.-]|$)/#.ignoresCase()
+
+    /// A page that waits for the person (a second factor, a human check), which no revisit gets past.
+    static func needsPerson(_ url: URL) -> Bool {
+        url.path.firstMatch(of: personSteps) != nil || url.absoluteString.contains("interaction_required")
+    }
+
+    /// A page named as a sign-in page, or the site's saved login page unless that is a page of the app itself.
+    static func isSignIn(_ url: URL, _ site: Site) -> Bool {
+        url.path.firstMatch(of: signIn) != nil || url.path == URL(string: site.login)?.path && url.path.firstMatch(of: steps) != nil
+    }
+
+    enum Look {
+        case signedIn, signedOut
+        case stayed  // still at the saved address, which is a page inside the app, with nothing on it asking anyone to sign in
+    }
+
     // Run every quarter second in the same page, so nothing it declares may outlive the call.
     private static let script = #"""
         (() => {
@@ -378,21 +412,30 @@ enum Landing {
             [...document.querySelectorAll('input[type=password]')].some(shown),
             [...document.querySelectorAll('a[href], form[action]')].some(e => shown(e) && exit.test(path(e.getAttribute('href') ?? e.getAttribute('action'))))
               || [...document.querySelectorAll('a, button, input[type=submit], [role=button], [role=menuitem]')]
-                   .some(e => shown(e) && /^(log|sign) ?-?(out|off)$/i.test((e.innerText || e.value || '').trim()))];
+                   .some(e => shown(e) && /^(log|sign) ?-?(out|off)$/i.test((e.innerText || e.value || '').trim())),
+            !(document.body?.innerText || '').trim() || /^(log|sign)[ -]?(in|on)\b/i.test(document.title.trim())
+              || [...document.querySelectorAll('input[type=email], input[autocomplete~=username], input[name=user], input[name=username], input[name=email], input[name=login]')].some(shown)
+              || [...document.querySelectorAll('a, button, input[type=submit], [role=button]')]
+                   .some(e => shown(e) && /^(log|sign)[ -]?(in|on)( (to|with) .*)?$/i.test((e.innerText || e.value || '').trim()))];
         })()
         """#
 
-    /// .yes on one of the site's own pages that asks for no password and either offers to sign out
+    /// .signedIn on one of the site's own pages that asks for no password and either offers to sign out
     /// (a site may keep someone signed in on its login page, as WRDS does) or has moved off the login
-    /// page to one that isn't a sign-in step; .no on anything else; nil while the page is still loading.
-    static func look(_ web: WKWebView, _ site: Site, done: @escaping (Signed?) -> Void) {
+    /// page to one that isn't a sign-in step; .stayed when the saved address is itself inside the app (a mail
+    /// app's inbox) and still shows it; .signedOut on anything else; nil while the page is still loading.
+    static func look(_ web: WKWebView, _ site: Site, done: @escaping (Look?) -> Void) {
         web.evaluateJavaScript(script, in: nil, in: .defaultClient) { result in
-            guard case .success(let value) = result, let parts = value as? [Any], parts.count == 4, parts[1] as? Bool == true,
+            guard case .success(let value) = result, let parts = value as? [Any], parts.count == 5, parts[1] as? Bool == true,
                   let url = (parts[0] as? String).flatMap(URL.init(string:)) else { return done(nil) }
             let login = URL(string: site.login)?.path ?? ""
             let moved = url.path.trimmingCharacters(in: ["/"]) != login.trimmingCharacters(in: ["/"])
             let inside = parts[3] as? Bool == true || moved && url.path.firstMatch(of: steps) == nil
-            done(parts[2] as? Bool != true && site.owns(url) && inside ? .yes : .no)
+            guard parts[2] as? Bool != true, site.owns(url) else { return done(.signedOut) }
+            if inside { return done(.signedIn) }
+            // A site's root greets anyone, so staying there says nothing.
+            let deep = !url.path.trimmingCharacters(in: ["/"]).isEmpty && url.path.firstMatch(of: steps) == nil
+            done(!moved && deep && parts[4] as? Bool == false ? .stayed : .signedOut)
         }
     }
 }
@@ -404,24 +447,28 @@ final class Requests: NSObject, WKScriptMessageHandler {
       const handler = window.webkit?.messageHandlers?.umbraRequests;
       if (!handler || location.protocol === 'about:') return;
       const post = kind => handler.postMessage(kind);
+      const frame = Math.random().toString(36).slice(2);
+      let count = 0;
       post('doc');
       const fetch0 = window.fetch;
       if (fetch0) window.fetch = function (...args) {
-        post('start');
+        const id = frame + count++;
+        post('start ' + id);
         return fetch0.apply(this, args).then(response => {
-          const end = () => post('end');
+          const end = () => post('end ' + id);
           try {
             const body = response.clone().body;
             if (body) body.pipeTo(new WritableStream()).then(end, end);
             else end();
           } catch { end(); }
           return response;
-        }, error => { post('end'); throw error; });
+        }, error => { post('end ' + id); throw error; });
       };
       const send0 = XMLHttpRequest.prototype.send;
       XMLHttpRequest.prototype.send = function (...args) {
-        post('start');
-        const end = () => post('end');
+        const id = frame + count++;
+        post('start ' + id);
+        const end = () => post('end ' + id);
         this.addEventListener('loadend', end, {once: true});
         try { return send0.apply(this, args); }
         catch (error) { this.removeEventListener('loadend', end); end(); throw error; }
@@ -429,13 +476,22 @@ final class Requests: NSObject, WKScriptMessageHandler {
     })();
     """#
 
-    var inflight = 0
+    private var started: [String: Date] = [:]
+    var inflight: Int { started.count }
+
+    /// Requests that may still be renewing the session: under way for less than 20 seconds (a feed or a
+    /// long poll never ends) and, once the page has had 30 seconds, begun within them (a poller always has one more).
+    func renewing(since began: Date) -> Bool {
+        let now = wallClock.now
+        return started.values.contains { now.timeIntervalSince($0) < 20 && $0.timeIntervalSince(began) < 30 }
+    }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        switch message.body as? String {
-        case "start": inflight += 1
-        case "end": inflight = max(0, inflight - 1)
-        case "doc" where message.frameInfo.isMainFrame: inflight = 0
+        guard let words = (message.body as? String)?.split(separator: " ").map(String.init) else { return }
+        switch words.first {
+        case "start" where words.count == 2: started[words[1]] = wallClock.now
+        case "end" where words.count == 2: started[words[1]] = nil
+        case "doc" where message.frameInfo.isMainFrame: started = [:]
         default: break
         }
     }
@@ -452,7 +508,7 @@ final class Arrival: NSObject, WKNavigationDelegate {
     private let requests = Requests()
     private let site: Site
     private var done: ((Signed, String?) -> Void)?
-    private var seen: (look: Signed, times: Int)?
+    private var seen: (look: Landing.Look, times: Int)?
     private var answer: (result: Signed, reason: String?)?
     private var quiet = 0  // looks in a row with none of the page's requests under way
     private var page = 0   // navigations begun so far
@@ -522,11 +578,16 @@ final class Arrival: NSObject, WKNavigationDelegate {
             }
             let times = self.seen?.look == look ? self.seen!.times + 1 : 1
             self.seen = (look, times)
-            self.answer = times >= (look == .yes ? 4 : 10) ? (look, nil) : nil
+            self.answer = times >= (look == .signedIn ? 4 : 10) ? (look == .signedOut ? .no : .yes, nil) : nil
         }
     }
 
-    private static let mfaSteps = #/mfa|2fa|two-?factor|otp|verif|challenge|checkpoint|interaction_required/#.ignoresCase()
+    private func failed(_ error: Error) {
+        let code = (error as NSError).code
+        guard code != NSURLErrorCancelled else { return }
+        if Check.offlineCodes.contains(code) { Check.offline.insert(site.name) }
+        finish(.unknown, "the page failed to load")
+    }
 
     private func finish(_ result: Signed, _ reason: String? = nil) {
         guard let done else { return }
@@ -540,7 +601,7 @@ final class Arrival: NSObject, WKNavigationDelegate {
             else if reason.contains("isn't a link") { Check.lastReason[site.name] = "invalid_login_url" }
             else { Check.lastReason[site.name] = "probe_unknown" }
         } else if result == .no {
-            let mfa = web.url?.absoluteString.firstMatch(of: Arrival.mfaSteps) != nil
+            let mfa = web.url.map(Landing.needsPerson) == true
             Check.lastReason[site.name] = mfa ? "interaction_required" : "signed_out_page"
         }
         web.stopLoading()
@@ -553,7 +614,7 @@ final class Arrival: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled { finish(.unknown, "the page failed to load") }
+        failed(error)
     }
 
     /// Invalidate the departing page's answer before the next page starts responding.
@@ -572,7 +633,7 @@ final class Arrival: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled { finish(.unknown, "the page failed to load") }
+        failed(error)
     }
 }
 
@@ -976,7 +1037,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     private func arriving(_ site: Site, _ web: WKWebView) {
         Landing.look(web, site) { look in
             guard web === self.page else { return }
-            self.arrived = look == .yes ? self.arrived + 1 : 0
+            self.arrived = look == .signedIn ? self.arrived + 1 : 0
             if self.arrived == 4 { self.signedIn(site) }
         }
     }

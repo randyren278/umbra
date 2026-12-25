@@ -96,11 +96,15 @@ enum Sessions {
     }
 
     /// Writes one site's memory over what the file holds now: a run never puts back another site's
-    /// entry as it was when the run began. The caller holds the site's turn.
-    static func save(_ name: String, _ memory: Memory) {
+    /// entry as it was when the run began, nor drops an identity provider its own pages met meanwhile.
+    /// The caller holds the site's turn.
+    static func save(_ name: String, _ memory: Memory) -> Memory {
         var all = load()
+        var memory = memory
+        if let met = all[name]?.idpDomains { memory.idpDomains += met.filter { !memory.idpDomains.contains($0) } }
         all[name] = memory
         if let data = try? JSONEncoder().encode(all) { writePrivate(data, to: privateFile("sessions", "json")) }
+        return memory
     }
 
     /// A scheduled run leaves alone a site it visited recently, and checks a signed-out one hourly.
@@ -244,21 +248,21 @@ final class Refresh: NSObject, WKNavigationDelegate {
     private let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 900), configuration: configuration())
     private let requests = Requests()
     private let site: Site?
-    private var done: ((String?) -> Void)?
+    private var done: ((String?, Bool) -> Void)?
     private var timer: Alarm?
-    private let began = clock.now
+    private let began = wallClock.now
     private var loaded = false
     private var quiet = 0  // looks in a row with none of the page's requests under way
 
     static func run(_ url: URL, site: Site? = nil, done: @escaping () -> Void) {
-        running.insert(Refresh(url, site: site) { _ in done() })
+        running.insert(Refresh(url, site: site) { _, _ in done() })
     }
 
-    static func runMeasuring(_ url: URL, site: Site, done: @escaping (_ storageHash: String?) -> Void) {
+    static func runMeasuring(_ url: URL, site: Site, done: @escaping (_ storageHash: String?, _ loaded: Bool) -> Void) {
         running.insert(Refresh(url, site: site, done))
     }
 
-    private init(_ url: URL, site: Site?, _ done: @escaping (String?) -> Void) {
+    private init(_ url: URL, site: Site?, _ done: @escaping (String?, Bool) -> Void) {
         self.site = site
         self.done = done
         super.init()
@@ -271,20 +275,21 @@ final class Refresh: NSObject, WKNavigationDelegate {
     }
 
     private func watch() {
-        let waited = clock.now.timeIntervalSince(began)
-        quiet = loaded && requests.inflight == 0 ? quiet + 1 : 0
-        // A page that never loads gives up at 30 seconds; one with requests under way gets to 90.
-        if quiet >= 6 || waited > (loaded && requests.inflight > 0 ? 90 : 30) { finish() }
+        let renewing = loaded && requests.renewing(since: began)
+        quiet = loaded && !renewing ? quiet + 1 : 0
+        // A page that never loads gives up at 30 seconds; a request begun by then is waited for, up to 20 more.
+        if quiet >= 6 || !renewing && wallClock.now.timeIntervalSince(began) > 30 { finish() }
     }
 
     private func finish() {
         guard let done else { return }
         self.done = nil
         timer?.cancel()
+        let loaded = self.loaded
         let complete = { (hash: String?) in
             self.web.stopLoading()
             DispatchQueue.main.async { Refresh.running.remove(self) }
-            persist { done(hash) }
+            persist { done(hash, loaded) }
         }
         guard loaded, let site, site.owns(web.url) else { return complete(nil) }
         let script = "(() => { try { const pairs = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); pairs.push(k + '\\t' + (localStorage.getItem(k) ?? '')); } pairs.sort(); return pairs.join('\\n'); } catch { return ''; } })()"
