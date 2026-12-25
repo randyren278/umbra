@@ -255,13 +255,21 @@ final class Check: NSObject, WKNavigationDelegate {
     private let site: String?
     private var done: ((Signed) -> Void)?
 
-    /// One check of a site at a time: a refresh in progress (or another check) finishes first.
-    static func run(_ site: Site, done: @escaping (Signed) -> Void) {
+    /// One check of a site at a time: a refresh in progress (or another check) finishes first. With
+    /// `returning`, a "no" is asked once more after the login page has loaded, as Sign In would load it:
+    /// the site may start a lapsed session again by itself, from an identity provider's or a refresh token.
+    static func run(_ site: Site, returning: Bool = false, done: @escaping (Signed) -> Void) {
         siteTurns.run(site.name, timeout: 150) { turn in
-            runNow(site) { result in
+            let settle = { (result: Signed) in
                 let finish = { turn.release(); done(result) }
                 guard fault("slow-check") else { return finish() }
                 DispatchQueue.main.asyncAfter(deadline: .now() + faultSeconds("slow-check"), execute: finish)  // a slow site's answer
+            }
+            runNow(site) { result in
+                // A site with no check was just asked through its login page.
+                guard returning, result == .no, site.checkable, lastReason[site.name] != "interaction_required",
+                      let login = URL(string: site.login) else { return settle(result) }
+                Refresh.run(login, site: site) { runNow(site, done: settle) }
             }
         }
     }
@@ -639,6 +647,7 @@ final class Arrival: NSObject, WKNavigationDelegate {
 
 final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKHTTPCookieStoreObserver {
     static var shown: SignInWindow?
+    private static var left: Set<String> = []  // sites the person signed out of: a check never signs them in again
     static var landed: [String: URL] = [:]  // where Done left each page: --save checks it after the page closes
     /// Whether a handoff window is up; set by the daemon, which owns the tabs.
     static var handingOff: () -> Bool = { false }
@@ -860,7 +869,8 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     private func check(_ site: Site) {
         states[site.name] = .checking
         paint(site)
-        Check.run(site) { state in
+        let returning = !SignInWindow.left.contains(site.name) && Sessions.load()[site.name]?.lastYes != nil
+        Check.run(site, returning: returning) { state in
             if self.sites.contains(where: site.matches) { self.update([site.name: state]) }
         }
     }
@@ -875,7 +885,10 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     }
 
     private func update(_ found: [String: Signed]) {
-        for (name, state) in found where states[name] != nil { states[name] = state }
+        for (name, state) in found where states[name] != nil {
+            states[name] = state
+            if state == .yes { SignInWindow.left.remove(name) }
+        }
         for site in sites { paint(site) }
     }
 
@@ -933,6 +946,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     private func signedIn(_ site: Site) {
         guard current?.name == site.name else { return }
         states[site.name] = .yes
+        SignInWindow.left.remove(site.name)
         closePage()
         paint(site)
         // Keep a session-only sign-in, and write it to disk now rather than at exit, before anyone hears of it.
@@ -1537,6 +1551,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         alert.beginSheetModal(for: window) { response in
             guard response == .alertFirstButtonReturn else { return }
             removeCookies(of: site) { _ in
+                SignInWindow.left.insert(site.name)
                 self.states[site.name] = .no
                 self.paint(site)
             }
@@ -2664,6 +2679,7 @@ func signInCommands() -> [Command] {
 extension SignInWindow {
     /// After a sign-out from the command line, the open window shows the site signed out.
     static func forget(_ site: Site) {
+        left.insert(site.name)
         guard let shown, shown.states[site.name] != nil else { return }
         shown.update([site.name: .no])
     }
