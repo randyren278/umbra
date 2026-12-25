@@ -22,21 +22,26 @@ def body(skill):
     return Path(skill).read_text().split('---', 2)[2]
 
 
+def recorded(lane):
+    """Someone did the price match before, with other values, while Umbra recorded it."""
+    lane.umbra('open', lane.base + '/match', '--tab', 'w')
+    lane.umbra('compile', 'start', 'shop', '--tab', 'w')
+    for target, value in (('[name=order]', '5002'), ('[name=url]', 'https://else.example/x'), ('[name=price]', '9.50')):
+        lane.umbra('fill', target, value, '--tab', 'w')
+    lane.umbra('click', 'text=Check claim', '--tab', 'w')
+    lane.umbra('check', '[name=agree]', '--tab', 'w')
+    lane.umbra('click', 'text=File claim', '--tab', 'w')
+    lane.umbra('compile', 'stop', 'price-match', '--tab', 'w')
+    lane.umbra('tab', 'close', 'w')
+    lane.reset()
+
+
 def errand(arm, app, skill, name, n, model):
     ask, right = {**DEV, **TASKS, **FRESH}[name]
     lanes.UMBRA = str(Path(app) / 'Contents/MacOS/umbra')  # both arms' stop and setup use the arm's own build
     with Arm(app) as lane:
-        if name == 'repeat':  # someone did this errand before, with other values, while Umbra recorded it
-            lane.umbra('open', lane.base + '/match', '--tab', 'w')
-            lane.umbra('compile', 'start', 'shop', '--tab', 'w')
-            for target, value in (('[name=order]', '5002'), ('[name=url]', 'https://else.example/x'), ('[name=price]', '9.50')):
-                lane.umbra('fill', target, value, '--tab', 'w')
-            lane.umbra('click', 'text=Check claim', '--tab', 'w')
-            lane.umbra('check', '[name=agree]', '--tab', 'w')
-            lane.umbra('click', 'text=File claim', '--tab', 'w')
-            lane.umbra('compile', 'stop', 'price-match', '--tab', 'w')
-            lane.umbra('tab', 'close', 'w')
-            lane.reset()
+        if name == 'repeat':
+            recorded(lane)
         env = {**lane.env, 'PATH': f'{Path(app) / "Contents/MacOS"}:/usr/bin:/bin:{os.environ["PATH"]}'}
         t = time.monotonic()
         with tempfile.TemporaryDirectory(prefix='umbra-calls-') as cwd:
