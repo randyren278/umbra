@@ -152,11 +152,15 @@ private func requestAfter(_ seconds: Double, _ engine: Engine, _ args: Args, _ b
 
 /// A script that is one expression, returned: as a function body it would run and answer nothing. Only parsed here, never run.
 private func returning(_ script: String) -> String {
-    // JSCheckScriptSyntax parses and never runs, so no script, however it is bracketed, executes in the daemon.
+    // JSCheckScriptSyntax parses and never runs, so no script executes in the daemon. A script that closes
+    // the bracket it is put in can fit round ones or square ones, not both.
     guard let context = JSGlobalContextCreate(nil) else { return script }
-    let source = JSStringCreateWithUTF8CString("(async function () { return (\n\(script)\n) })")
-    defer { JSStringRelease(source); JSGlobalContextRelease(context) }
-    guard JSCheckScriptSyntax(context, source, nil, 1, nil) else { return script }
+    defer { JSGlobalContextRelease(context) }
+    for (open, close) in [("(", ")"), ("[", "]")] {
+        let source = JSStringCreateWithUTF8CString("(async function () { return \(open)\n\(script)\n\(close) })")
+        defer { JSStringRelease(source) }
+        guard JSCheckScriptSyntax(context, source, nil, 1, nil) else { return script }
+    }
     // A window, an element or a function can't leave the page: it answers nothing, as it always did, rather than fail after running.
     return """
     const __umbraValue = await (
