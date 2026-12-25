@@ -167,6 +167,7 @@ private func returning(_ script: String) -> String {
     \(script)
     );
     if (['string', 'number', 'boolean'].includes(typeof __umbraValue)) return __umbraValue;
+    if (!/ (Object|Array)]$/.test(Object.prototype.toString.call(__umbraValue)) && typeof __umbraValue?.toJSON !== 'function') return undefined;
     try { return JSON.parse(JSON.stringify(__umbraValue)); } catch { return undefined; }
     """
 }

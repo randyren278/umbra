@@ -120,10 +120,13 @@ class AheadTests(base.UmbraCase):
     def test_eval_answers_a_bare_expression_and_runs_it_once(self):
         self.ok('open', self.server.url('/item'))
         for script, value in (('document.title', 'Item'), ('window.n = (window.n || 0) + 1', 1), ('return window.n', 1), ('const a = 2; return a', 2),
-                              ('await Promise.resolve(3)', 3), ('window.n; window.n', None), ('document.title // note', 'Item'), ('window', None), ('(() => 1)', None), ('({a: [1]})', {'a': [1]}), ('0)} , (() => { window.n = 9', None)):
+                              ('await Promise.resolve(3)', 3), ('window.n; window.n', None), ('document.title // note', 'Item'), ('({a: [1]})', {'a': [1]}),
+                              ('window', None), ('document.body', None), ('document.querySelectorAll("p")', None), ('(() => 1)', None), ('null', None)):
             with self.subTest(script=script):
-                done = self.umbra('eval', script, '--json')
-                self.assertEqual(json.loads(done.text).get('value') if done.code == 0 else None, value)
+                self.assertEqual(self.json('eval', script)['value'], value)
+        failed = self.umbra('eval', '0); window.n = 9; (0')
+        self.assertNotEqual(failed.code, 0)
+        self.assertIn('SyntaxError', failed.err)
         self.assertEqual(self.json('eval', 'window.n')['value'], 1)
 
     def test_eval_never_runs_its_script_in_the_daemon(self):
