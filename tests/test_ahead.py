@@ -126,6 +126,11 @@ class AheadTests(base.UmbraCase):
                 self.assertEqual(json.loads(done.text).get('value') if done.code == 0 else None, value)
         self.assertEqual(self.json('eval', 'window.n')['value'], 1)
 
+    def test_eval_never_runs_its_script_in_the_daemon(self):
+        self.ok('open', self.server.url('/item'))
+        self.assertNotEqual(self.umbra('eval', '0)},(()=>{for(;;);})(),function(){return(0', '--timeout', '3').code, 0)
+        self.assertIn('In stock', self.ok('text', '--timeout', '5'))
+
     # --look and act here
 
     def test_look_returns_the_page_and_its_forms_with_the_reply(self):
