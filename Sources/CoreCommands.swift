@@ -152,9 +152,17 @@ private func requestAfter(_ seconds: Double, _ engine: Engine, _ args: Args, _ b
 
 /// A script that is one expression, returned: as a function body it would run and answer nothing. Only parsed here, never run.
 private func returning(_ script: String) -> String {
-    let returned = "return (\n\(script)\n)", context = JSContext()
-    context?.evaluateScript("(async function () { \(returned) })")
-    return context?.exception == nil && context != nil ? returned : script
+    let context = JSContext()
+    context?.evaluateScript("(async function () { return (\n\(script)\n) })")
+    guard let context, context.exception == nil else { return script }
+    // A window, an element or a function can't leave the page: it answers nothing, as it always did, rather than fail after running.
+    return """
+    const __umbraValue = await (
+    \(script)
+    );
+    if (['string', 'number', 'boolean'].includes(typeof __umbraValue)) return __umbraValue;
+    try { return JSON.parse(JSON.stringify(__umbraValue)); } catch { return undefined; }
+    """
 }
 
 func coreCommands() -> [Command] {

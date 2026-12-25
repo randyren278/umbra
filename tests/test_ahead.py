@@ -120,7 +120,7 @@ class AheadTests(base.UmbraCase):
     def test_eval_answers_a_bare_expression_and_runs_it_once(self):
         self.ok('open', self.server.url('/item'))
         for script, value in (('document.title', 'Item'), ('window.n = (window.n || 0) + 1', 1), ('return window.n', 1), ('const a = 2; return a', 2),
-                              ('await Promise.resolve(3)', 3), ('window.n; window.n', None), ('document.title // note', 'Item'), ('0)} , (() => { window.n = 9', None)):
+                              ('await Promise.resolve(3)', 3), ('window.n; window.n', None), ('document.title // note', 'Item'), ('window', None), ('(() => 1)', None), ('({a: [1]})', {'a': [1]}), ('0)} , (() => { window.n = 9', None)):
             with self.subTest(script=script):
                 done = self.umbra('eval', script, '--json')
                 self.assertEqual(json.loads(done.text).get('value') if done.code == 0 else None, value)
