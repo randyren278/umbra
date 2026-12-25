@@ -22,6 +22,8 @@ umbra click "text=Sign in"            # waits until clickable; follows the navig
 
 Targets are a ref from the latest snapshot, `text=Visible text`, or a CSS selector. An action's reply ends with `changed:` lines (`+` new, with refs; `-` gone; `~` changed), so you rarely need another snapshot; after a navigation, snapshot again. Wait for conditions, never sleep: `umbra wait --text Saved` (`--selector`, `--url`, `--gone`, `--idle`, `--js`). 
 
+Every command has `umbra help <command>`; the main ones: `text`, `markdown --main`, `extract <t> --kind table`, `select`, `check`, `press Enter`, `upload <t> <file>`, `dialog accept`, `frames` then `frame <id> <operation>` for cross-origin frames, `tabs`, `tab new|close <name>`, `downloads` (page downloads land in ~/Downloads/Umbra/), `screenshot`, `eval 'return …'`. For data read again and again: `learn SITE --tab NAME`, then `call SITE ROUTE`.
+
 ## Fewest turns
 
 Each turn costs you seconds, each command milliseconds. Look once, then write the rest of the errand as one script, including pages you haven't seen yet: you know how shops, lists and forms work, and a wrong guess costs one turn, because the error shows the page it stopped on.
