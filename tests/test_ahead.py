@@ -27,7 +27,7 @@ class AheadTests(base.UmbraCase):
         cls.server.page('/rows', ROWS)
         cls.server.page('/item', '<!doctype html><title>Item</title><h1>Item</h1><p id=stock>In stock: 4</p><button onclick="document.getElementById(\'stock\').textContent=\'Reserved\'">Reserve</button>')
         cls.server.route('/search')(lambda h: h.reply(200, f'<!doctype html><title>Results</title><h1>Results for {h.req.query.get("q")}</h1><a href="/item">Item</a>'))
-        cls.server.route('/order')(lambda h: h.reply(200, '<!doctype html><title>Done</title><p role=status>Order O-7</p>'))
+        cls.server.route('/order')(lambda h: h.reply(200, '<!doctype html><title>Done</title><p role=status>Order O-7</p><p>Packed by hand</p>'))
 
     @classmethod
     def tearDownClass(cls):
@@ -145,6 +145,11 @@ class AheadTests(base.UmbraCase):
         self.assertNotIn('Free delivery', self.ok('open', self.server.url('/')))
         self.assertIn('In stock: 4', self.ok('click', 'text=Item', '--look'))
 
+    def test_look_on_press_shows_the_page_the_key_led_to(self):
+        self.ok('open', self.server.url('/'))
+        self.ok('fill', '[name=q]', 'lamp')
+        self.assertIn('- heading "Results for lamp" [level=1]', self.ok('press', 'Enter', '--target', '[name=q]', '--look'))
+
     def test_look_after_a_new_tab_shows_the_new_tab(self):
         self.ok('open', self.server.url('/'))
         self.assertIn('In stock: 4', self.ok('click', 'text=New tab', '--look'))
@@ -155,6 +160,7 @@ class AheadTests(base.UmbraCase):
         self.assertEqual(self.posts(), [])
         text = self.ok('act', 'here', 'order', '--values', '{"size": "l"}', '--submit', '--look')
         self.assertIn('Order O-7', text)
+        self.assertIn('- paragraph: Packed by hand', text)
         self.assertEqual(self.posts(), ['/order'])
         self.assertEqual([r.path for r in self.server.log].count('/'), 1)
         self.assertEqual(self.json('forms')['sites'], [])
