@@ -305,5 +305,8 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "Umbra $TAG" --notes-from-tag
+            # Not --notes-from-tag: gh refuses it with --repo, and this job has no checkout (v0.9.0, run 51769071876).
+            tag=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)
+            gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag" --jq .message > notes.md
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "Umbra $TAG" --verify-tag --notes-file notes.md
           fi
