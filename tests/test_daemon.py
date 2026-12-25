@@ -1612,6 +1612,48 @@ class SignInWindowTests(SessionCase):
             self.assertShows(pid, name, 'Signed in', False)
         self.assertShows(pid, 'Never', 'Signed out', True)
 
+    def returning(self):
+        """A kept site that was signed in and whose own session has since ended, while the identity provider its login
+        page goes through (another host) still knows the person: loading the login page signs them in again."""
+        self.srv.page('/login-idp', '<title>idp</title>', headers=[('Set-Cookie', 'idp=on; Path=/; Max-Age=3600')])
+        self.srv.route('/login-sso')(lambda h: h.redirect(self.srv.url('/sso-authorize', 'localhost')))
+        self.srv.route('/sso-authorize')(lambda h: h.redirect(self.srv.url('/sso-callback')) if h.req.cookies.get('idp') == 'on'
+                                         else h.reply(200, '<title>Log in</title><input type=password>'))
+        self.srv.route('/sso-callback')(lambda h: h.redirect('/home', headers=[('Set-Cookie', 'sess=on; Path=/; Max-Age=3600')]))
+        self.srv.page('/lapse', '<title>lapsed</title>', headers=[('Set-Cookie', 'sess=; Path=/; Max-Age=0')])
+        self.sites = base.write_sites([{'name': 'Kept', 'domain': '127.0.0.1', 'login': self.srv.url('/login-sso'), 'cookie': 'sess',
+                                        'probe': '/api/me', 'keepSignedIn': True}])
+        self.assertExit(self.run_umbra('open', self.srv.url('/login-idp', 'localhost')), 0)
+        self.assertExit(self.run_umbra('open', self.srv.url('/set')), 0)
+        self.assertExit(self.run_umbra('keep-signed-in'), 0)
+
+    def test_a_lapsed_session_its_login_page_brings_back_shows_signed_in(self):
+        # Regression: the window said Signed out, and its Sign In opened a page that was already signed in.
+        self.returning()
+        self.assertExit(self.run_umbra('open', self.srv.url('/lapse')), 0)
+        self.assertExit(self.run_umbra('sign-in'), 0)
+        [pid] = daemon_pids(self.profile)
+        self.assertTrue(wait_for(lambda: self.requests('/sso-callback'), 20), 'the window called it signed out without asking the login page')
+        self.assertShows(pid, 'Kept', 'Signed in', False, timeout=30)
+
+    def test_a_session_nothing_brings_back_shows_signed_out(self):
+        self.returning()
+        self.assertExit(self.run_umbra('open', self.srv.url('/lapse')), 0)
+        self.srv.page('/idp-over', '<title>over</title>', headers=[('Set-Cookie', 'idp=; Path=/; Max-Age=0')])
+        self.assertExit(self.run_umbra('open', self.srv.url('/idp-over', 'localhost')), 0)
+        self.assertExit(self.run_umbra('sign-in'), 0)
+        [pid] = daemon_pids(self.profile)
+        self.assertShows(pid, 'Kept', 'Signed out', True, timeout=30)
+        self.assertEqual(len(self.requests('/login-sso')), 1, 'the login page is asked once')
+
+    def test_a_site_the_person_signed_out_of_is_not_signed_in_again(self):
+        self.returning()
+        self.assertExit(self.run_umbra('sign-out', 'Kept'), 0)
+        self.assertExit(self.run_umbra('sign-in'), 0)
+        [pid] = daemon_pids(self.profile)
+        self.assertShows(pid, 'Kept', 'Signed out', True, timeout=30)
+        self.assertEqual(self.requests('/login-sso'), [], 'a sign-out was undone through the identity provider')
+
     def test_a_site_with_no_check_is_asked_through_its_login_page(self):
         self.sites = base.write_sites([{'name': 'App', 'domain': '127.0.0.1', 'login': self.srv.url('/app')}])
         self.assertExit(self.run_umbra('sign-in'), 0)
