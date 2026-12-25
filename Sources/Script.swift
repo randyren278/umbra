@@ -122,7 +122,7 @@ func scriptCommands() -> [Command] {
                     // The page as it stands goes with the failure: what the caller needs to try again.
                     page { text in
                         let after = script.ran.isEmpty ? "" : "\nafter: " + script.ran.joined(separator: ", ")
-                        finish(.failure(UmbraError(error.code, error.message + after + (text.map { "\npage:\n" + $0 } ?? ""), details: ["ran": script.ran])))
+                        finish(.failure(UmbraError(error.code, ([error.message + after] + [text].compactMap { $0 }.map { "page:\n" + $0 }).joined(separator: "\n"), details: ["ran": script.ran])))
                     }
                 case .success(let value):
                     guard let got = (value as? String).flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) }) as? [String: Any],
