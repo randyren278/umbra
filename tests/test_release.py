@@ -4,6 +4,7 @@ throwaway repository whose origin is a local bare one, with a stub `gh`, so noth
 
     python3 tests/test_release.py [-v]
 """
+import itertools
 import os
 import re
 import shutil
@@ -109,9 +110,31 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertIn("grep '/Umbra-[^/]*\\.zip$'", (REPO / 'install.sh').read_text())
 
     def test_ci_publishes_the_tags_notes(self):
+        # Regression: v0.9.0 (run 51769071876) published nothing, as gh had come to refuse --notes-from-tag with --repo.
+        # So the step itself runs here, against a gh that refuses it too and has no release yet.
         ci = (REPO / '.github/workflows/ci.yml').read_text()
-        self.assertIn('--notes-from-tag', ci)
         self.assertNotIn('--generate-notes', ci)
+        step = ci.split('- name: Attach to the GitHub Release\n', 1)[1].split('        run: |\n', 1)[1]
+        script = ''.join(line[10:] or '\n' for line in itertools.takewhile(lambda l: not l.strip() or l.startswith(' ' * 10), step.splitlines(True)))
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'dist').mkdir()
+            (root / 'dist/Umbra-0.2.0.zip').write_text('zip')
+            (root / 'gh').write_text("""#!/bin/sh
+case "$*" in
+  "release view"*) exit 1 ;;
+  *--notes-from-tag*) echo 'using --notes-from-tag with --repo is not supported' >&2; exit 1 ;;
+  "api repos/o/r/git/ref/tags/v0.2.0 --jq .object.sha") echo abc123 ;;
+  "api repos/o/r/git/tags/abc123 --jq .message") echo 'the notes of the tag' ;;
+  "release create v0.2.0 dist/Umbra-0.2.0.zip "*"--notes-file notes.md") cp notes.md published ;;
+  *) echo "unexpected: gh $*" >&2; exit 1 ;;
+esac
+""")
+            (root / 'gh').chmod(0o755)
+            run = subprocess.run(['bash', '-e', '-c', script], cwd=root, capture_output=True, text=True, timeout=30,
+                                 env={'PATH': f'{root}:/usr/bin:/bin', 'TAG': 'v0.2.0', 'GITHUB_REPOSITORY': 'o/r'})
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual((root / 'published').read_text(), 'the notes of the tag\n')
 
 
     def test_a_tag_whose_tree_was_tested_green_still_publishes(self):
