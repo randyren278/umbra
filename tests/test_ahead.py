@@ -207,7 +207,7 @@ onsubmit="document.querySelector('p').textContent='Payment pending'">
         self.assertNotIn('forms', result)
         self.assertIn(result['newTab'], [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'main'])
 
-    def order_in_blank_popup(self, *, busy):
+    def order_in_blank_popup(self, *, busy=None):
         self.server.page('/placed', 'placed')
         self.server.page('/order-once', '''<form aria-label=Order method=post action=/placed>
 <label>Item <input name=item required></label><button>Order</button></form>
@@ -218,7 +218,7 @@ document.forms[0].addEventListener('submit', event => {
   fetch('/placed', {method: 'POST', body: new URLSearchParams(new FormData(event.target))});
   ticket.document.title = 'Pickup';
   ticket.document.body.textContent = 'Collect Friday';
-  if (BUSY) ticket.setTimeout("const end = performance.now() + 3200; while (performance.now() < end) {}", 1300);
+  if (BUSY) (BUSY === "popup" ? ticket : window).setTimeout("const end = performance.now() + 3200; while (performance.now() < end) {}", 1300);
 });
 </script>'''.replace('BUSY', json.dumps(busy)))
         self.ok('open', self.server.url('/order-once'))
@@ -226,7 +226,7 @@ document.forms[0].addEventListener('submit', event => {
     def test_an_order_does_not_preview_another_commands_replacement_page(self):
         from concurrent.futures import ThreadPoolExecutor
 
-        self.order_in_blank_popup(busy=False)
+        self.order_in_blank_popup()
         with ThreadPoolExecutor(max_workers=1) as pool:
             order = pool.submit(self.json, 'act', 'here', 'order', '--values', '{"item":"map"}',
                                 '--submit', '--look', '--timeout', '8', timeout=12)
@@ -266,10 +266,19 @@ document.forms[0].addEventListener('submit', event => {
         self.assertNotIn('page', result)
         self.assertIn('Collect next week', self.ok('text', '--tab', result['newTab']))
 
+    def test_a_busy_order_form_warns_instead_of_losing_a_completed_submission(self):
+        self.order_in_blank_popup(busy='opener')
+        result = self.json('act', 'here', 'order', '--values', '{"item":"map"}',
+                           '--submit', '--look', '--timeout', '3', timeout=6)
+        self.assertEqual(self.posts(), ['/placed'])
+        self.assertTrue(result['submitted'])
+        self.assertIn('Check the page before submitting again', ' '.join(result['warnings']))
+        self.assertIn('Collect Friday', self.ok('text', '--tab', result['newTab']))
+
     def test_an_interrupted_popup_read_cannot_lose_an_order(self):
         from concurrent.futures import ThreadPoolExecutor
 
-        self.order_in_blank_popup(busy=True)
+        self.order_in_blank_popup(busy='popup')
         with ThreadPoolExecutor(max_workers=2) as pool:
             order = pool.submit(self.json, 'act', 'here', 'order', '--values', '{"item":"map"}',
                                 '--submit', '--look', '--timeout', '8', timeout=12)
