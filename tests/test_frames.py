@@ -185,6 +185,19 @@ class FrameTests(base.UmbraCase):
             };
         ''')
 
+    def test_frame_click_refuses_ancestor_scaled_on_hover(self):
+        self.assert_frame_hover_refused(self.outer.url('/grand'), '''
+            const wanted = document.querySelector('#button');
+            wanted.id = 'wanted';
+            wanted.onmouseover = e => {
+                if (!e.isTrusted) return;
+                const host = top.document.querySelector('#child');
+                host.style.transformOrigin = '0 0';
+                host.style.scale = '2';
+                window.changed = host.getBoundingClientRect().width > host.offsetWidth * 1.9;
+            };
+        ''')
+
     def test_ancestor_overlay_refuses_native_click(self):
         grand = self.frame_id(self.outer.url('/grand'))
         self.result('eval', "const overlay=document.createElement('div'); overlay.style='position:fixed;inset:0;background:transparent;z-index:99999';document.body.append(overlay)")
