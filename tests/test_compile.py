@@ -13,6 +13,7 @@ import time
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest.mock import patch
 
 import test_umbra as base
 from server import CANARY, Server
@@ -370,6 +371,14 @@ class HealTests(CompileCase):
         self.assertNotIn(step['request'], [job['request'] for job in self.data('tasks')['pending']])
         self.assertFalse(any(t['tab'].startswith(('run-', 'heal-')) for t in self.data('tabs')['tabs']))
         self.assertFalse(self.writes())
+
+    def test_a_repair_can_run_with_one_active_slot(self):
+        values, expected = self.recorded_then_redeployed('p1')
+        with patch.dict(os.environ, {'UMBRA_ACTIVE': '1'}):
+            healed = self.data('run', 'shop', 'p1', '--params', json.dumps(values), '--commit', '--timeout', '12')
+        self.assertTrue(healed['healed'])
+        self.assertEqual(self.shop.get('/__ledger'), [expected])
+        self.assertFalse(any(t['tab'].startswith(('run-', 'heal-')) for t in self.data('tabs')['tabs']))
 
     def test_heals_after_a_redeploy(self):
         values, expected = self.recorded_then_redeployed('p1')
