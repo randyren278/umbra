@@ -12,7 +12,26 @@ window.addEventListener('message', event => {
   const el = frames(document).find(e => e.contentWindow === event.source);
   if (el) links.set(el, event.data.token);
 });
-globalThis.__umbraFrame = { token, hit: (child, x, y) => { const el=frames(document).find(e=>links.get(e)===child); let hit=document.elementFromPoint(x,y); while(hit?.shadowRoot) {const deep=hit.shadowRoot.elementFromPoint(x,y); if (!deep || deep===hit) break; hit=deep;} return !!el && hit===el; }, geometry: () => ({ token, url: location.href, title: document.title, width: innerWidth, height: innerHeight, children: frames(document).map(el => {
+function hit(el, x, y) {
+  let target = document.elementFromPoint(x, y);
+  while (target?.shadowRoot) {
+    const deep = target.shadowRoot.elementFromPoint(x, y);
+    if (!deep || deep === target) break;
+    target = deep;
+  }
+  return !!el && target === el;
+}
+function preview(el, r) {
+  const s = getComputedStyle(el), left = parseFloat(s.paddingLeft), top = parseFloat(s.paddingTop);
+  const width = el.clientWidth - left - parseFloat(s.paddingRight), height = el.clientHeight - top - parseFloat(s.paddingBottom);
+  if (Math.min(r.width, r.height, width, height) < 16
+      || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true })
+      || !hit(el, r.x + el.clientLeft + left + width / 2, r.y + el.clientTop + top + height / 2)) return;
+  for (let slot = 0; slot < window.length; slot++) {
+    if (window[slot] === el.contentWindow) return { slot, token: links.get(el) || '' };
+  }
+}
+globalThis.__umbraFrame = { token, preview, hit: (child, x, y) => hit(frames(document).find(e => links.get(e) === child), x, y), geometry: () => ({ token, url: location.href, title: document.title, width: innerWidth, height: innerHeight, children: frames(document).map(el => {
   const r = el.getBoundingClientRect(), s = getComputedStyle(el);
   let supported = true;
   for (let n = el; n; n = n.parentElement || n.getRootNode()?.host) { const c = getComputedStyle(n); if (c.transform !== 'none' || !['1', 'normal', ''].includes(c.zoom) || c.perspective !== 'none') supported = false; }
@@ -107,6 +126,79 @@ private func frameGeometry(_ tab: Tab, _ done: @escaping ([String: [String: Any]
             if left == 0 { done(result) }
         }
     }
+}
+
+/// --look reads visible direct children in their own documents. The final parent walk checks
+/// their slots and document links again. No child text or private links enter observe's baselines.
+func frameLook(_ tab: Tab, budget: Int, request: String?, _ done: @escaping ([String: Any]?) -> Void) {
+    let operation = tab.operation, race = Race()
+    let options: [String: Any] = ["max": budget, "_look": true]
+    var deadline: DispatchTime?
+    func active() -> Bool {
+        !race.won && operation == tab.operation && request.map(tab.engine.runtime.isActive) != false
+    }
+    func finish(_ page: [String: Any]?) {
+        if !race.won, request.map(tab.engine.runtime.isActive) != false, race.win() {
+            done(operation == tab.operation ? page : nil)
+        }
+    }
+    func read() {
+        guard active() else { return }
+        tab.umbra("snapshot", options) { result in
+            guard active(), case .success(var page) = result else { return finish(nil) }
+            let loading = page.removeValue(forKey: "_loading") as? Bool == true
+            guard let links = page.removeValue(forKey: "_frames") as? [[String: Any]],
+                  let state = tab.extras["frames"] as? FrameStore else { return finish(page) }
+
+            // An iframe may still hold its initial blank document, or its registration may
+            // be in flight. Retry a fresh walk briefly and never wait on an unresponsive child.
+            let end = deadline ?? .now() + 0.23
+            if deadline == nil {
+                deadline = end
+                DispatchQueue.main.asyncAfter(deadline: end + 0.07) { [page] in finish(page) }
+            }
+            guard DispatchTime.now() < end else { return finish(page) }
+            let children = links.compactMap { link -> (Int, FrameDocument)? in
+                guard let slot = link["slot"] as? Int, let token = link["token"] as? String,
+                      let child = state.frames.values.first(where: { !$0.info.isMainFrame && $0.token == token }) else { return nil }
+                return (slot, child)
+            }
+            var previews: [[String: Any]] = [], waiting = children.count, skipped = 0
+            func render() {
+                guard active() else { return }
+                // Re-read siblings together so an early result does not age while another widget loads.
+                if (loading || previews.count + skipped < links.count || links.isEmpty), DispatchTime.now() + 0.04 < end {
+                    return DispatchQueue.main.asyncAfter(deadline: .now() + 0.03, execute: read)
+                }
+                guard !previews.isEmpty else { return finish(page) }
+                var final = options
+                final["_previews"] = previews
+                tab.umbra("snapshot", final) { result in
+                    if case .success(let current) = result { finish(current) } else { finish(page) }
+                }
+            }
+            if children.isEmpty { return render() }
+            for (slot, child) in children {
+                child.umbra(tab, "snapshot", ["max": 900, "_frame": child.id, "_slot": slot, "_redact": true]) { result in
+                    guard active() else { return }
+                    if state.frames[child.id] === child, case .success(let value) = result {
+                        if value["skipped"] as? Bool == true { skipped += 1 }
+                        if let lines = value["lines"] as? [String], !lines.isEmpty {
+                            previews.append(["slot": slot, "token": child.token, "id": child.id, "lines": lines])
+                        }
+                    }
+                    waiting -= 1
+                    if waiting == 0 { render() }
+                }
+            }
+        }
+    }
+    if operation != request {
+        // A popup is not reserved by the opener. Another request can interrupt its callbacks.
+        guard operation == nil else { return finish(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { finish(nil) }
+    }
+    settled(tab, read)
 }
 
 private func framePoint(_ frame: FrameDocument, _ tab: Tab, _ info: [String: Any], _ done: @escaping (Result<[String: Any], UmbraError>) -> Void) {

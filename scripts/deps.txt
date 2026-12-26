@@ -5,7 +5,7 @@
 # Engine use none of SignIn, Server, Interact or Sessions, Runtime never uses Recipes and only main uses main.
 API: Clock, CoreCommands, Engine, Gate, Registry, Runtime, Store
 Activity: Clock, Store
-Ahead: Compile, Engine, Forms, Registry, Routes, Runtime
+Ahead: Compile, Engine, Forms, Frames, Registry, Routes, Runtime
 BrowserView: Server
 Capture: CaptureObserve, CaptureText, Engine, Faults, Registry, Runtime, Store
 CaptureObserve: Capture, Engine, Events, Registry, Runtime
@@ -25,7 +25,7 @@ Execution: Clock, Engine, Gate, Registry, Runtime, Server
 Explore: Capture, CoreCommands, Engine, LoginPage, Registry, Routes, Runtime, Store
 Faults: Store
 Forms: Ahead, Capture, CoreCommands, Engine, Interact, Registry, Routes, Runtime, Store
-Frames: Engine, Interact, Observe, OneShot, Registry, Runtime, Server, Store
+Frames: Engine, Gate, Interact, Observe, OneShot, Registry, Runtime, Server, Store
 Gate: 
 Habits: Clock, Engine, KeepSignedIn, Registry, Runtime, Store
 Home: Activity, Clock, Engine, Habits, Registry, Runtime, SignIn

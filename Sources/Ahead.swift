@@ -2,7 +2,7 @@
 // (--look), the forms on it as one-call actions, and what Umbra already knows how to do on this site.
 import Foundation
 
-let lookParam = Param(name: "look", kind: .boolean, help: "Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions")
+let lookParam = Param(name: "look", kind: .boolean, help: "Also show the page outline, forms for `act here`, and visible widget previews. Use `frame f3` for a target marked [frame=f3 target=e2]")
 private let lookBudget = 6000
 
 /// The page's outline as `observe` gives it, or nil when it can't be read.
@@ -21,8 +21,12 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
     return { result in
         guard case .success(var value) = result else { return reply(result) }
         let opened = value["newTab"] as? String
-        let shown = engine.tabs.first { $0.name == opened } ?? tab
-        outline(engine, shown.name, args) { page in
+        let shown: Tab
+        if let opened {
+            guard let popup = engine.tabs.first(where: { $0.name == opened }) else { return reply(result) }
+            shown = popup
+        } else { shown = tab }
+        frameLook(shown, budget: lookBudget, request: args.operation) { page in
             guard let page, let text = page["text"] as? String, let done = value["text"] as? String else { return reply(.success(value)) }
             pageForms(shown) { forms in
                 var lines = [done, text]

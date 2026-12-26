@@ -76,6 +76,19 @@ $ umbra click e1
 clicked link "Orders →" (e1) → Orders · Northwind Ops · http://127.0.0.1:8765/app/orders
 ```
 
+Add `--look` to `open`, `click`, `press` or `act` to see what comes next. If a page embeds a booking widget from another site, you may see a choice like `- button "2:30 PM" [frame=f3 target=e2]`. The target belongs to that frame. Use both labels to choose the time and read the result in one call.
+
+```sh
+umbra script '
+  await umbra.frame("f3", "click", {args: {target: "e2"}});
+  return (await umbra.frame("f3", "snapshot")).text
+'
+```
+
+Keep both commands on the same tab. If the action opened a tab, pass its name to `umbra script --tab NAME`.
+
+The page gets priority. Up to three visible widgets can use the space left in the outline. Previews skip widgets with rich-text drafts. For a widget still loading, run `umbra frames` and then `umbra frame f3 snapshot` with its current ID.
+
 ## Opt-in low-memory sessions
 
 Use declared API sessions for supported same-origin JSON routes without creating a browser. For browser tasks that can run without visibility-dependent rendering, opt a new tab into nonvisual mode:

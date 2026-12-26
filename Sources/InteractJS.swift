@@ -275,7 +275,7 @@ function deepActive() {
 
 function states(el, role, active) {
   const s = [];
-  if (role === 'heading') s.push(`[level=${/^h[1-6]$/.test(el.localName) ? el.localName[1] : el.getAttribute('aria-level') || 2}]`);
+  if (role === 'heading') s.push(`[level=${/^h[1-6]$/.test(el.localName) ? el.localName[1] : clean(el.getAttribute('aria-level') || '') || 2}]`);
   if (/^(checkbox|radio|switch|menuitemcheckbox|menuitemradio)$/.test(role)) {
     const c = checkedOf(el);
     if (c === 'mixed') s.push('[checked=mixed]'); else if (c) s.push('[checked]');
@@ -484,9 +484,12 @@ function boxOf(el) {
   return [r.left + o.x, r.top + o.y, r.width, r.height].map(Math.round).join(',');
 }
 
+const refTag = (cx, r) => cx.frame ? `[frame=${cx.frame} target=${r}]` : `[ref=${r}]`;
+
 function emit(cx, depth, el, role, proxy) {
   const c = proxy || el;
-  const name = proxy ? nameOf(el, 'label') || nameOf(proxy, role) : nameOf(el, role);
+  // Automatic previews omit hints inferred from private data attributes.
+  const name = (proxy && nameOf(el, 'label')) || nameOf(c, role, !cx.frame);
   // Labels can point to different controls, and a pointer cursor alone is not an identity.
   if (cx.seen && !proxy && roleOf(el) === role) {
     const key = printOf(el, role, name);
@@ -494,13 +497,13 @@ function emit(cx, depth, el, role, proxy) {
   }
   // A lookup follows the same outline budget without giving unseen controls new refs.
   const r = cx.lookup ? '' : cx.seen ? ref(el) : changedRef(el);
-  let s = `- ${role}${name ? ' ' + quote(name) + (hinted.has(el) || hinted.has(c) ? ' (hint)' : '') : ''} [ref=${r}]`;
+  let s = `- ${role}${name ? ' ' + quote(name) + (hinted.has(el) || hinted.has(c) ? ' (hint)' : '') : ''} ${refTag(cx, r)}`;
   if (cx.boxes) { const b = boxOf(el); if (b) s += ` box=${b}`; }
   const st = states(c, role, cx.active);
   if (st) s += ' ' + st;
-  const v = norm(valueOf(c, role));
+  const v = cx.frame ? '' : norm(valueOf(c, role));
   if (v && v !== name) s += ' value=' + quote(clip(v, 100));
-  if (role === 'link') { const h = hrefOf(el); if (h) s += ' → ' + clip(h, 120); }
+  if (!cx.frame && role === 'link') { const h = hrefOf(el); if (h) s += ' → ' + clip(h, 120); }
   if (push(cx, depth, s)) cx.refs++;
 }
 
@@ -511,7 +514,7 @@ function visit(el, depth, cx, ia, inl, pc, inside) {
   if (SKIP.has(tag) || el.getAttribute('aria-hidden') === 'true' || el.inert) return;
   const st = style(el), disp = st.display;
   if (disp === 'none') {
-    if (!cx.lookup && tag === 'input' && el.type === 'file' && !proxied(el)) push(cx, depth, `- button${nameOf(el, 'button') ? ' ' + quote(nameOf(el, 'button')) : ''} [ref=${ref(el)}] [type=file] [hidden]`) && cx.refs++;
+    if (!cx.lookup && tag === 'input' && el.type === 'file' && !proxied(el)) push(cx, depth, `- button${nameOf(el, 'button', !cx.frame) ? ' ' + quote(nameOf(el, 'button', !cx.frame)) : ''} ${refTag(cx, ref(el))} [type=file] [hidden]`) && cx.refs++;
     return;
   }
   if (inl && !inlineLevel(el)) inl = false;
@@ -533,7 +536,7 @@ function visit(el, depth, cx, ia, inl, pc, inside) {
     const leaf = LEAF.has(role) || tag === 'select';
     if (shown && box()) {
       emit(cx, depth, el, role, proxy);
-      if (tag === 'select') {
+      if (tag === 'select' && !cx.frame) {
         const opts = [...el.options], n = Math.min(opts.length, 25);
         for (let i = 0; i < n; i++) push(cx, depth + 1, `- option ${quote(clip(norm(opts[i].label), 80))}${opts[i].selected ? ' [selected]' : ''}${opts[i].disabled ? ' [disabled]' : ''}`);
         if (opts.length > n) push(cx, depth + 1, `- … ${opts.length - n} more options`);
@@ -544,7 +547,7 @@ function visit(el, depth, cx, ia, inl, pc, inside) {
   }
   if (role === 'heading') {
     if (shown && box()) {
-      push(cx, depth, `- heading ${quote(nameOf(el, role))}${refOf.has(el) ? ` [ref=${ref(el)}]` : ''} ${states(el, role)}`);
+      push(cx, depth, `- heading ${quote(nameOf(el, role))}${refOf.has(el) ? ` ${refTag(cx, ref(el))}` : ''} ${states(el, role)}`);
       children(el, depth + 1, cx, true, true, cursor, inside);
     }
     return;
@@ -574,13 +577,45 @@ function children(el, depth, cx, ia, inl, pc, inside) {
 }
 
 function frame(el, depth, cx, ia) {
+  if (cx.frame) return;
   const r = el.getBoundingClientRect();
   if (!r.width || !r.height || style(el).visibility !== 'visible') return;
   const doc = docOf(el), name = nameOf(el, 'iframe');
   let src = redactions ? '' : el.src || '';
   try { const u = new URL(src); if (u.origin === location.origin) src = u.pathname + u.search; } catch {}
-  if (!ia) push(cx, depth, `- iframe${name ? ' ' + quote(name) : ''}${doc ? '' : ' [cross-origin]'}${src && src !== 'about:blank' ? ' → ' + clip(src, 120) : ''}${doc && doc.body ? ':' : ''}`);
+  const eligible = cx.frames && cx.frames.length < 3 && el.ownerDocument === document && (!doc || !doc.body?.hasChildNodes());
+  const link = eligible && globalThis.__umbraFrame?.preview(el, r);
+  const label = `- iframe${name ? ' ' + quote(name) : ''}${doc ? '' : ' [cross-origin]'}`;
+  if (!ia) push(cx, depth, label + (src && src !== 'about:blank' ? ' → ' + clip(src, 120) : '') + (doc && doc.body ? ':' : ''));
+  if (link && !cx.full) {
+    // In a table the normal outline omits the heading. Budget it with the preview instead.
+    if (!doc && link.token) cx.frames.push({ ...link, line: cx.lines.length - 1, depth, heading: ia ? label : '' });
+    else if (!doc || (el.src && el.src !== 'about:blank')) cx.loading = true;
+    else cx.blank = true;
+  }
   if (doc && doc.body) visit(doc.body, ia ? depth : depth + 1, cx, ia, false, '', false);
+}
+
+// Reserve the ordinary outline first. Attach complete child lines to their own heading
+// only after confirming the same visible element still hosts the same document.
+function addPreviews(cx, previews, room) {
+  for (const { slot, token, line, depth, heading } of cx.frames) {
+    const child = previews.find(p => p.slot === slot && p.token === token);
+    if (!child) continue;
+    const extra = heading ? 1 : 0, limit = Math.min(room, 900) - extra;
+    const indent = '\n' + '  '.repeat(heading ? 1 : depth + 1);
+    let block = heading + ` [frame ${child.id}]`;
+    if (block.length > limit) continue;
+    for (const row of child.lines) {
+      if (block.length + indent.length + row.length > limit) {
+        if (block.length + indent.length + 1 <= limit) block += indent + '…';
+        break;
+      }
+      block += indent + row;
+    }
+    if (heading) cx.lines.push(block); else cx.lines[line] += block;
+    room -= block.length + extra;
+  }
 }
 
 function row(el, depth, cx, pc, inside) {
@@ -593,12 +628,22 @@ function row(el, depth, cx, pc, inside) {
 }
 
 function snapshot(a) {
+  // A rich-text draft can appear in pieces in headings, tables and labels. Leave its widget
+  // to an explicit frame read instead of trying to match every rendering of the whole draft.
+  if (a._frame) {
+    if (document.designMode === 'on') return { skipped: true };
+    for (const root of scopes(document)) for (const el of root.querySelectorAll('[contenteditable]')) {
+      if (el.isContentEditable && el.textContent.trim()) return { skipped: true };
+    }
+  }
   if (a._redact) {
     redactions = [location.href];
     for (const root of scopes(document)) for (const el of root.querySelectorAll('[href], [src], [action]')) {
       for (const key of ['href', 'src', 'action']) { const value = el.getAttribute(key); if (value) redactions.push(value); }
     }
     for (const root of scopes(document)) for (const el of root.querySelectorAll('input, textarea, select, [contenteditable], [aria-valuenow], [aria-valuetext]')) {
+      // Buttons and fixed choices use labels or identifiers, not text the user entered.
+      if (a._frame && el.localName === 'input' && /^(submit|reset|button|checkbox|radio)$/.test(el.type)) continue;
       for (const value of [el.value, el.isContentEditable ? el.textContent : '', el.getAttribute('aria-valuenow'), el.getAttribute('aria-valuetext')]) {
         if (value != null && String(value)) redactions.push(String(value));
       }
@@ -609,6 +654,8 @@ function snapshot(a) {
 }
 
 function outline(a, lookup) {
+  if (a._frame && (parent !== top || parent[a._slot] !== window || document.readyState === 'loading' || !document.body))
+    return { error: 'frame changed or is still loading' };
   fresh();
   let root = document.body || document.documentElement, note = '';
   if (a.scope) {
@@ -621,6 +668,8 @@ function outline(a, lookup) {
     if (modal) { root = modal; note = `- note: a modal dialog is open, so only it is shown (--scope body shows the page behind it)\n`; }
   }
   const cx = { lines: [], size: 0, max: Math.max(1, Math.min(100000, a.max ?? 25000)), depth: Math.max(0, Math.min(100, a.depth ?? 100)), depthLimited: false, full: false, refs: 0, active: deepActive(), boxes: !!a.boxes };
+  cx.frame = a._frame;
+  if (a._look) cx.frames = [];
   // Only a complete page can establish uniqueness. A partial view can hide a second match.
   cx.lookup = lookup;
   if (!a.scope && !note && !a._redact) cx.seen = new Map();
@@ -629,6 +678,16 @@ function outline(a, lookup) {
   if (lookup) return complete ? cx.seen.get(lookup) : null;
   prints.clear();
   if (complete) remember(cx.seen, !!a.interactive);
+  if (cx.frame) {
+    if (note) cx.lines.unshift(note.trimEnd());
+    if (cx.full) cx.lines.push('…');
+    return { lines: cx.lines };
+  }
+  if (cx.frames && !cx.full && (cx.frames.length || cx.loading || cx.blank)) {
+    const room = cx.max - note.length - cx.lines.join('\n').length;
+    if (a._previews) addPreviews(cx, a._previews, room);
+    else if (room >= 20) return { text: note + cx.lines.join('\n'), url: location.href, title: document.title, _frames: cx.frames, _loading: !!cx.loading && cx.frames.length < 3 };
+  }
   let text = note + (cx.lines.join('\n') || (a.interactive ? '(nothing interactive is visible)' : '(nothing visible)'));
   if (cx.full) text += `\n… cut at ${cx.max} characters; narrow it with --scope <css>${a.interactive ? '' : ' or --interactive'}, or raise --max`;
   return a._redact ? { text: clean(text), refs: cx.refs, truncated: cx.full || cx.depthLimited, depthLimited: cx.depthLimited, redacted: true }

@@ -121,7 +121,7 @@ Load a URL in a tab (the current one, or --tab NAME, created if new) and wait fo
   --nonvisual   Create a windowless tab. Timers/animation frames may pause; native input and capture promote it, or use render explicitly. Chosen only when creating a tab.
   --until       JavaScript condition to wait for after load, across redirects
   --sign-in     If the page is the sign-in wall of a site in the sites file, show the person its sign-in window (waiting up to --timeout seconds, default 60), then open the URL again, instead of failing with exit 3
-  --look        Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions
+  --look        Also show the page outline, forms for `act here`, and visible widget previews. Use `frame f3` for a target marked [frame=f3 target=e2]
   --tab         Tab to act on (default: the current tab)
   --timeout     Seconds before the command gives up
   --agent       Agent owning the task and any tab lease
@@ -363,7 +363,7 @@ Click an element with a trusted native mouse click. First waits (up to --timeout
   --button      left (default), right or middle
   --count       2 for a double click, 3 for a triple click
   --modifiers   Keys held during the click, comma-separated: Shift,Meta,Alt,Control
-  --look        Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions
+  --look        Also show the page outline, forms for `act here`, and visible widget previews. Use `frame f3` for a target marked [frame=f3 target=e2]
   --receipt     Capture detailed target state before and after (two additional script calls)
   --tab         Tab to act on (default: the current tab)
   --timeout     Seconds before the command gives up
@@ -409,7 +409,7 @@ Press keys or chords as trusted keyboard input, in order, on the focused element
 
   keys          Keys or chords, pressed one after another
   --target      Element to focus first
-  --look        Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions
+  --look        Also show the page outline, forms for `act here`, and visible widget previews. Use `frame f3` for a target marked [frame=f3 target=e2]
   --receipt     Capture detailed target state before and after (two additional script calls)
   --tab         Tab to act on (default: the current tab)
   --timeout     Seconds before the command gives up
@@ -1236,7 +1236,7 @@ Run a form action learned by learn-forms: load its page in a tab (default act-SI
   --params      JSON object of the page's {params}
   --submit      Press the submit button (otherwise only fill and preview)
   --tab         Tab to work in (default: act-SITE, created if new; for here, the current tab)
-  --look        Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions
+  --look        Also show the page outline, forms for `act here`, and visible widget previews. Use `frame f3` for a target marked [frame=f3 target=e2]
   --timeout     Seconds before the command gives up
   --agent       Agent owning the task and any tab lease
   --task        Task owning the request and any tab lease

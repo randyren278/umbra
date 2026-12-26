@@ -17,7 +17,7 @@
       "type": "number"
      },
      "look": {
-      "description": "Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions",
+      "description": "Also show the page outline, forms for `act here`, and visible widget previews. Use `frame f3` for a target marked [frame=f3 target=e2]",
       "type": "boolean"
      },
      "new": {
@@ -810,7 +810,7 @@
       "type": "number"
      },
      "look": {
-      "description": "Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions",
+      "description": "Also show the page outline, forms for `act here`, and visible widget previews. Use `frame f3` for a target marked [frame=f3 target=e2]",
       "type": "boolean"
      },
      "modifiers": {
@@ -975,7 +975,7 @@
       "type": "array"
      },
      "look": {
-      "description": "Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions",
+      "description": "Also show the page outline, forms for `act here`, and visible widget previews. Use `frame f3` for a target marked [frame=f3 target=e2]",
       "type": "boolean"
      },
      "receipt": {
@@ -3752,7 +3752,7 @@
       "type": "number"
      },
      "look": {
-      "description": "Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions",
+      "description": "Also show the page outline, forms for `act here`, and visible widget previews. Use `frame f3` for a target marked [frame=f3 target=e2]",
       "type": "boolean"
      },
      "params": {
