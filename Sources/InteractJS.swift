@@ -884,6 +884,13 @@ function arm(el, kind, sameClick) {
   const on = (t, type, fn, capture = true) => { t.addEventListener(type, fn, capture); o.subs.push(() => t.removeEventListener(type, fn, capture)); };
   const log = e => {
     if (kind === 'input' && e.composedPath()[0] !== el) return;
+    // Each fallback key must earn its own input event. An earlier letter can
+    // succeed even when a mask rejects the next one.
+    if (kind === 'input' && e.type === 'keydown' && e.isTrusted) {
+      delete o.seen.input;
+      delete o.seen.beforeinput;
+      o.keyPrevented = false;
+    }
     // A formatter can dispatch its own input before WebKit delivers the edit.
     if (!(e.type in o.seen) || (kind === 'input' && e.type === 'input' && e.isTrusted)) o.seen[e.type] = e.isTrusted;
     if (e.type === 'mousemove' && e.isTrusted) o.moved = true;
@@ -1067,7 +1074,6 @@ function fillStart(a) {
     const range = obs?.target === el && obs.selection;
     const moved = { error: 'the page changed the selection. Check the field before retrying.' };
     if (obs?.target !== el || (a.clear !== undefined && current(el).length !== obs.length)) return moved;
-    if (obs.keyPrevented) return { error: 'the page cancelled keyboard input. Check the field before retrying.' };
     if (el.isContentEditable) {
       const s = win(el).getSelection();
       if (!range || !s.rangeCount || !el.contains(s.anchorNode) || !el.contains(s.focusNode)) return moved;
@@ -1078,6 +1084,8 @@ function fillStart(a) {
       if (!range || (a.clear === undefined ? el.selectionStart !== el.selectionEnd :
           el.selectionStart !== range.start || el.selectionEnd !== range.end)) return moved;
     }
+    if (a.clear === undefined && (obs.keyPrevented || !obs.seen.input))
+      return { error: 'could not confirm keyboard input. Check the field before retrying.' };
     return {};
   }
   if (a.clear) {
@@ -1121,6 +1129,9 @@ function fillCheck(a) {
   const el = deref(a.ref), o = obs;
   if (!el || (a.doc && a.doc !== doc)) return { error: 'the field left the page' };
   const seen = o && o.target === el ? o.seen : {};
+  // Replacing a selection with identical text must at least consume the selection.
+  if (a.same && !seen.input && (el.isContentEditable ? !win(el).getSelection()?.isCollapsed : el.selectionStart !== el.selectionEnd))
+    return { error: 'could not confirm input. Check the selection before retrying.' };
   return { value: current(el), input: 'input' in seen, beforeinput: 'beforeinput' in seen, trusted: seen.input === true };
 }
 

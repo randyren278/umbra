@@ -241,7 +241,7 @@ func typeInFrame(_ tab: Tab, _ child: String, _ text: String, _ done: @escaping 
             let expected = initial["expected"] as? String ?? value + text
             tab.web.insertText(text)
             tab.afterInput("Key") {
-                frame.umbra(tab, "fillCheck", ["ref": ref]) { checked in
+                frame.umbra(tab, "fillCheck", ["ref": ref, "same": expected == value]) { checked in
                     guard case .success(let edit) = checked, let trusted = edit["trusted"] as? Bool,
                           trusted || edit["value"] as? String == expected else {
                         return done(.failure(UmbraError(2, "could not confirm input in the frame field. Check it before retrying.")))
