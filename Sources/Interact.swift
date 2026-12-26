@@ -543,6 +543,25 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
     }
 }
 
+/// Notices about the action itself survive even when the destination cannot be shown.
+func actionNotices(_ fields: [String: Any]) -> String {
+    var text = ""
+    for download in fields["downloads"] as? [[String: Any]] ?? [] {
+        if let path = download["path"] as? String {
+            text += " → downloaded \((path as NSString).lastPathComponent) to \(path)"
+        } else {
+            text += " → download failed: \(download["error"] ?? "unknown error")"
+        }
+    }
+    if fields["downloading"] as? Bool == true { text += " → a download is still in progress (see: downloads)" }
+    if let error = fields["error"] as? String { text += "\n\(error)" }
+    for dialog in fields["dialogs"] as? [[String: Any]] ?? [] {
+        text += "\n\(dialog["type"] ?? "dialog") \"\(dialog["message"] ?? "")\" → \(dialog["accepted"] as? Bool == true ? "accepted" : "dismissed")"
+    }
+    for reason in fields["popupsRefused"] as? [String] ?? [] { text += "\npop-up refused: \(reason)" }
+    return text
+}
+
 /// The reply for an action: what was done, then where it led.
 func outcome(_ tab: Tab, _ before: Before, _ did: String, _ fields: [String: Any]) -> [String: Any] {
     var result = fields
@@ -562,23 +581,11 @@ func outcome(_ tab: Tab, _ before: Before, _ did: String, _ fields: [String: Any
     } else if !before.url.isEmpty, !url.isEmpty, url != before.url {
         text += " → \(url)"
     }
-    for download in fields["downloads"] as? [[String: Any]] ?? [] {
-        if let path = download["path"] as? String {
-            text += " → downloaded \((path as NSString).lastPathComponent) to \(path)"
-        } else {
-            text += " → download failed: \(download["error"] ?? "unknown error")"
-        }
-    }
-    if fields["downloading"] as? Bool == true { text += " → a download is still in progress (see: downloads)" }
-    if let error = fields["error"] as? String { text += "\n\(error)" }
     let dialogs = Array(tab.dialogs.dropFirst(before.dialogs))
-    for dialog in dialogs {
-        text += "\n\(dialog["type"] ?? "dialog") \"\(dialog["message"] ?? "")\" → \(dialog["accepted"] as? Bool == true ? "accepted" : "dismissed")"
-    }
     if !dialogs.isEmpty { result["dialogs"] = dialogs }
     let refused = Array(tab.refusedPopups.dropFirst(before.refusedPopups))
-    for reason in refused { text += "\npop-up refused: \(reason)" }
     if !refused.isEmpty { result["popupsRefused"] = refused }
+    text += actionNotices(result)
     if let events = fields["events"] as? [String: Any], !events.isEmpty {
         result["trusted"] = events.values.allSatisfy { ($0 as? Bool) == true }
     }

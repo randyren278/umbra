@@ -26,7 +26,7 @@ func previewTab(_ opener: Tab, _ popup: String?, _ args: Args) -> Tab? {
 }
 
 /// With --look, a successful reply also carries the page and its forms. Any failure to read them leaves the reply alone.
-func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply) -> Reply {
+func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply, notices: String? = nil) -> Reply {
     guard args.bool("look") else { return reply }
     return { result in
         guard case .success(var value) = result else { return reply(result) }
@@ -38,7 +38,8 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
             guard let opened else { return reply(result) }
             value["title"] = nil
             value["url"] = nil
-            value["text"] = submissionText(value, outcome: "opened tab \(opened) (preview unavailable)")
+            let detail = notices ?? actionNotices(value)
+            value["text"] = submissionText(value, outcome: "opened tab \(opened) (preview unavailable)" + detail)
             if var receipt = value["receipt"] as? [String: Any] {
                 receipt["urlAfter"] = nil
                 receipt["complete"] = false

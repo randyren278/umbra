@@ -530,7 +530,12 @@ func formCommands() -> [Command] {
             let want: [String: Any] = ["id": form.locator.id ?? NSNull(), "name": form.locator.name ?? NSNull(), "action": form.action ?? NSNull(),
                                        "method": form.method, "fields": form.fields.map(\.name), "others": others]
             var blocked: [String] = []
-            let finish: Reply = { [weak tab] result in tab?.allowNavigation = nil; tab.map { looking($0, engine, args, reply) }?(result) ?? reply(result) }
+            var popupNotices: String?
+            let finish: Reply = { [weak tab] result in
+                guard let tab else { return reply(result) }
+                tab.allowNavigation = nil
+                looking(tab, engine, args, reply, notices: popupNotices)(result)
+            }
             if let operation { engine.runtime.onCancel(operation) { [weak tab] in tab?.allowNavigation = nil } }
             let token = UUID().uuidString.lowercased()
             var marks = 0
@@ -638,6 +643,7 @@ func formCommands() -> [Command] {
                                     }
                                     if !notes.isEmpty { base["warnings"] = notes }
                                     base["text"] = submissionText(base, outcome: outcome)
+                                    if value["newTab"] != nil { popupNotices = actionNotices(value) }
                                     // Keep status messages from the form, but never use its page as the popup's destination.
                                     let page = value["newTab"] == nil ? state : [:]
                                     for key in ["newTab", "url", "title", "changed"] {
