@@ -172,8 +172,6 @@ private func returning(_ script: String) -> String {
     """
 }
 
-let readAccountCheck = "Call `sign-in` with no sites to open Accounts. Wait for the person to check the requested site"
-
 func coreCommands() -> [Command] {
     [
         Command(name: "open", help: "Load a URL in a tab (the current one, or --tab NAME, created if new) and wait for it to load.",
@@ -382,7 +380,7 @@ func coreCommands() -> [Command] {
                             let host = tab.web.url?.host ?? ""
                             if let cookie = args.string("cookie"), !cookies.contains(where: { $0.name == cookie && $0.sent(to: host) }) {
                                 let reason = readSessionProblem(url, on: host)
-                                let hint = readAccountCheck + ", then retry this read with the same guard."
+                                let hint = "Call `sign-in` with no sites to open Accounts. Wait for the person to check the requested site, then retry this read with the same guard."
                                 return finish(.failure(UmbraError(3, reason, details: ["hint": hint])))
                             }
                             let script = args.string("script") ?? ""
