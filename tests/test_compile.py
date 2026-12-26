@@ -390,6 +390,44 @@ class HealTests(CompileCase):
         self.assertEqual(self.shop.get('/__ledger'), [expected])
         self.assertFalse(any(t['tab'].startswith(('run-', 'heal-')) for t in self.data('tabs')['tabs']))
 
+    def test_a_repair_cannot_parametrize_a_tab_command(self):
+        self.recorded_then_redeployed('p1')
+        # A recorded field value of "select" can also stand for the tab action.
+        programs = json.loads(self.programs_file().read_text())
+        programs['shop']['p1']['replay'].insert(1, {
+            'command': 'tab', 'args': {'action': {'param': 'display_name'}, 'name': 'draft'}})
+        self.programs_file().write_text(json.dumps(programs))
+        self.ok('tab', 'new', 'draft')
+        self.ok('eval', 'window.saved = 42')
+        values = {'display_name': 'close'}
+        result = self.data('run', 'shop', 'p1', '--params', json.dumps(values), '--commit')
+        self.assertTrue(result['healed'])
+        self.assertEqual(self.shop.get('/__ledger'), [{'kind': 'p1', **values}])
+        self.assertEqual(self.data('eval', 'return window.saved', '--tab', 'draft')['value'], 42)
+
+    def test_a_repair_cleans_up_its_receipt_popup(self):
+        values, expected = self.recorded_then_redeployed('p1')
+        receipts = Server()
+        self.addCleanup(receipts.close)
+        receipts.page('/preview', '<title>Preview</title>')
+        programs = json.loads(self.programs_file().read_text())
+        script = f"""
+        const preview = document.createElement('button');
+        preview.id = 'preview';
+        preview.onclick = () => window.open('{receipts.url("/preview")}');
+        document.body.prepend(preview);
+        """
+        programs['shop']['p1']['replay'][1:1] = [
+            {'command': 'eval', 'args': {'script': script}},
+            {'command': 'click', 'args': {'target': '#preview'}}]
+        self.programs_file().write_text(json.dumps(programs))
+        self.ok('tab', 'new', 'draft')
+        result = self.data('run', 'shop', 'p1', '--params', json.dumps(values), '--commit')
+        self.assertTrue(result['healed'])
+        self.assertEqual(self.shop.get('/__ledger'), [expected])
+        self.assertEqual(len(receipts.requests('/preview')), 1)
+        self.assertEqual([t['tab'] for t in self.data('tabs')['tabs']], ['draft'])
+
     def test_a_repair_does_not_need_the_tab_that_recorded_it(self):
         values, expected = self.recorded_then_redeployed('p1')
         # Older recordings can contain a tab selection by name.
