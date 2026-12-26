@@ -189,7 +189,7 @@ class ObserveTests(base.UmbraCase):
                       "e.preventDefault();e.stopImmediatePropagation();}},true)")
 
     def test_type_fallback_stops_if_the_editor_selects_the_draft(self):
-        for event, value, keys in [('beforeinput', 'West', []), ('input', 'WestX', ['X'])]:
+        for event, value, keys in [('beforeinput', 'West', []), ('input', 'Westx', ['x'])]:
             with self.subTest(event=event):
                 self.evaluate("""
 document.body.innerHTML = '<input id=draft value=West>';
@@ -198,7 +198,8 @@ t.focus();
 t.setSelectionRange(4, 4);
 window.keysSeen = [];
 t.onkeydown = e => window.keysSeen.push(e.key);
-t.addEventListener('beforeinput', e => {
+window.addEventListener('beforeinput', e => {
+    if (e.target !== t) return;
     if (!window.keysSeen.length) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -208,7 +209,7 @@ t.addEventListener('beforeinput', e => {
 t.oninput = () => { if (t.dataset.when === 'input') t.select(); };
 t.dataset.when = '""" + event + """';
 return true""")
-                result = self.umbra('type', 'XY', '--target', '#draft')
+                result = self.umbra('type', 'xy', '--target', '#draft')
                 self.assertExit(result, 2)
                 self.assertSays(result, 'selection')
                 state = self.evaluate('return [document.querySelector("#draft").value,window.keysSeen]')
