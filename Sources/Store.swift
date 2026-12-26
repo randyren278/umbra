@@ -105,6 +105,13 @@ extension HTTPCookie {
     func within(_ domain: String) -> Bool { bareDomain == domain || bareDomain.hasSuffix("." + domain) }
 }
 
+/// A protected read checks the page it reached. A redirect can take it away from a valid session.
+func readSessionProblem(_ url: URL, on host: String) -> String {
+    guard let site = url.host, !site.isEmpty else { return "The required session cookie is missing on the page this read reached." }
+    let landing = host.isEmpty || host.caseInsensitiveCompare(site) == .orderedSame ? "" : " on \(host)"
+    return "You may be signed out of \(site). The required session cookie is missing\(landing)."
+}
+
 let safariVersion = Bundle(path: "/Applications/Safari.app")?.infoDictionary?["CFBundleShortVersionString"] as? String ?? "26.0"
 
 // Typing into a page asks the system spell checker, grammar checker and candidate list about every

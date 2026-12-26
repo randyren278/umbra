@@ -239,7 +239,10 @@ class TriggerTests(base.UmbraCase):
         type(self).feed = 'login page'
         out = self.umbra('trigger', 'check', cwd=self.tmp, sites=sites)
         self.assertExit(out, 3)
-        self.assertIn("feed: couldn't check (signed out", out.text)
+        self.assertEqual(out.text.partition(' ')[2],
+                         "feed: couldn't check (You may be signed out of 127.0.0.1. "
+                         "The required session cookie is missing. Check the requested site in Accounts "
+                         "(`umbra sign-in`), then retry this read with the same guard.)\n")
         self.assertFalse((self.tmp / 'fired.txt').exists())
 
     def test_usage_errors_and_removal(self):

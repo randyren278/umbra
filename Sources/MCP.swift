@@ -100,11 +100,12 @@ var clientShowsText = false
 func toolResult(_ result: Result<[String: Any], UmbraError>) -> [String: Any] {
     switch result {
     case .failure(let error):
-        let text = [error.message, errorHints[error.code]].compactMap { $0 }.joined(separator: "\n")
+        let hint = error.details["hint"] as? String ?? errorHints[error.code]
+        let text = [error.message, hint].compactMap { $0 }.joined(separator: "\n")
         var value: [String: Any] = ["content": [["type": "text", "text": text]], "isError": true]
         if !error.details.isEmpty {
             var structured = error.json
-            structured["hint"] = errorHints[error.code]  // Claude Code reads only this
+            structured["hint"] = hint  // Claude Code reads only this
             value["structuredContent"] = structured
         }
         return value
