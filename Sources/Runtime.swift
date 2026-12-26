@@ -173,8 +173,9 @@ final class Runtime {
         for job in jobs where job.coordinator && job.operation != parent { job.handedOff.insert(tab.id) }
         for job in jobs {
             let queued = job.started == nil && (job.tab ?? managedTab(job.command, job.args)) === tab
-            if queued || changesAllTabs(job.command, job.args), let error = accessError(tab, job.args) {
-                finish(job, .failure(error))
+            let watching = job.command.name == "events" && job.args.string("target") == tab.name
+            if queued || watching || changesAllTabs(job.command, job.args), let error = accessError(tab, job.args) {
+                finish(job, .failure(error), interrupt: watching)
             }
         }
     }
@@ -247,6 +248,11 @@ final class Runtime {
         }
         if !command.usesTab, input.bool("all"), let protected = engine.tabs.first(where: { ownerError($0, input) != nil }) {
             return reply(.failure(UmbraError(64, "tab \(protected.name) is leased; --all requires ownership of every tab")))
+        }
+        // An event subscription observes a tab without reserving its command lane.
+        if command.name == "events", let target = engine.tabs.first(where: { $0.name == input.string("target") }),
+           let error = accessError(target, input) {
+            return reply(.failure(error))
         }
         if changesAllTabs(command, input) {
             for target in engine.tabs {
