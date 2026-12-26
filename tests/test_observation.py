@@ -244,6 +244,40 @@ addEventListener('keydown', e => { if (e.isTrusted) keys.push(e.target.id); }, t
         state = self.call('eval', 'return [keys, first.value, second.value, moving.value]')
         self.assertEqual(state['value'], [['first', 'second'], '', 'x', ''])
 
+    def test_targeted_enter_waits_for_pending_keys_before_checking_focus(self):
+        self.srv.page('/delayed', """<!doctype html>
+<input id=first><input id=other>
+<script>
+window.keys = [];
+const [first, other] = document.querySelectorAll('input');
+first.onfocus = () => setTimeout(() => other.focus(), 30);
+addEventListener('keydown', e => { if (e.isTrusted) keys.push(e.target.id); }, true);
+</script>""")
+        self.assertExit(self.umbra('stop'), 0)
+        self.assertExit(self.umbra('open', self.srv.url('/delayed'), env={'UMBRA_FAULTS': 'drop-input-completion'}), 0)
+        result = self.umbra('press', 'Enter', '--target', '#first')
+        self.assertEqual(self.call('eval', 'return [keys, document.activeElement.id]')['value'], [[], 'other'])
+        self.assertExit(result, 2)
+        self.assertSays(result, 'focus')
+
+    def test_fill_preserves_editable_body_and_respects_disabled_setter(self):
+        self.srv.page('/editor', """<!doctype html>
+<body contenteditable>Draft<script>
+window.inputs = 0;
+document.body.oninput = e => { if (e.isTrusted) window.inputs++; };
+</script>""")
+        self.call('open', self.srv.url('/editor'))
+        self.assertTrue(self.call('fill', 'body', 'Hello')['trusted'])
+        self.assertEqual(self.call('eval', 'return [window.inputs, document.body.innerText.trim()]')['value'], [1, 'Hello'])
+        self.srv.page('/slider', """<!doctype html>
+<input type=range value=30 onfocus="this.disabled = true" oninput="window.changed = true">""")
+        self.call('open', self.srv.url('/slider'))
+        result = self.umbra('fill', 'input', '60')
+        self.assertExit(result, 2)
+        self.assertSays(result, 'disabled')
+        state = self.call('eval', "const el = document.querySelector('input'); return [el.value, el.disabled, !!window.changed]")
+        self.assertEqual(state['value'], ['30', True, False])
+
     def test_a_labeled_field_can_format_its_input_and_move_focus_after_delivery(self):
         self.srv.page('/format', """<!doctype html>
 <label id=label>Town<input id=town></label><input id=next>
