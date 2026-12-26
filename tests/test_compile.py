@@ -341,10 +341,17 @@ class HealTests(CompileCase):
 
     def test_only_the_owner_can_interrupt_a_repair_step(self):
         values, _ = self.recorded_then_redeployed('p1')
-        # Keep the first step open until the owner cancels, even with a single free slot.
+        # Pause after open. The replay must leave the caller's selected tab alone.
         programs = json.loads(self.programs_file().read_text())
-        programs['shop']['p1']['replay'].insert(0, {'command': 'wait', 'args': {'ms': 15000}})
+        programs['shop']['p1']['replay'].insert(1, {'command': 'wait', 'args': {'ms': 15000}})
         self.programs_file().write_text(json.dumps(programs))
+        self.ok('tab', 'new', 'draft')
+        self.ok('tab', 'new', 'other')
+        self.ok('tab', 'select', 'draft')
+
+        def current():
+            return [t['tab'] for t in self.data('tabs')['tabs'] if t['current']]
+
         owner = ('--agent', 'reader', '--task', 'repair')
         run = base.spawn('run', 'shop', 'p1', '--params', json.dumps(values), '--commit',
                          '--request', 'repair-order', *owner, '--timeout', '18', profile=self.profile)
@@ -357,12 +364,15 @@ class HealTests(CompileCase):
                     break
                 time.sleep(0.05)
             step, = steps
+            during = current()
             listen = self.umbra('events', step['tab'])
             cancel = self.umbra('cancel', step['request'])
         finally:
             stop = self.umbra('cancel', 'repair-order', *owner)
             run.communicate(timeout=21)
         self.assertEqual((step['agent'], step['task']), ('reader', 'repair'))
+        self.assertEqual(during, ['draft'])
+        self.assertEqual(current(), ['draft'])
         self.assertExit(listen, 1)
         self.assertSays(listen, 'temporary')
         self.assertExit(cancel, 64)
@@ -379,6 +389,17 @@ class HealTests(CompileCase):
         self.assertTrue(healed['healed'])
         self.assertEqual(self.shop.get('/__ledger'), [expected])
         self.assertFalse(any(t['tab'].startswith(('run-', 'heal-')) for t in self.data('tabs')['tabs']))
+
+    def test_a_repair_does_not_need_the_tab_that_recorded_it(self):
+        values, expected = self.recorded_then_redeployed('p1')
+        # Older recordings can contain a tab selection by name.
+        programs = json.loads(self.programs_file().read_text())
+        programs['shop']['p1']['replay'].insert(0, {'command': 'tab', 'args': {'action': 'select', 'name': 'w'}})
+        self.programs_file().write_text(json.dumps(programs))
+        self.assertNotIn('w', [t['tab'] for t in self.data('tabs')['tabs']])
+        result = self.data('run', 'shop', 'p1', '--params', json.dumps(values), '--commit')
+        self.assertTrue(result['healed'])
+        self.assertEqual(self.shop.get('/__ledger'), [expected])
 
     def test_heals_after_a_redeploy(self):
         values, expected = self.recorded_then_redeployed('p1')
