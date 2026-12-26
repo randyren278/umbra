@@ -724,6 +724,33 @@ class SessionCommandTests(SessionCase):
         self.assertEqual(popped[0]['title'], 'Page B')
         self.assertEqual(len(self.json('tabs')['tabs']), 2)
 
+    def test_script_act_here_never_sends_the_other_order_during_handoff(self):
+        for name in ['review', 'other']:
+            self.srv.page('/' + name + '-order', f'<form aria-label=Order method=post action=/send-{name}>'
+                          '<label>Size <select name=size><option value="">Pick</option>'
+                          '<option value=l>Large</option></select></label><button>Order</button></form>')
+            self.srv.page('/send-' + name, '<title>Ordered</title>')
+            self.open(self.srv.url('/' + name + '-order'), '--tab', name)
+        self.release.clear()
+        try:
+            self.eval('fetch("/release").then(() => window.done = true); return true', '--tab', 'review')
+            handoff = base.spawn('handoff', 'Review order', '--tab', 'review', '--until', 'window.done',
+                                 '--timeout', '15', profile=self.profile)
+            self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 5))
+            refused = self.umbra('script', '--tab', 'review',
+                                 'await umbra.act("here", "order", {values:{size:"l"}, submit:true})',
+                                 '--timeout', '5', guard=False, timeout=8)
+            self.assertIsNone(handoff.poll())
+        finally:
+            self.release.set()
+        _, err = handoff.communicate(timeout=10)
+        self.assertEqual(handoff.returncode, 0, err)
+        self.assertInvisible(self.profile, 'handoff ended', settle=3)
+        self.assertEqual(self.srv.requests('/send-other'), [])
+        self.assertEqual(self.srv.requests('/send-review'), [])
+        self.assertNotEqual(refused.code, 0)
+        self.assertSays(refused, 'under human control')
+
     def test_handoff_that_is_already_done_returns_at_once_and_hides_again(self):
         self.open(self.srv.url('/a'))
         before = front_pid()
