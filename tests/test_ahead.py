@@ -201,6 +201,11 @@ class AheadTests(base.UmbraCase):
         self.assertEqual([(r.path, r.body) for r in self.server.log if r.method == 'POST'],
                          [('/booking', b'day=Monday')])
         self.assertEqual(result.get('newTab'), popup)
+        self.assertTrue(result['submitted'])
+        self.assertNotIn('url', result)
+        self.assertNotIn('title', result)
+        self.assertNotIn('forms', result)
+        self.assertIn('preview unavailable', result['text'])
         self.assertNotIn('page', result)
         self.assertNotIn('Print ticket', json.dumps(result))
         self.assertIn('button "Print ticket"', self.json('snapshot', '--tab', popup, *owner)['snapshot'])

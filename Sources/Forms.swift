@@ -602,8 +602,7 @@ func formCommands() -> [Command] {
                             run(form.submit.isEmpty ? "press" : "click", form.submit.isEmpty ? ["target": sel, "keys": ["Enter"]] : ["target": sel]) { pressed in
                                 guard case .success(let value) = pressed else { return finish(pressed) }
                                 let navigated = value["navigated"] as? Bool == true || value["newTab"] != nil
-                                formJS(tab, ["op": "read", "want": navigated ? NSNull() : want]) { read in
-                                    let state = object((try? read.get()) ?? "")
+                                func submitted(_ state: [String: Any]) {
                                     let invalid = state["invalid"] as? [String: String] ?? [:], messages = state["messages"] as? [String] ?? []
                                     if !navigated, !invalid.isEmpty {
                                         return finish(.failure(UmbraError(4, "the page did not accept the form: " + invalid.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "; "),
@@ -612,9 +611,22 @@ func formCommands() -> [Command] {
                                     var text = "submitted \(site) \(name): \(value["text"] as? String ?? "")"
                                     if !messages.isEmpty { text += "\nmessages:\n" + messages.map { "  " + $0 }.joined(separator: "\n") }
                                     if !notes.isEmpty { text += "\n" + notes.joined(separator: "\n") }
-                                    base.merge(["submitted": true, "navigated": navigated, "url": value["url"] ?? state["url"] ?? "", "title": value["title"] ?? state["title"] ?? "",
-                                                "changed": value["changed"] ?? [], "messages": messages, "text": text]) { $1 }
+                                    base.merge(["submitted": true, "navigated": navigated, "changed": value["changed"] ?? [],
+                                                "messages": messages, "text": text]) { $1 }
                                     finish(.success(base))
+                                }
+                                if let popup = value["newTab"] {
+                                    // The opener has its own form and title. Never use it as the receipt.
+                                    base["newTab"] = popup
+                                    base["url"] = value["url"]
+                                    base["title"] = value["title"]
+                                    return submitted([:])
+                                }
+                                formJS(tab, ["op": "read", "want": navigated ? NSNull() : want]) { read in
+                                    let state = object((try? read.get()) ?? "")
+                                    base["url"] = value["url"] ?? state["url"] ?? ""
+                                    base["title"] = value["title"] ?? state["title"] ?? ""
+                                    submitted(state)
                                 }
                             }
                         }

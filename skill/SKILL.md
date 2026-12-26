@@ -41,6 +41,7 @@ umbra script '
 
 - Quote the script with single quotes and use double quotes inside. Every command is there: `umbra.open(url)`, `umbra.click(target)`, `umbra.fill(target, value)`, `umbra.select(target, "Option")`, `umbra.wait({text: "Saved"})`. Targets are refs, `text=…` or plain CSS, not Playwright selectors. Use loops for several pages or products.
 - Two or more steps left: a script, not one command per turn. Only one left: add `--look` to that `open`, `click`, `press` or `act`, which saves a separate `snapshot` or `text`: `umbra act here search --values '{"q": "lamp"}' --submit --look`.
+- When a submitted form opens a tab, `--look` shows the result there. Use the name after `opened tab` (`newTab` in JSON) with `--tab`. If the preview is unavailable, check that tab before considering another submission.
 - After an error, go on from the page it shows; never repeat a step that already sent something.
 - If `open` says `saved for this site`, use that command: it does the errand without browsing. `umbra run` is a dry run until you add `--commit`.
 
