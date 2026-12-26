@@ -10,12 +10,15 @@ private let scriptSteps = 200
 private let textual: Set = ["text", "markdown", "html", "get", "snapshot", "observe"]
 
 private let scriptJS = #"""
-const log = [], recovery = new WeakMap();
+const log = [], recovery = new WeakMap(), messages = new Map();
 const call = async (name, args) => {
   const answer = JSON.parse(await webkit.messageHandlers.umbraScript.postMessage(JSON.stringify([name, args])));
   if ('error' in answer) {
     const error = Object.assign(new Error([answer.error, answer.hint].filter(Boolean).join(' ')), { code: answer.code });
-    if (answer.hint) recovery.set(error, answer);
+    if (answer.hint) {
+      recovery.set(error, answer);
+      messages.set(error.message, answer);
+    }
     throw error;
   }
   return answer.value;
@@ -30,15 +33,20 @@ try {
 } catch (error) {
   // Only an escaping command error carries its recovery step. The script may have caught an earlier one.
   // A wrapper can add context with Error.cause. Don't invoke getters or follow a cycle forever.
-  let cause = error;
+  let cause = error, step;
   for (let i = 0; i < 8 && cause instanceof Error; i++) {
-    const step = recovery.get(cause);
-    if (step) {
-      const text = String(error).replace(' ' + step.hint, '');
-      const message = cause === error || text.includes(step.error) ? text : text + ': ' + step.error;
-      return { error: message, hint: step.hint };
-    }
+    step = recovery.get(cause);
+    if (step) break;
     cause = Object.getOwnPropertyDescriptor(cause, 'cause')?.value;
+  }
+  // Some callers wrap the complete message instead of passing the original error.
+  const message = messages.size ? String(error) : '';
+  if (!step) for (const [original, result] of messages) {
+    if (message.includes(original)) { step = result; break; }
+  }
+  if (step) {
+    const text = message.replace(' ' + step.hint, '');
+    return { error: text.includes(step.error) ? text : text + ': ' + step.error, hint: step.hint };
   }
   throw error;
 }
@@ -151,6 +159,8 @@ func scriptCommands() -> [Command] {
                 done = true
                 controller.removeScriptMessageHandler(forName: "umbraScript", contentWorld: scriptWorld)
                 let page = { (done: @escaping (String?) -> Void) in
+                    // These calls ran entirely in scratch tabs, even if the script rewrote the error.
+                    if case .failure = result, script.ran.allSatisfy({ $0 == "read" }) { return done(nil) }
                     // A script holds its own scratch tab, not the page it describes.
                     // Reserve that page like any other step, including on the failure path.
                     guard !script.ran.isEmpty, let observe = lookup("observe"),
