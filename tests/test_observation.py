@@ -191,6 +191,77 @@ class ObservationTests(base.UmbraCase):
         result = self.call('click', star)
         self.assertTrue(any(l.startswith('~') and 'Mady *' in l for l in result['changed']), result['changed'])
 
+    def test_targeted_input_stops_if_focus_moves_or_click_locks_the_field(self):
+        text = [('fill', '#wanted', 'Afternoon'), ('fill', '#wanted', ''), ('type', 'A', '--target', '#wanted')]
+        for mode, reason in [('always', 'focus'), ('once', 'focus'), ('readonly', 'read-only'), ('disabled', 'disabled')]:
+            actions = text + [('press', 'a', '--target', '#wanted')] if mode in ('always', 'once') else text
+            for args in actions:
+                with self.subTest(mode=mode, args=args):
+                    path = '/field-' + mode + '-' + (args[0] if args[-1] else 'clear')
+                    self.srv.page(path, '''<!doctype html><title>Choose a time</title>
+<input id=wanted value=Morning><input id=other value=Evening>
+<script>
+const [field, other] = document.querySelectorAll('input');
+const mode = location.pathname.split('-')[1], events = [];
+let focuses = 0;
+for (const type of ['keydown', 'keypress', 'keyup', 'beforeinput', 'input']) {
+  addEventListener(type, e => { if (e.isTrusted) events.push([type, e.target.id]); }, true);
+}
+field.onfocus = () => {
+  focuses++;
+  if (mode === 'always' || (mode === 'once' && focuses === 1)) other.focus();
+};
+field.onclick = e => {
+  if (!e.isTrusted) return;
+  if (mode === 'readonly') field.readOnly = true;
+  if (mode === 'disabled') { field.disabled = true; other.focus(); }
+};
+window.fieldState = () => ({focuses, events, untouched: field.value === 'Morning' && other.value === 'Evening',
+  changed: mode === 'readonly' ? field.readOnly : mode === 'disabled' ? field.disabled : document.activeElement === other});
+</script>''')
+                    self.assertExit(self.umbra('open', self.srv.url(path)), 0)
+                    result = self.umbra(*args)
+                    state = self.call('eval', 'return window.fieldState()')['value']
+                    self.assertEqual(state, {'focuses': 1, 'events': [], 'untouched': True, 'changed': True})
+                    self.assertExit(result, 2)
+                    self.assertSays(result, reason)
+
+    def test_targeted_press_checks_the_starting_field_but_tab_can_move_focus(self):
+        self.srv.page('/focus-keys', """<!doctype html>
+<input id=first><input id=second><input id=moving>
+<script>
+const [first, second, moving] = document.querySelectorAll('input');
+moving.onfocus = () => queueMicrotask(() => second.focus());
+window.keys = [];
+addEventListener('keydown', e => { if (e.isTrusted) keys.push(e.target.id); }, true);
+</script>""")
+        self.call('open', self.srv.url('/focus-keys'))
+        result = self.umbra('press', 'x', '--target', '#moving')
+        self.assertExit(result, 2)
+        self.assertSays(result, 'focus')
+        self.assertEqual(self.call('eval', 'return [keys, document.activeElement.id]')['value'], [[], 'second'])
+        self.call('press', 'Tab', 'x', '--target', '#first')
+        state = self.call('eval', 'return [keys, first.value, second.value, moving.value]')
+        self.assertEqual(state['value'], [['first', 'second'], '', 'x', ''])
+
+    def test_a_labeled_field_can_format_its_input_and_move_focus_after_delivery(self):
+        self.srv.page('/format', """<!doctype html>
+<label id=label>Town<input id=town></label><input id=next>
+<script>
+const town = document.querySelector('#town');
+window.inputs = 0;
+town.oninput = e => {
+  if (e.isTrusted) inputs++;
+  town.value = town.value.toUpperCase();
+  document.querySelector('#next').focus();
+};
+</script>""")
+        self.call('open', self.srv.url('/format'))
+        outcome = self.call('fill', '#label', 'Bath')
+        self.assertTrue(outcome['trusted'])
+        self.assertEqual(self.call('eval', 'return [inputs, town.value, document.activeElement.id]')['value'],
+                         [1, 'BATH', 'next'])
+
     def test_nothing_changed_adds_nothing(self):
         result = self.call('hover', 'text=Inbox')
         self.assertNotIn('changed', result)
