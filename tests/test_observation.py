@@ -554,6 +554,51 @@ for (const type of ['beforeinput', 'input'])
         self.call('type', ' End', '--target', '#note')
         self.assertEqual(self.call('eval', "return [document.querySelector('#note').value, window.keys]")['value'],
                          ['West End', 0])
+        self.call('eval', "document.querySelector('input').setSelectionRange(1, 1); return true")
+        self.call('type', 'X')
+        self.assertEqual(self.call('eval', "return [document.querySelector('input').value, window.keys]")['value'],
+                         ['WXest End', 0])
+
+    def test_a_cancelled_edit_is_not_an_input_or_an_invitation_to_retry(self):
+        self.srv.page('/declined', """<input value=West><script>
+window.calls = 0;
+document.querySelector('input').onbeforeinput = e => { e.preventDefault(); window.calls++; };
+</script>""")
+        for value in ['East', '']:
+            with self.subTest(value=value):
+                self.call('open', self.srv.url('/declined'))
+                result = self.umbra('fill', 'input', value)
+                self.assertEqual(self.call('eval', "return [window.calls, document.querySelector('input').value]")['value'],
+                                 [1, 'West'])
+                self.assertExit(result, 2)
+                self.assertSays(result, 'input')
+
+    def test_a_mask_collapsing_the_selection_cannot_turn_a_fill_into_an_insert(self):
+        self.srv.page('/mask', """<input value=West><script>
+const field = document.querySelector('input');
+window.keys = 0;
+field.onkeydown = () => window.keys++;
+field.onselect = () => { if (field.selectionEnd > field.selectionStart) field.setSelectionRange(0,0); };
+</script>""")
+        for value in ['East', '']:
+            with self.subTest(value=value):
+                self.call('open', self.srv.url('/mask'))
+                result = self.umbra('fill', 'input', value)
+                self.assertEqual(self.call('eval', "return [window.keys, document.querySelector('input').value]")['value'],
+                                 [0, 'West'])
+                self.assertExit(result, 2)
+                self.assertSays(result, 'selection')
+
+    def test_press_can_target_an_explicitly_focusable_body(self):
+        self.srv.page('/game', """<body tabindex=0><input><script>
+document.querySelector('input').focus();
+document.body.focus();
+window.keys = [];
+document.body.onkeydown = e => { if (e.isTrusted) window.keys.push(e.target.localName); };
+</script>""")
+        self.call('open', self.srv.url('/game'))
+        self.call('press', 'x', '--target', 'body')
+        self.assertEqual(self.call('eval', 'return window.keys')['value'], ['body'])
 
     def test_fill_does_not_send_input_if_selecting_text_moves_focus(self):
         self.srv.page('/choose-time', """<!doctype html>

@@ -124,6 +124,36 @@ class FrameTests(base.UmbraCase):
         self.assertEqual(self.frame(child, 'eval', script="return document.querySelector('#name').value")['value'], 'Before')
         self.assertExit(self.umbra('frame', child, 'unsupported'), 64)
 
+    def test_frame_fill_respects_cancelled_input_and_changed_selection(self):
+        child = self.frame_id(self.inner.url('/child'))
+        for mode in ['cancel', 'collapse']:
+            for value in ['East', '']:
+                with self.subTest(mode=mode, value=value):
+                    self.frame(child, 'eval', script="""
+document.body.innerHTML = '<input value=West>';
+const field = document.querySelector('input');
+if (MODE === 'cancel') field.onbeforeinput = e => e.preventDefault();
+else field.onselect = () => { if (field.selectionEnd > field.selectionStart) field.setSelectionRange(0,0); };
+return true""".replace('MODE', json.dumps(mode)))
+                    result = self.umbra('frame', child, 'fill', '--args', json.dumps({'target': 'input', 'value': value}))
+                    state = self.frame(child, 'eval', script="return document.querySelector('input').value")
+                    self.assertEqual(state['value'], 'West')
+                    self.assertExit(result, 2)
+                    self.assertSays(result, 'input' if mode == 'cancel' else 'selection')
+
+    def test_type_reaches_one_focused_editor_in_an_embedded_page(self):
+        child = self.frame_id(self.inner.url('/child'))
+        self.frame(child, 'eval', script="""
+document.body.innerHTML = '<input value=West><input value=East>';
+const [first, second] = document.querySelectorAll('input');
+first.focus();
+first.setSelectionRange(1,1);
+first.oninput = e => { if (e.isTrusted) second.focus(); };
+return true""")
+        self.result('type', 'abc')
+        state = self.frame(child, 'eval', script="return Array.from(document.querySelectorAll('input'), f => f.value)")
+        self.assertEqual(state['value'], ['Wabcest', 'East'])
+
     def test_frame_input_stops_after_selection_moves_to_a_sibling(self):
         grand = self.frame_id(self.outer.url('/grand'))
         for value in ['Evening', '']:
