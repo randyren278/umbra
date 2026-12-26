@@ -385,10 +385,13 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
                     if operation == "fill" {
                         guard let value = args.string("value") else { return done(.failure(UmbraError(64, "fill requires args.value"))) }
                         return startFrameFill(tab, frame, ref, position.parents, text: value, clear: true) { result in
-                            guard case .success = result else { return done(result) }
+                            guard case .success(let initial) = result else { return done(result) }
                             if value.isEmpty {
-                                guard let backspace = parseKey("Backspace") else { return done(.failure(UmbraError(1, "Backspace key is not defined"))) }
-                                tab.press(backspace)
+                                // Backspace in an empty draft can remove the preceding tag.
+                                if initial["value"] as? String != "" {
+                                    guard let backspace = parseKey("Backspace") else { return done(.failure(UmbraError(1, "Backspace key is not defined"))) }
+                                    tab.press(backspace)
+                                }
                             } else { tab.web.insertText(value) }
                             tab.afterInput("Key") { frame.umbra(tab, "fillCheck", ["ref": ref]) { result in
                                 if case .success(let state) = result, state["trusted"] as? Bool != true, state["value"] as? String != value {

@@ -887,6 +887,8 @@ function arm(el, kind, sameClick) {
     // A formatter can dispatch its own input before WebKit delivers the edit.
     if (!(e.type in o.seen) || (kind === 'input' && e.type === 'input' && e.isTrusted)) o.seen[e.type] = e.isTrusted;
     if (e.type === 'mousemove' && e.isTrusted) o.moved = true;
+    // Check cancellation after dispatch. A handler can also stop propagation.
+    if (e.type === 'keydown' && e.isTrusted) o.keyDown = e;
   };
   for (const w of new Set([window, el ? win(el) : window])) {
     for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu', 'mousemove', 'mouseover',
@@ -899,7 +901,6 @@ function arm(el, kind, sameClick) {
       const u = new URL(a.href, location.href);
       if (!u.hash || u.href.split('#')[0] !== location.href.split('#')[0]) o.link = u.href;
     }, false);
-    on(w, 'keydown', e => { o.keyPrevented = e.defaultPrevented; }, false);
     on(w, 'change', e => { const t = e.composedPath()[0]; if (t && t.type === 'file') o.files = [...t.files].map(f => ({ name: f.name, size: f.size })); });
     if (kind === 'right') on(w, 'contextmenu', e => e.preventDefault());  // a native menu would block the daemon
   }
@@ -1058,11 +1059,19 @@ function fieldError(el, a) {
   if (!a.setter && deepActive() !== el) return 'the field lost focus. Take a new snapshot before typing.';
 }
 
+function tooLong(el, clear, end, length) {
+  if (!(el.maxLength >= 0) || el.type === 'number') return false;
+  // Without a caret API (e.g. email), do not assume any text will be replaced.
+  const selected = end || el.selectionStart == null ? 0 : el.selectionEnd - el.selectionStart;
+  return (clear ? 0 : el.value.length - selected) + length > el.maxLength;
+}
+
 // Keep the original selection for the first insert or fallback key. Once typing
 // starts a fresh selection could replace text the caller never meant to edit.
 function fillStart(a) {
   const el = deref(a.ref), error = fieldError(el, a);
   if (error) return { error };
+  const limit = { error: 'the text would exceed the field length limit. No text sent.' };
   if (a.checkOnly) {
     const range = obs?.target === el && obs.selection;
     const moved = { error: 'the page changed the selection. Check the field before retrying.' };
@@ -1083,19 +1092,16 @@ function fillStart(a) {
       if (!range || (a.clear === undefined ? el.selectionStart !== el.selectionEnd || el.value.length - el.selectionEnd !== range.tail :
           el.selectionStart !== range.start || el.selectionEnd !== range.end)) return moved;
     }
-    if (a.clear === undefined && (obs.keyPrevented || !obs.seen.input))
+    if (a.clear !== undefined && tooLong(el, a.clear, false, obs.editLength)) return limit;
+    if (a.clear === undefined && (obs.keyDown?.defaultPrevented || !obs.seen.input))
       return { error: 'could not confirm keyboard input. Check the field before retrying.' };
     // Reset before posting the next key. A capture handler can hide its keydown.
     delete obs.seen.input;
     delete obs.seen.beforeinput;
-    obs.keyPrevented = false;
+    delete obs.keyDown;
     return {};
   }
-  if (el.maxLength >= 0 && el.type !== 'number') {
-    const kept = a.clear || el.selectionStart == null ? 0 : el.value.length - (a.end ? 0 : el.selectionEnd - el.selectionStart);
-    if (kept + a.length > el.maxLength)
-      return { error: 'the text would exceed the field length limit. No text sent.' };
-  }
+  if (tooLong(el, a.clear, a.end, a.length)) return limit;
   if (a.clear) {
     if (el.isContentEditable) win(el).getSelection().selectAllChildren(el); else el.select();
   } else if (a.end) {
@@ -1115,6 +1121,7 @@ function fillStart(a) {
   }
   const value = current(el);
   obs.fieldType = el.type;
+  obs.editLength = a.length;
   if (el.selectionStart != null) obs.selection.tail = value.length - obs.selection.end;
   // A focused editor can have a selection in the middle, even when its events are hidden.
   if (typeof a.insert === 'string' && el.selectionStart != null)
@@ -1147,9 +1154,12 @@ function fillCheck(a) {
 function setValue(a) {
   const el = deref(a.ref), error = fieldError(el, a);
   if (error) return { error };
+  const type = el.type;
   el.focus();
   const changed = fieldError(el, a);
   if (changed) return { error: changed };
+  if (el.type !== type || deepActive() !== el)
+    return { error: 'the control changed or lost focus. Take a new snapshot before filling it.' };
   el.value = a.value;
   el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: a.value }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1172,7 +1182,7 @@ function focused() {
 }
 
 function keyPrevented() {
-  return { prevented: !!obs?.keyPrevented, sameTarget: !!obs && obs.target === deepActive() };
+  return { prevented: !!obs?.keyDown?.defaultPrevented, sameTarget: !!obs && obs.target === deepActive() };
 }
 
 function armKeys() {
