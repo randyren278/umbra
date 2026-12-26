@@ -540,11 +540,20 @@ class Calls(unittest.TestCase):
         self.assertIn('Accounts', text(batch))
         self.assertIn('retry this read', text(batch))
         self.assertNotIn('open the page again', text(batch))
+        self.open_page()
+        placed = self.server.call('eval', {'script': 'document.body.innerHTML = "<button>Unrelated invoice</button>"'})
+        self.assertFalse(placed.get('isError'))
         uncaught = self.server.call('script', {'body': read})
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'plan.json'
             path.write_text(json.dumps({'steps': steps}))
-            workflow = self.server.call('workflow', {'file': str(path), 'checkpoint': str(path.with_suffix('.state'))})
+            plan = {'file': str(path), 'checkpoint': str(path.with_suffix('.state'))}
+            workflow = self.server.call('workflow', plan)
+            retried = self.server.call('workflow', dict(plan, resume=True, resolve='retry'))
+        with self.subTest(recovery='checkpoint'):
+            self.assertEqual(retried['structuredContent']['code'], 3)
+            self.assertIn('--resume --resolve retry', workflow['structuredContent']['hint'])
+            self.assertNotIn('--resume', batch['structuredContent']['hint'])
         for tool, result, status in [('script', uncaught, 2), ('batch', batch, 3), ('workflow', workflow, 3)]:
             with self.subTest(tool=tool):
                 self.assertIs(result['isError'], True)
@@ -556,6 +565,8 @@ class Calls(unittest.TestCase):
                 self.assertIn('same guard', info['hint'])
                 self.assertEqual(text(result).count('sign-in'), 1)
                 self.assertNotIn('larger timeout', text(result))
+                self.assertNotIn('Unrelated invoice', text(result))
+                self.assertNotIn('Unrelated invoice', info['message'])
         other = self.server.call('script', {'body': 'try { ' + read + ' } catch {} throw Error("elsewhere")'})
         self.assertIn('elsewhere', text(other))
         self.assertNotIn('sign-in', text(other))
@@ -565,6 +576,18 @@ class Calls(unittest.TestCase):
         self.assertIn('Invoice 42', annotated['structuredContent']['message'])
         self.assertIn('same guard', annotated['structuredContent']['hint'])
         self.assertEqual(text(annotated).count('sign-in'), 1)
+        with self.subTest(recovery='wrapped'):
+            wrap = 'try { ' + read + ' } catch (cause) { throw new Error("Loading invoice", {cause}) }'
+            wrapped = self.server.call('script', {'body': wrap})
+            self.assertIn('Loading invoice', text(wrapped))
+            self.assertIn('localhost', text(wrapped))
+            self.assertIn('same guard', wrapped['structuredContent']['hint'])
+            self.assertEqual(text(wrapped).count('sign-in'), 1)
+            self.assertNotIn('Unrelated invoice', text(wrapped))
+        cycle = 'try { ' + read + ' } catch {} const e = Error("elsewhere"); e.cause = e; throw e'
+        unrelated = self.server.call('script', {'body': cycle})
+        self.assertIn('elsewhere', text(unrelated))
+        self.assertNotIn('sign-in', text(unrelated))
 
     def test_argument_mistakes_are_tool_errors(self):
         result = self.server.call('open', {})
