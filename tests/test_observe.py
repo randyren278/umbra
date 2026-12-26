@@ -320,6 +320,91 @@ return true""")
         self.assertExit(result, 2)
         self.assertEqual(self.evaluate('return document.querySelector("#draft").value')['value'], 'West')
 
+    def test_focused_email_does_not_truncate_typing(self):
+        for limit in (6, 7):
+            with self.subTest(limit=limit):
+                self.evaluate("""
+document.body.innerHTML = '<input id=draft type=email maxlength=""" + str(limit) + """>';
+const t = document.querySelector('#draft');
+t.focus();
+// Assign after focus to put the caret at the end without setSelectionRange.
+t.value = 'North';
+window.edited = false;
+t.oninput = () => { window.edited = true; };
+return true""")
+                result = self.umbra('type', 'xy')
+                self.assertExit(result, 2 if limit == 6 else 0)
+                state = self.evaluate("return [document.querySelector('#draft').value, window.edited]")
+                self.assertEqual(state['value'], ['North', False] if limit == 6 else ['Northxy', True])
+
+    def test_fill_rechecks_the_length_limit_after_select(self):
+        for limit in (4, 5):
+            with self.subTest(limit=limit):
+                self.evaluate("""
+document.body.innerHTML = '<input id=draft maxlength=8 value=West>';
+const t = document.querySelector('#draft');
+t.focus();
+window.edited = false;
+t.oninput = () => { window.edited = true; };
+t.onselect = () => { t.maxLength = """ + str(limit) + """; };
+return true""")
+                result = self.umbra('fill', '#draft', 'North')
+                self.assertExit(result, 2 if limit == 4 else 0)
+                state = self.evaluate("const t = document.querySelector('#draft'); return [t.maxLength, t.value, window.edited]")
+                self.assertEqual(state['value'], [4, 'West', False] if limit == 4 else [5, 'North', True])
+
+    def test_range_fill_rechecks_focus_and_type(self):
+        for mode in ('redirect', 'color', 'stable'):
+            with self.subTest(mode=mode):
+                self.evaluate("""
+document.body.innerHTML = '<input id=level type=range value=25><input id=other value=West>';
+const t = document.querySelector('#level'), other = document.querySelector('#other');
+const mode = '""" + mode + """';
+window.eventsSeen = [];
+for (const el of [t, other]) {
+    el.oninput = el.onchange = e => window.eventsSeen.push([el.id, e.type]);
+}
+t.onfocus = () => {
+    if (mode === 'redirect') other.focus();
+    if (mode === 'color') {
+        t.type = 'color';
+        t.value = '#112233';
+    }
+};
+return true""")
+                result = self.umbra('fill', '#level', '75')
+                self.assertExit(result, 0 if mode == 'stable' else 2)
+                state = self.evaluate("""
+const t = document.querySelector('#level'), other = document.querySelector('#other');
+return [t.type, t.value, other.value, document.activeElement === other, window.eventsSeen]""")
+                if mode == 'redirect':
+                    self.assertEqual(state['value'], ['range', '25', 'West', True, []])
+                elif mode == 'color':
+                    self.assertEqual(state['value'], ['color', '#112233', 'West', False, []])
+                else:
+                    self.assertEqual(state['value'], ['range', '75', 'West', False, [['level', 'input'], ['level', 'change']]])
+
+    def test_cancelled_select_all_leaves_the_caret_where_the_field_put_it(self):
+        for blocked in (True, False):
+            with self.subTest(blocked=blocked):
+                self.evaluate("""
+document.body.innerHTML = '<input id=draft value=West>';
+const field = document.querySelector('#draft');
+field.focus();
+field.setSelectionRange(2,2);
+window.keyed = 0;
+field.onkeydown = e => {
+  if (e.metaKey && e.key.toLowerCase() === 'a') {
+    window.keyed++;
+    if (BLOCKED) { e.preventDefault(); e.stopPropagation(); }
+  }
+};
+return true""".replace("BLOCKED",json.dumps(blocked)))
+                result = self.umbra('press','Meta+a','--target','#draft')
+                state = self.evaluate("const t=document.querySelector('#draft'); return [keyed,t.selectionStart,t.selectionEnd,t.value]")
+                self.assertEqual(state['value'], [1, 2, 2, 'West'] if blocked else [1, 0, 4, 'West'])
+                self.assertExit(result,0)
+
     def test_fill_fallback_stops_if_the_first_key_moves_focus(self):
         # A different control updating during the intercepted insertion is not delivery.
         self.evaluate("addEventListener('beforeinput', () => document.querySelector('#name')"

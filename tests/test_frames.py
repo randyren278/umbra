@@ -99,6 +99,22 @@ class FrameTests(base.UmbraCase):
     def selection(self, frame_id):
         return self.frame(frame_id, 'eval', script="return {values:[...document.querySelector('#choice').selectedOptions].map(o=>o.value),inputs:window.selectInputs||0,changes:window.selectChanges||0}")['value']
 
+    def test_clearing_an_empty_frame_draft_leaves_previous_tags_alone(self):
+        child = self.frame_id(self.inner.url('/child'))
+        for start in ['', 'East']:
+            with self.subTest(start=start):
+                self.frame(child, 'eval', script="""
+document.body.innerHTML = '<input><output>Library</output>';
+const field = document.querySelector('input');
+field.value = START;
+field.onkeydown = e => {
+  if (e.key === 'Backspace' && !field.value) document.querySelector('output').value = '';
+};
+return true""".replace('START', json.dumps(start)))
+                self.frame(child, 'fill', target='input', value='')
+                state = self.frame(child, 'eval', script="return [document.querySelector('input').value,document.querySelector('output').value]")
+                self.assertEqual(state['value'], ['', 'Library'])
+
     def test_frame_select_rejects_malformed_values_before_mutation(self):
         grand = self.frame_id(self.outer.url('/grand'))
         for options in ({}, {'values': None}, {'values': True}, {'values': 1},
