@@ -124,6 +124,29 @@ class FrameTests(base.UmbraCase):
         self.assertEqual(self.frame(child, 'eval', script="return document.querySelector('#name').value")['value'], 'Before')
         self.assertExit(self.umbra('frame', child, 'unsupported'), 64)
 
+    def test_frame_fill_cannot_count_an_unrelated_input_as_delivery(self):
+        grand = self.frame_id(self.outer.url('/grand'))
+        self.frame(grand, 'eval', script="""
+const field = document.createElement('input');
+field.id = 'reservation';
+field.value = 'Morning';
+document.body.prepend(field);
+window.intercepted = 0;
+addEventListener('beforeinput', e => {
+  if (e.target !== field) return;
+  window.intercepted++;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  document.body.dispatchEvent(new Event('input', {bubbles:true}));
+}, true);
+return true""")
+        args = json.dumps({'target': '#reservation', 'value': 'Evening'})
+        result = self.umbra('frame', grand, 'fill', '--args', args)
+        state = self.frame(grand, 'eval', script="return [window.intercepted, document.querySelector('#reservation').value]")
+        self.assertEqual(state['value'], [1, 'Morning'])
+        self.assertExit(result, 2)
+        self.assertSays(result, 'input')
+
     def test_frame_body_editor_loses_focus_to_a_parent_field(self):
         grand = self.frame_id(self.outer.url('/grand'))
         self.result('eval', """
