@@ -547,11 +547,11 @@ class SessionCommandTests(SessionCase):
                 self.assertEqual((info['title'], info['url']), ('Page B', f'http://{host}:{self.srv.port}/b'))
 
     def test_open_new_skips_a_name_already_in_use(self):
-        self.open(self.srv.url('/a'), '--tab', 'tab-2')
-        opened = self.json('open', self.srv.url('/b'), '--new')['tab']
+        self.open(self.srv.url('/b?original'), '--tab', 'tab-2')
+        opened = self.json('open', self.srv.url('/b?new'), '--new')['tab']
         self.assertNotEqual(opened, 'tab-2')
         self.assertEqual([(t['tab'], t['url'], t['current']) for t in self.json('tabs')['tabs']],
-                         [('tab-2', self.srv.url('/a'), False), (opened, self.srv.url('/b'), True)])
+                         [('tab-2', self.srv.url('/b?original'), False), (opened, self.srv.url('/b?new'), True)])
 
     def test_anonymous_tab_skips_consecutive_explicit_names(self):
         for name in ('tab-3', 'tab-4'):
