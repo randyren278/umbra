@@ -960,6 +960,47 @@ class SessionCommandTests(SessionCase):
         self.assertExit(self.umbra('batch', json.dumps(steps)), 0)
         self.assertEqual(self.eval('return window.sent', '--tab', 'draft'), '1')
 
+    def test_batch_cannot_click_a_popup_created_during_a_later_handoff(self):
+        start = threading.Event()
+
+        @self.srv.route('/handback-start')
+        def show_popup(h):
+            h.reply(200 if start.wait(15) else 408)
+
+        self.srv.page('/handback-parent', '''<title>Parent</title><script>
+            fetch('/handback-start').then(r => r.ok && window.open('/handback-popup'));
+            </script>''')
+        self.srv.page('/handback-popup', '''<title>Popup</title>
+            <button id=send onclick="window.sent = true">Send</button>
+            <script>window.sent = false; window.opener.popupReady = true;</script>''')
+        self.open(self.srv.url('/handback-parent'))
+        self.release.clear()
+        self.open(self.srv.url('/a-held'), '--tab', 'other')
+        # The third tab doesn't exist when this batch starts.
+        steps = [{'command': 'wait', 'args': {'tab': 'other', 'selector': '#late', 'timeout': 15}},
+                 {'command': 'click', 'args': {'tab': 'tab-3', 'target': '#send'}}]
+        batch = base.spawn('batch', json.dumps(steps), profile=self.profile)
+        try:
+            self.assertTrue(wait_for(lambda: any(row['command'] == 'wait' and row['state'] == 'running'
+                                                 for row in self.json('tasks')['pending']), 3))
+            handoff = base.spawn('handoff', 'inspect the popup', '--tab', 'main', '--until', 'window.popupReady',
+                                 '--timeout', '6', profile=self.profile)
+            self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 3))
+            start.set()
+            handoff.communicate(timeout=10)
+            self.assertEqual(handoff.returncode, 0)
+            self.assertIsNone(batch.poll(), 'the wait must outlast the handoff')
+        finally:
+            start.set()
+            self.release.set()
+            _, err = batch.communicate(timeout=20)
+        self.assertInvisible(self.profile, 'popup handed back', settle=2)
+        self.assertEqual(self.eval('return window.sent', '--tab', 'tab-3'), 'false')
+        self.assertNotEqual(batch.returncode, 0)
+        self.assertIn(b'handoff', err)
+        self.assertExit(self.umbra('click', '#send', '--tab', 'tab-3'), 0)
+        self.assertEqual(self.eval('return window.sent', '--tab', 'tab-3'), 'true')
+
     def test_batch_can_continue_after_its_own_completed_handoff(self):
         self.open(self.srv.url('/review'), '--tab', 'draft')
         steps = [{'command': 'handoff', 'args': {'tab': 'draft', 'message': 'Review',
