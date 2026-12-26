@@ -651,12 +651,12 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
     }
     func check(_ method: String, retry: Bool, next: @escaping () -> Void) {
         field("fillCheck", [:]) { state in
-            if state["input"] as? Bool == true || state["value"] as? String == expected {
+            if state["trusted"] as? Bool == true || state["value"] as? String == expected {
                 return done(.success(["method": method, "value": state["value"] ?? "", "trusted": state["trusted"] ?? false]))
             }
             if retry { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { check(method, retry: false, next: next) } }
             // A cancelled beforeinput is not delivery. Never replay a possibly partial edit.
-            if state["beforeinput"] as? Bool == true || state["value"] as? String != start {
+            if state["beforeinput"] as? Bool == true || state["input"] as? Bool == true || state["value"] as? String != start {
                 return done(.failure(UmbraError(2, "could not confirm input. Check the field before retrying.")))
             }
             next()
@@ -670,7 +670,7 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
         }
     }
     func keys() {
-        prepare(end: false) { _ in
+        field("fillStart", ["checkOnly": true, "clear": clear]) { _ in
             // One key at a time, each once the page has the last: a cancel stops the rest, rather than
             // leaving a queue of them to arrive after it.
             var rest = text.map { characterKey($0) }
@@ -768,7 +768,7 @@ func formActionReply(_ tab: Tab, _ action: String, _ reply: @escaping Reply) -> 
     return { result in
         guard operation == tab.operation else { return }
         if case .success(let fields) = result, fields["error"] == nil,
-           action != "type" || fields["value"] != nil,
+           action != "type" || fields["value"] != nil || (fields["frame"] != nil && fields["method"] as? String == "insertText"),
            tab.navigations == navigations, !tab.web.isLoading {
             tab.dirty = true
         }

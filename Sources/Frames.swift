@@ -367,7 +367,7 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
                                 tab.press(backspace)
                             } else { tab.web.insertText(value) }
                             tab.afterInput("Key") { frame.umbra(tab, "fillCheck", ["ref": ref]) { result in
-                                if case .success(let state) = result, state["input"] as? Bool != true, state["value"] as? String != value {
+                                if case .success(let state) = result, state["trusted"] as? Bool != true, state["value"] as? String != value {
                                     return done(.failure(UmbraError(2, "could not confirm input in the frame field. Check it before retrying.")))
                                 }
                                 done(result.map { var out = $0; out["beforeinput"] = nil; if info["password"] as? Bool == true { out["value"] = "••••••" }; out["ref"] = ref; out["text"] = "filled frame field"; return out })

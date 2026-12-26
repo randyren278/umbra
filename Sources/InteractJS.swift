@@ -1057,18 +1057,23 @@ function fieldError(el, a) {
   if (!a.setter && deepActive() !== el) return 'the field lost focus. Take a new snapshot before typing.';
 }
 
-// Select for fill or move the caret for type, once. Between fallback keys only check the target.
+// Keep the original selection for the first insert or fallback key. Once typing
+// starts a fresh selection could replace text the caller never meant to edit.
 function fillStart(a) {
   const el = deref(a.ref), error = fieldError(el, a);
   if (error) return { error };
   if (a.checkOnly) {
-    if (a.clear) {
-      const range = obs?.target === el && obs.selection;
-      const selection = range && win(el).getSelection();
-      if ((el.selectionStart != null && (el.selectionStart !== 0 || el.selectionEnd !== el.value.length)) ||
-          (range && (!selection.rangeCount || selection.anchorNode !== range.anchor || selection.anchorOffset !== range.start ||
-            selection.focusNode !== range.focus || selection.focusOffset !== range.end)))
-        return { error: 'the page changed the selection. Check the field before retrying.' };
+    const range = obs?.target === el && obs.selection;
+    const moved = { error: 'the page changed the selection. Check the field before retrying.' };
+    if (el.isContentEditable) {
+      const s = win(el).getSelection();
+      if (!range || !s.rangeCount || !el.contains(s.anchorNode) || !el.contains(s.focusNode)) return moved;
+      if (a.clear === undefined ? !s.isCollapsed :
+          s.anchorNode !== range.anchor || s.anchorOffset !== range.start ||
+          s.focusNode !== range.focus || s.focusOffset !== range.end) return moved;
+    } else if (el.selectionStart != null) {
+      if (!range || (a.clear === undefined ? el.selectionStart !== el.selectionEnd :
+          el.selectionStart !== range.start || el.selectionEnd !== range.end)) return moved;
     }
     return {};
   }
@@ -1081,9 +1086,11 @@ function fillStart(a) {
   const changed = fieldError(el, a);
   if (changed) return { error: changed };
   arm(el, 'input');
-  if (a.clear && el.isContentEditable) {
+  if (el.isContentEditable) {
     const s = win(el).getSelection();
     obs.selection = { anchor: s.anchorNode, start: s.anchorOffset, focus: s.focusNode, end: s.focusOffset };
+  } else if (el.selectionStart != null) {
+    obs.selection = { start: a.clear ? 0 : el.selectionStart, end: a.clear || a.end ? el.value.length : el.selectionEnd };
   }
   const value = current(el);
   // A focused editor can have a selection in the middle, even when its events are hidden.
