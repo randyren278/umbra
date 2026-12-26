@@ -154,6 +154,57 @@ class AheadTests(base.UmbraCase):
         self.ok('open', self.server.url('/'))
         self.assertIn('In stock: 4', self.ok('click', 'text=New tab', '--look'))
 
+    def test_act_here_previews_the_popup_opened_by_submit(self):
+        self.server.page('/checkout', '<title>Checkout</title><form id=order method=post action=/receipt target=_blank>'
+                                      '<label>Item <input name=item required></label><button>Order</button></form>')
+        self.server.page('/receipt', '<title>Receipt</title><button>Print receipt</button>')
+        self.ok('open', self.server.url('/checkout'))
+        result = self.json('act', 'here', 'order', '--values', '{"item":"lamp"}', '--submit', '--look')
+        self.assertEqual([(r.path, r.body) for r in self.server.log if r.method == 'POST'],
+                         [('/receipt', b'item=lamp')])
+        popup, = [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'main']
+        self.assertEqual(result.get('newTab'), popup)
+        self.assertEqual(result['page']['title'], 'Receipt')
+        self.assertIn('button "Print receipt"', result['page']['text'])
+        self.assertNotIn('button "Order"', result['page']['text'])
+
+    def test_act_here_skips_the_preview_when_another_agent_leases_the_popup(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+
+        loading, release = Event(), Event()
+
+        @self.server.route('/booking')
+        def booking(h):
+            loading.set()
+            if not release.wait(9):
+                return h.reply(status=503)
+            h.reply(body='<title>Booking</title><button>Print ticket</button>')
+
+        self.server.page('/schedule', '<title>Schedule</title><form id=book method=post action=/booking target=_blank>'
+                                      '<label>Day <input name=day required></label><button>Book</button></form>')
+        opener = ('--agent', 'first', '--task', 'schedule')
+        owner = ('--agent', 'second', '--task', 'schedule')
+        self.ok('open', self.server.url('/schedule'), *opener)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            submitted = pool.submit(self.json, 'act', 'here', 'book', '--values', '{"day":"Monday"}',
+                                    '--submit', '--look', '--timeout', '10', *opener, timeout=12)
+            try:
+                self.assertTrue(loading.wait(3), 'popup did not start')
+                popup, = [t['tab'] for t in self.json('tabs', *opener)['tabs'] if t['tab'] != 'main']
+                lease = self.json('lease', '--tab', popup, '--seconds', '60', *owner)
+                self.assertEqual(lease['lease']['agent'], 'second')
+                self.assertFalse(submitted.done(), 'act returned while the popup was still loading')
+            finally:
+                release.set()
+            result = submitted.result(timeout=12)
+        self.assertEqual([(r.path, r.body) for r in self.server.log if r.method == 'POST'],
+                         [('/booking', b'day=Monday')])
+        self.assertEqual(result.get('newTab'), popup)
+        self.assertNotIn('page', result)
+        self.assertNotIn('Print ticket', json.dumps(result))
+        self.assertIn('button "Print ticket"', self.json('snapshot', '--tab', popup, *owner)['snapshot'])
+
     def test_act_here_previews_then_submits_the_open_page_without_loading_it_again(self):
         self.ok('open', self.server.url('/'))
         self.assertIn('not submitted', self.ok('act', 'here', 'order', '--values', '{"size": "l"}'))
