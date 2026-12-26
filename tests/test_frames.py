@@ -193,6 +193,21 @@ return true""")
         self.assertFalse(result['trusted'])
         self.assertEqual(self.frame(child, 'eval', script="return document.querySelector('input').value")['value'], 'Wabct')
 
+    def test_type_replaces_a_selection_across_quiet_rich_text_nodes_once(self):
+        child = self.frame_id(self.inner.url('/child'))
+        self.frame(child, 'eval', script="""
+document.body.innerHTML = '<div contenteditable>We<b>st</b></div>';
+const field = document.querySelector('div');
+field.focus();
+getSelection().setBaseAndExtent(field.firstChild, 1, field.lastChild.firstChild, 1);
+for (const name of ['beforeinput', 'input']) addEventListener(name, e => e.stopImmediatePropagation(), true);
+return true""")
+        result = self.umbra('type', 'abc', '--json')
+        state = self.frame(child, 'eval', script="return document.querySelector('div').innerText")
+        self.assertEqual(state['value'], 'Wabct')
+        self.assertExit(result, 0)
+        self.assertIs(json.loads(result.text)['trusted'], False)
+
     def test_a_focused_embedded_picker_refuses_keys_and_points_to_select(self):
         child = self.frame_id(self.inner.url('/child'))
         self.frame(child, 'eval', script="""
