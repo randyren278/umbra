@@ -23,7 +23,7 @@ Session (a daemon keeps tabs alive between commands):
   eval           Run JavaScript in the page as the body of an async function; prints what it returns, or the value of a single expression
   wait           Wait until a selector is visible, text appears, the URL matches, a JavaScript condition holds, an element is gone, or the network is idle
   downloads      Files the page downloaded in this tab, with where they were saved
-  handoff        Show the tab to the person so they can do a step Umbra can't (2FA, CAPTCHA, consent); returns when they close the window or --until holds, and hides it again
+  handoff        Show this tab for 2FA, CAPTCHA or consent
   cookies        Cookie names, domains and expiry in this profile's store
   status         The daemon's profile, uptime and tabs
   stop           Close every tab and stop this profile's daemon
@@ -248,7 +248,7 @@ Files the page downloaded in this tab, with where they were saved.
 $ umbra help handoff
 usage: umbra handoff [<message>] [--until <string>]
 
-Show the tab to the person so they can do a step Umbra can't (2FA, CAPTCHA, consent); returns when they close the window or --until holds, and hides it again.
+Show this tab for 2FA, CAPTCHA or consent. Umbra refuses agent actions on this tab during handoff. The tab hides when the person closes it or --until holds.
 
   message       What the person should do
   --until       JavaScript condition that ends the handoff by itself
