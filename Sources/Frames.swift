@@ -6,6 +6,19 @@ private let frameScript = #"""
 (() => {
 if (globalThis.__umbraFrame) return;
 const token = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2), links = new WeakMap();
+function supportedFrame(el, r) {
+  // A closed shadow root can hide a slot's ancestors. Check the painted size too.
+  if (Math.abs(r.width - el.offsetWidth) > 1 || Math.abs(r.height - el.offsetHeight) > 1 ||
+      !el.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true })) return false;
+  for (let n = el; n?.nodeType === 1;) {
+    const c = getComputedStyle(n);
+    if ([c.transform, c.scale, c.rotate, c.translate, c.perspective].some(v => v && v !== 'none') ||
+        !['1', 'normal', ''].includes(c.zoom)) return false;
+    const parent = Reflect.get(Node.prototype, 'parentNode', n);
+    n = Reflect.get(Element.prototype, 'assignedSlot', n) || (parent?.nodeType === 11 ? parent.host : parent);
+  }
+  return true;
+}
 const frames = root => [...root.querySelectorAll('iframe, frame'), ...[...root.querySelectorAll('*')].filter(e => e.shadowRoot).flatMap(e => frames(e.shadowRoot))];
 window.addEventListener('message', event => {
   if (!event.isTrusted || event.data?.channel !== 'CHANNEL' || typeof event.data.token !== 'string') return;
@@ -14,8 +27,7 @@ window.addEventListener('message', event => {
 });
 globalThis.__umbraFrame = { token, hit: (child, x, y) => { const el=frames(document).find(e=>links.get(e)===child); let hit=document.elementFromPoint(x,y); while(hit?.shadowRoot) {const deep=hit.shadowRoot.elementFromPoint(x,y); if (!deep || deep===hit) break; hit=deep;} return !!el && hit===el; }, geometry: () => ({ token, url: location.href, title: document.title, width: innerWidth, height: innerHeight, children: frames(document).map(el => {
   const r = el.getBoundingClientRect(), s = getComputedStyle(el);
-  let supported = true;
-  for (let n = el; n; n = n.parentElement || n.getRootNode()?.host) { const c = getComputedStyle(n); if (c.transform !== 'none' || !['1', 'normal', ''].includes(c.zoom) || c.perspective !== 'none') supported = false; }
+  const supported = supportedFrame(el, r);
   return { token: links.get(el) || '', x: r.x + el.clientLeft + parseFloat(s.paddingLeft || 0), y: r.y + el.clientTop + parseFloat(s.paddingTop || 0), width: el.clientWidth - parseFloat(s.paddingLeft || 0) - parseFloat(s.paddingRight || 0), height: el.clientHeight - parseFloat(s.paddingTop || 0) - parseFloat(s.paddingBottom || 0), supported, visible: el.checkVisibility() && r.width > 0 && r.height > 0 };
 }) }) };
 window.webkit.messageHandlers['CHANNEL'].postMessage({token});
