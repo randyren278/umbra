@@ -1239,7 +1239,9 @@ function selectOptions(a) {
   const off = [...chosen].find(disabledOf);
   if (off) return { error: `option ${quote(norm(off.label))} in ${describe(el)} is disabled` };
   // Focusing a menu can refresh its choices, even on the same DOM nodes.
-  const form = el.form, name = el.name, multi = el.multiple, description = describe(el);
+  // Expanding a single menu changes its role from combobox to listbox, but not its label.
+  const caption = () => nameOf(el, roleOf(el)) || el.id;
+  const form = el.form, name = el.name, multi = el.multiple, label = caption();
   // A native popup menu need not give its options layout boxes.
   const hidden = node => node.hidden || node.getAttribute('aria-hidden') === 'true' ||
     style(node).display === 'none' || style(node).visibility === 'hidden';
@@ -1250,7 +1252,7 @@ function selectOptions(a) {
   function sameMenu(selected) {
     fresh();
     if (deref(a.ref) !== el || disabledOf(el) || !visible(el) || el.form !== form || el.name !== name ||
-        el.multiple !== multi || describe(el) !== description) return false;
+        el.multiple !== multi || caption() !== label) return false;
     if (selected && el.selectedOptions.length !== wanted.length) return false;
     // Sorting a multi-select can change DOM order without changing the set.
     return wanted.every(({option: o, value, label, group, heading, concealed}) =>
