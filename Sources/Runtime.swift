@@ -168,6 +168,7 @@ final class Runtime {
     func handoffStarted(_ tab: Tab, parent: String?) {
         // Coordinators submit steps one by one. Only a plan that requested this handoff
         // can continue in the same tab after the person hands it back.
+        tab.handoffCoordinator = parent
         for job in jobs where job.coordinator && job.operation != parent { job.handedOff.insert(tab.id) }
         for job in jobs {
             let queued = job.started == nil && (job.tab ?? managedTab(job.command, job.args)) === tab
@@ -251,14 +252,26 @@ final class Runtime {
                 if let error = accessError(target, input) { return reply(.failure(error)) }
             }
         }
-        if let tab = tab ?? managedTab(command, input) {
-            if let error = accessError(tab, input) { return reply(.failure(error)) }
-            values["tab"] = tab.name
+        let target = tab ?? managedTab(command, input)
+        if let target {
+            if let error = accessError(target, input) { return reply(.failure(error)) }
+            if command.name == "handoff", jobs.contains(where: { $0.command.name == "act" && $0.operation == target.operation }) {
+                return reply(.failure(UmbraError(1, "tab is busy. Wait for the form to finish before handoff.")))
+            }
+            values["tab"] = target.name
         }
         values["request"] = id
-        let lane = command.name == "api" ? "api:\(input.string("name") ?? "")"
-            : tab.map { ($0.extras["apiSession"] as? String).map { "api:\($0)" } ?? "tab:\($0.name)" }
-                ?? (["batch", "workflow", "script", "habits"].contains(command.name) ? "coordinator:\(id)" : "global:\(id)")
+        // A form takes its own hold, but must still serialize with every other command
+        // on that tab, including the first use of a saved form that opens a new tab.
+        let lane: String
+        if command.name == "api" { lane = "api:\(input.string("name") ?? "")" }
+        else if let target { lane = (target.extras["apiSession"] as? String).map { "api:\($0)" } ?? "tab:\(target.name)" }
+        else if command.name == "act", let site = input.string("site") {
+            if site == "here", case .failure(let error) = engine.tab(input) { return reply(.failure(error)) }
+            lane = "tab:\(input.string("tab") ?? "act-\(site)")"
+        } else {
+            lane = ["batch", "workflow", "script", "habits"].contains(command.name) ? "coordinator:\(id)" : "global:\(id)"
+        }
         let job = Job(id, operation, command, Args(values: values), tab, lane, deadline, reply)
         if job.coordinator {
             for tab in engine.tabs where tab.handoff != nil { job.handedOff.insert(tab.id) }
@@ -307,7 +320,7 @@ final class Runtime {
             if let tab = job.tab {
                 guard engine.tabs.contains(where: { $0 === tab }) else { finish(job, .failure(UmbraError(64, "target tab closed before request started"))); continue }
                 if let error = accessError(tab, job.args) { finish(job, .failure(error)); continue }
-                // A form can hold the tab without occupying its command lane.
+                // A recording or another long-lived hold can outlast its command.
                 if job.command.name == "handoff", tab.busy > 0 {
                     finish(job, .failure(UmbraError(1, "tab is busy. Wait for the current action to finish before handoff.")))
                     continue

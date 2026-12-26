@@ -29,7 +29,7 @@ umbra markdown --main
 
 For signed-in work, open Umbra and add an account. Umbra keeps those sign-ins in its own store. If `keep-signed-in` is refreshing your session in a hidden page, an agent opening that site waits for the refresh to finish.
 
-A person can take over a tab with `umbra handoff`. Umbra rejects queued actions on that tab and new attempts to act while the person is in control. Other tabs keep working. Use Umbra for background browsing and when you request it by name. Use your normal browser for pages you want to see on screen.
+A person can take over a tab with `umbra handoff`. Umbra rejects queued actions and new requests on that tab and its popups while the person is in control. Use Umbra for background browsing and when you request it by name. Use your normal browser for pages you want to see on screen.
 
 To connect Codex, Claude Code, Claude Desktop or Cursor, print the MCP configuration:
 

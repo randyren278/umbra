@@ -132,6 +132,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     private var browser: BrowserView?
     private var hiddenSize: NSSize?
     private var handoffParent: UUID?
+    var handoffCoordinator: String?
     var navigations = 0                              // main-frame navigations started; actions compare before and after
     var lastUsed = Date()                            // when a command on it last finished (Engine.rest)
     var operation: String?
@@ -474,6 +475,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         if handoff != nil {
             popup.handoffParent = id
             popup.handoff = {}
+            engine.runtime.handoffStarted(popup, parent: handoffCoordinator)
             popup.reveal("Browser popup")
         }
         return popup.web
@@ -620,6 +622,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         hiddenSize = nil
         let finished = handoff
         handoff = nil
+        handoffCoordinator = nil
         if !unseen {
             if let next = engine.tabs.first(where: { $0.handoff != nil }) {
                 next.window.makeKeyAndOrderFront(nil)
