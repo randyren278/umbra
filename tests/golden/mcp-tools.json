@@ -587,7 +587,7 @@
      "type": "string"
     },
     "cookie": {
-     "description": "Fail with exit 3 unless this cookie is set for the page",
+     "description": "Require this cookie on the final host after redirects. If missing, exit 3 before running the script.",
      "type": "string"
     },
     "deadline": {
@@ -611,7 +611,7 @@
      "type": "number"
     },
     "until": {
-     "description": "JavaScript condition to wait for, across redirects",
+     "description": "JavaScript condition checked across redirects before the cookie check. It can run repeatedly. Keep it read-only.",
      "type": "string"
     },
     "url": {
