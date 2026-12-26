@@ -15,7 +15,7 @@ const call = async (name, args) => {
   const answer = JSON.parse(await webkit.messageHandlers.umbraScript.postMessage(JSON.stringify([name, args])));
   if ('error' in answer) {
     const error = Object.assign(new Error([answer.error, answer.hint].filter(Boolean).join(' ')), { code: answer.code });
-    if (answer.hint) recovery.set(error, answer.hint);
+    if (answer.hint) recovery.set(error, answer);
     throw error;
   }
   return answer.value;
@@ -29,9 +29,16 @@ try {
   return JSON.stringify({ value: value === undefined ? null : value, log });
 } catch (error) {
   // Only an escaping command error carries its recovery step. The script may have caught an earlier one.
-  if (recovery.has(error)) {
-    const hint = recovery.get(error);
-    return { error: String(error).replace(' ' + hint, ''), hint };
+  // A wrapper can add context with Error.cause. Don't invoke getters or follow a cycle forever.
+  let cause = error;
+  for (let i = 0; i < 8 && cause instanceof Error; i++) {
+    const step = recovery.get(cause);
+    if (step) {
+      const text = String(error).replace(' ' + step.hint, '');
+      const message = cause === error || text.includes(step.error) ? text : text + ': ' + step.error;
+      return { error: message, hint: step.hint };
+    }
+    cause = Object.getOwnPropertyDescriptor(cause, 'cause')?.value;
   }
   throw error;
 }
@@ -156,20 +163,17 @@ func scriptCommands() -> [Command] {
                         done(page["text"] as? String)
                     }
                 }
-                func failed(_ error: UmbraError) {
+                let after = script.ran.isEmpty ? "" : "\nafter: " + script.ran.joined(separator: ", ")
+                switch result {
+                case .failure(let error):
                     // The page as it stands goes with the failure: what the caller needs to try again.
                     page { text in
-                        let after = script.ran.isEmpty ? "" : "\nafter: " + script.ran.joined(separator: ", ")
-                        var details: [String: Any] = ["ran": script.ran]
-                        details["hint"] = error.details["hint"]
-                        finish(.failure(UmbraError(error.code, ([error.message + after] + [text].compactMap { $0 }.map { "page:\n" + $0 }).joined(separator: "\n"), details: details)))
+                        finish(.failure(UmbraError(error.code, ([error.message + after] + [text].compactMap { $0 }.map { "page:\n" + $0 }).joined(separator: "\n"), details: ["ran": script.ran])))
                     }
-                }
-                switch result {
-                case .failure(let error): failed(error)
                 case .success(let value):
                     if let step = value as? [String: Any], let reason = step["error"] as? String, let hint = step["hint"] as? String {
-                        return failed(UmbraError(2, "script failed: \(reason)", details: ["hint": hint]))
+                        // A protected read used its own scratch tab. The selected page belongs to another task.
+                        return finish(.failure(UmbraError(2, "script failed: \(reason)" + after, details: ["ran": script.ran, "hint": hint])))
                     }
                     guard let got = (value as? String).flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) }) as? [String: Any],
                           let log = got["log"] as? [String], let returned = got["value"] else { return finish(.failure(UmbraError(1, "the script's answer is not JSON"))) }

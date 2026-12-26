@@ -148,7 +148,12 @@ private final class Execution {
     func fail(_ error: UmbraError, at stage: String) {
         let step = min(activeIndex + 1, plan.count)
         var details = failureDetails(at: stage)
-        details["hint"] = error.details["hint"]
+        if var hint = error.details["hint"] as? String {
+            if checkpoint != nil, phase == "pending", stage == "command", error.code == 3, plan[activeIndex].command == "read" {
+                hint += " Resume this workflow from the same checkpoint with --resume --resolve retry."
+            }
+            details["hint"] = hint
+        }
         let message = "step \(step)/\(plan.count) \(stage): \(error.message)" + (checkpoint == nil ? "" : "; checkpoint \(phase)")
         guard let target = error.details["missing"] else { return reply(.failure(UmbraError(error.code, message, details: details))) }
         // A missing target hands back at once with what the caller needs to choose again.
