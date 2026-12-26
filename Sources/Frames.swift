@@ -223,15 +223,18 @@ func typeInFrame(_ tab: Tab, _ child: String, _ text: String, _ done: @escaping 
         startFrameFill(tab, frame, ref, parents, inserting: text) { ready in
             guard case .success(let initial) = ready else { return done(ready) }
             if let operation = tab.operation, !tab.engine.runtime.isActive(operation) { return }
-            let expected = initial["expected"] as? String ?? (initial["value"] as? String ?? "") + text
+            guard let value = initial["value"] as? String else {
+                return done(.failure(UmbraError(2, "could not read the frame field. No text sent.")))
+            }
+            let expected = initial["expected"] as? String ?? value + text
             tab.web.insertText(text)
             tab.afterInput("Key") {
                 frame.umbra(tab, "fillCheck", ["ref": ref]) { checked in
-                    guard case .success(let edit) = checked,
-                          edit["trusted"] as? Bool == true || edit["value"] as? String == expected else {
+                    guard case .success(let edit) = checked, let trusted = edit["trusted"] as? Bool,
+                          trusted || edit["value"] as? String == expected else {
                         return done(.failure(UmbraError(2, "could not confirm input in the frame field. Check it before retrying.")))
                     }
-                    done(.success(["frame": frame.id, "method": "insertText", "trusted": edit["trusted"] ?? false,
+                    done(.success(["frame": frame.id, "method": "insertText", "trusted": trusted,
                                    "text": "typed into \(frame.id) \(ref) via insertText"]))
                 }
             }
