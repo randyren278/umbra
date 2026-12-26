@@ -431,14 +431,16 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
             guard operation == tab.operation else { return }
             guard race.win() else { return }
             clearDeadline()
-            if let name = extra["newTab"] as? String, previewTab(tab, name, args)?.id != popupID {
-                // Keep the click and the name, without attributing the opener's page to the popup.
-                seen["newTab"] = name
+            if let name = extra["newTab"] as? String {
+                // A closed or failed popup never inherits the opener's title and address.
                 seen["title"] = nil
                 seen["url"] = nil
-            } else {
-                seen.merge(extra) { $1 }
+                if previewTab(tab, name, args)?.id != popupID {
+                    seen["newTab"] = name
+                    return done(seen)
+                }
             }
+            seen.merge(extra) { $1 }
             done(seen)
         }
         // A download link, or a navigation that left the same document in place (an attachment):
@@ -553,7 +555,10 @@ func outcome(_ tab: Tab, _ before: Before, _ did: String, _ fields: [String: Any
     receipt["navigation"] = fields["navigated"] as? Bool ?? false
     receipt["dialogs"] = dialogs.count
     receipt["downloads"] = (fields["downloads"] as? [Any])?.count ?? 0
-    receipt["complete"] = fields["error"] == nil && refused.isEmpty && fields["loading"] as? Bool != true && fields["downloading"] as? Bool != true
+    let unavailable = fields["newTab"] != nil && fields["url"] == nil
+    if unavailable { receipt["urlAfter"] = nil }
+    receipt["complete"] = !unavailable && fields["error"] == nil && refused.isEmpty
+        && fields["loading"] as? Bool != true && fields["downloading"] as? Bool != true
     result["receipt"] = receipt
     result["navigating"] = nil
     result["download"] = nil

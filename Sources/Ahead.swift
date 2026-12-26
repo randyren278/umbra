@@ -31,12 +31,25 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
     return { result in
         guard case .success(var value) = result else { return reply(result) }
         let opened = value["newTab"] as? String
-        guard let shown = previewTab(tab, opened, args) else { return reply(result) }
+        if opened != nil, value["url"] == nil { return reply(result) }
+        func unavailable() {
+            guard let opened else { return reply(result) }
+            value["title"] = nil
+            value["url"] = nil
+            value["text"] = "opened tab \(opened) (preview unavailable)"
+            if var receipt = value["receipt"] as? [String: Any] {
+                receipt["urlAfter"] = nil
+                receipt["complete"] = false
+                value["receipt"] = receipt
+            }
+            reply(.success(value))
+        }
+        guard let shown = previewTab(tab, opened, args) else { return unavailable() }
         outline(engine, shown.name, args) { page in
-            guard previewTab(tab, opened, args) === shown,
-                  let page, let text = page["text"] as? String, let done = value["text"] as? String else { return reply(result) }
+            guard previewTab(tab, opened, args) === shown else { return unavailable() }
+            guard let page, let text = page["text"] as? String, let done = value["text"] as? String else { return reply(result) }
             pageForms(shown) { forms in
-                guard previewTab(tab, opened, args) === shown else { return reply(result) }
+                guard previewTab(tab, opened, args) === shown else { return unavailable() }
                 var lines = [done, text]
                 if !forms.isEmpty { lines.append("forms, each filled and sent in one call: umbra act here NAME --values '{\"field\": \"value\"}' --submit --look") }
                 lines += forms.sorted { $0.key < $1.key }.map { "  " + brief($0.key, $0.value) }
