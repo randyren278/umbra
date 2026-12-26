@@ -902,12 +902,18 @@ class SessionCommandTests(SessionCase):
                              '--request', 'order', '--timeout', '15', profile=self.profile)
             self.assertTrue(wait_for(lambda: any(j['request'] == 'order' and j['state'] == 'running'
                                                  for j in self.json('tasks')['pending']), 4))
+            # Even a read must not replace the order's hold while it waits for the page.
+            downloads = base.spawn('downloads', '--tab', popup, '--request', 'files',
+                                   '--timeout', '18', profile=self.profile)
+            self.assertAnsweredOrQueued(downloads, 'files')
             result = self.umbra('handoff', 'Review', '--tab', popup, '--timeout', '3',
                                 '--until', '(window.checks = (window.checks || 0) + 1, window.checks > 1)', guard=False)
             self.assertIsNone(act.poll())
         finally:
             self.release.set()
         _, err = act.communicate(timeout=18)
+        _, files_err = downloads.communicate(timeout=20)
+        self.assertEqual(downloads.returncode, 0, files_err)
         self.assertExit(result, 1)
         self.assertSays(result, 'busy')
         self.assertEqual(act.returncode, 0, err)
