@@ -826,6 +826,41 @@ class SessionCommandTests(SessionCase):
                     self.assertIn(b'under human control', click_error)
                     self.assertIn(b'snapshot', click_error)
 
+    def test_interrupting_one_observer_cannot_let_a_queued_batch_read_during_handoff(self):
+        self.open(self.srv.url('/a'), '--tab', 'other', env={'UMBRA_ACTIVE': '1'})
+        self.open(self.srv.url('/review'), '--tab', 'review')
+        self.release.clear()
+        self.eval('fetch("/release").then(() => window.ready = true); return true', '--tab', 'other')
+
+        def pending(command, state):
+            return any(item['command'] == command and item['state'] == state for item in self.json('tasks')['pending'])
+
+        waiting = base.spawn('events', 'review', '--kind', 'url', '--wait', '20', '--timeout', '25',
+                             profile=self.profile)
+        try:
+            self.assertTrue(wait_for(lambda: pending('events', 'running'), 5))
+            # The first event read finishes synchronously while handoff checks its condition.
+            # This leaves the read on review pending when the old observer is interrupted.
+            steps = [{'command': 'wait', 'args': {'tab': 'other', 'js': 'window.ready'}},
+                     {'command': 'events', 'args': {'target': 'other'}},
+                     {'command': 'events', 'args': {'target': 'review'}}]
+            batch = base.spawn('batch', json.dumps(steps), '--timeout', '22', profile=self.profile)
+            self.assertTrue(wait_for(lambda: pending('wait', 'running'), 5))
+            handoff = base.spawn('handoff', 'Review', '--tab', 'review', '--request', 'handoff',
+                                 '--until', 'false', '--timeout', '15', profile=self.profile)
+            self.assertTrue(wait_for(lambda: pending('handoff', 'queued'), 5))
+        finally:
+            self.release.set()
+        self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 5))
+        self.assertTrue(self.json('cancel', 'handoff', guard=False)['wasRunning'])
+        handoff.communicate(timeout=6)
+        _, waiter_error = waiting.communicate(timeout=25)
+        _, error = batch.communicate(timeout=23)
+        self.assertInvisible(self.profile, 'handoff cancelled', settle=3)
+        self.assertEqual(waiting.returncode, 1, waiter_error)
+        self.assertNotEqual(batch.returncode, 0)
+        self.assertIn(b'under human control', error)
+
     def test_handoff_interrupts_observers_of_its_tab_only(self):
         self.open(self.srv.url('/review'), '--tab', 'review')
         self.open(self.srv.url('/review'), '--new', '--tab', 'other')
