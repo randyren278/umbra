@@ -101,6 +101,8 @@ Native input and capture switch the tab to full rendering on their own; `render`
 
 ## Safety
 
+Open Umbra and choose **Activity** to see what agents ran. If a read stopped at a sign-in check, choose **Open Accounts** to review your sign-ins. A redirect can cause this even when you’re still signed in. Umbra won’t retry the read for you.
+
 - An agent on a signed-in site can read, click and submit as you. Give it only the profiles you would trust it with; `--profile NAME` keeps a separate store.
 - Umbra never types your passwords and never prints a cookie value. Anyone who can read your home folder can reuse the sessions in its store, as with any browser.
 - `keepSession` and `keepSignedIn` keep cookies on disk and visit sites with them. Turn them on only where a site needs it, on a Mac you trust.
