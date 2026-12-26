@@ -10,18 +10,28 @@ private let scriptSteps = 200
 private let textual: Set = ["text", "markdown", "html", "get", "snapshot", "observe"]
 
 private let scriptJS = #"""
-const log = [];
+const log = [], recovery = new WeakMap();
 const call = async (name, args) => {
   const answer = JSON.parse(await webkit.messageHandlers.umbraScript.postMessage(JSON.stringify([name, args])));
-  if ('error' in answer) throw Object.assign(new Error(answer.error), { code: answer.code });
+  if ('error' in answer) {
+    const error = Object.assign(new Error([answer.error, answer.hint].filter(Boolean).join(' ')), { code: answer.code });
+    if (answer.hint) recovery.set(error, answer);
+    throw error;
+  }
   return answer.value;
 };
 const umbra = new Proxy({}, { get: (_, name) => typeof name === 'string' && name !== 'then' ? (...args) => call(name, args) : undefined });
 const show = x => typeof x === 'string' ? x : JSON.stringify(x);
 const print = { log: (...xs) => { log.push(xs.map(show).join(' ')); } };
 const AsyncFunction = (async () => {}).constructor;
-const value = await new AsyncFunction('umbra', 'console', body)(umbra, print);
-return JSON.stringify({ value: value === undefined ? null : value, log });
+try {
+  const value = await new AsyncFunction('umbra', 'console', body)(umbra, print);
+  return JSON.stringify({ value: value === undefined ? null : value, log });
+} catch (error) {
+  // Only an escaping command error carries its recovery step. The script may have caught an earlier one.
+  if (recovery.has(error)) return recovery.get(error);
+  throw error;
+}
 """#
 
 /// The script's calls, positional arguments then an options object, as a command's named values.
@@ -96,7 +106,10 @@ private final class Script: NSObject, WKScriptMessageHandlerWithReply {
             }
             step(command, values) { result in
                 switch result {
-                case .failure(let error): answer(["error": "\(command.name): \(error.message)", "code": Int(error.code)])
+                case .failure(let error):
+                    var failure: [String: Any] = ["error": "\(command.name): \(error.message)", "code": Int(error.code)]
+                    failure["hint"] = error.details["hint"]
+                    answer(failure)
                 case .success(let value):
                     answer(["value": command.name == "eval" ? value["value"] ?? NSNull() : textual.contains(command.name) ? value["text"] ?? value : value])
                 }
@@ -140,14 +153,21 @@ func scriptCommands() -> [Command] {
                         done(page["text"] as? String)
                     }
                 }
-                switch result {
-                case .failure(let error):
+                func failed(_ error: UmbraError) {
                     // The page as it stands goes with the failure: what the caller needs to try again.
                     page { text in
                         let after = script.ran.isEmpty ? "" : "\nafter: " + script.ran.joined(separator: ", ")
-                        finish(.failure(UmbraError(error.code, ([error.message + after] + [text].compactMap { $0 }.map { "page:\n" + $0 }).joined(separator: "\n"), details: ["ran": script.ran])))
+                        var details: [String: Any] = ["ran": script.ran]
+                        details["hint"] = error.details["hint"]
+                        finish(.failure(UmbraError(error.code, ([error.message + after] + [text].compactMap { $0 }.map { "page:\n" + $0 }).joined(separator: "\n"), details: details)))
                     }
+                }
+                switch result {
+                case .failure(let error): failed(error)
                 case .success(let value):
+                    if let step = value as? [String: Any], let reason = step["error"] as? String, let hint = step["hint"] as? String {
+                        return failed(UmbraError(2, "script failed: \(reason)", details: ["hint": hint]))
+                    }
                     guard let got = (value as? String).flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) }) as? [String: Any],
                           let log = got["log"] as? [String], let returned = got["value"] else { return finish(.failure(UmbraError(1, "the script's answer is not JSON"))) }
                     let answer = { (text: String?) in

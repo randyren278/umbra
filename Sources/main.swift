@@ -153,7 +153,7 @@ func show(_ result: Result<[String: Any], UmbraError>) -> Never {
             say(String(decoding: data, as: UTF8.self))
             exit(error.code)
         }
-        fail(error.code, error.message)
+        fail(error.code, [error.message, error.details["hint"] as? String].compactMap { $0 }.joined(separator: " "))
     }
 }
 

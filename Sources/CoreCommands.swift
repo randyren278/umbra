@@ -380,8 +380,6 @@ func coreCommands() -> [Command] {
                             let host = tab.web.url?.host ?? ""
                             if let cookie = args.string("cookie"), !cookies.contains(where: { $0.name == cookie && $0.sent(to: host) }) {
                                 let reason = readSessionProblem(url, on: host)
-                                // A script or batch keeps the message but not the tool's hint.
-                                if args.string("_parent") != nil { return finish(.failure(UmbraError(3, reason + " " + readSignInAdvice))) }
                                 let hint = "Call `sign-in` with no sites to open Accounts. Wait for the person to check the requested site, then retry this read with the same guard."
                                 return finish(.failure(UmbraError(3, reason, details: ["hint": hint])))
                             }
