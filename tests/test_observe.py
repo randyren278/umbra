@@ -215,6 +215,50 @@ return true""")
                 state = self.evaluate('return [document.querySelector("#draft").value,window.keysSeen]')
                 self.assertEqual(state['value'], [value, keys])
 
+    def test_a_formatting_editor_can_send_an_input_before_the_trusted_edit(self):
+        self.evaluate("""
+document.body.innerHTML = '<input id=town>';
+const t = document.querySelector('#town');
+t.onbeforeinput = () => t.dispatchEvent(new Event('input', {bubbles:true}));
+window.changes = [];
+t.oninput = e => {
+    changes.push(e.isTrusted);
+    if (e.isTrusted) t.value = t.value.toUpperCase();
+};
+return true""")
+        result = self.result('fill', '#town', 'Bath')
+        self.assertTrue(result['trusted'])
+        self.assertEqual(self.evaluate('return [changes, document.querySelector("#town").value]')['value'],
+                         [[False, True], 'BATH'])
+
+    def test_typing_at_a_readonly_editor_cannot_follow_its_keys_to_another_field(self):
+        self.evaluate("""
+document.body.innerHTML = '<input id=review readonly value=West><input id=other>';
+const review = document.querySelector('#review');
+window.keyCount = 0;
+review.onkeydown = () => { keyCount++; document.querySelector('#other').focus(); };
+review.focus();
+return true""")
+        result = self.umbra('type', 'east')
+        self.assertEqual(self.evaluate('return [keyCount, document.querySelector("#other").value]')['value'], [0, ''])
+        self.assertExit(result, 2)
+        self.assertSays(result, 'read-only')
+
+    def test_targeted_type_cannot_replace_a_populated_field_with_no_caret_api(self):
+        for kind, value, suffix in [('email', 'north', 'east'), ('number', '123', '4')]:
+            with self.subTest(kind=kind):
+                self.evaluate("""
+document.body.innerHTML = '<input id=region type=""" + kind + """ value=""" + value + """>';
+const field = document.querySelector('#region');
+field.onclick = () => field.select();
+return true""")
+                result = self.umbra('type', suffix, '--target', '#region')
+                self.assertEqual(self.evaluate('return document.querySelector("#region").value')['value'], value)
+                self.assertExit(result, 2)
+                self.assertSays(result, 'caret', 'fill')
+                self.result('fill', '#region', value + suffix)
+                self.assertEqual(self.evaluate('return document.querySelector("#region").value')['value'], value + suffix)
+
     def test_fill_rejects_a_synthetic_input_that_did_not_edit_the_field(self):
         self.evaluate("""
 document.body.innerHTML = '<input id=draft value=West>';
