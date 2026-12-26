@@ -49,6 +49,7 @@ final class Runtime {
         let command: Command
         let args: Args
         let tab: Tab?
+        var managedTarget: Tab?  // act and api browser take their own holds
         let lane: String
         let accepted = Date()
         let deadline: Date
@@ -276,6 +277,7 @@ final class Runtime {
             lane = ["batch", "workflow", "script", "habits"].contains(command.name) ? "coordinator:\(id)" : "global:\(id)"
         }
         let job = Job(id, operation, command, Args(values: values), tab, lane, deadline, reply)
+        if tab == nil { job.managedTarget = target }
         if job.coordinator {
             for tab in engine.tabs where tab.handoff != nil { job.handedOff.insert(tab.id) }
         }
@@ -320,9 +322,11 @@ final class Runtime {
             if active >= effectiveActiveLimit && !job.coordinator && !cleanup { continue }
             if blocked.contains(job.lane) { continue }
             blocked.insert(job.lane)
-            if let tab = job.tab {
+            if let tab = job.tab ?? job.managedTarget {
                 guard engine.tabs.contains(where: { $0 === tab }) else { finish(job, .failure(UmbraError(64, "target tab closed before request started"))); continue }
                 if let error = accessError(tab, job.args) { finish(job, .failure(error)); continue }
+            }
+            if let tab = job.tab {
                 // A recording or another long-lived hold can outlast its command.
                 if job.command.name == "handoff", tab.busy > 0 {
                     finish(job, .failure(UmbraError(1, "tab is busy. Wait for the current action to finish before handoff.")))

@@ -133,6 +133,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     private var hiddenSize: NSSize?
     private var handoffParent: UUID?
     var handoffCoordinator: String?
+    var onClose: (() -> Void)?
     var navigations = 0                              // main-frame navigations started; actions compare before and after
     var lastUsed = Date()                            // when a command on it last finished (Engine.rest)
     var operation: String?
@@ -779,6 +780,9 @@ final class Engine {
         tab.detachWindow()
         tabs.removeAll { $0 === tab }
         if current === tab { current = tabs.last }
+        let closed = tab.onClose
+        tab.onClose = nil
+        closed?()
     }
 
     /// Why a named tab isn't there: it rested closed, or never was.
