@@ -208,6 +208,20 @@ return true""")
         self.assertExit(result, 0)
         self.assertIs(json.loads(result.text)['trusted'], False)
 
+    def test_a_cancelled_edit_over_the_same_text_cannot_confirm_delivery(self):
+        child = self.frame_id(self.inner.url('/child'))
+        self.frame(child, 'eval', script="""
+document.body.innerHTML = '<div contenteditable>We<b>st</b></div>';
+const field = document.querySelector('div');
+field.focus();
+getSelection().setBaseAndExtent(field.firstChild, 1, field.lastChild.firstChild, 1);
+field.onbeforeinput = e => e.preventDefault();
+return true""")
+        result = self.umbra('type', 'es')
+        self.assertEqual(self.frame(child, 'eval', script='return getSelection().toString()')['value'], 'es')
+        self.assertExit(result, 2)
+        self.assertSays(result, 'input')
+
     def test_a_focused_embedded_picker_refuses_keys_and_points_to_select(self):
         child = self.frame_id(self.inner.url('/child'))
         self.frame(child, 'eval', script="""

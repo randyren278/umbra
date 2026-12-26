@@ -188,6 +188,31 @@ class ObserveTests(base.UmbraCase):
                       "window.lateKeys=0;addEventListener('beforeinput',e=>{if(e.target===field&&!window.lateKeys){"
                       "e.preventDefault();e.stopImmediatePropagation();}},true)")
 
+    def test_fallback_cannot_use_the_first_edit_to_confirm_a_cancelled_last_key(self):
+        for event in ['keydown', 'beforeinput']:
+            with self.subTest(event=event):
+                self.evaluate("""
+document.body.innerHTML = '<input id=draft>';
+const field = document.querySelector('#draft');
+field.focus();
+window.keysSeen = [];
+field.onkeydown = e => window.keysSeen.push(e.key);
+addEventListener('beforeinput', e => {
+    if (e.target === field && !window.keysSeen.length) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    }
+}, true);
+field.addEventListener('""" + event + """', e => {
+    if (window.keysSeen.length === 2) e.preventDefault();
+});
+return true""")
+                result = self.umbra('type', 'xy', '--target', '#draft')
+                state = self.evaluate('return [document.querySelector("#draft").value,window.keysSeen]')
+                self.assertEqual(state['value'], ['x', ['x', 'y']])
+                self.assertExit(result, 2)
+                self.assertSays(result, 'input')
+
     def test_type_fallback_stops_if_the_editor_selects_the_draft(self):
         for event, value, keys in [('beforeinput', 'West', []), ('input', 'Westx', ['x'])]:
             with self.subTest(event=event):
