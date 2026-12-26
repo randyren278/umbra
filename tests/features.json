@@ -45,7 +45,7 @@
   },
   "fewer turns": {
     "commands": ["script"],
-    "tests": ["test_ahead"]
+    "tests": ["test_ahead", "test_frames"]
   },
   "batches and diagnostics": {
     "commands": ["batch", "workflow", "record", "inspector", "diagnose"],
