@@ -905,7 +905,7 @@
   },
   {
    "aliases": [],
-   "description": "Type text as trusted input without clearing the field first. Types into --target (focused with a native click, caret at the end) or into whatever has focus. With no editor focused it sends keys. Use fill for date, time, color and range inputs.",
+   "description": "Type text as trusted input without clearing the field first. Uses the current selection. A new click on --target puts the caret at the end. With no editor it sends keys, except in a cross-origin frame. Use fill for date, time, color and range inputs.",
    "inputSchema": {
     "properties": {
      "agent": {

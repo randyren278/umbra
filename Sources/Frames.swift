@@ -152,7 +152,9 @@ private func framePoint(_ frame: FrameDocument, _ tab: Tab, _ info: [String: Any
 
 // A child can still report its editable body as active after the page has moved
 // focus elsewhere. Check the whole chain before selection and again before typing.
-private func startFrameFill(_ tab: Tab, _ frame: FrameDocument, _ ref: String, _ parents: [(FrameDocument, String)], clear: Bool = true, _ done: @escaping Reply) {
+private func startFrameFill(_ tab: Tab, _ frame: FrameDocument, _ ref: String, _ parents: [(FrameDocument, String)],
+                            inserting: String? = nil, _ done: @escaping Reply) {
+    let clear = inserting == nil
     func focused(_ index: Int, _ run: @escaping () -> Void) {
         if let operation = tab.operation, !tab.engine.runtime.isActive(operation) { return }
         guard index < parents.count else { return run() }
@@ -165,20 +167,24 @@ private func startFrameFill(_ tab: Tab, _ frame: FrameDocument, _ ref: String, _
         }
     }
     focused(0) {
-        frame.umbra(tab, "fillStart", ["ref": ref, "clear": clear]) { result in
+        var options: [String: Any] = ["ref": ref, "clear": clear]
+        options["insert"] = inserting
+        frame.umbra(tab, "fillStart", options) { result in
             guard case .success = result else { return done(result) }
             focused(0) {
                 // Selection can dispatch an event that focuses a sibling in this frame.
-                frame.umbra(tab, "fillStart", ["ref": ref, "checkOnly": true, "clear": clear], done)
+                frame.umbra(tab, "fillStart", ["ref": ref, "checkOnly": true, "clear": clear]) { checked in
+                    if case .failure = checked { return done(checked) }
+                    done(result)
+                }
             }
         }
     }
 }
 
-// A cross-origin frame hides its editor from the top document. Follow the active
-// child in each document, then commit once. Never replay text into the next field.
-func typeInFrame(_ tab: Tab, _ child: String, _ text: String, _ done: @escaping Reply) {
-    if text.isEmpty { return done(.success(["method": "none", "text": "no text to type"])) }
+// A cross-origin frame hides its editor and native pickers from the top document.
+private func withFocusedFrame(_ tab: Tab, _ child: String, _ done: @escaping Reply,
+                              _ ready: @escaping (FrameDocument, [(FrameDocument, String)], [String: Any]) -> Void) {
     let missing = UmbraError(2, "could not locate the focused frame. No text sent. Take a new snapshot.")
     guard let state = tab.extras["frames"] as? FrameStore,
           let main = state.frames.values.first(where: { $0.info.isMainFrame }) else { return done(.failure(missing)) }
@@ -190,26 +196,47 @@ func typeInFrame(_ tab: Tab, _ child: String, _ text: String, _ done: @escaping 
         frame.umbra(tab, "focused", [:]) { result in
             guard case .success(let info) = result else { return done(result) }
             if let nested = info["child"] as? String { return follow(frame, nested) }
-            guard info["kind"] as? String == "text", let ref = info["ref"] as? String else {
-                return done(.failure(UmbraError(2, "no text editor has focus in the frame. Use press for individual keys.")))
+            if info["picker"] as? Bool == true {
+                let command = info["kind"] as? String == "setter" ? "fill" : "select"
+                return done(.failure(UmbraError(64, "a native picker has focus. Use frame \(frame.id) \(command) instead.")))
             }
-            startFrameFill(tab, frame, ref, parents, clear: false) { ready in
-                guard case .success = ready else { return done(ready) }
-                if let operation = tab.operation, !tab.engine.runtime.isActive(operation) { return }
-                tab.web.insertText(text)
-                tab.afterInput("Key") {
-                    frame.umbra(tab, "fillCheck", ["ref": ref]) { checked in
-                        guard case .success(let edit) = checked, edit["input"] as? Bool == true, edit["trusted"] as? Bool == true else {
-                            return done(.failure(UmbraError(2, "could not confirm input in the frame field. Check it before retrying.")))
-                        }
-                        done(.success(["frame": frame.id, "method": "insertText", "trusted": true,
-                                       "text": "typed into \(frame.id) \(ref) via insertText"]))
+            ready(frame, parents, info)
+        }
+    }
+    follow(main, child)
+}
+
+func checkFrameKey(_ tab: Tab, _ child: String, _ reply: @escaping Reply, _ send: @escaping () -> Void) {
+    withFocusedFrame(tab, child, reply) { _, _, _ in send() }
+}
+
+// Commit once, even if the edit itself moves the focus to another field.
+func typeInFrame(_ tab: Tab, _ child: String, _ text: String, _ done: @escaping Reply) {
+    if text.isEmpty { return done(.success(["method": "none", "text": "no text to type"])) }
+    withFocusedFrame(tab, child, done) { frame, parents, info in
+        if info["kind"] as? String == "setter" {
+            return done(.failure(UmbraError(64, "this control takes a complete value. Use frame \(frame.id) fill instead.")))
+        }
+        guard info["kind"] as? String == "text", let ref = info["ref"] as? String else {
+            return done(.failure(UmbraError(2, "no text editor has focus in the frame. Use press for individual keys.")))
+        }
+        startFrameFill(tab, frame, ref, parents, inserting: text) { ready in
+            guard case .success(let initial) = ready else { return done(ready) }
+            if let operation = tab.operation, !tab.engine.runtime.isActive(operation) { return }
+            let expected = initial["expected"] as? String ?? (initial["value"] as? String ?? "") + text
+            tab.web.insertText(text)
+            tab.afterInput("Key") {
+                frame.umbra(tab, "fillCheck", ["ref": ref]) { checked in
+                    guard case .success(let edit) = checked,
+                          edit["trusted"] as? Bool == true || edit["value"] as? String == expected else {
+                        return done(.failure(UmbraError(2, "could not confirm input in the frame field. Check it before retrying.")))
                     }
+                    done(.success(["frame": frame.id, "method": "insertText", "trusted": edit["trusted"] ?? false,
+                                   "text": "typed into \(frame.id) \(ref) via insertText"]))
                 }
             }
         }
     }
-    follow(main, child)
 }
 
 func frameCommands() -> [Command] {

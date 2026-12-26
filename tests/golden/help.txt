@@ -390,7 +390,7 @@ Replace what a text field, textarea or contenteditable holds with a value, typed
 $ umbra help type
 usage: umbra type <text> [--target <string>] [--receipt]
 
-Type text as trusted input without clearing the field first. Types into --target (focused with a native click, caret at the end) or into whatever has focus. With no editor focused it sends keys. Use fill for date, time, color and range inputs.
+Type text as trusted input without clearing the field first. Uses the current selection. A new click on --target puts the caret at the end. With no editor it sends keys, except in a cross-origin frame. Use fill for date, time, color and range inputs.
 
   text          Text to type
   --target      Field to type into (default: the focused element)

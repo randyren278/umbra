@@ -1062,8 +1062,14 @@ function fillStart(a) {
   const el = deref(a.ref), error = fieldError(el, a);
   if (error) return { error };
   if (a.checkOnly) {
-    if (a.clear && el.selectionStart != null && (el.selectionStart !== 0 || el.selectionEnd !== el.value.length))
-      return { error: 'the page changed the selection. Check the field before retrying.' };
+    if (a.clear) {
+      const range = obs?.target === el && obs.selection;
+      const selection = range && win(el).getSelection();
+      if ((el.selectionStart != null && (el.selectionStart !== 0 || el.selectionEnd !== el.value.length)) ||
+          (range && (!selection.rangeCount || selection.anchorNode !== range.anchor || selection.anchorOffset !== range.start ||
+            selection.focusNode !== range.focus || selection.focusOffset !== range.end)))
+        return { error: 'the page changed the selection. Check the field before retrying.' };
+    }
     return {};
   }
   if (a.clear) {
@@ -1075,6 +1081,10 @@ function fillStart(a) {
   const changed = fieldError(el, a);
   if (changed) return { error: changed };
   arm(el, 'input');
+  if (a.clear && el.isContentEditable) {
+    const s = win(el).getSelection();
+    obs.selection = { anchor: s.anchorNode, start: s.anchorOffset, focus: s.focusNode, end: s.focusOffset };
+  }
   const value = current(el);
   // A focused editor can have a selection in the middle, even when its events are hidden.
   if (typeof a.insert === 'string' && el.selectionStart != null)

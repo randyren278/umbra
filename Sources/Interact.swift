@@ -891,8 +891,8 @@ func interactCommands() -> [Command] {
             typeInto(tab, args, target: args.string("target") ?? "", text: args.string("value") ?? "", clear: true, reply: reply)
         },
         Command(name: "type", help: """
-            Type text as trusted input without clearing the field first. Types into --target (focused with a native click, \
-            caret at the end) or into whatever has focus. With no editor focused it sends keys. Use fill for date, time, color and range inputs.
+            Type text as trusted input without clearing the field first. Uses the current selection. A new click on --target puts the caret at the end. \
+            With no editor it sends keys, except in a cross-origin frame. Use fill for date, time, color and range inputs.
             """,
                 params: [Param(name: "text", kind: .string, help: "Text to type", required: true, positional: true),
                          Param(name: "target", kind: .string, help: "Field to type into (default: the focused element)")],
@@ -969,9 +969,13 @@ func interactCommands() -> [Command] {
                                     if now["picker"] as? Bool == true {
                                         return reply(.failure(UmbraError(64, "\(label(now)) has focus, and that key would open a native popup; use select or fill instead")))
                                     }
-                                    guard rest.popFirst() != nil else { return invariant(false, "press: a picker check answered twice") }
-                                    tab.press(key)
-                                    next(finished)
+                                    func send() {
+                                        guard rest.popFirst() != nil else { return invariant(false, "press: a picker check answered twice") }
+                                        tab.press(key)
+                                        next(finished)
+                                    }
+                                    if let child = now["child"] as? String { return checkFrameKey(tab, child, reply, send) }
+                                    send()
                                 }
                             }
                         }
