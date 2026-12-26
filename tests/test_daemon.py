@@ -919,6 +919,49 @@ class SessionCommandTests(SessionCase):
         self.assertEqual(act.returncode, 0, err)
         self.assertEqual([r.method for r in self.srv.requests('/placed')], ['POST'])
 
+    def test_form_discovery_reports_the_popup_closed_while_loading(self):
+        self.srv.page('/order-close', '<form aria-label=Order method=post action=/lost-order>'
+                      '<input name=item><button>Order</button></form><img src=/release>')
+        self.open(self.srv.url('/a'), '--tab', 'parent')
+        self.release.clear()
+        asked = len(self.srv.requests('/release'))
+        try:
+            self.eval('window.child = window.open("/order-close")', '--tab', 'parent')
+            self.srv.wait_for('/release', count=asked + 1, timeout=5)
+            popup, = [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'parent']
+            act = base.spawn('act', 'here', 'order', '--values', '{"item":"apple"}', '--submit', '--tab', popup,
+                             '--request', 'order', '--timeout', '8', profile=self.profile)
+            self.assertTrue(wait_for(lambda: any(j['request'] == 'order' and j['state'] == 'running'
+                                                 for j in self.json('tasks')['pending']), 4))
+            self.eval('window.child.close()', '--tab', 'parent')
+            _, err = act.communicate(timeout=10)
+        finally:
+            self.release.set()
+        self.assertEqual(act.returncode, 4, err)
+        self.assertIn(b'closed', err)
+        self.assertEqual(self.srv.requests('/lost-order'), [])
+
+    def test_form_discovery_rechecks_a_lease_acquired_while_queued(self):
+        self.srv.page('/delivery', '<form aria-label=Delivery><input name=item><button>Order</button></form>')
+        self.open(self.srv.url('/delivery'), '--tab', 'shop', env={'UMBRA_ACTIVE': '1'})
+        wait = base.spawn('wait', '--js', 'false', '--tab', 'shop', '--timeout', '15',
+                          '--request', 'hold', profile=self.profile)
+        self.assertTrue(wait_for(lambda: any(j['request'] == 'hold' and j['state'] == 'running'
+                                             for j in self.json('tasks')['pending']), 4))
+        lease = base.spawn('lease', '--agent', 'alice', '--tab', 'shop', '--request', 'take', profile=self.profile)
+        self.assertAnsweredOrQueued(lease, 'take')
+        act = base.spawn('act', 'here', 'unknown', '--tab', 'shop', '--agent', 'bob',
+                         '--request', 'read', profile=self.profile)
+        self.assertAnsweredOrQueued(act, 'read')
+        self.assertTrue(self.json('cancel', 'hold')['wasRunning'])
+        wait.communicate(timeout=6)
+        _, lease_err = lease.communicate(timeout=8)
+        _, err = act.communicate(timeout=10)
+        self.assertEqual(lease.returncode, 0, lease_err)
+        self.assertEqual(act.returncode, 64, err)
+        self.assertIn(b'leased', err)
+        self.assertNotIn(b'delivery', err.lower())
+
     def test_handoff_refuses_changes_to_all_tabs_from_another_tab(self):
         self.open(self.srv.url('/a'), '--tab', 'other', env={'UMBRA_ACTIVE': '1'})
         self.open(self.srv.url('/review'), '--tab', 'draft')
