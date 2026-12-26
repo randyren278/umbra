@@ -96,6 +96,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     let id = UUID()
     var name: String                                 // set once, when a spare becomes a tab
     var opener: UUID?
+    var previewFor: String?  // the action that opened this popup, until someone uses it
     let web: WKWebView
     var nonvisual: Bool
     private var renderWindow: NSWindow?
@@ -471,6 +472,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         }
         let popup = engine.open(name: nil, config: configuration, select: false)
         popup.opener = id
+        popup.previewFor = operation
         for key in ["apiSession", "apiAgent", "apiTask"] { popup.extras[key] = extras[key] }
         if let owner = engine.runtime.lease(self) { engine.runtime.leases[popup.name] = owner }
         if handoff != nil {
@@ -646,7 +648,10 @@ extension Tab {
     /// another request; with an operation, the tab is that request's until the hold is released.
     func hold(_ operation: String?) -> Hold {
         busy += 1
-        if let operation { self.operation = operation }
+        if let operation {
+            previewFor = nil
+            self.operation = operation
+        }
         return Hold(self, operation)
     }
 }
