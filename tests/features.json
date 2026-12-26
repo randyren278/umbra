@@ -55,6 +55,10 @@
     "commands": ["at-login", "habits"],
     "tests": ["test_habits", "test_activity"]
   },
+  "activity": {
+    "commands": [],
+    "tests": ["test_activity", "test_activity_window"]
+  },
   "low-memory sessions": {
     "commands": ["api", "dom", "render"],
     "tests": ["test_low_memory", "test_semantic", "test_benchmark_cleanup"]

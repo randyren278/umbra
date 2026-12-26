@@ -250,6 +250,11 @@ final class Sidebar: NSView {
         layer?.backgroundColor = night.withAlphaComponent(0.62).cgColor  // tinted glass: the field stays, quieter
         lit.forEach { $0.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.08).cgColor }
     }
+    func hasFocus(on section: Section) -> Bool {
+        guard let button = buttons[section] else { return false }
+        return window?.firstResponder === button
+    }
+
     @objc private func tap(_ sender: NSButton) { pick(Section.allCases[sender.tag]) }
     @objc private func openSettings() { pick(.settings) }
 
@@ -559,7 +564,12 @@ func habitsPage() -> [NSView] {
 
 // MARK: Activity
 
-func activityRows(_ engine: Engine?, limit: Int) -> [NSView] {
+private func stoppedRead(_ record: [String: Any]) -> Bool {
+    record["command"] as? String == "read" && record["exit"] as? Int == 3
+}
+
+private func activityRows(_ engine: Engine?, _ records: [[String: Any]]) -> [NSView] {
+    let warning = tone(0x954300, 0xff9f43)
     let clock = DateFormatter()
     clock.dateFormat = "HH:mm:ss"
     var out: [NSView] = []
@@ -568,7 +578,7 @@ func activityRows(_ engine: Engine?, limit: Int) -> [NSView] {
         out.append(line(mark, clock.string(from: job.accepted), job.command.name, job.tab?.name, job.args.string("agent"), job.args.string("task"), "running", .labelColor))
     }
     var day: String?, session: Double?
-    for record in Activity.recent(limit).reversed() {
+    for record in records.reversed() {
         let when = Date(timeIntervalSince1970: record["t"] as? Double ?? 0)
         let name = dayName(when)
         if name != day {
@@ -579,10 +589,16 @@ func activityRows(_ engine: Engine?, limit: Int) -> [NSView] {
         }
         session = record["session"] as? Double
         let failed = record["exit"] != nil, cut = record["interrupted"] as? Bool == true
-        let mark = NSTextField(labelWithAttributedString: NSAttributedString(string: failed ? "!" : cut ? "○" : "●", attributes: [.foregroundColor: failed ? NSColor.systemOrange : cut ? NSColor.secondaryLabelColor : NSColor.systemGreen, .font: NSFont.systemFont(ofSize: failed ? 11 : 8, weight: .bold)]))
+        let mark = NSTextField(labelWithAttributedString: NSAttributedString(string: failed ? "!" : cut ? "○" : "●", attributes: [.foregroundColor: failed ? warning : cut ? NSColor.secondaryLabelColor : NSColor.systemGreen, .font: NSFont.systemFont(ofSize: failed ? 11 : 8, weight: .bold)]))
         let ms = record["ms"] as? Double ?? 0
+        let outcome: String
+        if let status = record["exit"] {
+            outcome = stoppedRead(record) ? "Sign-in check · exit 3" : "exit \(status)"
+        } else {
+            outcome = cut ? "stopped" : ms < 1000 ? "\(Int(ms)) ms" : String(format: "%.1f s", ms / 1000)
+        }
         out.append(line(mark, clock.string(from: when), record["command"] as? String ?? "", record["tab"] as? String, record["agent"] as? String, record["task"] as? String,
-                        failed ? "exit \(record["exit"]!)" : cut ? "stopped" : ms < 1000 ? "\(Int(ms)) ms" : String(format: "%.1f s", ms / 1000), failed ? .systemOrange : .secondaryLabelColor))
+                        outcome, failed ? warning : .secondaryLabelColor))
     }
     return out
 }
@@ -616,13 +632,28 @@ private func line(_ mark: NSTextField, _ time: String, _ command: String, _ tab:
     let who = code([agent, task].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "), 11)
     who.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     let outcome = code(result, 11, tint)
+    outcome.setContentCompressionResistancePriority(.required, for: .horizontal)
     let s = stack([mark, when, what, whereTab, who, gap(), outcome], vertical: false, spacing: 12)
     s.edgeInsets = NSEdgeInsets(top: 7, left: 0, bottom: 7, right: 0)
     return s
 }
 
-func activityPage(_ engine: Engine?) -> [NSView] {
+func activityPage(_ engine: Engine?, accounts: NSButton, hasSites: Bool) -> [NSView] {
     let total = Activity.count
+    let records = Activity.recent(200)
+    var commands = activityRows(engine, records)
+    let count = records.filter(stoppedRead).count
+    if count > 0 {
+        let title = label("\(count) \(count == 1 ? "read" : "reads") stopped at the sign-in check", 13, .semibold)
+        let guidance = hasSites
+            ? "Choose Check Again from the site’s menu in Accounts. If the site isn’t listed, choose Add Account."
+            : "No sites are listed in Accounts. If the site needs a sign-in, choose Add Account."
+        let note = wrapping(label(guidance, 12, .regular, .secondaryLabelColor))
+        let explanation = stack([title, note], spacing: 3)
+        let summary = stack([explanation, gap(), accounts], vertical: false, spacing: 12)
+        summary.edgeInsets = NSEdgeInsets(top: 4, left: 0, bottom: 12, right: 0)
+        commands.insert(summary, at: 0)
+    }
     return [card("Commands", trailing: code(total > 200 ? "the latest 200 of \(total) · kept 30 days" : "newest first · kept 30 days", 10.5, .tertiaryLabelColor),
-          rows(activityRows(engine, limit: 200), empty: "Nothing yet. Every command an agent sends shows here as it runs, and stays for 30 days."))]
+          rows(commands, empty: "Nothing yet. Every command an agent sends shows here as it runs, and stays for 30 days."))]
 }

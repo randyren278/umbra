@@ -6,7 +6,7 @@ CoreCommands.swift	NeverForceUnwrap	5
 Database.swift	NeverForceUnwrap	30
 Events.swift	NeverForceUnwrap	5
 Forms.swift	NeverForceUnwrap	8
-Home.swift	NeverForceUnwrap	4
+Home.swift	NeverForceUnwrap	3
 LoginPage.swift	NeverForceUnwrap	1
 OneShot.swift	NeverForceUnwrap	1
 OneShot.swift	NeverUseForceTry	1
