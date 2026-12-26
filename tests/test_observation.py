@@ -230,6 +230,10 @@ window.result = () => ({same: document.elementFromPoint(170, 262) === leaf,
             ("west.label = 'North'", 2),
             ("west.disabled = true", 2),
             ("west.parentElement.disabled = true", 2),
+            ("west.hidden = true", 2),
+            ("west.parentElement.hidden = true", 2),
+            ("west.style.display = 'none'", 2),
+            ("west.parentElement.label = 'Tomorrow'", 2),
             ("west.replaceWith(new Option('North', 'n'))", 2),
             ("field.setAttribute('aria-label', 'Origin')", 2),
             ("document.querySelector('p').textContent = 'Ready'", 0),
@@ -259,6 +263,27 @@ window.result = () => ({same: document.elementFromPoint(170, 262) === leaf,
                 else:
                     self.assertIn('selected "West"', result.text)
                     self.assertEqual(state, ['w', ['focus', 'input', 'change']])
+
+    def test_multi_select_keeps_the_same_options_after_a_sort(self):
+        for event in ('focus', 'input', 'change'):
+            with self.subTest(event=event):
+                path = f'/sort-menu-{event}'
+                self.srv.page(path, f"""
+<select id=routes multiple>
+  <option value=w>West</option><option value=n>North</option><option value=e>East</option>
+</select><script>
+const field = document.querySelector('#routes');
+window.eventsSeen = [];
+field.onfocus = field.oninput = field.onchange = e => {{
+    eventsSeen.push(e.type);
+    if (e.type === '{event}') field.append(field.options[0]);
+}};
+</script>""")
+                self.call('open', self.srv.url(path))
+                result = self.call('select', '#routes', 'West', 'North')
+                self.assertEqual(result['selected'], ['North', 'West'])
+                self.assertEqual(result['values'], ['n', 'w'])
+                self.assertEqual(self.call('eval', 'return window.eventsSeen')['value'], ['focus', 'input', 'change'])
 
     def test_select_stops_if_an_event_changes_the_requested_option(self):
         self.srv.page('/menu-event', """<p>Order</p>
