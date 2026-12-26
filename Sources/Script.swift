@@ -62,6 +62,14 @@ private final class Script: NSObject, WKScriptMessageHandlerWithReply {
     var ran: [String] = []
     init(_ engine: Engine, _ args: Args) { self.engine = engine; self.args = args }
 
+    func step(_ name: String, _ input: [String: Any], _ reply: @escaping Reply) {
+        var values = input
+        for key in ["agent", "task", "deadline", "cwd", "sitesFile"] { values[key] = args.values[key] }
+        values["_parent"] = args.string("request")
+        values["_parentOperation"] = args.operation
+        engine.runtime.run(command: name, args: values, reply: reply)
+    }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
         let answer = { (value: [String: Any]) in
@@ -76,9 +84,6 @@ private final class Script: NSObject, WKScriptMessageHandlerWithReply {
             var values = try scriptArguments(command, given)
             try validate(command, values)
             ran.append(command.name)
-            for key in ["agent", "task", "deadline", "cwd", "sitesFile"] { values[key] = args.values[key] }
-            values["_parent"] = args.string("request")
-            values["_parentOperation"] = args.operation
             if let tab = args.string("tab") {
                 // Only act here uses the current page. Saved forms keep their own site tab.
                 if values["tab"] == nil, command.usesTab || (command.name == "act" && values["site"] as? String == "here") {
@@ -89,7 +94,7 @@ private final class Script: NSObject, WKScriptMessageHandlerWithReply {
                     values["name"] = tab
                 }
             }
-            engine.runtime.run(command: command.name, args: values) { result in
+            step(command.name, values) { result in
                 switch result {
                 case .failure(let error): answer(["error": "\(command.name): \(error.message)", "code": Int(error.code)])
                 case .success(let value):
@@ -123,8 +128,13 @@ func scriptCommands() -> [Command] {
                 done = true
                 controller.removeScriptMessageHandler(forName: "umbraScript", contentWorld: scriptWorld)
                 let page = { (done: @escaping (String?) -> Void) in
-                    guard !script.ran.isEmpty else { return done(nil) }
-                    outline(engine, args.string("tab"), args) { done($0?["text"] as? String) }
+                    // A script holds its own scratch tab, not the page it describes.
+                    // Reserve that page like any other step, including on the failure path.
+                    guard !script.ran.isEmpty, case .success(let shown) = engine.tab(args) else { return done(nil) }
+                    script.step("observe", ["tab": shown.name, "max": lookBudget]) { result in
+                        guard case .success(let page) = result else { return done(nil) }
+                        done(page["text"] as? String)
+                    }
                 }
                 switch result {
                 case .failure(let error):
