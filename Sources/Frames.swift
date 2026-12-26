@@ -12,7 +12,12 @@ window.addEventListener('message', event => {
   const el = frames(document).find(e => e.contentWindow === event.source);
   if (el) links.set(el, event.data.token);
 });
-globalThis.__umbraFrame = { token, hit: (child, x, y) => { const el=frames(document).find(e=>links.get(e)===child); let hit=document.elementFromPoint(x,y); while(hit?.shadowRoot) {const deep=hit.shadowRoot.elementFromPoint(x,y); if (!deep || deep===hit) break; hit=deep;} return !!el && hit===el; }, geometry: () => ({ token, url: location.href, title: document.title, width: innerWidth, height: innerHeight, children: frames(document).map(el => {
+function ownsFocus(child) {
+  let el = document.activeElement;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  return !!el && links.get(el) === child;
+}
+globalThis.__umbraFrame = { token, ownsFocus, hit: (child, x, y) => { const el=frames(document).find(e=>links.get(e)===child); let hit=document.elementFromPoint(x,y); while(hit?.shadowRoot) {const deep=hit.shadowRoot.elementFromPoint(x,y); if (!deep || deep===hit) break; hit=deep;} return !!el && hit===el; }, geometry: () => ({ token, url: location.href, title: document.title, width: innerWidth, height: innerHeight, children: frames(document).map(el => {
   const r = el.getBoundingClientRect(), s = getComputedStyle(el);
   let supported = true;
   for (let n = el; n; n = n.parentElement || n.getRootNode()?.host) { const c = getComputedStyle(n); if (c.transform !== 'none' || !['1', 'normal', ''].includes(c.zoom) || c.perspective !== 'none') supported = false; }
@@ -109,7 +114,9 @@ private func frameGeometry(_ tab: Tab, _ done: @escaping ([String: [String: Any]
     }
 }
 
-private func framePoint(_ frame: FrameDocument, _ tab: Tab, _ info: [String: Any], _ done: @escaping (Result<[String: Any], UmbraError>) -> Void) {
+private typealias FramePosition = (point: [String: Any], parents: [(FrameDocument, String)])
+
+private func framePoint(_ frame: FrameDocument, _ tab: Tab, _ info: [String: Any], _ done: @escaping (Result<FramePosition, UmbraError>) -> Void) {
     frameGeometry(tab) { geometry in
         guard let state = tab.extras["frames"] as? FrameStore, geometry[frame.id] != nil else { return done(.failure(UmbraError(2, "frame is no longer attached; run frames again"))) }
         var token = frame.token, point = info, x = info["x"] as? Double ?? 0, y = info["y"] as? Double ?? 0
@@ -132,7 +139,7 @@ private func framePoint(_ frame: FrameDocument, _ tab: Tab, _ info: [String: Any
         guard x >= 0, y >= 0, x < tab.web.bounds.width / tab.web.pageZoom, y < tab.web.bounds.height / tab.web.pageZoom else { return done(.failure(UmbraError(2, "frame target is outside the top viewport; scroll the parent first"))) }
         point["x"] = x; point["y"] = y
         func validate(_ index: Int) {
-            if index == checks.count { return done(.success(point)) }
+            if index == checks.count { return done(.success((point, checks.reversed().map { ($0.0, $0.1) }))) }
             let (parent, child, x, y) = checks[index]
             parent.run(tab, "return globalThis.__umbraFrame?.hit(child,x,y)", ["child": child, "x": x, "y": y]) { result in
                 guard case .success(let hit) = result, hit as? Bool == true else { return done(.failure(UmbraError(2, "frame target is covered in an ancestor document; native input refused"))) }
@@ -140,6 +147,28 @@ private func framePoint(_ frame: FrameDocument, _ tab: Tab, _ info: [String: Any
             }
         }
         validate(0)
+    }
+}
+
+// A child can still report its editable body as active after the page has moved
+// focus elsewhere. Check the whole chain before selection and again before typing.
+private func startFrameFill(_ tab: Tab, _ frame: FrameDocument, _ ref: String, _ position: FramePosition, _ done: @escaping Reply) {
+    func focused(_ index: Int, _ run: @escaping () -> Void) {
+        if let operation = tab.operation, !tab.engine.runtime.isActive(operation) { return }
+        guard index < position.parents.count else { return run() }
+        let (parent, child) = position.parents[index]
+        parent.run(tab, "return globalThis.__umbraFrame?.ownsFocus(child)", ["child": child]) { result in
+            guard case .success(let active) = result, active as? Bool == true else {
+                return done(.failure(UmbraError(2, "the frame lost focus. Take a new snapshot before typing.")))
+            }
+            focused(index + 1, run)
+        }
+    }
+    focused(0) {
+        frame.umbra(tab, "fillStart", ["ref": ref, "clear": true]) { result in
+            guard case .success = result else { return done(result) }
+            focused(0) { done(result) }
+        }
     }
 }
 
@@ -255,12 +284,13 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
             if operation == "select" { return frame.umbra(tab, "selectOptions", ["ref": ref, "values": args.strings("values")], done) }
             if ["check", "uncheck"].contains(operation), info["checked"] as? Bool == (operation == "check") { return done(.success(["ref": ref, "checked": operation == "check", "text": "already in requested state"])) }
             framePoint(frame, tab, info) { positioned in
-                guard case .success(let point) = positioned else { if case .failure(let error) = positioned { done(.failure(error)) }; return }
+                guard case .success(let position) = positioned else { if case .failure(let error) = positioned { done(.failure(error)) }; return }
+                let point = position.point
                 tab.click(point)
                 tab.afterInput("Mouse") {
                     if operation == "fill" {
                         guard let value = args.string("value") else { return done(.failure(UmbraError(64, "fill requires args.value"))) }
-                        return frame.umbra(tab, "fillStart", ["ref": ref, "clear": true]) { result in
+                        return startFrameFill(tab, frame, ref, position) { result in
                             guard case .success = result else { return done(result) }
                             if value.isEmpty {
                                 guard let backspace = parseKey("Backspace") else { return done(.failure(UmbraError(1, "Backspace key is not defined"))) }

@@ -660,7 +660,13 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
             next()
         }
     }
-    if direct { return setter() }
+    if direct {
+        guard clear else {
+            if text.isEmpty { return done(.success(["method": "none"])) }
+            return done(.failure(UmbraError(64, "this control takes a complete value. Use fill instead of type.")))
+        }
+        return setter()
+    }
     field("fillStart", ["clear": clear, "end": clicked]) { state in
         start = state["value"] as? String ?? ""
         if text.isEmpty {
