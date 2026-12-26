@@ -1195,6 +1195,36 @@ class SessionCommandTests(SessionCase):
         self.assertNotEqual(handoff.returncode, 0)
         self.assertTrue(self.json('record', 'status')['finished'])
 
+    def test_a_brief_handoff_stops_recording_before_its_next_frame(self):
+        self.open(self.srv.url('/a'))
+        frames = self.tmp / 'frames'
+        self.json('record', 'start', '--path', str(frames), '--fps', '0.1', '--seconds', '30')
+        self.assertTrue(wait_for(lambda: self.json('record', 'status')['frames'] == 1, 5))
+        self.json('handoff', 'Review', '--until', '(window.checks = (window.checks || 0) + 1, window.checks > 1)',
+                  '--timeout', '5', guard=False)
+        result = self.json('record', 'status')
+        self.assertTrue(result['finished'])
+        self.assertEqual(result['frames'], 1)
+        self.assertEqual(result['reason'], 'handoff')
+
+    def test_handoff_cannot_interrupt_a_temporary_read_tab(self):
+        self.open(self.srv.url('/a'))
+        self.release.clear()
+        previous = len(self.srv.requests('/release'))
+        read = base.spawn('read', self.srv.url('/release'), '--request', 'reading', '--timeout', '10',
+                          profile=self.profile)
+        try:
+            self.srv.wait_for('/release', count=previous + 1, timeout=5)
+            tab, = [t['tab'] for t in self.status()['tabs'] if t['tab'].startswith('read-')]
+            attempt = self.umbra('handoff', 'Review', '--tab', tab, '--until', 'true', '--timeout', '3')
+        finally:
+            self.release.set()
+            output, error = read.communicate(timeout=15)
+        self.assertExit(attempt, 1)
+        self.assertSays(attempt, 'temporary')
+        self.assertEqual(read.returncode, 0, error)
+        self.assertIn(b'go', output)
+
     def test_handoff_does_not_take_a_tab_held_by_an_active_form(self):
         page = '<form action=/done aria-label="Order"><input name=item><button>Order</button></form>'
         self.srv.page('/order', page)
