@@ -333,6 +333,28 @@ test('a lookup cannot bring back a failed write via its query', () => {
   assert.equal(leaf(step(p, 'POST', 'api/start').body, 'order_id').from, 'r2');
 });
 
+test('a newer lookup across a write rules out an older unlinked order id', () => {
+  const old = req('r1', 'GET', '/api/orders?scope=old', { response: ORDER });
+  const change = req('w0', 'POST', '/switch', { body: json({ scope: 'current' }), response: '{}' });
+  const current = req('r2', 'GET', '/api/orders?scope=current', { response: ORDER });
+  const page = doc('r3', '/claim', '<p>Order ORD7311X</p>');
+  const start = req('w1', 'POST', '/api/start', { body: json({ order_id: 7311 }), response: '{}' });
+  const p = compiled({ site: 'shop', origin: O, events: [old, change, current, page, start] });
+  const order = leaf(step(p, 'POST', 'api/start').body, 'order_id');
+  assert.equal(order.from, 'r3');
+  assert.equal(applies('<p>Order ORD8422X</p>', order), '8422');
+});
+
+test('a generic id cannot override an explicit order_id that disagrees', () => {
+  const lookup = req('r1', 'GET', '/api/orders', { response: '{"id":7311,"order_id":9000,"sku":"AW-01"}' });
+  const page = doc('r2', '/claim?sku=AW-01', '<p>Order ORD7311X</p>');
+  const start = req('w1', 'POST', '/api/start', { body: json({ order_id: 7311 }), response: '{}' });
+  const p = compiled({ site: 'shop', origin: O, events: [lookup, page, start] });
+  const order = leaf(step(p, 'POST', 'api/start').body, 'order_id');
+  assert.equal(order.from, 'r2');
+  assert.equal(applies('<p>Order ORD8422X</p>', order), '8422');
+});
+
 test('a profile id cannot shadow the order lookup used to open the claim', () => {
   const order = req('r1', 'GET', '/api/orders', { response: ORDER });
   const profile = req('r2', 'GET', '/profile', { response: '{"id":7311,"name":"June"}' });
