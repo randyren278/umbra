@@ -170,6 +170,10 @@ final class Runtime {
         // Coordinators submit steps one by one. Only a plan that requested this handoff
         // can continue in the same tab after the person hands it back.
         tab.handoffCoordinator = parent
+        // Finish the whole group before releasing a slot. Otherwise interrupting an
+        // earlier observer can start the next one midway through the handoff.
+        finishing += 1
+        defer { finishing -= 1; if finishing == 0 { drain() } }
         for job in jobs where job.coordinator && job.operation != parent { job.handedOff.insert(tab.id) }
         for job in jobs {
             let queued = job.started == nil && (job.tab ?? managedTab(job.command, job.args)) === tab
