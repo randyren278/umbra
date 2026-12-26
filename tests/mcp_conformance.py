@@ -517,6 +517,23 @@ class Calls(unittest.TestCase):
         self.assertIn('retry this read', result['structuredContent']['hint'])
         self.assertEqual(text(result).count('Call `sign-in`'), 1)
 
+    def test_nested_reads_keep_the_recovery_step(self):
+        args = {'url': BASE + '/page', 'cookie': 'missing_read_marker', 'script': 'return "ran"'}
+        script = 'try { await umbra.read(' + json.dumps(args) + ') } catch (e) { return [e.code, e.message] }'
+        caught = self.server.call('script', {'body': script})
+        self.assertFalse(caught.get('isError'))
+        code, message = caught['structuredContent']['value']
+        self.assertEqual(code, 3)
+        self.assertIn('Accounts', message)
+        self.assertIn('retry this read', message)
+        steps = [{'command': 'read', 'args': args}]
+        batch = self.server.call('batch', {'steps': json.dumps(steps)})
+        self.assertIs(batch['isError'], True)
+        self.assertEqual(batch['structuredContent']['code'], 3)
+        self.assertIn('Accounts', text(batch))
+        self.assertIn('retry this read', text(batch))
+        self.assertNotIn('open the page again', text(batch))
+
     def test_argument_mistakes_are_tool_errors(self):
         result = self.server.call('open', {})
         self.assertIs(result['isError'], True)
