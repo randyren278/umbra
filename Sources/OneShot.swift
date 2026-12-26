@@ -5,7 +5,7 @@ import WebKit
 
 let leaving = Race()
 
-let readSignInAdvice = "Check the requested site in Accounts (`umbra sign-in`), then retry this read."
+let readSignInAdvice = "Check the requested site in Accounts (`umbra sign-in`), then retry this read with the same guard."
 
 /// Ends a headless run once session cookies are kept.
 func leave(_ code: Int32, _ message: String = "") {
