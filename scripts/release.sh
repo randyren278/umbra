@@ -3,6 +3,7 @@
 # subjects of the commits since the last tag as its notes, and pushes main and the tag. CI then tests
 # the tag, builds the universal zip and attaches it to a GitHub Release whose notes are the tag's.
 # Usage: scripts/release.sh [--dry-run] VERSION. --dry-run checks everything and changes nothing.
+# Set UMBRA_RELEASE_AGENT=claude-code to add the Agent trailer to the release commit.
 set -eu
 cd ${0:A:h:h}
 dry=0
@@ -46,7 +47,9 @@ if build=$(plist 'Print :CFBundleVersion' 2>/dev/null); then
     [[ $build == <-> ]] && build=$((build + 1)) || build=$version
     run /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build" Info.plist
 fi
-run git commit --quiet -m "Release v$version" Info.plist
+trailer=()
+[[ ${UMBRA_RELEASE_AGENT:-} == claude-code ]] && trailer=(-m 'Agent: claude-code')
+run git commit --quiet -m "Release v$version" "${trailer[@]}" Info.plist
 run git tag -a v$version -m "Umbra $version" -m "$notes"
 run git push --atomic origin main v$version
 (( dry )) && print "Dry run: nothing changed." || print "Pushed v$version. CI attaches the zip to the release: gh run watch"
