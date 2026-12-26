@@ -2371,6 +2371,12 @@ final class Pill: NSButton {
         layer?.borderColor = NSColor.separatorColor.cgColor
     }
 
+    // AppKit needs the outline of the custom bezel, including on buttons with an image.
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
+    }
+
     @objc private func click() { act?() }
 }
 
