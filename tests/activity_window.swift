@@ -23,6 +23,9 @@ enum ActivityWindow {
         let actions = buttons().filter { $0.title == "Open Accounts" }
         guard let action = actions.first, !action.visibleRect.isEmpty else { exit(4) }
         guard window.firstResponder === action, action.accessibilityLabel() == "Open Accounts" else { exit(7) }
+        guard let button = NSAccessibility.unignoredDescendant(of: action) as? NSAccessibilityProtocol,
+              button.isAccessibilityElement(), button.accessibilityRole() == .button, button.isAccessibilityEnabled(),
+              button.accessibilityTitle() == "Open Accounts" || button.accessibilityLabel() == "Open Accounts" else { exit(8) }
         action.performClick(nil)
         window.contentView?.layoutSubtreeIfNeeded()
         guard let add = buttons().first(where: { $0.title == "Add Account…" }), !add.visibleRect.isEmpty else { exit(5) }
