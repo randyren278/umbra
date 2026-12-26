@@ -497,8 +497,24 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
         }
         func page(_ t: Tab, _ extra: [String: Any]) {
             guard operation == tab.operation else { return }
-            if t !== tab, previewTab(tab, t.name, args) !== t { return finish(extra) }
+            let lastUse = t.lastUsed
+            func available() -> Bool {
+                t === tab || (previewTab(tab, t.name, args) === t && t.operation == nil && t.lastUsed == lastUse)
+            }
+            guard available() else { return finish(extra) }
+            let read = Race()
+            if t !== tab {
+                // A command taking the popup can interrupt "where" without a callback.
+                // Its title is optional. The original action still needs an answer.
+                let budget = min(0.5, deadline.timeIntervalSinceNow)
+                guard budget > 0 else { return finish(extra) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + budget) {
+                    if read.win() { finish(extra) }
+                }
+            }
             t.umbra("where") { result in
+                guard read.win() else { return }
+                guard available() else { return finish(extra) }
                 var page: [String: Any] = [:]  // no answer while the page unloads: title and url fall back to the web view's
                 if case .success(let answer) = result { page = answer }
                 downloads(extra.merging(["title": page["title"] as? String ?? t.web.title ?? "", "url": page["url"] as? String ?? t.web.url?.absoluteString ?? "",
