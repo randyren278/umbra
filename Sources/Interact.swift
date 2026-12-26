@@ -252,7 +252,7 @@ extension Tab {
                     next(click + 1)
                 }
                 if let recheck { recheck(checked) }
-                else { self.umbra("clickReady", info, checked) }
+                else { self.umbra("clickReady", info, done: checked) }
             }
         }
         guard active() else { return }
