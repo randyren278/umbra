@@ -1102,6 +1102,18 @@ function fillStart(a) {
   // A focused editor can have a selection in the middle, even when its events are hidden.
   if (typeof a.insert === 'string' && el.selectionStart != null)
     return { value, expected: value.slice(0, el.selectionStart) + a.insert + value.slice(el.selectionEnd) };
+  // Formatting can split a selection across nodes. Only use text offsets if they
+  // describe the displayed text exactly (block breaks and hidden content may differ).
+  if (typeof a.insert === 'string' && el.isContentEditable && value === el.textContent) {
+    const s = win(el).getSelection(), r = s.rangeCount && s.getRangeAt(0);
+    if (r && el.contains(r.commonAncestorContainer)) {
+      const prefix = r.cloneRange();
+      prefix.setStart(el, 0);
+      prefix.setEnd(r.startContainer, r.startOffset);
+      const start = prefix.toString().length;
+      return { value, expected: value.slice(0, start) + a.insert + value.slice(start + r.toString().length) };
+    }
+  }
   return { value };
 }
 
