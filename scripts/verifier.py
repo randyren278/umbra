@@ -7,7 +7,7 @@ The verifier is a new Claude Code session that saw none of the work: it reads th
 the pull request's description and its diff, and judges whether the acceptance test (a fixture page on 127.0.0.1
 whose output the test compares with a golden) shows the idea working, and whether the diff does only that. Its
 verdict is a commit status on the head commit it read, so a later push has none until it is cleared again. The
-gate merges a class:feature pull request only with that status green; CI's contract job separately shows its
+gate merges a class:feature pull request, or a class:bugfix one that changes tests/golden/, only with that status green; CI's contract job separately shows its
 new tests fail with the change undone (scripts/fails_without_fix.py).
 Exit 0 when cleared, 1 when refused, 2 when it could not run.
 """
@@ -24,7 +24,7 @@ REPO = merge_gate.REPO
 CONTEXT = 'verifier'
 VERDICT = {'type': 'object', 'required': ['cleared', 'reason'], 'additionalProperties': False,
            'properties': {'cleared': {'type': 'boolean'}, 'reason': {'type': 'string', 'maxLength': 140}}}
-PROMPT = """You verify one pull request to Umbra, a headless WebKit browser for agents, at commit {sha}. You saw none
+PROMPT = """You verify one class:{cls} pull request to Umbra, a headless WebKit browser for agents, at commit {sha}. You saw none
 of the work that made it. The working directory is that commit. The diff from main is in {diff}.
 
 The idea it builds, as the owner wrote it:
@@ -36,11 +36,13 @@ The pull request says:
 Clear it only if all of these hold, each checked by reading the files:
 1. It adds or changes an acceptance test under tests/ that serves a fixture page on loopback (127.0.0.1
    or localhost) and compares Umbra's output with an exact expected value (a golden), and that test
-   exercises what the idea asks for.
+   exercises what the idea asks for. (A class:bugfix needs only a test of the bug with an exact expected value.)
 2. The diff outside tests/ does what the idea asks and nothing it doesn't (no unrelated change, no loosened check,
    no visit beyond loopback (127.0.0.1 or localhost) in tests, no cookie value printed or logged).
 3. Nothing in the diff would make the test pass without the feature working (a test that asserts too little,
    or a golden that matches any output).
+4. Every changed line under tests/golden/ follows from the idea or the description. Refuse a command, option or field
+   removed, renamed or made to mean something else, unless the idea itself is that change: agents already call it.
 Answer with cleared and a reason of one line naming the file and the problem, or what you checked."""
 
 
@@ -55,7 +57,8 @@ def verdict(pr, workdir):
     diff.write_text(git('diff', f"{pr['baseRefOid']}...{sha}", cwd=workdir))
     ideas = [i for i in pr.get('closingIssuesReferences', [])]
     idea = '\n'.join(f"#{i['number']} {i.get('title', '')}" for i in ideas) or '(no idea issue linked; judge against the description)'
-    prompt = PROMPT.format(sha=sha, diff=diff, idea=idea, body=pr['body'] or '(empty)')
+    cls = ' and '.join(merge_gate.contracts.classes(l['name'] for l in pr['labels'])) or '(none)'
+    prompt = PROMPT.format(cls=cls, sha=sha, diff=diff, idea=idea, body=pr['body'] or '(empty)')
     out = subprocess.run(['claude', '-p', prompt, '--model', 'sonnet', '--no-session-persistence', '--output-format', 'json',
                           '--json-schema', json.dumps(VERDICT), '--permission-mode', 'dontAsk',
                           '--allowedTools', 'Read', 'Grep', 'Glob'],

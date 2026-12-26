@@ -59,6 +59,17 @@ class HoldTests(unittest.TestCase):
     def test_a_golden_expected_output_is_held(self):
         self.assertEqual(gate.hold({'tests/golden/page.txt': ('a\n', 'b\n')}), ['changes an expected output: touches tests/golden/page.txt'])
 
+    def test_only_a_feature_or_bugfix_leaves_its_expected_output_to_the_verifier(self):
+        golden = {'tests/golden/help.txt': ('a\n', 'a\nb\n')}
+        self.assertEqual({c: bool(gate.hold(golden, c)) for c in ('tests', 'lint', 'bugfix', 'feature', 'ci', '?', None)},
+                         {'tests': True, 'lint': True, 'bugfix': False, 'feature': False, 'ci': True, '?': True, None: True})
+        # What loosens a check, or changes the gate, is held beside it in every class.
+        loose = {**golden, 'tests/test_x.py': ('def test_a(self):\n    self.assertTrue(1)\n', ''), 'AGENTS.md': ('a\n', 'b\n')}
+        for cls in ('bugfix', 'feature'):
+            why = gate.hold(loose, cls)
+            self.assertTrue(any('test_a' in line for line in why), why)
+            self.assertIn('changes what agents may do: touches AGENTS.md', why)
+
     def test_every_script_a_gate_script_loads_is_a_gate_file(self):
         # What a gate script loads or runs decides what it sees (ghread.py: whether a dropped read is "no file";
         # tested.py: whether tests ran), so a change to it could loosen the gate unheld. Followed through, by
@@ -183,7 +194,8 @@ class OutcomesTests(unittest.TestCase):
 
 
 class VerifierTests(unittest.TestCase):
-    PR = {'headRefOid': 'h', 'baseRefOid': 'b', 'body': 'Adds a thing', 'closingIssuesReferences': [{'number': 4, 'title': 'Read PDFs'}]}
+    PR = {'headRefOid': 'h', 'baseRefOid': 'b', 'body': 'Adds a thing', 'labels': [{'name': 'agent'}, {'name': 'class:feature'}],
+          'closingIssuesReferences': [{'number': 4, 'title': 'Read PDFs'}]}
 
     def run_session(self, returncode, stdout):
         calls = []
@@ -201,6 +213,7 @@ class VerifierTests(unittest.TestCase):
         session = calls[-1]
         self.assertEqual(session[session.index('--allowedTools') + 1:], ['Read', 'Grep', 'Glob'])
         self.assertIn('#4 Read PDFs', session[2])
+        self.assertIn('one class:feature pull request', session[2])
         self.assertIn('--no-session-persistence', session)
         self.assertEqual(session[session.index('--model') + 1], 'sonnet')
 
@@ -241,6 +254,37 @@ class DecideTests(unittest.TestCase):
     def test_a_feature_waits_for_the_verifier_to_clear_its_commit(self):
         self.assertEqual(gate.decide([], [], 'feature', False, False), 'wait for the verifier')
         self.assertEqual(gate.decide([], [], 'feature', True, False), self.MERGE)
+
+    def test_a_bugfix_waits_for_the_verifier_only_when_it_changes_an_expected_output(self):
+        self.assertEqual(gate.decide([], [], 'bugfix', False, False), self.MERGE)
+        self.assertEqual(gate.decide([], [], 'bugfix', False, False, golden=True), 'wait for the verifier')
+        self.assertEqual(gate.decide([], [], 'bugfix', True, False, golden=True), self.MERGE)
+        self.assertEqual(gate.decide(['removes test_a'], [], 'bugfix', True, False, golden=True), 'hold')
+
+    def judged(self, cls, status, change):
+        """The verdict command's exit code and decision on a pull request of class cls whose verifier status is status."""
+        def gh(*args):
+            if args[0] == 'pr':
+                return {'labels': [{'name': 'agent'}, {'name': f'class:{cls}'}], 'headRefName': 'lane/x', 'headRefOid': 'h'}
+            return {'statuses': [{'context': 'verifier', 'state': status}] if status else []}
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'v.json'
+            with mock.patch.object(gate, 'gh_json', gh), mock.patch.object(gate.loosened, 'gather', return_value=change), \
+                    mock.patch.object(gate, 'recent', return_value=([], [])), mock.patch.object(gate, 'run_git', return_value='s'), \
+                    mock.patch.object(gate, 'contract_jobs', return_value={}), mock.patch.object(gate, 'contract_change'), \
+                    mock.patch.object(gate.contracts, 'check', return_value=None), mock.patch('builtins.print'), \
+                    mock.patch.object(sys, 'argv', ['g', 'verdict', '--base', 'b', '--head', 'h', '--pr', '1', '--enforce', '--json', str(out)]):
+                code = gate.main()
+            return code, json.loads(out.read_text())['decision']
+
+    def test_the_verdict_on_an_expected_output_follows_the_class_and_the_verifier(self):
+        golden = {'tests/golden/help.txt': ('a\n', 'a\nb\n')}
+        for cls in ('feature', 'bugfix'):
+            self.assertEqual(self.judged(cls, None, golden), (1, 'wait for the verifier'))
+            self.assertEqual(self.judged(cls, 'failure', golden), (1, 'wait for the verifier'))
+            self.assertEqual(self.judged(cls, 'success', golden), (0, self.MERGE))
+        for cls in ('tests', 'lint', 'ci'):
+            self.assertEqual(self.judged(cls, 'success', golden), (1, 'hold'))
 
     def test_a_change_meets_its_class_contract_and_has_one_class(self):
         self.assertEqual(gate.decide([], [], 'tests', False, False, 'class:tests changes Sources/A.swift, outside tests/'),
