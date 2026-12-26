@@ -31,12 +31,21 @@ class ActivityWindowTests(base.UmbraCase):
                                 *sources, base.REPO / 'tests/activity_window.swift'],
                                capture_output=True, text=True, timeout=300)
         self.assertEqual(build.returncode, 0, build.stderr[-2000:])
-        env = base.environment(self.profile, None, {'UMBRA_UNSEEN': '1'})
-        run = subprocess.run([program], env=env, capture_output=True, text=True, timeout=30)
-        self.assertEqual(run.returncode, 0, run.stderr[-2000:])
-        self.assertEqual(json.loads(run.stdout), {
+        def view(sites=None):
+            env = base.environment(self.profile, sites, {'UMBRA_UNSEEN': '1'})
+            run = subprocess.run([program], env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(run.returncode, 0, run.stderr[-2000:])
+            return json.loads(run.stdout)
+
+        self.assertEqual(view(), {
             'reads': 4, 'stopped': 2, 'otherError': 1, 'summary': 1, 'actions': 1, 'accounts': True,
-            'emptyAdvice': True, 'focused': True,
+            'emptyAdvice': True, 'focused': True, 'savedAdvice': False, 'menuFocused': False,
+        })
+        saved = self.tmp / 'sites.json'
+        saved.write_text(json.dumps([dict(name='Library', domain='127.0.0.1', login=site.url('/login'))]))
+        self.assertEqual(view(saved), {
+            'reads': 4, 'stopped': 2, 'otherError': 1, 'summary': 1, 'actions': 1, 'accounts': False,
+            'emptyAdvice': False, 'focused': False, 'savedAdvice': True, 'menuFocused': True,
         })
 
 
