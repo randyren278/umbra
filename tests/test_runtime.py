@@ -173,9 +173,9 @@ class RuntimeTests(unittest.TestCase):
             with self.subTest(action=action):
                 self.ok('tab', action='select', name='busy')
                 block = self.pool.submit(self.call, 'wait', tab='busy', js='false', request='block', timeout=12)
-                self.assertEqual(self.pending()[0]['state'], 'running')
                 name = 'draft-' + action
                 try:
+                    self.assertEqual(self.pending()[0]['state'], 'running')
                     command = self.pool.submit(self.call, 'tab', action=action, name=name, request=action)
                     self.wait_for_answer_or_queue(command, action)
                     answered = command.done()
@@ -188,6 +188,8 @@ class RuntimeTests(unittest.TestCase):
                 result = command.result(timeout=5)
                 tabs = self.ok('tabs')['tabs']
                 self.assertIn(name, [t['tab'] for t in tabs])
+                self.assertFalse(self.call('eval', tab=name, script='return 1')['ok'])
+                self.assertEqual(self.ok('eval', tab=name, agent='alice', script='return 1')['value'], 1)
                 self.assertEqual([t['tab'] for t in tabs if t['current']], ['safe'])
                 self.assertTrue(answered, 'a missing tab should not queue against the current tab')
                 self.assertEqual(result['error']['code'], 64)
