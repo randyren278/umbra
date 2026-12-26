@@ -145,11 +145,15 @@ final class Runtime {
         return nil
     }
 
+    func isTemporary(_ tab: Tab) -> Bool {
+        jobs.contains { job in job.scratchTabs.contains { $0 === tab } }
+    }
+
     // A scratch tab belongs to one request until that request closes it. Check new
     // commands before they can take a hold and replace its operation.
     private func admissionError(_ tab: Tab, _ args: Args, replayTab: Tab? = nil) -> UmbraError? {
         if let error = accessError(tab, args) { return error }
-        if tab !== replayTab, jobs.contains(where: { job in job.scratchTabs.contains { $0 === tab } }) {
+        if tab !== replayTab, isTemporary(tab) {
             return UmbraError(1, "this tab is temporary. Open a named tab instead.")
         }
         return nil

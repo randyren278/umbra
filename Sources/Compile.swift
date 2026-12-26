@@ -353,7 +353,7 @@ func replaySteps(_ parent: Runtime.Job, _ tab: Tab, _ steps: [[String: Any]], _ 
                  _ done: @escaping (UmbraError?) -> Void) {
     guard let step = steps.first else { return done(nil) }
     guard tab.engine.tabs.contains(where: { $0 === tab }) else { return done(UmbraError(4, "the replay tab closed")) }
-    guard let command = lookup(step["command"] as? String ?? "") else { return done(UmbraError(64, "unknown replay command")) }
+    guard let name = step["command"] as? String, let command = lookup(name) else { return done(UmbraError(64, "unknown replay command")) }
     var values: [String: Any] = ["_wait": 10 * timeScale]
     for (key, value) in step["args"] as? [String: Any] ?? [:] { values[key] = withParams(value, params) }
     values["tab"] = tab.name
@@ -377,8 +377,12 @@ func heal(_ engine: Engine, _ site: String, _ name: String, _ replay: [[String: 
           _ reason: String, _ args: Args, _ reply: @escaping Reply) {
     guard let parent = engine.runtime.jobs.first(where: { $0.operation == args.operation && !$0.finished }),
           let (tab, finish) = scratch(engine, "heal", args, reply) else { return }
+    // The recording may select its original tab by name. Every step already targets this one.
+    let steps = replay.filter { step in
+        step["command"] as? String != "tab" || (step["args"] as? [String: Any])?["action"] as? String != "select"
+    }
     startRecording(tab, site) { _ in
-        replaySteps(parent, tab, replay, params) { stopped in
+        replaySteps(parent, tab, steps, params) { stopped in
             if let stopped {
                 return finish(.failure(UmbraError(4, "the run failed: \(reason)\nthe replay stopped: \(stopped.message)")))
             }

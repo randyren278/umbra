@@ -188,7 +188,7 @@ func coreCommands() -> [Command] {
                 switch engine.tab(args, create: true) { case .success(let found): tab = found; case .failure(let error): return reply(.failure(error)) }
             }
             guard !args.bool("nonvisual") || tab.nonvisual else { return reply(.failure(UmbraError(64, "nonvisual is chosen when a tab is created; use a new tab"))) }
-            engine.current = tab
+            if !engine.runtime.isTemporary(tab) { engine.current = tab }
             tab.status = nil
             let reply = offering(looking(tab, engine, args, reply))
             let again = { (done: @escaping (Result<Void, UmbraError>) -> Void) in tab.load(url, done: done) }
