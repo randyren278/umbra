@@ -625,7 +625,7 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
     }
     func check(_ method: String, retry: Bool, next: @escaping () -> Void) {
         field("fillCheck", [:]) { state in
-            if state["input"] as? Bool == true || (clear && state["value"] as? String == text) {
+            if state["input"] as? Bool == true || state["value"] as? String == (clear ? text : start + text) {
                 return done(.success(["method": method, "value": state["value"] ?? "", "trusted": state["trusted"] ?? false]))
             }
             if retry { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { check(method, retry: false, next: next) } }
@@ -959,13 +959,19 @@ func interactCommands() -> [Command] {
                                 }
                             }
                         }
+                        let firstTargeted = target != nil && rest.startIndex == keys.startIndex
                         rest = rest.dropFirst()
                         tab.press(key)
                         guard let command = editCommand(key) else { continue }
                         return tab.afterInput("Key") {
                             tab.umbra("keyPrevented") { result in
                                 guard case .success(let page) = result else { if case .failure(let error) = result { reply(.failure(error)) }; return }
-                                if page["prevented"] as? Bool != true { tab.edit(command) }
+                                if page["prevented"] as? Bool != true {
+                                    if firstTargeted && page["sameTarget"] as? Bool != true {
+                                        return reply(.failure(UmbraError(2, "focus moved during the shortcut. Check the page before retrying.")))
+                                    }
+                                    tab.edit(command)
+                                }
                                 next(finished)
                             }
                         }

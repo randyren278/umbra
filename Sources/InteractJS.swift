@@ -1104,7 +1104,9 @@ function focused() {
     : { url: location.href, doc };
 }
 
-function keyPrevented() { return { prevented: !!(obs && obs.keyPrevented) }; }
+function keyPrevented() {
+  return { prevented: !!obs?.keyPrevented, sameTarget: !!obs && obs.target === deepActive() };
+}
 
 function armKeys() {
   arm(deepActive(), 'keys');
