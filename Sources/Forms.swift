@@ -630,8 +630,14 @@ func formCommands() -> [Command] {
                                     }
                                     base.merge(["submitted": true, "navigated": navigated, "changed": [],
                                                 "messages": messages]) { $1 }
+                                    let outcome: String
+                                    if let detail = value["text"] as? String { outcome = detail }
+                                    else {
+                                        outcome = "no confirmation"
+                                        notes.append("Check the page before submitting again.")
+                                    }
                                     if !notes.isEmpty { base["warnings"] = notes }
-                                    base["text"] = submissionText(base, outcome: value["text"] as? String ?? "")
+                                    base["text"] = submissionText(base, outcome: outcome)
                                     // Keep status messages from the form, but never use its page as the popup's destination.
                                     let page = value["newTab"] == nil ? state : [:]
                                     for key in ["newTab", "url", "title", "changed"] {
