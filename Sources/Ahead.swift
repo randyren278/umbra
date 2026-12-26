@@ -52,8 +52,9 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
                 guard previewTab(tab, opened, args) === shown else { return unavailable() }
                 var lines = [done, text]
                 if !forms.isEmpty {
-                    let target = opened.map { " --tab \($0)" } ?? ""
-                    lines.append("forms, each filled and sent in one call: umbra act here NAME\(target) --values '{\"field\": \"value\"}' --submit --look")
+                    var command = "umbra act here NAME"
+                    if let opened { command += " --tab \(opened)" }
+                    lines.append("forms, each filled and sent in one call: \(command) --values '{\"field\": \"value\"}' --submit --look")
                 }
                 lines += forms.sorted { $0.key < $1.key }.map { "  " + brief($0.key, $0.value) }
                 value["page"] = ["url": page["url"] ?? NSNull(), "title": page["title"] ?? NSNull(), "text": text]
