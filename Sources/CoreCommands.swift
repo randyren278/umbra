@@ -365,7 +365,7 @@ func coreCommands() -> [Command] {
         Command(name: "read", help: "Load a page in a scratch tab, run a script (or return its HTML), and close it.",
                 params: [Param(name: "url", kind: .string, help: "Page URL", required: true, positional: true),
                          Param(name: "script", kind: .string, help: "JavaScript (async function body)"),
-                         Param(name: "cookie", kind: .string, help: "Fail with exit 3 unless this cookie is set for the page"),
+                         Param(name: "cookie", kind: .string, help: "Require this cookie on the final host after redirects. If missing, exit 3 before running the script."),
                          Param(name: "wait", kind: .number, help: "Seconds to let the page settle"),
                          Param(name: "until", kind: .string, help: "JavaScript condition to wait for, across redirects")],
                 usesTab: false, timeout: 90) { args, engine, reply in
