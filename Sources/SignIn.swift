@@ -1691,6 +1691,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             window.makeFirstResponder(add)
             add.scrollToVisible(add.bounds.insetBy(dx: 0, dy: -70))
         } else if focusReview, let review = activityAccounts, review.window === window {
+            window.contentView?.layoutSubtreeIfNeeded()
             window.makeFirstResponder(review)
         } else if let column {
             rise(column.arrangedSubviews.map { [$0] }, step: 0.045, over: 0.35)
@@ -1841,6 +1842,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         window.contentMinSize = NSSize(width: 1000, height: 680)
         window.contentView = root
         if refocus, section == .activity, let accounts = activityAccounts, accounts.window === window {
+            window.contentView?.layoutSubtreeIfNeeded()
             window.makeFirstResponder(accounts)
         }
         if !listed {
