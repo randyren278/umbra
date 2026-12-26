@@ -826,6 +826,39 @@ class SessionCommandTests(SessionCase):
                     self.assertIn(b'under human control', click_error)
                     self.assertIn(b'snapshot', click_error)
 
+    def test_handoff_interrupts_observers_of_its_tab_only(self):
+        self.open(self.srv.url('/review'), '--tab', 'review')
+        self.open(self.srv.url('/review'), '--new', '--tab', 'other')
+        self.release.clear()
+        self.eval('fetch("/release").then(() => window.done = true); return true', '--tab', 'review')
+        waiting = base.spawn('events', 'review', '--kind', 'url', '--wait', '12', '--request', 'previous',
+                             '--timeout', '17', profile=self.profile)
+        try:
+            self.assertTrue(wait_for(lambda: any(item['request'] == 'previous' and item['state'] == 'running'
+                                                 for item in self.json('tasks')['pending']), 5))
+            handoff = base.spawn('handoff', 'Review order', '--tab', 'review', '--until', 'window.done',
+                                 '--timeout', '15', profile=self.profile)
+            self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 5))
+            later = self.umbra('events', 'review', guard=False)
+            other = self.json('events', 'other', guard=False)
+            interrupted = wait_for(lambda: waiting.poll() is not None, 2)
+            self.assertIsNone(handoff.poll())
+        finally:
+            self.release.set()
+            if waiting.poll() is None:
+                self.umbra('cancel', 'previous', guard=False)
+        _, err = handoff.communicate(timeout=10)
+        _, waiter_error = waiting.communicate(timeout=5)
+        self.assertEqual(handoff.returncode, 0, err)
+        self.assertInvisible(self.profile, 'handoff ended', settle=3)
+        self.assertIn('cursor', self.json('events', 'review'))
+        self.assertIn('cursor', other)
+        self.assertExit(later, 1)
+        self.assertSays(later, 'under human control')
+        self.assertTrue(interrupted)
+        self.assertEqual(waiting.returncode, 1, waiter_error)
+        self.assertIn(b'under human control', waiter_error)
+
     def test_script_refusal_during_handoff_omits_the_page(self):
         self.open(self.srv.url('/review'), '--tab', 'draft')
         self.release.clear()
