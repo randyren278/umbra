@@ -450,8 +450,32 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
     func clearDeadline() {
         timer?.setEventHandler {}; timer?.cancel(); timer = nil
     }
+    func by(_ end: Date, _ fallback: @escaping () -> Void) {
+        clearDeadline()
+        let clock = DispatchSource.makeTimerSource(queue: .main)
+        timer = clock
+        clock.schedule(deadline: .now() + max(0, end.timeIntervalSinceNow))
+        clock.setEventHandler { clearDeadline(); fallback() }
+        clock.resume()
+    }
     if let operation { engine.runtime.onFinish(operation, clearDeadline) }
+    func popup() -> Tab? {
+        engine.tabs.first { $0.opener == tab.id && !before.tabs.contains($0.id) }
+    }
+    // A nested click can have a much longer timeout than the form it sends.
+    let job = engine.runtime.jobs.first { $0.operation == operation }
+    let popupDeadline = min(deadline, job.map { $0.deadline - 0.3 } ?? deadline)
+    let observed = Race()
+    if job?.command.name == "act" {
+        // The submit handler can open a receipt before it yields to the event read.
+        by(popupDeadline) {
+            guard operation == tab.operation, let opened = popup(), observed.win() else { return }
+            done(["newTab": opened.name, "error": "The page did not confirm the action. Check the receipt before trying again."])
+        }
+    }
     tab.umbra("observed") { result in
+        guard observed.win() else { return }
+        clearDeadline()
         var seen: [String: Any]
         switch result {
         case .success(let state): seen = state
@@ -460,7 +484,6 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
         let race = Race()
         let started = Date()
         var popupID: UUID?
-        var popupDeadline = deadline
         func finish(_ extra: [String: Any]) {
             guard operation == tab.operation else { return }
             guard race.win() else { return }
@@ -531,25 +554,15 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
                 if case .failure(let error) = loaded { return finish(extra.merging(["error": error.message]) { $1 }) }
                 page(t, extra)
             }
-            clearDeadline()
-            let deadlineTimer = DispatchSource.makeTimerSource(queue: .main)
-            timer = deadlineTimer
-            deadlineTimer.schedule(deadline: .now() + max(0, deadline.timeIntervalSinceNow))
-            deadlineTimer.setEventHandler { [weak t] in
-                clearDeadline()
+            by(deadline) { [weak t] in
                 if !race.won, let t { page(t, extra.merging(["loading": true]) { $1 }) }
             }
-            deadlineTimer.resume()
         }
         func poll() {
             guard operation == tab.operation else { return }
             if tab.navigations != before.navigations { return follow(tab, ["navigated": true]) }
-            if let opened = engine.tabs.first(where: { $0.opener == tab.id && !before.tabs.contains($0.id) }) {
+            if let opened = popup() {
                 popupID = opened.id
-                // A nested click can have a much longer timeout than the form it sends.
-                if let job = engine.runtime.jobs.first(where: { $0.operation == operation }) {
-                    popupDeadline = min(deadline, job.deadline - 0.3)
-                }
                 return follow(opened, ["newTab": opened.name])
             }
             let waiting = seen["navigating"] as? Bool == true || tab.web.isLoading
@@ -882,7 +895,7 @@ func interactCommands() -> [Command] {
                         var fields = fields
                         fields["ref"] = info["ref"]
                         fields["element"] = info["desc"]
-                        if (fields["events"] as? [String: Any])?["click"] == nil, button == "left" {
+                        if fields["error"] == nil, (fields["events"] as? [String: Any])?["click"] == nil, button == "left" {
                             fields["error"] = "note: no click event reached the page (the element may have moved or been replaced)"
                         }
                         reply(.success(outcome(tab, before, "\(verb) \(label(info))", fields)))
