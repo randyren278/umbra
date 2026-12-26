@@ -36,6 +36,7 @@ class ReleaseNotesTests(unittest.TestCase):
         (stubs / 'gh').chmod(0o755)
         self.env = {**os.environ, 'PATH': f'{stubs}:{os.environ["PATH"]}', 'GIT_AUTHOR_NAME': 't', 'GIT_AUTHOR_EMAIL': 't@t',
                     'GIT_COMMITTER_NAME': 't', 'GIT_COMMITTER_EMAIL': 't@t'}
+        self.env.pop('UMBRA_RELEASE_AGENT', None)
         self.git('init', '-q', '-b', 'main')
         subprocess.run(['git', 'init', '-q', '--bare', str(origin)], check=True)
         self.git('remote', 'add', 'origin', str(origin))
@@ -70,6 +71,20 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertNotIn('Merge branch', notes)
         self.assertNotIn('Release v0.2.0', notes)
         self.assertIn('v0.2.0', self.git('ls-remote', '--tags', 'origin'))
+
+    def test_agent_release_commit_ends_with_the_agent_trailer(self):
+        self.env['UMBRA_RELEASE_AGENT'] = 'claude-code'
+        run = self.release('0.2.0')
+        self.assertEqual(run.returncode, 0, run.stderr)
+        message = self.git('log', '-1', '--pretty=format:%B', 'v0.2.0^{commit}')
+        self.assertEqual(message, 'Release v0.2.0\n\nAgent: claude-code\n')
+
+    def test_human_release_keeps_the_author_and_subject_only(self):
+        run = self.release('0.2.0')
+        self.assertEqual(run.returncode, 0, run.stderr)
+        commit = 'v0.2.0^{commit}'
+        self.assertEqual(self.git('log', '-1', '--pretty=format:%B', commit), 'Release v0.2.0\n')
+        self.assertEqual(self.git('log', '-1', '--pretty=format:%an <%ae>', commit), 't <t@t>')
 
     def test_a_dry_run_prints_the_notes_and_changes_nothing(self):
         head = self.git('rev-parse', 'HEAD')
