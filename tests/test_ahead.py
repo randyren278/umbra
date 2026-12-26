@@ -155,9 +155,12 @@ class AheadTests(base.UmbraCase):
         self.assertIn('In stock: 4', self.ok('click', 'text=New tab', '--look'))
 
     def test_act_here_previews_the_popup_opened_by_submit(self):
-        self.server.page('/checkout', '<title>Checkout</title><form id=order method=post action=/receipt target=_blank>'
-                                      '<label>Item <input name=item required></label><button>Order</button></form>')
-        self.server.page('/receipt', '<title>Receipt</title><button>Print receipt</button>')
+        self.server.page('/checkout', """<title>Checkout</title>
+<form id=order method=post action=/receipt target=_blank onsubmit="document.querySelector('p').textContent='Payment pending'">
+<label>Item <input name=item required></label><button>Order</button></form><p role=status></p>""")
+        self.server.page('/receipt', '<title>Receipt</title><form id=order method=post action=/print>'
+                         '<label>Item <input name=item required></label><button>Print receipt</button></form>')
+        self.server.page('/print', '<title>Printed</title>')
         self.ok('open', self.server.url('/checkout'))
         result = self.json('act', 'here', 'order', '--values', '{"item":"lamp"}', '--submit', '--look')
         self.assertEqual([(r.path, r.body) for r in self.server.log if r.method == 'POST'],
@@ -167,6 +170,12 @@ class AheadTests(base.UmbraCase):
         self.assertEqual(result['page']['title'], 'Receipt')
         self.assertIn('button "Print receipt"', result['page']['text'])
         self.assertNotIn('button "Order"', result['page']['text'])
+        self.assertIn('Payment pending', result['messages'])
+        self.assertIn('Payment pending', result['text'])
+        self.assertIn(f'umbra act here NAME --tab {popup} --values', result['text'])
+        self.assertEqual(result['forms'], ['order'])
+        self.ok('act', 'here', 'order', '--tab', popup, '--values', '{"item":"lamp"}', '--submit')
+        self.assertEqual(self.posts(), ['/receipt', '/print'])
 
     def test_act_here_skips_the_preview_when_another_agent_leases_the_popup(self):
         from concurrent.futures import ThreadPoolExecutor
