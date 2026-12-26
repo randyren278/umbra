@@ -576,6 +576,18 @@ class Calls(unittest.TestCase):
         self.assertIn('Invoice 42', annotated['structuredContent']['message'])
         self.assertIn('same guard', annotated['structuredContent']['hint'])
         self.assertEqual(text(annotated).count('sign-in'), 1)
+        for rethrow in ['e.message = "Loading invoice"; throw e', 'throw Error("Loading invoice: " + e.message)']:
+            with self.subTest(rethrow=rethrow):
+                script = 'try { ' + read + ' } catch (e) { ' + rethrow + ' }'
+                failed = self.server.call('script', {'body': script})
+                self.assertIs(failed['isError'], True)
+                self.assertIn('Loading invoice', text(failed))
+                self.assertNotIn('Unrelated invoice', text(failed))
+                self.assertIn('localhost', text(failed))
+                self.assertIn('127.0.0.1', text(failed))
+                self.assertIn('same guard', failed['structuredContent']['hint'])
+                self.assertEqual(text(failed).count('sign-in'), 1)
+                self.assertNotIn('larger timeout', text(failed))
         with self.subTest(recovery='wrapped'):
             wrap = 'try { ' + read + ' } catch (cause) { throw new Error("Loading invoice", {cause}) }'
             wrapped = self.server.call('script', {'body': wrap})
@@ -588,6 +600,7 @@ class Calls(unittest.TestCase):
         unrelated = self.server.call('script', {'body': cycle})
         self.assertIn('elsewhere', text(unrelated))
         self.assertNotIn('sign-in', text(unrelated))
+        self.assertNotIn('Unrelated invoice', text(unrelated))
 
     def test_argument_mistakes_are_tool_errors(self):
         result = self.server.call('open', {})
