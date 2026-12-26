@@ -623,6 +623,14 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
             }
         }
     }
+    func prepare(end: Bool, _ next: @escaping ([String: Any]) -> Void) {
+        field("fillStart", ["clear": clear, "end": end]) { state in
+            // Selecting text queues select and selectionchange. Let their handlers run
+            // before committing text or posting the first fallback key.
+            guard clear || end else { return next(state) }
+            field("fillStart", ["checkOnly": true]) { _ in next(state) }
+        }
+    }
     func check(_ method: String, retry: Bool, next: @escaping () -> Void) {
         field("fillCheck", [:]) { state in
             if state["input"] as? Bool == true || state["value"] as? String == (clear ? text : start + text) {
@@ -640,7 +648,7 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
         }
     }
     func keys() {
-        field("fillStart", ["clear": clear]) { _ in
+        prepare(end: false) { _ in
             // One key at a time, each once the page has the last: a cancel stops the rest, rather than
             // leaving a queue of them to arrive after it.
             var rest = text.map { characterKey($0) }
@@ -667,7 +675,7 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
         }
         return setter()
     }
-    field("fillStart", ["clear": clear, "end": clicked]) { state in
+    prepare(end: clicked) { state in
         start = state["value"] as? String ?? ""
         if text.isEmpty {
             if !clear || start.isEmpty { return done(.success(["method": "none", "value": start])) }
