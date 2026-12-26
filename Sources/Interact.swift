@@ -750,7 +750,7 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
     prepare(end: clicked) { state in
         if !clear { expected = state["expected"] as? String ?? start + text }
         if text.isEmpty {
-            if !clear || start.isEmpty { return done(.success(["method": "none", "value": start])) }
+            if !clear || state["empty"] as? Bool == true { return done(.success(["method": "none", "value": start])) }
             return keys()
         }
         tab.web.insertText(text)

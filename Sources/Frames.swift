@@ -388,7 +388,7 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
                             guard case .success(let initial) = result else { return done(result) }
                             if value.isEmpty {
                                 // Backspace in an empty draft can remove the preceding tag.
-                                if initial["value"] as? String != "" {
+                                if initial["empty"] as? Bool != true {
                                     guard let backspace = parseKey("Backspace") else { return done(.failure(UmbraError(1, "Backspace key is not defined"))) }
                                     tab.press(backspace)
                                 }

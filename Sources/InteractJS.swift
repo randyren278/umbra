@@ -1059,11 +1059,39 @@ function fieldError(el, a) {
   if (!a.setter && deepActive() !== el) return 'the field lost focus. Take a new snapshot before typing.';
 }
 
+// WebKit represents a selection inside an email input as a collapsed range in
+// its parent. Never credit the selection of an unrelated paragraph as space.
+function selectedEmail(el) {
+  if (el.type !== 'email' || !el.value || deepActive() !== el) return false;
+  const s = win(el).getSelection();
+  return !!s && s.isCollapsed && s.anchorNode === el.parentNode && s.toString() === el.value;
+}
+
+// A shadow editor's document selection can point outside the shadow root.
+function editorRange(el) {
+  const s = win(el).getSelection(), root = el.getRootNode();
+  if (!s?.rangeCount) return null;
+  let r = s.getRangeAt(0);
+  if (root.host && s.getComposedRanges) {
+    const span = s.getComposedRanges({ shadowRoots: [root] })[0];
+    if (!span || !el.contains(span.startContainer) || !el.contains(span.endContainer)) return null;
+    r = el.ownerDocument.createRange();
+    r.setStart(span.startContainer, span.startOffset);
+    r.setEnd(span.endContainer, span.endOffset);
+  }
+  return el.contains(r.commonAncestorContainer) ? r : null;
+}
+
+// An attachment-only draft has no innerText. An empty editor often has a <br>.
+function hasAttachment(el) {
+  return el.isContentEditable && !!el.querySelector('img,hr,video,audio,canvas,svg,iframe,object,embed,[contenteditable="false"]');
+}
+
 function tooLong(el, clear, end, length) {
   if (!(el.maxLength >= 0) || el.type === 'number') return false;
-  // Without a caret API (e.g. email), do not assume any text will be replaced.
   const selected = end || el.selectionStart == null ? 0 : el.selectionEnd - el.selectionStart;
-  return (clear ? 0 : el.value.length - selected) + length > el.maxLength;
+  const replace = clear || (!end && selectedEmail(el));
+  return (replace ? 0 : el.value.length - selected) + length > el.maxLength;
 }
 
 // Keep the original selection for the first insert or fallback key. Once typing
@@ -1077,13 +1105,12 @@ function fillStart(a) {
     const moved = { error: 'the page changed the selection. Check the field before retrying.' };
     if (obs?.target !== el || el.type !== obs.fieldType || (a.clear !== undefined && current(el) !== a.initial)) return moved;
     if (el.isContentEditable) {
-      const s = win(el).getSelection();
-      if (!range || !s.rangeCount || !el.contains(s.anchorNode) || !el.contains(s.focusNode)) return moved;
-      if (a.clear === undefined ? !s.isCollapsed :
-          s.anchorNode !== range.anchor || s.anchorOffset !== range.start ||
-          s.focusNode !== range.focus || s.focusOffset !== range.end) return moved;
+      const r = editorRange(el);
+      if (!range || !r || (a.clear === undefined ? !r.collapsed :
+          r.startContainer !== range.anchor || r.startOffset !== range.start ||
+          r.endContainer !== range.focus || r.endOffset !== range.end)) return moved;
       // Typing advances the caret but leaves the text after it in place.
-      const tail = s.getRangeAt(0).cloneRange();
+      const tail = r.cloneRange();
       tail.collapse(false);
       tail.setEnd(el, el.childNodes.length);
       if (a.clear !== undefined) range.tail = tail.toString().length;
@@ -1092,6 +1119,7 @@ function fillStart(a) {
       if (!range || (a.clear === undefined ? el.selectionStart !== el.selectionEnd || el.value.length - el.selectionEnd !== range.tail :
           el.selectionStart !== range.start || el.selectionEnd !== range.end)) return moved;
     }
+    if (el.type === 'email' && a.clear !== undefined && selectedEmail(el) !== obs.emailSelected) return moved;
     if (a.clear !== undefined && tooLong(el, a.clear, false, obs.editLength)) return limit;
     if (a.clear === undefined && (obs.keyDown?.defaultPrevented || !obs.seen.input))
       return { error: 'could not confirm keyboard input. Check the field before retrying.' };
@@ -1113,8 +1141,9 @@ function fillStart(a) {
   if (changed) return { error: changed };
   arm(el, 'input');
   if (el.isContentEditable) {
-    const s = win(el).getSelection();
-    obs.selection = { anchor: s.anchorNode, start: s.anchorOffset, focus: s.focusNode, end: s.focusOffset };
+    const r = editorRange(el);
+    if (!r) return { error: 'the selection left the editor. Check the field before retrying.' };
+    obs.selection = { anchor: r.startContainer, start: r.startOffset, focus: r.endContainer, end: r.endOffset };
   } else if (el.selectionStart != null) {
     obs.selection = { start: a.clear ? 0 : a.end ? el.value.length : el.selectionStart,
                       end: a.clear || a.end ? el.value.length : el.selectionEnd };
@@ -1122,15 +1151,18 @@ function fillStart(a) {
   const value = current(el);
   obs.fieldType = el.type;
   obs.editLength = a.length;
+  obs.clearing = a.clear && !a.length;
+  obs.emailSelected = selectedEmail(el);
   if (el.selectionStart != null) obs.selection.tail = value.length - obs.selection.end;
   // A focused editor can have a selection in the middle, even when its events are hidden.
+  if (typeof a.insert === 'string' && obs.emailSelected) return { value, expected: a.insert };
   if (typeof a.insert === 'string' && el.selectionStart != null)
     return { value, expected: value.slice(0, el.selectionStart) + a.insert + value.slice(el.selectionEnd) };
   // Formatting can split a selection across nodes. Only use text offsets if they
   // describe the displayed text exactly (block breaks and hidden content may differ).
   if (typeof a.insert === 'string' && el.isContentEditable && value === el.textContent) {
-    const s = win(el).getSelection(), r = s.rangeCount && s.getRangeAt(0);
-    if (r && el.contains(r.commonAncestorContainer)) {
+    const r = editorRange(el);
+    if (r) {
       const prefix = r.cloneRange();
       prefix.setStart(el, 0);
       prefix.setEnd(r.startContainer, r.startOffset);
@@ -1138,15 +1170,17 @@ function fillStart(a) {
       return { value, expected: value.slice(0, start) + a.insert + value.slice(start + r.toString().length) };
     }
   }
-  return { value };
+  return { value, empty: !value && !hasAttachment(el) };
 }
 
 function fillCheck(a) {
   const el = deref(a.ref), o = obs;
   if (!el || (a.doc && a.doc !== doc)) return { error: 'the field left the page' };
   const seen = o && o.target === el ? o.seen : {};
+  if (o?.clearing && hasAttachment(el))
+    return { error: 'the editor still contains an attachment. Check it before retrying.' };
   // Replacing a selection with identical text must at least consume the selection.
-  if (a.same && !seen.input && (el.isContentEditable ? !win(el).getSelection()?.isCollapsed : el.selectionStart !== el.selectionEnd))
+  if (a.same && !seen.input && (el.isContentEditable ? !editorRange(el)?.collapsed : selectedEmail(el) || el.selectionStart !== el.selectionEnd))
     return { error: 'could not confirm input. Check the selection before retrying.' };
   return { value: current(el), input: 'input' in seen, beforeinput: 'beforeinput' in seen, trusted: seen.input === true };
 }
