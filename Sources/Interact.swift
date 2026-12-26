@@ -922,7 +922,8 @@ func interactCommands() -> [Command] {
                     return reply(.failure(UmbraError(64, "\(label(info)) has focus, and typing into it could open a native popup; use select or fill instead")))
                 }
                 if let child = info["child"] as? String { return typeInFrame(tab, child, text, reply) }
-                guard info["editable"] as? Bool == true else {
+                // Read-only editors still need field validation. Reserve raw keys for noneditors.
+                guard let kind = info["kind"] as? String, !kind.isEmpty else {
                     text.forEach { tab.press(characterKey($0)) }
                     return tab.afterInput("Key") {
                         reply(.success(["method": "keys", "text": "typed \"\(text)\" as key presses" + (info["ref"] != nil ? " to \(label(info))" : " (nothing editable has focus)")]))

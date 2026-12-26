@@ -884,7 +884,8 @@ function arm(el, kind, sameClick) {
   const on = (t, type, fn, capture = true) => { t.addEventListener(type, fn, capture); o.subs.push(() => t.removeEventListener(type, fn, capture)); };
   const log = e => {
     if (kind === 'input' && e.composedPath()[0] !== el) return;
-    if (!(e.type in o.seen)) o.seen[e.type] = e.isTrusted;
+    // A formatter can dispatch its own input before WebKit delivers the edit.
+    if (!(e.type in o.seen) || (kind === 'input' && e.type === 'input' && e.isTrusted)) o.seen[e.type] = e.isTrusted;
     if (e.type === 'mousemove' && e.isTrusted) o.moved = true;
   };
   for (const w of new Set([window, el ? win(el) : window])) {
@@ -1081,7 +1082,8 @@ function fillStart(a) {
     if (el.isContentEditable) win(el).getSelection().selectAllChildren(el); else el.select();
   } else if (a.end) {
     if (el.isContentEditable) { const s = win(el).getSelection(); s.selectAllChildren(el); s.collapseToEnd(); }
-    else try { el.setSelectionRange(el.value.length, el.value.length); } catch {}
+    else if (el.selectionStart != null) el.setSelectionRange(el.value.length, el.value.length);
+    else if (el.value) return { error: 'cannot place the caret at the end of this field. Use fill with the complete value.' };
   }
   const changed = fieldError(el, a);
   if (changed) return { error: changed };
@@ -1090,7 +1092,8 @@ function fillStart(a) {
     const s = win(el).getSelection();
     obs.selection = { anchor: s.anchorNode, start: s.anchorOffset, focus: s.focusNode, end: s.focusOffset };
   } else if (el.selectionStart != null) {
-    obs.selection = { start: a.clear ? 0 : el.selectionStart, end: a.clear || a.end ? el.value.length : el.selectionEnd };
+    obs.selection = { start: a.clear ? 0 : a.end ? el.value.length : el.selectionStart,
+                      end: a.clear || a.end ? el.value.length : el.selectionEnd };
   }
   const value = current(el);
   // A focused editor can have a selection in the middle, even when its events are hidden.
@@ -1131,7 +1134,7 @@ function focused() {
   if (el && isFrame(el) && !docOf(el)) {
     return { ref: ref(el), desc: describe(el), child: globalThis.__umbraFrame?.focusedChild() || '', url: location.href, doc };
   }
-  return el ? { ref: ref(el), desc: describe(el), kind: fillKind(el), editable: !!fillKind(el) && !el.readOnly, picker: picker(el), url: location.href, doc }
+  return el ? { ref: ref(el), desc: describe(el), kind: fillKind(el), picker: picker(el), url: location.href, doc }
     : { url: location.href, doc };
 }
 
