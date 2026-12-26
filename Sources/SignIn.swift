@@ -1761,7 +1761,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
                 accounts.setAccessibilityHelp("Review sign-in status for this profile in Home.")
                 accounts.act = { [weak self] in self?.select(.home, focusAccounts: true) }
                 activityAccounts = accounts
-                page += activityPage(engine, accounts: accounts)
+                page += activityPage(engine, accounts: accounts, hasSites: !sites.isEmpty)
             } else {
                 page += section == .habits ? habitsPage() : settingsPage()
             }

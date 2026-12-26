@@ -17,14 +17,20 @@ enum ActivityWindow {
         func buttons() -> [NSButton] { views().compactMap { $0 as? NSButton } }
         guard let activity = buttons().first(where: { $0.accessibilityLabel() == "Activity" }) else { exit(3) }
         activity.performClick(nil)
+        window.contentView?.layoutSubtreeIfNeeded()
         let list = labels()
         let actions = buttons().filter { $0.title == "Open Accounts" }
-        actions.first?.performClick(nil)
+        guard let action = actions.first, !action.visibleRect.isEmpty else { exit(4) }
+        action.performClick(nil)
+        window.contentView?.layoutSubtreeIfNeeded()
+        guard let add = buttons().first(where: { $0.title == "Add Account…" }), !add.visibleRect.isEmpty else { exit(5) }
         let report: [String: Any] = [
             "reads": list.filter { $0 == "read" }.count,
             "stopped": list.filter { $0 == "Sign-in check · exit 3" }.count,
             "otherError": list.filter { $0 == "exit 2" }.count,
             "summary": list.filter { $0 == "2 reads stopped at the sign-in check" }.count,
+            "emptyAdvice": list.contains { $0.contains("choose Add Account") } && !list.contains { $0.contains("Check Again") },
+            "focused": window.firstResponder === add,
             "actions": actions.count,
             "accounts": labels().contains("No accounts yet")
         ]

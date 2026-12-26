@@ -632,14 +632,17 @@ private func line(_ mark: NSTextField, _ time: String, _ command: String, _ tab:
     return s
 }
 
-func activityPage(_ engine: Engine?, accounts: NSButton) -> [NSView] {
+func activityPage(_ engine: Engine?, accounts: NSButton, hasSites: Bool) -> [NSView] {
     let total = Activity.count
     let records = Activity.recent(200)
     var commands = activityRows(engine, records)
     let count = records.filter(stoppedRead).count
     if count > 0 {
         let title = label("\(count) \(count == 1 ? "read" : "reads") stopped at the sign-in check", 13, .semibold)
-        let note = wrapping(label("Review the site in Accounts. To update its status, choose Check Again from the site’s menu.", 12, .regular, .secondaryLabelColor))
+        let guidance = hasSites
+            ? "Choose Check Again from the site’s menu in Accounts. If the site isn’t listed, choose Add Account."
+            : "No sites are listed in Accounts. If the site needs a sign-in, choose Add Account."
+        let note = wrapping(label(guidance, 12, .regular, .secondaryLabelColor))
         let explanation = stack([title, note], spacing: 3)
         let summary = stack([explanation, gap(), accounts], vertical: false, spacing: 12)
         summary.edgeInsets = NSEdgeInsets(top: 4, left: 0, bottom: 12, right: 0)

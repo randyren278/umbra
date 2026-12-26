@@ -36,6 +36,7 @@ class ActivityWindowTests(base.UmbraCase):
         self.assertEqual(run.returncode, 0, run.stderr[-2000:])
         self.assertEqual(json.loads(run.stdout), {
             'reads': 4, 'stopped': 2, 'otherError': 1, 'summary': 1, 'actions': 1, 'accounts': True,
+            'emptyAdvice': True, 'focused': True,
         })
 
 
