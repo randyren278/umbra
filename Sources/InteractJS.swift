@@ -956,19 +956,30 @@ function prepareTarget(a) {
 
 function current(el) { return el.isContentEditable ? el.innerText.replace(/\n$/, '') : el.value; }
 
-// Gets a field ready for typing: focused, and either all selected (fill) or caret at the end.
+// Never focus a field back over the page's own decision to move focus.
+function fieldError(el, a) {
+  if (!el || !el.isConnected || (a.doc && a.doc !== doc)) return 'the field left the page';
+  if (disabledOf(el)) return 'the field became disabled';
+  if (el.readOnly || el.getAttribute('aria-readonly') === 'true') return 'the field became read-only';
+  if (fillKind(el) !== (a.setter ? 'setter' : 'text')) return 'the field changed type';
+  if (!a.setter && deepActive() !== el) return 'the field lost focus. Take a new snapshot before typing.';
+}
+
+// Select for fill or move the caret for type, once. Between fallback keys only check the target.
 function fillStart(a) {
-  const el = deref(a.ref);
-  if (!el) return { error: 'the field left the page' };
-  if (deepActive() !== el) el.focus();
+  const el = deref(a.ref), error = fieldError(el, a);
+  if (error) return { error };
+  if (a.checkOnly) return {};
   if (a.clear) {
     if (el.isContentEditable) win(el).getSelection().selectAllChildren(el); else el.select();
   } else if (a.end) {
     if (el.isContentEditable) { const s = win(el).getSelection(); s.selectAllChildren(el); s.collapseToEnd(); }
     else try { el.setSelectionRange(el.value.length, el.value.length); } catch {}
   }
+  const changed = fieldError(el, a);
+  if (changed) return { error: changed };
   arm(el, 'input');
-  return { focused: deepActive() === el, value: current(el) };
+  return { value: current(el) };
 }
 
 function fillCheck(a) {
@@ -979,9 +990,13 @@ function fillCheck(a) {
 }
 
 function setValue(a) {
-  const el = deref(a.ref);
-  if (!el) return { error: 'the field left the page' };
-  el.focus();
+  const el = deref(a.ref), error = fieldError(el, a);
+  if (error) return { error };
+  if (a.setter) {
+    el.focus();
+    const changed = fieldError(el, a);
+    if (changed) return { error: changed };
+  }
   if (el.isContentEditable) el.textContent = a.value; else el.value = a.value;
   el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: a.value }));
   el.dispatchEvent(new Event('change', { bubbles: true }));

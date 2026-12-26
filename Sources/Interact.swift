@@ -570,12 +570,26 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
     let ref = info["ref"] as? String ?? ""
     var start = ""  // what the field held, which type keeps
     let operation = tab.operation
-    func check(_ method: String, retry: Bool, next: @escaping () -> Void) {
-        guard operation == tab.operation else { return }
-        tab.umbra("fillCheck", ["ref": ref]) { result in
-            guard case .success(let state) = result, state["error"] == nil else {
-                return done(.failure(UmbraError(2, (try? result.get())?["error"] as? String ?? "the field left the page")))
+    func active() -> Bool {
+        operation == tab.operation && (operation.map(tab.engine.runtime.isActive) ?? true)
+    }
+    func field(_ method: String, _ options: [String: Any], _ next: @escaping ([String: Any]) -> Void) {
+        guard active() else { return }
+        var options = options
+        options["ref"] = ref
+        options["doc"] = info["doc"]
+        tab.umbra(method, options) { result in
+            guard active() else { return }
+            switch result {
+            case .failure(let error): done(.failure(error))
+            case .success(let state):
+                if let error = state["error"] as? String { return done(.failure(UmbraError(2, error))) }
+                next(state)
             }
+        }
+    }
+    func check(_ method: String, retry: Bool, next: @escaping () -> Void) {
+        field("fillCheck", [:]) { state in
             if state["input"] as? Bool == true || (clear && state["value"] as? String == text) {
                 return done(.success(["method": method, "value": state["value"] ?? "", "trusted": state["trusted"] ?? false]))
             }
@@ -583,18 +597,14 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
             next()
         }
     }
+    let direct = info["kind"] as? String == "setter"
     func setter() {
-        guard operation == tab.operation else { return }
-        tab.umbra("setValue", ["ref": ref, "value": clear ? text : start + text]) { result in
-            switch result {
-            case .success(let state): done(.success(["method": "setter", "value": state["value"] ?? "", "trusted": false]))
-            case .failure(let error): done(.failure(error))
-            }
+        field("setValue", ["setter": direct, "value": clear ? text : start + text]) { state in
+            done(.success(["method": "setter", "value": state["value"] ?? "", "trusted": false]))
         }
     }
     func keys() {
-        guard operation == tab.operation else { return }
-        tab.umbra("fillStart", ["ref": ref, "clear": clear]) { _ in
+        field("fillStart", ["clear": clear]) { _ in
             // One key at a time, each once the page has the last: a cancel stops the rest, rather than
             // leaving a queue of them to arrive after it.
             var rest = text.map { characterKey($0) }
@@ -603,23 +613,23 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
                 rest = [backspace]
             }
             func next() {
-                guard operation == tab.operation else { return }
-                guard !rest.isEmpty else { return check("keys", retry: true, next: setter) }
+                guard active() else { return }
                 tab.press(rest.removeFirst())
-                tab.afterInput("Key", next)
+                tab.afterInput("Key") {
+                    if rest.isEmpty { return check("keys", retry: true, next: setter) }
+                    field("fillStart", ["checkOnly": true]) { _ in next() }
+                }
             }
             next()
         }
     }
-    if info["kind"] as? String == "setter" { return setter() }
-    tab.umbra("fillStart", ["ref": ref, "clear": clear, "end": clicked]) { result in
-        guard case .success(let state) = result, state["error"] == nil else { return done(.failure(UmbraError(2, "the field left the page"))) }
+    if direct { return setter() }
+    field("fillStart", ["clear": clear, "end": clicked]) { state in
         start = state["value"] as? String ?? ""
         if text.isEmpty {
             if !clear || start.isEmpty { return done(.success(["method": "none", "value": start])) }
             return keys()
         }
-        guard operation == tab.operation else { return }
         tab.web.insertText(text)
         check("insertText", retry: true, next: keys)
     }
@@ -916,7 +926,19 @@ func interactCommands() -> [Command] {
             }
             if let target = args.string("target") {
                 return locate(tab, ["target": target, "action": "focus", "arm": "keys"], until: act, absent: args.number("_absent")) { located in
-                    switch located { case .success(let info): go(info); case .failure(let e): reply(.failure(e)) }
+                    switch located {
+                    case .failure(let error): reply(.failure(error))
+                    case .success(let info):
+                        // A focus handler can move focus before WebKit returns control.
+                        tab.umbra("focused") { result in
+                            guard case .success(let actual) = result, info["focused"] as? Bool == true,
+                                  let ref = info["ref"] as? String, actual["ref"] as? String == ref,
+                                  actual["doc"] as? String == info["doc"] as? String else {
+                                return reply(.failure(UmbraError(2, "target did not keep focus. No keys sent. Take a new snapshot.")))
+                            }
+                            go(info)
+                        }
+                    }
                 }
             }
             tab.umbra("armKeys") { result in go((try? result.get()) ?? [:]) }
