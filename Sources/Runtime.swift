@@ -185,8 +185,13 @@ final class Runtime {
                 switch engine.tab(input) { case .success(let found): tab = found; case .failure(let error): return reply(.failure(error)) }
             }
         } else if command.name == "tab", ["close", "select"].contains(input.string("action") ?? "") {
-            tab = input.string("name").flatMap { name in engine.tabs.first { $0.name == name } } ?? engine.current
-            if values["name"] == nil { values["name"] = tab?.name }
+            if let name = input.string("name") {
+                guard let target = engine.tabs.first(where: { $0.name == name }) else { return reply(.failure(engine.missingTab(name))) }
+                tab = target
+            } else {
+                tab = engine.current
+                values["name"] = tab?.name
+            }
         } else if command.name == "tab", input.string("action") == "new", engine.tabs.count >= tabLimit || pressure == "critical" {
             rejected += 1; return reply(.failure(UmbraError(1, "new tab admission paused: tab limit or critical memory pressure")))
         }
