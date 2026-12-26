@@ -181,9 +181,34 @@ class ObserveTests(base.UmbraCase):
         self.assertEqual(self.result('eval', "return document.querySelector('#latefield').value")['value'], '')
         self.assertEqual(self.result('eval', "return document.querySelector('#name').value")['value'], 'Following')
 
+    def force_key_fallback(self, name):
+        # An editor can intercept insertText. Keep the field focused so the native
+        # key fallback runs, then let the first real key through.
+        self.evaluate("const field=document.createElement('input');field.id='" + name + "';document.body.append(field);"
+                      "window.lateKeys=0;addEventListener('beforeinput',e=>{if(e.target===field&&!window.lateKeys){"
+                      "e.preventDefault();e.stopImmediatePropagation();}},true)")
+
+    def test_fill_fallback_stops_if_the_first_key_moves_focus(self):
+        self.force_key_fallback('field')
+        self.evaluate("""
+const field = document.querySelector('#field'), other = document.createElement('input');
+other.id = 'nextfield';
+other.value = 'Evening';
+document.body.append(other);
+window.targets = [];
+addEventListener('keydown', e => { if (e.isTrusted) { window.lateKeys++; window.targets.push(e.target.id); } });
+field.oninput = () => other.focus();
+return true""")
+        result = self.umbra('fill', '#field', 'abc')
+        self.assertExit(result, 2)
+        self.assertSays(result, 'focus')
+        state = self.evaluate("return [window.targets, document.querySelector('#field').value, document.activeElement.value]")
+        self.assertEqual(state['value'], [['field'], 'a', 'Evening'])
+
     def test_cancelled_fill_fallback_cannot_emit_late_native_keys(self):
-        self.evaluate("window.lateKeys=0;addEventListener('keydown',()=>window.lateKeys++);const field=document.createElement('input');field.id='blurfield';field.onfocus=()=>field.blur();document.body.append(field)")
-        self.cancel_running('cancel-fallback-fill', 'fill', '#blurfield', 'CANCELLED', delay=.005)
+        self.force_key_fallback('fallbackfield')
+        self.evaluate("addEventListener('keydown',()=>window.lateKeys++)")
+        self.cancel_running('cancel-fallback-fill', 'fill', '#fallbackfield', 'CANCELLED', delay=.005)
         keys_after_cancel = self.result('eval', 'return window.lateKeys')['value']
         self.result('fill', '#name', 'Following')
         self.result('wait', '--ms', '350')
@@ -196,9 +221,9 @@ class ObserveTests(base.UmbraCase):
         I07): 53 by the read, Shift keydowns included. The keys before the cancel count too, so the line is half the text:
         8 runs at once on the laptop saw 2 to 10."""
         first = f'/first-key-{time.monotonic_ns()}'  # the page says so itself: an eval would wait behind the fill
-        self.evaluate("window.lateKeys=0;addEventListener('keydown',()=>{if(!window.lateKeys++)navigator.sendBeacon('" + first + "');"
-                      "const t=performance.now();while(performance.now()-t<40){}});const field=document.createElement('input');"
-                      "field.id='slowfield';field.onfocus=()=>field.blur();document.body.append(field)")
+        self.force_key_fallback('slowfield')
+        self.evaluate("addEventListener('keydown',()=>{if(!window.lateKeys++)navigator.sendBeacon('" + first + "');"
+                      "const t=performance.now();while(performance.now()-t<40){}})")
         text = 'CANCELLED EARLY ' * 3
         process = base.spawn('fill', '#slowfield', text, '--request', 'cancel-slow-fill', profile=self.profile)
         self.assertIsNotNone(self.srv.wait_for(first, timeout=10), 'the page never got a key')
