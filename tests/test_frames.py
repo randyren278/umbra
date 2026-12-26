@@ -53,6 +53,35 @@ for (const button of document.querySelectorAll('button')) {
         self.assertExit(picked, 0)
         self.assertEqual(json.loads(picked.text)['value'], 'Saturday 2:30 PM · Counter North 7')
 
+    def test_replaced_widget_cannot_inherit_a_target_from_an_earlier_look(self):
+        outer, inner = Server(), Server()
+        self.addCleanup(outer.close)
+        self.addCleanup(inner.close)
+        self.addCleanup(self.umbra, 'stop')
+        outer.page('/book', f'<button>Review</button><iframe src="{inner.url("/slot")}"></iframe>')
+        inner.page('/slot', '''<button onclick="window.picks++">Choose</button>
+<script>window.picks = 0</script>''')
+
+        def choice(result):
+            self.assertExit(result, 0)
+            choices = re.findall(r'button "Choose" \[frame=(f\d+) target=e1\]', result.text)
+            self.assertEqual(len(choices), 1)
+            return choices[0]
+
+        old = choice(self.umbra('open', outer.url('/book'), '--look'))
+        self.assertExit(self.umbra('eval', '''
+            const first = document.querySelector("iframe"), next = first.cloneNode();
+            const ready = new Promise(resolve => next.onload = () => resolve(true));
+            first.replaceWith(next);
+            return await ready'''), 0)
+        new = choice(self.umbra('click', 'text=Review', '--look'))
+        self.assertNotEqual(new, old)
+        self.assertExit(self.umbra('frame', old, 'click', '--args', '{"target":"e1"}'), 2)
+        self.assertExit(self.umbra('frame', new, 'click', '--args', '{"target":"e1"}'), 0)
+        count = self.umbra('frame', new, 'eval', '--args', '{"script":"return window.picks"}', '--json')
+        self.assertExit(count, 0)
+        self.assertEqual(json.loads(count.text)['value'], 1)
+
     def test_look_scopes_generated_refs_and_leaves_text_and_observe_alone(self):
         outer, inner = Server(), Server()
         self.addCleanup(outer.close)
