@@ -511,6 +511,32 @@ class ReadTests(UmbraCase):
         self.assertExit(self.read('/', 'return 1', '--cookie', 'sid'), 3)
         self.assertExit(self.read(self.srv.url('/', 'localhost'), 'return 1', '--cookie', 'sid'), 0)
 
+    def test_guarded_read_explains_where_the_session_check_failed(self):
+        self.srv.page('/review', '<title>Review</title>')
+
+        @self.srv.route('/continue')
+        def redirect(h):
+            h.redirect(self.srv.url('/review?state=sample', host='localhost'))
+
+        script = 'await fetch("/read-ran", {method: "POST"}); return document.title'
+        before = len(self.srv.requests('/read-ran'))
+        for path, destination in (('/review', '127.0.0.1'), ('/continue', 'localhost')):
+            with self.subTest(path=path):
+                r = self.read(path + '?ref=sample', script, '--cookie', 'missing_read_marker')
+                self.assertExit(r, 3)
+                self.assertEqual(r.out, b'')
+                self.assertEqual(len(self.srv.requests('/read-ran')), before)
+                self.assertSays(r, 'may be signed out of 127.0.0.1', 'required session cookie',
+                                'umbra sign-in', 'retry this read')
+                self.assertIn(destination, r.err)
+                self.assertEqual(r.err.count('127.0.0.1'), 1)
+                for private in ('/review', '/continue', 'sample', 'missing_read_marker'):
+                    self.assertNotIn(private, r.err)
+        control = self.read('/continue', script)
+        self.assertExit(control, 0)
+        self.assertEqual(control.out, b'Review\n')
+        self.assertEqual(len(self.srv.requests('/read-ran')), before + 1)
+
     def test_wait_lets_a_script_redirect_finish(self):
         r = self.read('/js-redirect', 'return document.title')
         self.assertExit(r, 0)

@@ -510,6 +510,12 @@ class Calls(unittest.TestCase):
         self.assertIs(result['isError'], True)
         self.assertIn('signed out of 127.0.0.1', text(result))
         self.assertIn('Call `sign-in`', text(result))
+        self.assertIn('may be signed out', text(result))
+        self.assertIn('required session cookie', text(result))
+        self.assertEqual(result['structuredContent']['code'], 3)
+        self.assertIn('Call `sign-in`', result['structuredContent']['hint'])
+        self.assertIn('retry this read', result['structuredContent']['hint'])
+        self.assertEqual(text(result).count('Call `sign-in`'), 1)
 
     def test_argument_mistakes_are_tool_errors(self):
         result = self.server.call('open', {})
