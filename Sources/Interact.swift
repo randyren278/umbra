@@ -905,6 +905,7 @@ func interactCommands() -> [Command] {
                 if info["picker"] as? Bool == true {
                     return reply(.failure(UmbraError(64, "\(label(info)) has focus, and typing into it could open a native popup; use select or fill instead")))
                 }
+                if let child = info["child"] as? String { return typeInFrame(tab, child, text, reply) }
                 guard info["editable"] as? Bool == true else {
                     text.forEach { tab.press(characterKey($0)) }
                     return tab.afterInput("Key") {

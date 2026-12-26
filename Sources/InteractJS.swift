@@ -1111,6 +1111,9 @@ const picker = el => !!el && (el.localName === 'select' && !el.multiple && el.si
 function focused() {
   fresh();
   const el = deepActive();
+  if (el && isFrame(el) && !docOf(el)) {
+    return { ref: ref(el), desc: describe(el), child: globalThis.__umbraFrame?.focusedChild() || '', url: location.href, doc };
+  }
   return el ? { ref: ref(el), desc: describe(el), kind: fillKind(el), editable: !!fillKind(el) && !el.readOnly, picker: picker(el), url: location.href, doc }
     : { url: location.href, doc };
 }

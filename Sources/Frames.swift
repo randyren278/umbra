@@ -12,12 +12,12 @@ window.addEventListener('message', event => {
   const el = frames(document).find(e => e.contentWindow === event.source);
   if (el) links.set(el, event.data.token);
 });
-function ownsFocus(child) {
+function focusedChild() {
   let el = document.activeElement;
   while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
-  return !!el && links.get(el) === child;
+  return el && links.get(el);
 }
-globalThis.__umbraFrame = { token, ownsFocus, hit: (child, x, y) => { const el=frames(document).find(e=>links.get(e)===child); let hit=document.elementFromPoint(x,y); while(hit?.shadowRoot) {const deep=hit.shadowRoot.elementFromPoint(x,y); if (!deep || deep===hit) break; hit=deep;} return !!el && hit===el; }, geometry: () => ({ token, url: location.href, title: document.title, width: innerWidth, height: innerHeight, children: frames(document).map(el => {
+globalThis.__umbraFrame = { token, focusedChild, ownsFocus: child => focusedChild() === child, hit: (child, x, y) => { const el=frames(document).find(e=>links.get(e)===child); let hit=document.elementFromPoint(x,y); while(hit?.shadowRoot) {const deep=hit.shadowRoot.elementFromPoint(x,y); if (!deep || deep===hit) break; hit=deep;} return !!el && hit===el; }, geometry: () => ({ token, url: location.href, title: document.title, width: innerWidth, height: innerHeight, children: frames(document).map(el => {
   const r = el.getBoundingClientRect(), s = getComputedStyle(el);
   let supported = true;
   for (let n = el; n; n = n.parentElement || n.getRootNode()?.host) { const c = getComputedStyle(n); if (c.transform !== 'none' || !['1', 'normal', ''].includes(c.zoom) || c.perspective !== 'none') supported = false; }
@@ -152,11 +152,11 @@ private func framePoint(_ frame: FrameDocument, _ tab: Tab, _ info: [String: Any
 
 // A child can still report its editable body as active after the page has moved
 // focus elsewhere. Check the whole chain before selection and again before typing.
-private func startFrameFill(_ tab: Tab, _ frame: FrameDocument, _ ref: String, _ position: FramePosition, _ done: @escaping Reply) {
+private func startFrameFill(_ tab: Tab, _ frame: FrameDocument, _ ref: String, _ parents: [(FrameDocument, String)], clear: Bool = true, _ done: @escaping Reply) {
     func focused(_ index: Int, _ run: @escaping () -> Void) {
         if let operation = tab.operation, !tab.engine.runtime.isActive(operation) { return }
-        guard index < position.parents.count else { return run() }
-        let (parent, child) = position.parents[index]
+        guard index < parents.count else { return run() }
+        let (parent, child) = parents[index]
         parent.run(tab, "return globalThis.__umbraFrame?.ownsFocus(child)", ["child": child]) { result in
             guard case .success(let active) = result, active as? Bool == true else {
                 return done(.failure(UmbraError(2, "the frame lost focus. Take a new snapshot before typing.")))
@@ -165,14 +165,51 @@ private func startFrameFill(_ tab: Tab, _ frame: FrameDocument, _ ref: String, _
         }
     }
     focused(0) {
-        frame.umbra(tab, "fillStart", ["ref": ref, "clear": true]) { result in
+        frame.umbra(tab, "fillStart", ["ref": ref, "clear": clear]) { result in
             guard case .success = result else { return done(result) }
             focused(0) {
                 // Selection can dispatch an event that focuses a sibling in this frame.
-                frame.umbra(tab, "fillStart", ["ref": ref, "checkOnly": true, "clear": true], done)
+                frame.umbra(tab, "fillStart", ["ref": ref, "checkOnly": true, "clear": clear], done)
             }
         }
     }
+}
+
+// A cross-origin frame hides its editor from the top document. Follow the active
+// child in each document, then commit once. Never replay text into the next field.
+func typeInFrame(_ tab: Tab, _ child: String, _ text: String, _ done: @escaping Reply) {
+    if text.isEmpty { return done(.success(["method": "none", "text": "no text to type"])) }
+    let missing = UmbraError(2, "could not locate the focused frame. No text sent. Take a new snapshot.")
+    guard let state = tab.extras["frames"] as? FrameStore,
+          let main = state.frames.values.first(where: { $0.info.isMainFrame }) else { return done(.failure(missing)) }
+    var parents: [(FrameDocument, String)] = []
+    func follow(_ parent: FrameDocument, _ child: String) {
+        guard let frame = state.frames.values.first(where: { $0.token == child }), !frame.info.isMainFrame,
+              !parents.contains(where: { $0.0 === frame }) else { return done(.failure(missing)) }
+        parents.append((parent, child))
+        frame.umbra(tab, "focused", [:]) { result in
+            guard case .success(let info) = result else { return done(result) }
+            if let nested = info["child"] as? String { return follow(frame, nested) }
+            guard info["kind"] as? String == "text", let ref = info["ref"] as? String else {
+                return done(.failure(UmbraError(2, "no text editor has focus in the frame. Use press for individual keys.")))
+            }
+            startFrameFill(tab, frame, ref, parents, clear: false) { ready in
+                guard case .success = ready else { return done(ready) }
+                if let operation = tab.operation, !tab.engine.runtime.isActive(operation) { return }
+                tab.web.insertText(text)
+                tab.afterInput("Key") {
+                    frame.umbra(tab, "fillCheck", ["ref": ref]) { checked in
+                        guard case .success(let edit) = checked, edit["input"] as? Bool == true, edit["trusted"] as? Bool == true else {
+                            return done(.failure(UmbraError(2, "could not confirm input in the frame field. Check it before retrying.")))
+                        }
+                        done(.success(["frame": frame.id, "method": "insertText", "trusted": true,
+                                       "text": "typed into \(frame.id) \(ref) via insertText"]))
+                    }
+                }
+            }
+        }
+    }
+    follow(main, child)
 }
 
 func frameCommands() -> [Command] {
@@ -293,7 +330,7 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
                 tab.afterInput("Mouse") {
                     if operation == "fill" {
                         guard let value = args.string("value") else { return done(.failure(UmbraError(64, "fill requires args.value"))) }
-                        return startFrameFill(tab, frame, ref, position) { result in
+                        return startFrameFill(tab, frame, ref, position.parents) { result in
                             guard case .success = result else { return done(result) }
                             if value.isEmpty {
                                 guard let backspace = parseKey("Backspace") else { return done(.failure(UmbraError(1, "Backspace key is not defined"))) }
