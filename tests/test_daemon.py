@@ -1269,6 +1269,31 @@ class SessionCommandTests(SessionCase):
         self.assertEqual(result['frames'], 1)
         self.assertEqual(result['reason'], 'handoff')
 
+    def test_only_the_reader_can_use_its_temporary_tab(self):
+        self.open(self.srv.url('/a'), '--tab', 'read-work')
+        self.release.clear()
+        previous = len(self.srv.requests('/release'))
+        read = base.spawn('read', self.srv.url('/release'), '--request', 'article', '--timeout', '8',
+                          profile=self.profile)
+        try:
+            self.srv.wait_for('/release', count=previous + 1, timeout=5)
+            tab, = [t['tab'] for t in self.status()['tabs']
+                    if t['tab'].startswith('read-') and t['tab'] != 'read-work']
+            listen = self.umbra('events', tab)
+            change = self.umbra('block', 'scripts', '--all', '--tab', 'read-work')
+            ordinary = self.umbra('wait', '--tab', 'read-work', '--ms', '2', '--timeout', '2')
+            wait = self.umbra('wait', '--tab', tab, '--ms', '2', '--timeout', '2')
+        finally:
+            self.release.set()
+            output, error = read.communicate(timeout=12)
+        self.assertExit(ordinary, 0)
+        self.assertEqual(read.returncode, 0, error)
+        self.assertIn(b'go', output)
+        for attempt in (listen, change, wait):
+            self.assertExit(attempt, 1)
+            self.assertSays(attempt, 'temporary')
+        self.assertNotIn(tab, [t['tab'] for t in self.status()['tabs']])
+
     def test_handoff_cannot_interrupt_a_temporary_read_tab(self):
         self.open(self.srv.url('/a'))
         self.release.clear()

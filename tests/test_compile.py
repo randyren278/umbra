@@ -338,6 +338,39 @@ class HealTests(CompileCase):
         self.shop.get('/__reset', 'POST')
         return RERUN[name]
 
+    def test_only_the_owner_can_interrupt_a_repair_step(self):
+        values, _ = self.recorded_then_redeployed('p1')
+        # Keep the first step open until the owner cancels, even with a single free slot.
+        programs = json.loads(self.programs_file().read_text())
+        programs['shop']['p1']['replay'].insert(0, {'command': 'wait', 'args': {'ms': 15000}})
+        self.programs_file().write_text(json.dumps(programs))
+        owner = ('--agent', 'reader', '--task', 'repair')
+        run = base.spawn('run', 'shop', 'p1', '--params', json.dumps(values), '--commit',
+                         '--request', 'repair-order', *owner, '--timeout', '18', profile=self.profile)
+        try:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                steps = [j for j in self.data('tasks')['pending']
+                         if j['command'] == 'wait' and (j['tab'] or '').startswith('heal-')]
+                if steps:
+                    break
+                time.sleep(0.05)
+            step, = steps
+            listen = self.umbra('events', step['tab'])
+            cancel = self.umbra('cancel', step['request'])
+        finally:
+            stop = self.umbra('cancel', 'repair-order', *owner)
+            run.communicate(timeout=21)
+        self.assertEqual((step['agent'], step['task']), ('reader', 'repair'))
+        self.assertExit(listen, 1)
+        self.assertSays(listen, 'temporary')
+        self.assertExit(cancel, 64)
+        self.assertExit(stop, 0)
+        self.assertEqual(run.returncode, 2)
+        self.assertNotIn(step['request'], [job['request'] for job in self.data('tasks')['pending']])
+        self.assertFalse(any(t['tab'].startswith(('run-', 'heal-')) for t in self.data('tabs')['tabs']))
+        self.assertFalse(self.writes())
+
     def test_heals_after_a_redeploy(self):
         values, expected = self.recorded_then_redeployed('p1')
         tabs = len(self.data('tabs')['tabs'])
