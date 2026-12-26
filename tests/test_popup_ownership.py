@@ -95,7 +95,6 @@ popup.onclick=e=>{window.clickedTrusted=e.isTrusted;window.open('/slow')};
         self.assertFalse(result['receipt']['complete'])
         self.assertFalse({'page', 'forms', 'title', 'url'} & result.keys())
         self.assertNotIn('urlAfter', result['receipt'])
-        self.assertIn('preview unavailable', result['text'])
         self.assertNotIn(self.server.url('/booking'), json.dumps(result))
         self.assertNotIn('Available days', json.dumps(result))
         self.assertNotIn('Preferred day', json.dumps(result))
@@ -103,6 +102,21 @@ popup.onclick=e=>{window.clickedTrusted=e.isTrusted;window.open('/slow')};
         self.assertIn('Available days', self.command('snapshot', '--tab', popup, *owner)['snapshot'])
         refused = base.umbra('snapshot', '--tab', popup, *opener, '--json', profile=self.profile, timeout=12)
         self.assertEqual(refused.code, 64)
+
+    def test_look_explains_an_unavailable_popup_in_plain_text(self):
+        clicked = self.pool.submit(base.umbra, 'click', '#popup', '--tab', 'acted', '--look',
+                                   '--timeout', '8', profile=self.profile, timeout=12)
+        try:
+            self.assertTrue(self.loading.wait(3), 'popup did not start')
+            popup, = [t['tab'] for t in self.command('tabs')['tabs'] if t['tab'] != 'acted']
+            self.command('lease', '--tab', popup, '--seconds', '60', '--agent', 'other')
+        finally:
+            self.release.set()
+        result = clicked.result(timeout=10)
+        self.assertEqual(result.code, 0, result.err)
+        self.assertIn(f'opened tab {popup} (preview unavailable)', result.text)
+        self.assertNotIn('Independent page', result.text)
+        self.assertNotIn(self.server.url('/slow'), result.text)
 
     def test_a_closed_popup_does_not_preview_its_opener(self):
         clicked = self.pool.submit(self.command, 'click', '#popup', '--tab', 'acted', '--look', '--timeout', '8')
