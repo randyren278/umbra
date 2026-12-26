@@ -954,6 +954,42 @@ class SessionCommandTests(SessionCase):
         self.assertExit(self.umbra('batch', json.dumps(steps)), 0)
         self.assertEqual(self.eval('return window.sent', '--tab', 'draft'), '1')
 
+    def test_batch_can_continue_after_its_own_completed_handoff(self):
+        self.open(self.srv.url('/review'), '--tab', 'draft')
+        steps = [{'command': 'handoff', 'args': {'tab': 'draft', 'message': 'Review',
+                                                'until': '(window.checks = (window.checks || 0) + 1, window.checks > 1)'}},
+                 {'command': 'click', 'args': {'tab': 'draft', 'target': '#send'}}]
+        result = self.json('batch', json.dumps(steps), '--timeout', '12', guard=False)
+        self.assertTrue(result['completed'])
+        self.assertInvisible(self.profile, 'review completed', settle=3)
+        self.assertEqual(self.json('eval', 'return [window.checks > 1, window.sent]', '--tab', 'draft')['value'], [True, 1])
+
+    def test_cancelling_a_form_while_waiting_for_discovery_never_submits(self):
+        self.srv.page('/order-held', '<form aria-label=Order method=post action=/after-cancel>'
+                      '<label>Size <select name=size><option value="">Pick</option><option value=l>Large</option></select></label>'
+                      '<button>Order</button></form><img src=/release>')
+        self.srv.page('/after-cancel', '<title>Placed</title>')
+        self.open(self.srv.url('/a'), '--tab', 'parent')
+        self.release.clear()
+        asked = len(self.srv.requests('/release'))
+        try:
+            self.eval('window.child = window.open("/order-held")', '--tab', 'parent')
+            self.srv.wait_for('/release', count=asked + 1, timeout=5)
+            popup, = [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'parent']
+            act = base.spawn('act', 'here', 'order', '--values', '{"size":"l"}', '--submit', '--tab', popup,
+                             '--request', 'order', '--timeout', '15', profile=self.profile)
+            self.assertTrue(wait_for(lambda: any(j['request'] == 'order' and j['state'] == 'running'
+                                                 for j in self.json('tasks')['pending']), 4))
+            self.assertTrue(self.json('cancel', 'order')['wasRunning'])
+            _, err = act.communicate(timeout=6)
+            self.assertEqual(act.returncode, 2, err)
+        finally:
+            self.release.set()
+        # Observe from the opener so the check itself cannot interrupt a late continuation.
+        self.assertExit(self.umbra('wait', '--js', "window.child.document.readyState == 'complete'", '--tab', 'parent'), 0)
+        self.assertEqual(self.eval('return window.child.document.querySelector("select")?.value', '--tab', 'parent'), '')
+        self.assertEqual(self.srv.requests('/after-cancel'), [])
+
     def test_handoff_does_not_take_a_tab_held_by_an_active_form(self):
         page = '<form action=/done aria-label="Order"><input name=item><button>Order</button></form>'
         self.srv.page('/order', page)
