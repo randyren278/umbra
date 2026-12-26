@@ -336,14 +336,7 @@ final class Runtime {
                 guard engine.tabs.contains(where: { $0 === tab }) else { finish(job, .failure(UmbraError(64, "target tab closed before request started"))); continue }
                 if let error = accessError(tab, job.args) { finish(job, .failure(error)); continue }
             }
-            if let tab = job.tab {
-                // A recording or another long-lived hold can outlast its command.
-                if job.command.name == "handoff", tab.busy > 0 {
-                    finish(job, .failure(UmbraError(1, "tab is busy. Wait for the current action to finish before handoff.")))
-                    continue
-                }
-                job.hold = tab.hold(job.operation)
-            }
+            if let tab = job.tab { job.hold = tab.hold(job.operation) }
             job.started = Date(); if !job.coordinator { active += 1 }
             peakActive = max(peakActive, active)
             let execute = { [weak self, weak job] in
