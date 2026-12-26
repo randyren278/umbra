@@ -85,6 +85,23 @@ class AheadTests(base.UmbraCase):
                   for tab in ['east', 'west', 'current']]
         self.assertEqual(values, ['', 'l', ''])
 
+    def test_script_close_never_includes_the_newly_current_owners_page(self):
+        self.server.page('/private-order', '<h1>Evening order</h1>')
+        self.ok('open', self.server.url('/private-order'), '--tab', 'orders', '--agent', 'first')
+        self.ok('lease', '--tab', 'orders', '--agent', 'first')
+        for ending in ['', 'throw new Error("stopped");']:
+            with self.subTest(ending=ending):
+                self.ok('open', self.server.url('/item'), '--new', '--tab', 'shop', '--agent', 'second')
+                result = self.umbra('script', 'await umbra.tab("close");' + ending, '--agent', 'second')
+                if ending:
+                    self.assertNotEqual(result.code, 0)
+                    self.assertSays(result, 'stopped')
+                else:
+                    self.assertExit(result, 0)
+                self.assertNotIn('Evening order', result.text + result.err)
+                self.assertEqual([t['tab'] for t in self.json('tabs')['tabs']], ['orders'])
+                self.assertIn('Evening order', self.ok('text', '--tab', 'orders', '--agent', 'first'))
+
     def test_a_script_closing_the_named_current_tab_continues_on_the_other_page(self):
         self.ok('open', self.server.url('/item'), '--tab', 'reading')
         self.ok('open', self.server.url('/'), '--tab', 'shop')
