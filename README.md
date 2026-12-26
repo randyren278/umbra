@@ -31,6 +31,8 @@ For signed-in work, open Umbra and add an account. Umbra keeps those sign-ins in
 
 A person can take over a tab with `umbra handoff`. Taking over stops frame capture by `umbra record` on that tab. While the person is in control, Umbra rejects queued actions and new requests on that tab. A popup opened during review has the same protection until its window closes or the person hands back the parent tab. Use Umbra for background browsing and when you request it by name. Use your normal browser for pages you want to see on screen.
 
+If a form opens a receipt in a new tab, `act --submit --look` previews it. If the preview is missing or payment is pending, check `umbra text --tab NAME` with the name after `opened tab` (`newTab` in JSON). Neither is evidence that the order failed.
+
 To connect Codex, Claude Code, Claude Desktop or Cursor, print the MCP configuration:
 
 ```sh

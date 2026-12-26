@@ -403,6 +403,26 @@ func brief(_ name: String, _ form: FormAction) -> String {
     }.joined(separator: " ")
 }
 
+/// Keep the form's own acknowledgment and warnings even if its popup can no longer be read.
+func describeSubmission(_ result: inout [String: Any], outcome: String, unconfirmed: Bool) {
+    guard result["submitted"] as? Bool == true, let site = result["site"] as? String,
+          let name = result["action"] as? String else { result["text"] = outcome; return }
+    var lines = ["submitted \(site) \(name): \(outcome)"]
+    if let messages = result["messages"] as? [String], !messages.isEmpty {
+        lines.append("messages:")
+        lines += messages.map { "  " + $0 }
+    }
+    // CLI JSON omits text, so a caller must also get the advice in warnings.
+    var warnings: [String] = []
+    if let existing = result["warnings"] as? [String] { warnings = existing }
+    if unconfirmed {
+        let warning = "Check the page before submitting again."
+        if !warnings.contains(warning) { warnings.append(warning) }
+        result["warnings"] = warnings
+    }
+    result["text"] = (lines + warnings).joined(separator: "\n")
+}
+
 func formCommands() -> [Command] {
     [
         Command(name: "learn-forms", help: "Save the visible forms on this tab's page as actions of SITE, so `act SITE ACTION` fills (and with --submit, submits) one in a single call. Each action keeps the page URL (IDs become {params}, query dropped), the method, the action path, how to find the form again, its fields (name, label, type, required, options) and its submit button's label; never what the fields hold. Hidden inputs are left to the page (it keeps its own CSRF tokens). Forms asking for a password, a one-time code or a file, and log-out forms, are never learned. A page without forms saves nothing and is not an error. Learning again updates the same actions.",
@@ -517,7 +537,12 @@ func formCommands() -> [Command] {
             let want: [String: Any] = ["id": form.locator.id ?? NSNull(), "name": form.locator.name ?? NSNull(), "action": form.action ?? NSNull(),
                                        "method": form.method, "fields": form.fields.map(\.name), "others": others]
             var blocked: [String] = []
-            let finish: Reply = { [weak tab] result in tab?.allowNavigation = nil; tab.map { looking($0, engine, args, reply) }?(result) ?? reply(result) }
+            var popupNotices: String?
+            let finish: Reply = { [weak tab] result in
+                guard let tab else { return reply(result) }
+                tab.allowNavigation = nil
+                looking(tab, engine, args, reply, notices: popupNotices)(result)
+            }
             if let operation { engine.runtime.onCancel(operation) { [weak tab] in tab?.allowNavigation = nil } }
             let token = UUID().uuidString.lowercased()
             var marks = 0
@@ -602,20 +627,41 @@ func formCommands() -> [Command] {
                             run(form.submit.isEmpty ? "press" : "click", form.submit.isEmpty ? ["target": sel, "keys": ["Enter"]] : ["target": sel]) { pressed in
                                 guard case .success(let value) = pressed else { return finish(pressed) }
                                 let navigated = value["navigated"] as? Bool == true || value["newTab"] != nil
-                                formJS(tab, ["op": "read", "want": navigated ? NSNull() : want]) { read in
-                                    let state = object((try? read.get()) ?? "")
+                                let status = Race()
+                                func report(_ read: Result<String, UmbraError>) {
+                                    guard status.win(), operation == tab.operation else { return }
+                                    let state: [String: Any]
+                                    var unconfirmed = value["text"] == nil || (value["newTab"] != nil && value["url"] == nil)
+                                    switch read {
+                                    case .success(let json): state = object(json)
+                                    case .failure:
+                                        notes.append("Could not read the result.")
+                                        unconfirmed = true
+                                        state = [:]
+                                    }
                                     let invalid = state["invalid"] as? [String: String] ?? [:], messages = state["messages"] as? [String] ?? []
                                     if !navigated, !invalid.isEmpty {
                                         return finish(.failure(UmbraError(4, "the page did not accept the form: " + invalid.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "; "),
                                                                           details: ["invalid": invalid, "messages": messages])))
                                     }
-                                    var text = "submitted \(site) \(name): \(value["text"] as? String ?? "")"
-                                    if !messages.isEmpty { text += "\nmessages:\n" + messages.map { "  " + $0 }.joined(separator: "\n") }
-                                    if !notes.isEmpty { text += "\n" + notes.joined(separator: "\n") }
-                                    base.merge(["submitted": true, "navigated": navigated, "url": value["url"] ?? state["url"] ?? "", "title": value["title"] ?? state["title"] ?? "",
-                                                "changed": value["changed"] ?? [], "messages": messages, "text": text]) { $1 }
+                                    base.merge(["submitted": true, "navigated": navigated, "changed": [],
+                                                "messages": messages]) { $1 }
+                                    if !notes.isEmpty { base["warnings"] = notes }
+                                    describeSubmission(&base, outcome: value["text"] as? String ?? "no confirmation", unconfirmed: unconfirmed)
+                                    if value["newTab"] != nil { popupNotices = actionNotices(value) }
+                                    // Keep status messages from the form, but never use its page as the popup's destination.
+                                    let page = value["newTab"] == nil ? state : [:]
+                                    for key in ["newTab", "url", "title", "changed"] {
+                                        if let field = value[key] ?? page[key] { base[key] = field }
+                                    }
                                     finish(.success(base))
                                 }
+                                if value["newTab"] != nil {
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + previewBudget(engine, args)) {
+                                        report(.failure(UmbraError(2, "status unavailable")))
+                                    }
+                                }
+                                formJS(tab, ["op": "read", "want": navigated ? NSNull() : want], report)
                             }
                         }
                     }

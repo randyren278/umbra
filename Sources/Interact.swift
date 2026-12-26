@@ -450,8 +450,32 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
     func clearDeadline() {
         timer?.setEventHandler {}; timer?.cancel(); timer = nil
     }
+    func by(_ end: Date, _ fallback: @escaping () -> Void) {
+        clearDeadline()
+        let clock = DispatchSource.makeTimerSource(queue: .main)
+        timer = clock
+        clock.schedule(deadline: .now() + max(0, end.timeIntervalSinceNow))
+        clock.setEventHandler { clearDeadline(); fallback() }
+        clock.resume()
+    }
     if let operation { engine.runtime.onFinish(operation, clearDeadline) }
+    func popup() -> Tab? {
+        engine.tabs.first { $0.opener == tab.id && !before.tabs.contains($0.id) }
+    }
+    // A nested click can have a much longer timeout than the form it sends.
+    let job = engine.runtime.jobs.first { $0.operation == operation }
+    let popupDeadline = min(deadline, job.map { $0.deadline - 0.3 } ?? deadline)
+    let observed = Race()
+    if job?.command.name == "act" {
+        // The submit handler can open a receipt before it yields to the event read.
+        by(popupDeadline) {
+            guard operation == tab.operation, let opened = popup(), observed.win() else { return }
+            done(["newTab": opened.name, "error": "The page did not confirm the action. Check the receipt before trying again."])
+        }
+    }
     tab.umbra("observed") { result in
+        guard observed.win() else { return }
+        clearDeadline()
         var seen: [String: Any]
         switch result {
         case .success(let state): seen = state
@@ -496,9 +520,20 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
             check()
         }
         func page(_ t: Tab, _ extra: [String: Any]) {
-            guard operation == tab.operation else { return }
+            guard operation == tab.operation, !race.won else { return }
             if t !== tab, previewTab(tab, t.name, args) !== t { return finish(extra) }
+            let read = Race()
+            if t !== tab {
+                // A command taking the popup can interrupt "where" without a callback.
+                // Its title is optional. The original action still needs an answer.
+                let budget = min(0.5, popupDeadline.timeIntervalSinceNow)
+                guard budget > 0 else { return finish(extra) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + budget) {
+                    if read.win() { finish(extra) }
+                }
+            }
             t.umbra("where") { result in
+                guard read.win() else { return }
                 var page: [String: Any] = [:]  // no answer while the page unloads: title and url fall back to the web view's
                 if case .success(let answer) = result { page = answer }
                 downloads(extra.merging(["title": page["title"] as? String ?? t.web.title ?? "", "url": page["url"] as? String ?? t.web.url?.absoluteString ?? "",
@@ -507,6 +542,7 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
         }
         func follow(_ t: Tab, _ extra: [String: Any]) {
             guard operation == tab.operation else { return }
+            let deadline = t === tab ? deadline : popupDeadline
             // A pop-up starts at about:blank before its own navigation begins.
             if !t.web.isLoading, t !== tab, (t.web.url?.absoluteString ?? "about:blank") == "about:blank",
                Date().timeIntervalSince(started) < 2, Date() < deadline {
@@ -518,20 +554,14 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
                 if case .failure(let error) = loaded { return finish(extra.merging(["error": error.message]) { $1 }) }
                 page(t, extra)
             }
-            clearDeadline()
-            let deadlineTimer = DispatchSource.makeTimerSource(queue: .main)
-            timer = deadlineTimer
-            deadlineTimer.schedule(deadline: .now() + max(0, deadline.timeIntervalSinceNow))
-            deadlineTimer.setEventHandler { [weak t] in
-                clearDeadline()
+            by(deadline) { [weak t] in
                 if !race.won, let t { page(t, extra.merging(["loading": true]) { $1 }) }
             }
-            deadlineTimer.resume()
         }
         func poll() {
             guard operation == tab.operation else { return }
             if tab.navigations != before.navigations { return follow(tab, ["navigated": true]) }
-            if let opened = engine.tabs.first(where: { $0.opener == tab.id && !before.tabs.contains($0.id) }) {
+            if let opened = popup() {
                 popupID = opened.id
                 return follow(opened, ["newTab": opened.name])
             }
@@ -541,6 +571,32 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
         }
         poll()
     }
+}
+
+/// Notices about the action itself survive even when the destination cannot be shown.
+func actionNotices(_ fields: [String: Any]) -> String {
+    var text = ""
+    if let downloads = fields["downloads"] as? [[String: Any]] {
+        for download in downloads {
+            if let path = download["path"] as? String {
+                text += " → downloaded \((path as NSString).lastPathComponent) to \(path)"
+            } else {
+                text += " → download failed: \(download["error"] ?? "unknown error")"
+            }
+        }
+    }
+    if fields["downloading"] as? Bool == true { text += " → a download is still in progress (see: downloads)" }
+    if let error = fields["error"] as? String { text += "\n\(error)" }
+    if let dialogs = fields["dialogs"] as? [[String: Any]] {
+        for dialog in dialogs {
+            guard let kind = dialog["type"] as? String, let message = dialog["message"] as? String else { continue }
+            text += "\n\(kind) \"\(message)\" → \(dialog["accepted"] as? Bool == true ? "accepted" : "dismissed")"
+        }
+    }
+    if let refused = fields["popupsRefused"] as? [String] {
+        for reason in refused { text += "\npop-up refused: \(reason)" }
+    }
+    return text
 }
 
 /// The reply for an action: what was done, then where it led.
@@ -562,23 +618,11 @@ func outcome(_ tab: Tab, _ before: Before, _ did: String, _ fields: [String: Any
     } else if !before.url.isEmpty, !url.isEmpty, url != before.url {
         text += " → \(url)"
     }
-    for download in fields["downloads"] as? [[String: Any]] ?? [] {
-        if let path = download["path"] as? String {
-            text += " → downloaded \((path as NSString).lastPathComponent) to \(path)"
-        } else {
-            text += " → download failed: \(download["error"] ?? "unknown error")"
-        }
-    }
-    if fields["downloading"] as? Bool == true { text += " → a download is still in progress (see: downloads)" }
-    if let error = fields["error"] as? String { text += "\n\(error)" }
     let dialogs = Array(tab.dialogs.dropFirst(before.dialogs))
-    for dialog in dialogs {
-        text += "\n\(dialog["type"] ?? "dialog") \"\(dialog["message"] ?? "")\" → \(dialog["accepted"] as? Bool == true ? "accepted" : "dismissed")"
-    }
     if !dialogs.isEmpty { result["dialogs"] = dialogs }
     let refused = Array(tab.refusedPopups.dropFirst(before.refusedPopups))
-    for reason in refused { text += "\npop-up refused: \(reason)" }
     if !refused.isEmpty { result["popupsRefused"] = refused }
+    text += actionNotices(result)
     if let events = fields["events"] as? [String: Any], !events.isEmpty {
         result["trusted"] = events.values.allSatisfy { ($0 as? Bool) == true }
     }
@@ -851,7 +895,7 @@ func interactCommands() -> [Command] {
                         var fields = fields
                         fields["ref"] = info["ref"]
                         fields["element"] = info["desc"]
-                        if (fields["events"] as? [String: Any])?["click"] == nil, button == "left" {
+                        if fields["error"] == nil, (fields["events"] as? [String: Any])?["click"] == nil, button == "left" {
                             fields["error"] = "note: no click event reached the page (the element may have moved or been replaced)"
                         }
                         reply(.success(outcome(tab, before, "\(verb) \(label(info))", fields)))

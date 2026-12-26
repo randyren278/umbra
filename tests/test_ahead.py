@@ -288,6 +288,233 @@ class AheadTests(base.UmbraCase):
         self.ok('open', self.server.url('/'))
         self.assertIn('In stock: 4', self.ok('click', 'text=New tab', '--look'))
 
+    def test_act_here_previews_the_popup_opened_by_submit(self):
+        self.server.page('/checkout', """<title>Checkout</title>
+<form id=order method=post action=/receipt target=_blank onsubmit="document.querySelector('p').textContent='Payment pending'">
+<label>Item <input name=item required></label><button>Order</button></form><p role=status></p>""")
+        self.server.page('/receipt', '<title>Receipt</title><form aria-label=Order method=post action=/print>'
+                         '<label>Item <input name=item required></label><button>Print receipt</button></form>')
+        self.server.page('/print', '<title>Printed</title><form aria-label=Order method=post action=/save>'
+                         '<label>Item <input name=item required></label><button>Save</button></form>')
+        self.ok('open', self.server.url('/checkout'))
+        result = self.json('act', 'here', 'order', '--values', '{"item":"lamp"}', '--submit', '--look')
+        self.assertEqual([(r.path, r.body) for r in self.server.log if r.method == 'POST'],
+                         [('/receipt', b'item=lamp')])
+        popup, = [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'main']
+        self.assertEqual(result.get('newTab'), popup)
+        self.assertEqual(result['page']['title'], 'Receipt')
+        self.assertIn('button "Print receipt"', result['page']['text'])
+        self.assertNotIn('button "Order"', result['page']['text'])
+        self.assertIn('Payment pending', result['messages'])
+        self.assertEqual(result['forms'], ['order'])
+        self.assertNotIn('Check the page before submitting again', ' '.join(result.get('warnings', [])))
+        printed = self.ok('act', 'here', 'order', '--tab', popup, '--values', '{"item":"lamp"}', '--submit', '--look')
+        self.assertEqual(self.posts(), ['/receipt', '/print'])
+        self.assertIn(f'umbra act here NAME --tab {popup} --values', printed)
+        self.assertIn('button "Save"', printed)
+
+    def test_a_popup_form_hint_keeps_the_order_status_and_points_at_the_receipt(self):
+        self.server.page('/ticket', """<form method=post action=/ticket-result target=_blank
+onsubmit="document.querySelector('p').textContent='Payment pending'">
+<input name=item><button>Order</button></form><p role=status></p>""")
+        self.server.page('/ticket-result', '<form aria-label=Order action=/ticket-print>'
+                         '<input name=item><button>Print</button></form>')
+        self.ok('open', self.server.url('/ticket'))
+        text = self.ok('act', 'here', 'order', '--values', '{"item":"lamp"}', '--submit', '--look')
+        self.assertEqual(self.posts(), ['/ticket-result'])
+        popup, = [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'main']
+        self.assertIn('Payment pending', text)
+        self.assertIn(f'umbra act here NAME --tab {popup} --values', text)
+        self.assertIn('button "Print"', text)
+
+    def test_act_here_reports_a_popup_and_form_status_even_without_look(self):
+        self.server.page('/pay', """<form method=post action=/pending target=_blank
+onsubmit="document.querySelector('p').textContent='Payment pending'">
+<input name=item><button>Order</button></form><p role=status></p>""")
+        self.server.page('/pending', '<title>Processing</title>')
+        self.ok('open', self.server.url('/pay'))
+        result = self.json('act', 'here', 'order', '--values', '{"item":"lamp"}', '--submit')
+        self.assertEqual(self.posts(), ['/pending'])
+        self.assertTrue(result['submitted'])
+        self.assertEqual(result['title'], 'Processing')
+        self.assertIn('Payment pending', result['messages'])
+        self.assertNotIn('page', result)
+        self.assertNotIn('forms', result)
+        self.assertIn(result['newTab'], [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'main'])
+
+    def order_in_blank_popup(self, *, busy=None):
+        self.server.page('/placed', 'placed')
+        self.server.page('/order-once', '''<form aria-label=Order method=post action=/placed>
+<label>Item <input name=item required></label><button>Order</button></form>
+<script>
+document.forms[0].addEventListener('submit', event => {
+  event.preventDefault();
+  const ticket = window.open('', '_blank');
+  fetch('/placed', {method: 'POST', body: new URLSearchParams(new FormData(event.target))});
+  ticket.document.title = 'Pickup';
+  ticket.document.body.textContent = 'Collect Friday';
+  if (BUSY === "submit") {
+    const end = performance.now() + 4000;
+    while (performance.now() < end) {}
+  } else if (BUSY) {
+    (BUSY === "popup" ? ticket : window).setTimeout(
+      "const end = performance.now() + 3200; while (performance.now() < end) {}", 1300);
+  }
+});
+</script>'''.replace('BUSY', json.dumps(busy)))
+        self.ok('open', self.server.url('/order-once'))
+
+    def test_an_order_does_not_preview_another_commands_replacement_page(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.order_in_blank_popup()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            order = pool.submit(self.json, 'act', 'here', 'order', '--values', '{"item":"map"}',
+                                '--submit', '--look', '--timeout', '8', timeout=12)
+            self.server.wait_for('/placed', timeout=5)
+            popup, = [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'main']
+            self.ok('eval', 'document.title = document.body.textContent = "Different order"', '--tab', popup)
+            self.assertFalse(order.done())
+            result = order.result(timeout=10)
+        self.assertEqual(self.posts(), ['/placed'])
+        self.assertTrue(result['submitted'])
+        self.assertEqual(result['newTab'], popup)
+        self.assertNotIn('Different order', json.dumps(result))
+        self.assertNotIn('url', result)
+        self.assertNotIn('page', result)
+        self.assertIn('Check the page before submitting again', ' '.join(result.get('warnings', [])))
+        self.assertIn('Different order', self.ok('text', '--tab', popup))
+
+    def test_a_slow_receipt_preserves_the_submitted_order_before_timeout(self):
+        from threading import Event
+
+        release = Event()
+
+        @self.server.route('/print-later')
+        def receipt(h):
+            release.wait(8)
+            h.reply(body='<title>Receipt</title><p>Collect next week</p>')
+
+        self.server.page('/book-now', '<form method=post action=/print-later target=_blank>'
+                                     '<input name=item><button>Book</button></form>')
+        self.ok('open', self.server.url('/book-now'))
+        try:
+            result = self.json('act', 'here', 'book', '--values', '{"item":"map"}',
+                               '--submit', '--look', '--timeout', '3', timeout=6)
+        finally:
+            release.set()
+        self.assertEqual(self.posts(), ['/print-later'])
+        self.assertTrue(result['submitted'])
+        self.assertNotIn('page', result)
+        self.assertIn('Collect next week', self.ok('text', '--tab', result['newTab']))
+
+    def test_a_busy_order_form_warns_instead_of_losing_a_completed_submission(self):
+        self.check_busy_submission('opener')
+
+    def test_a_submit_handler_busy_after_opening_a_receipt_keeps_its_tab_name(self):
+        self.check_busy_submission('submit')
+
+    def check_busy_submission(self, when):
+        self.order_in_blank_popup(busy=when)
+        result = self.json('act', 'here', 'order', '--values', '{"item":"map"}',
+                           '--submit', '--look', '--timeout', '3', timeout=6)
+        self.server.wait_for('/placed', timeout=4)
+        self.assertEqual(self.posts(), ['/placed'])
+        self.assertTrue(result['submitted'])
+        self.assertIn('Check the page before submitting again', ' '.join(result['warnings']))
+        self.assertIn('Collect Friday', self.ok('text', '--tab', result['newTab']))
+
+    def test_an_interrupted_popup_read_cannot_lose_an_order(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.order_in_blank_popup(busy='popup')
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            order = pool.submit(self.json, 'act', 'here', 'order', '--values', '{"item":"map"}',
+                                '--submit', '--look', '--timeout', '8', timeout=12)
+            self.server.wait_for('/placed', timeout=5)
+            popup, = [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'main']
+            # The opener checks the blank popup after 2 s. Take it while its script is still busy.
+            time.sleep(2.15)
+            other = pool.submit(self.ok, 'wait', '--tab', popup, '--ms', '3000')
+            stop = time.monotonic() + 3
+            while not any(job['command'] == 'wait' and job['tab'] == popup and job['state'] == 'running'
+                          for job in self.json('tasks')['pending']):
+                self.assertLess(time.monotonic(), stop)
+                time.sleep(0.05)
+            result = order.result(timeout=12)
+            other.result(timeout=6)
+        self.assertEqual([(r.path, r.body) for r in self.server.log if r.method == 'POST'],
+                         [('/placed', b'item=map')])
+        self.assertTrue(result['submitted'])
+        self.assertEqual(result['newTab'], popup)
+        self.assertIn('Collect Friday', self.ok('text', '--tab', popup))
+
+    def checkout_with_busy_popup(self, *, leased):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+
+        loading, release = Event(), Event()
+
+        @self.server.route('/booking')
+        def booking(h):
+            loading.set()
+            if not release.wait(9):
+                return h.reply(status=503)
+            h.reply(body='<title>Booking</title><button>Print ticket</button>')
+
+        self.server.page('/schedule', '<title>Schedule</title><form id=book method=post action=/booking target=_blank>'
+                                      '<label>Day <input name=day required></label><button onclick="alert(&quot;Card hold placed&quot;)">Book</button></form>')
+        opener = ('--agent', 'first', '--task', 'schedule')
+        owner = ('--agent', 'second', '--task', 'schedule')
+        self.ok('open', self.server.url('/schedule'), *opener)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            # The nested reply retains its human-readable text as well as the structured fields.
+            submitted = pool.submit(self.json, 'script',
+                                    'return await umbra.act("here","book",{values:{day:"Monday"},submit:true,look:true})',
+                                    '--timeout', '12', *opener, timeout=15)
+            try:
+                self.assertTrue(loading.wait(3), 'popup did not start')
+                tabs = self.json('tabs', *opener)['tabs']
+                popup, = [t['tab'] for t in tabs if t['tab'].startswith('tab-')]
+                if leased:
+                    lease = self.json('lease', '--tab', popup, '--seconds', '60', *owner)
+                    self.assertEqual(lease['lease']['agent'], 'second')
+                else:
+                    reading = pool.submit(self.ok, 'wait', '--tab', popup, '--ms', '2500', *opener)
+                    stop = time.monotonic() + 3
+                    while not any(job['command'] == 'wait' and job['state'] == 'running' and job['tab'] == popup
+                                  for job in self.json('tasks')['pending']):
+                        self.assertLess(time.monotonic(), stop)
+                        time.sleep(0.05)
+                self.assertFalse(submitted.done(), 'act returned while the popup was still loading')
+            finally:
+                release.set()
+            result = submitted.result(timeout=15)['value']
+            if not leased:
+                self.assertFalse(reading.done(), 'the acknowledgment waited for another command')
+                reading.result(timeout=5)
+        self.assertEqual([(r.path, r.body) for r in self.server.log if r.method == 'POST'],
+                         [('/booking', b'day=Monday')])
+        self.assertEqual(result.get('newTab'), popup)
+        self.assertTrue(result['submitted'])
+        self.assertNotIn('url', result)
+        self.assertNotIn('title', result)
+        self.assertNotIn('forms', result)
+        self.assertIn('submitted here book', result['text'])
+        self.assertIn('preview unavailable', result['text'])
+        self.assertIn('Check the page before submitting again', ' '.join(result.get('warnings', [])))
+        self.assertEqual(result['text'].count('Check the page before submitting again'), 1)
+        self.assertNotIn('page', result)
+        self.assertNotIn('Print ticket', json.dumps(result))
+        self.assertIn('alert "Card hold placed" → accepted', result['text'])
+        self.assertIn('button "Print ticket"', self.json('snapshot', '--tab', popup, *(owner if leased else opener))['snapshot'])
+
+    def test_act_here_skips_the_preview_when_another_agent_leases_the_popup(self):
+        self.checkout_with_busy_popup(leased=True)
+
+    def test_a_receipt_in_use_keeps_the_submit_dialog(self):
+        self.checkout_with_busy_popup(leased=False)
+
     def test_act_here_previews_then_submits_the_open_page_without_loading_it_again(self):
         self.ok('open', self.server.url('/'))
         self.assertIn('not submitted', self.ok('act', 'here', 'order', '--values', '{"size": "l"}'))

@@ -22,21 +22,31 @@ func previewTab(_ opener: Tab, _ popup: String?, _ args: Args) -> Tab? {
     guard let shown = engine.tabs.first(where: { $0.name == (popup ?? opener.name) }),
           popup == nil ? shown === opener : shown.opener == opener.id,
           shown.handoff == nil, engine.runtime.ownerError(shown, args) == nil else { return nil }
+    if popup != nil, shown.previewFor == nil || shown.previewFor != args.operation { return nil }
     return shown
 }
 
+/// Optional receipt reads leave time to report a completed submission.
+func previewBudget(_ engine: Engine, _ args: Args) -> TimeInterval {
+    let deadline = engine.runtime.jobs.first { $0.operation == args.operation }?.deadline
+    return max(0, min(0.5, (deadline?.timeIntervalSinceNow ?? 1) - 0.1))
+}
+
 /// With --look, a successful reply also carries the page and its forms. Any failure to read them leaves the reply alone.
-func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply) -> Reply {
+func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply, notices: String? = nil) -> Reply {
     guard args.bool("look") else { return reply }
     return { result in
         guard case .success(var value) = result else { return reply(result) }
         let opened = value["newTab"] as? String
         if opened != nil, value["url"] == nil { return reply(result) }
+        let preview = Race()
         func unavailable() {
+            guard preview.win() else { return }
             guard let opened else { return reply(result) }
             value["title"] = nil
             value["url"] = nil
-            value["text"] = "opened tab \(opened) (preview unavailable)"
+            let detail = notices ?? actionNotices(value)
+            describeSubmission(&value, outcome: "opened tab \(opened) (preview unavailable)" + detail, unconfirmed: true)
             if var receipt = value["receipt"] as? [String: Any] {
                 receipt["urlAfter"] = nil
                 receipt["complete"] = false
@@ -45,13 +55,28 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
             reply(.success(value))
         }
         guard let shown = previewTab(tab, opened, args) else { return unavailable() }
+        func available() -> Bool {
+            !preview.won && previewTab(tab, opened, args) === shown
+        }
+        if opened != nil {
+            // A command taking the popup can interrupt a read without calling back.
+            // Don't lose the result of a completed action waiting for an optional preview.
+            guard available() else { return unavailable() }
+            let budget = previewBudget(engine, args)
+            guard budget > 0 else { return unavailable() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + budget) { unavailable() }
+        }
         outline(engine, shown.name, args) { page in
-            guard previewTab(tab, opened, args) === shown else { return unavailable() }
-            guard let page, let text = page["text"] as? String, let done = value["text"] as? String else { return reply(result) }
+            guard available(), let page, let text = page["text"] as? String,
+                  let done = value["text"] as? String else { return unavailable() }
             pageForms(shown) { forms in
-                guard previewTab(tab, opened, args) === shown else { return unavailable() }
+                guard available(), preview.win() else { return unavailable() }
                 var lines = [done, text]
-                if !forms.isEmpty { lines.append("forms, each filled and sent in one call: umbra act here NAME --values '{\"field\": \"value\"}' --submit --look") }
+                if !forms.isEmpty {
+                    var command = "umbra act here NAME"
+                    if shown.opener != nil { command += " --tab \(shown.name)" }
+                    lines.append("forms, each filled and sent in one call: \(command) --values '{\"field\": \"value\"}' --submit --look")
+                }
                 lines += forms.sorted { $0.key < $1.key }.map { "  " + brief($0.key, $0.value) }
                 value["page"] = ["url": page["url"] ?? NSNull(), "title": page["title"] ?? NSNull(), "text": text]
                 value["forms"] = forms.keys.sorted()
