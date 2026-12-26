@@ -339,7 +339,7 @@ class RenderOverlap(KeepAliveCase):
     """A hidden page has already started renewing when the agent asks to open the same site."""
 
     @contextmanager
-    def pending_open(self, timeout=20):
+    def pending_open(self, timeout=20, queue_second=False):
         release = threading.Event()
         ordered = threading.Event()
         self.srv.page('/', '''<title>app</title><script>
@@ -353,29 +353,36 @@ class RenderOverlap(KeepAliveCase):
         def renew(h):
             if release.wait(15) and not self.srv.requests('/visit'):
                 ordered.set()
-            h.reply(200, 'renewed', 'text/plain')
+            step = 'renewed twice' if len(self.srv.requests('/renew')) == 2 else 'renewed'
+            h.reply(200, step, 'text/plain')
+
+        def wait_running(request):
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline:
+                tasks = self.umbra('tasks', '--json', sites=self.sites, timeout=4)
+                self.assertEqual(tasks.code, 0)
+                self.assertEqual(len(self.srv.requests('/visit')), 0, 'open raced the hidden renewal')
+                if any(job['request'] == request and job['state'] == 'running' for job in json.loads(tasks.out)['pending']):
+                    break
+                time.sleep(.02)
+            else:
+                self.fail(f'{request} did not enter the running state')
 
         # Start the daemon first, or keep-signed-in runs in its own process.
         self.sites = base.write_sites([self.site(keepAlive='render')])
         self.assertEqual(self.umbra('tabs', sites=self.sites, timeout=10).code, 0)
         self.addCleanup(self.umbra, 'stop', sites=self.sites, timeout=10)
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        with ThreadPoolExecutor(max_workers=3) as pool:
             keep = pool.submit(self.umbra, 'keep-signed-in', '--json', sites=self.sites, timeout=35)
             try:
                 self.srv.wait_for('/renew', timeout=10)
+                if queue_second:
+                    second = pool.submit(self.umbra, 'keep-signed-in', '--request', 'second', '--json',
+                                         sites=self.sites, timeout=35)
+                    wait_running('second')
                 visit = pool.submit(self.umbra, 'open', self.srv.url('/visit'), '--tab', 'live',
                                     '--request', 'visit', '--timeout', str(timeout), '--json', sites=self.sites, timeout=25)
-                deadline = time.monotonic() + 4
-                while time.monotonic() < deadline:
-                    tasks = self.umbra('tasks', '--json', sites=self.sites, timeout=4)
-                    self.assertEqual(tasks.code, 0)
-                    self.assertEqual(len(self.srv.requests('/visit')), 0, 'open raced the hidden renewal')
-                    if any(job['request'] == 'visit' and job['state'] == 'running' for job in json.loads(tasks.out)['pending']):
-                        break
-                    time.sleep(.02)
-                else:
-                    self.fail('the open request did not enter the running state')
-
+                wait_running('visit')
                 other = self.umbra('open', self.srv.url('/other', host='localhost'), '--tab', 'other',
                                    '--timeout', '5', sites=self.sites, timeout=8)
                 self.assertEqual(other.code, 0, 'an unrelated site must stay usable')
@@ -385,6 +392,8 @@ class RenderOverlap(KeepAliveCase):
                 self.assertFalse(keep.done(), 'renewal ended before release')
             finally:
                 release.set()
+            if queue_second:
+                self.assertEqual(second.result(timeout=30).code, 0)
             result = keep.result(timeout=30)
             self.assertEqual(result.code, 0)
             self.assertEqual(json.loads(result.out)['sites'][0]['state'], 'signedIn')
@@ -396,6 +405,16 @@ class RenderOverlap(KeepAliveCase):
         opened = visit.result(timeout=5)
         self.assertEqual(opened.code, 0)
         self.assertEqual(json.loads(opened.out)['title'], 'renewed')
+        self.assertEqual(len(self.srv.requests('/visit')), 1)
+
+    def test_queued_renewal_does_not_wait_on_the_visit_behind_it(self):
+        # Counting the waiting tab as busy would make the second pass skip its render.
+        with self.pending_open(queue_second=True) as visit:
+            self.assertFalse(visit.done())
+        opened = visit.result(timeout=5)
+        self.assertEqual(opened.code, 0)
+        self.assertEqual(json.loads(opened.out)['title'], 'renewed twice')
+        self.assertEqual(len(self.srv.requests('/renew')), 2)
         self.assertEqual(len(self.srv.requests('/visit')), 1)
 
     def test_cancelled_open_never_navigates_after_renewal(self):
