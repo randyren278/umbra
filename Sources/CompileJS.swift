@@ -246,15 +246,16 @@ function compileProgram(capture) {
       const e = events[i];
       if (e.kind !== 'request' || e.method !== 'GET' || !(e.status >= 200 && e.status < 300) ||
           landings.has(i) || isNoise(e) || originOfUrl(e.url) !== origin) continue;
-      // A new read that depends on a refused write could cause the write to be replayed.
-      if (linked.size ? !linked.has(e.id) : i >= firstWrite) continue;
+      if (linked.size && !linked.has(e.id)) continue;
       const endpoint = urlPath(e.url).toLowerCase().split('/').filter(Boolean).at(-1);
       if (endpoint !== resource && endpoint !== resource + 's') continue;
       let data;
       try { data = JSON.parse(e.response); } catch (err) { continue; }
-      const key = data?.[name] === value ? name : 'id';
+      const key = data && Object.hasOwn(data, name) ? name : 'id';
       if (data?.[key] !== value) continue;
-      if (found) return null;
+      // A matching read after a write makes an earlier lookup ambiguous. Adding that
+      // read could also replay a refused write it depends on.
+      if (found || (!linked.size && i >= firstWrite)) return null;
       found = { from: e.id, json: [key] };
     }
     return found;
