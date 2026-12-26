@@ -182,9 +182,12 @@ private func startFrameFill(_ tab: Tab, _ frame: FrameDocument, _ ref: String, _
         if !clear { options["insert"] = text }
         frame.umbra(tab, "fillStart", options) { result in
             guard case .success(let initial) = result else { return done(result) }
+            guard let value = initial["value"] as? String else {
+                return done(.failure(UmbraError(2, "could not read the frame field. No text sent.")))
+            }
             focused(0) {
                 // Selection can dispatch an event that focuses a sibling in this frame.
-                let check: [String: Any] = ["ref": ref, "checkOnly": true, "clear": clear, "initial": initial["value"] ?? ""]
+                let check: [String: Any] = ["ref": ref, "checkOnly": true, "clear": clear, "initial": value]
                 frame.umbra(tab, "fillStart", check) { checked in
                     if case .failure = checked { return done(checked) }
                     done(result)

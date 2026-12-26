@@ -689,10 +689,14 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
         var options: [String: Any] = ["clear": clear, "end": end, "length": text.utf16.count]
         if !clear, !end { options["insert"] = text }
         field("fillStart", options) { state in
+            guard let value = state["value"] as? String else {
+                return done(.failure(UmbraError(2, "could not read the field. No text sent.")))
+            }
+            start = value
             // Selecting text queues select and selectionchange. Let their handlers run
             // before committing text or posting the first fallback key.
             guard clear || end else { return next(state) }
-            field("fillStart", ["checkOnly": true, "clear": clear, "initial": state["value"] ?? ""]) { _ in next(state) }
+            field("fillStart", ["checkOnly": true, "clear": clear, "initial": value]) { _ in next(state) }
         }
     }
     func check(_ method: String, retry: Bool, next: (() -> Void)? = nil) {
@@ -741,7 +745,6 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
         }
     }
     prepare(end: clicked) { state in
-        start = state["value"] as? String ?? ""
         if !clear { expected = state["expected"] as? String ?? start + text }
         if text.isEmpty {
             if !clear || start.isEmpty { return done(.success(["method": "none", "value": start])) }
