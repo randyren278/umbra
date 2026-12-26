@@ -98,6 +98,18 @@ class FrameTests(base.UmbraCase):
     def selection(self, frame_id):
         return self.frame(frame_id, 'eval', script="return {values:[...document.querySelector('#choice').selectedOptions].map(o=>o.value),inputs:window.selectInputs||0,changes:window.selectChanges||0}")['value']
 
+    def test_frame_select_can_explicitly_clear_a_single_menu(self):
+        child = self.frame_id(self.inner.url('/child'))
+        self.frame(child, 'eval', script="""
+document.body.innerHTML = '<select><option>East</option><option selected>West</option></select>';
+window.seen = [];
+const field = document.querySelector('select');
+field.oninput = field.onchange = e => seen.push([e.type, field.selectedIndex]);
+return true""")
+        result = self.frame(child, 'select', target='select', values=[])
+        self.assertEqual(result['values'], [])
+        self.assertEqual(self.frame(child, 'eval', script="return window.seen")['value'], [['input', -1], ['change', -1]])
+
     def test_frame_select_cannot_change_delivery_when_focusing_the_menu(self):
         child = self.frame_id(self.inner.url('/child'))
         self.frame(child, 'eval', script="""
