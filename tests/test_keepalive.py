@@ -351,9 +351,10 @@ class RenderOverlap(KeepAliveCase):
 
         @self.srv.route('/renew')
         def renew(h):
-            if release.wait(15) and not self.srv.requests('/visit'):
+            first = len(self.srv.requests('/renew')) == 1
+            if release.wait(15) and first and not self.srv.requests('/visit'):
                 ordered.set()
-            step = 'renewed twice' if len(self.srv.requests('/renew')) == 2 else 'renewed'
+            step = 'renewed' if first else 'renewed twice'
             h.reply(200, step, 'text/plain')
 
         def wait_running(request):
@@ -372,6 +373,13 @@ class RenderOverlap(KeepAliveCase):
         self.sites = base.write_sites([self.site(keepAlive='render')])
         self.assertEqual(self.umbra('tabs', sites=self.sites, timeout=10).code, 0)
         self.addCleanup(self.umbra, 'stop', sites=self.sites, timeout=10)
+        if queue_second:
+            # A new tab has no URL for the busy check. Reuse a matching tab after the
+            # three-second grace period for a recently completed load.
+            self.srv.page('/idle', '<title>idle</title>')
+            idle = self.umbra('open', self.srv.url('/idle'), '--tab', 'live', sites=self.sites, timeout=10)
+            self.assertEqual(idle.code, 0)
+            time.sleep(3.1)
         with ThreadPoolExecutor(max_workers=3) as pool:
             keep = pool.submit(self.umbra, 'keep-signed-in', '--json', sites=self.sites, timeout=35)
             try:
@@ -389,6 +397,7 @@ class RenderOverlap(KeepAliveCase):
                 self.assertEqual(len(self.srv.requests('/other')), 1)
                 self.assertEqual(len(self.srv.requests('/visit')), 0, 'open raced the hidden renewal')
                 yield visit
+                self.assertEqual(len(self.srv.requests('/renew')), 1, 'a second render started before release')
                 self.assertFalse(keep.done(), 'renewal ended before release')
             finally:
                 release.set()
