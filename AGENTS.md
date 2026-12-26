@@ -14,5 +14,5 @@ Umbra is a headless WebKit browser for agents on macOS: one daemon per profile, 
 - Label each one `agent` and exactly one `class:` (tests, lint, bugfix, feature or ci), then arm
   auto-merge: `gh pr merge N --auto --merge`. The gate's `verdict` check decides (scripts/merge_gate.py);
   never merge directly.
-- For `class:feature`, run `python3 scripts/verifier.py N` after pushing so the `verifier` commit
+- For `class:feature`, and a `class:bugfix` that changes `tests/golden/`, run `python3 scripts/verifier.py N` after pushing so the `verifier` commit
   status is posted on the head commit; `gate/verdict` waits for it.

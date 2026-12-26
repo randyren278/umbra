@@ -17,7 +17,9 @@ prints the revert and the issue instead of opening them.
 hold: a change is held, not merged, when it loosens a check: loosened.py's rules (a removed test or
 assertion, an added skip, a raised limit, a grown baseline or allow list, a CI job or step removed or made
 skippable), a bug taken out of tests/corpus/bugs.json or newly marked masked, or any change to what the gate
-itself decides with (GATE). A held change is one line in the daily outcome report.
+itself decides with (GATE). A change to an expected output (tests/golden/) is held too, except in a class:feature or
+class:bugfix change, which waits for the verifier to clear it instead. A held change is one line in the daily outcome
+report.
 
 pause: auto-merge stops at 2 events in the last 50 merged pull requests. An event is a merged revert, or a push
 to main whose run fails again after its one re-run. At the target rate (0.5%, one in 200) one event in 50 happens
@@ -25,8 +27,8 @@ to main whose run fails again after its one re-run. At the target rate (0.5%, on
 December's record (87 pull requests, 7 real failures on main between 9 and 12 Dec, 15 flaky jobs a re-run
 cleared) would have paused on 10 Dec. An event stops counting once tests/corpus/bugs.json has a bug whose
 `event` names it (the run id or the revert's number): the corpus replay then shows the tier catches it.
-verdict --pr N also reads the pull request: a class:feature change waits for the verifier's green status on
-its head commit (scripts/verifier.py); and a branch revert-M whose change is exactly #M's merge undone (scripts/merge_gate.py after opens it)
+verdict --pr N also reads the pull request: a class:feature change, or a class:bugfix one that changes an expected
+output, waits for the verifier's green status on its head commit (scripts/verifier.py); and a branch revert-M whose change is exactly #M's merge undone (scripts/merge_gate.py after opens it)
 merges past a hold and a pause, since it only restores what passed the gate. A held change is the owner's
 to merge past the red check: agents open pull requests as the owner, who can't approve their own, so no review
 can say it was the owner who looked.
@@ -71,6 +73,7 @@ GATE = {
     'AGENTS.md': 'what agents may do',
 }
 GOLDEN = 'tests/golden/'
+VERIFIED = ('feature', 'bugfix')  # the classes whose expected outputs the verifier judges, not the owner
 CONTRACT_WAIT = 50 * 60  # CI's contract job runs up to 40 minutes after check
 CORPUS = 'tests/corpus/bugs.json'
 WINDOW, EVENTS, TARGET = 50, 2, 0.005
@@ -87,11 +90,16 @@ def corpus_loosened(old, new):
                   if now[i].get('masked') and not was[i].get('masked')]
 
 
-def hold(change):
-    """change: {path: (old, new)}. The reasons the change is held; empty when clear."""
+def goldens(change):
+    return [path for path in sorted(change) if path.startswith(GOLDEN)]
+
+
+def hold(change, cls=None):
+    """change: {path: (old, new)}. The reasons a change of class cls is held; empty when clear."""
     why = loosened.judge(change)
     why += [f'changes {GATE[path]}: touches {path}' for path in sorted(change) if path in GATE]
-    why += [f'changes an expected output: touches {path}' for path in sorted(change) if path.startswith(GOLDEN)]
+    if cls not in VERIFIED:
+        why += [f'changes an expected output: touches {path}' for path in goldens(change)]
     if CORPUS in change:
         why += corpus_loosened(*change[CORPUS])
     return why
@@ -209,10 +217,10 @@ def clean_revert(base, head, merged, cwd=None):
     return undone is not None and undone == patch_id(merged, f'{merged}^1')
 
 
-def decide(held, paused, cls, verified, revert, unmet=None):
+def decide(held, paused, cls, verified, revert, unmet=None, golden=False):
     """The gate's decision. A revert that only undoes a merge (it restores what passed the gate) clears a hold and
-    a pause; every other change meets its class's contract (scripts/contracts.py), and a feature also needs the
-    verifier's clearance."""
+    a pause; every other change meets its class's contract (scripts/contracts.py), and a feature, or
+    a bugfix that changes an expected output (golden), also needs the verifier's clearance."""
     if revert:
         return 'merge: a clean revert'
     if held:
@@ -223,7 +231,7 @@ def decide(held, paused, cls, verified, revert, unmet=None):
         return 'unmet: needs exactly one class: label'
     if unmet:
         return f'unmet: {unmet}'
-    if cls == 'feature' and not verified:
+    if (cls == 'feature' or golden) and not verified:
         return 'wait for the verifier'
     return MERGE
 
@@ -326,14 +334,15 @@ def main():
                 return 1
         elif args.what == 'verdict':
             change = loosened.gather(args.base, args.head)
-            held = hold(change)
             paused = pause(*recent(), json.loads(Path(CORPUS).read_text()) if Path(CORPUS).exists() else [])
             suites = select(args.map, args.base, args.head)
             cls, verified, revert, unmet = '?', False, False, None
+            held = hold(change)
             if args.pr:
                 p = gh_json('pr', 'view', str(args.pr), '-R', REPO, '--json', 'labels,headRefName,headRefOid')
                 named = contracts.classes(l['name'] for l in p['labels'])
                 cls = named[0] if len(named) == 1 else '?'
+                held = hold(change, cls)
                 status = gh_json('api', f"repos/{REPO}/commits/{p['headRefOid']}/status")['statuses']
                 verified = any(x['context'] == 'verifier' and x['state'] == 'success' for x in status)
                 if m := re.fullmatch(r'revert-(\d+)', p['headRefName']):
@@ -342,7 +351,7 @@ def main():
                 if cls != '?' and not (revert or held or paused):
                     jobs = contract_jobs(cls, p['headRefOid'])
                     unmet = contracts.check(cls, contract_change(args.base, args.head, change, jobs))
-            decision = decide(held, paused, cls, verified, revert, unmet) if args.pr else decide(held, paused, 'ci', True, revert)
+            decision = decide(held, paused, cls, verified, revert, unmet, bool(goldens(change))) if args.pr else decide(held, paused, 'ci', True, revert)
             record = {'base': run_git('rev-parse', args.base), 'head': run_git('rev-parse', args.head), 'decision': decision, 'held': held, 'paused': paused, 'suites': suites}
             if args.json:
                 Path(args.json).write_text(json.dumps(record, indent=1) + '\n')
