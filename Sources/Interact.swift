@@ -701,12 +701,15 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
     }
     func check(_ method: String, retry: Bool, next: (() -> Void)? = nil) {
         field("fillCheck", ["same": !clear && expected == start]) { state in
-            if state["trusted"] as? Bool == true || state["value"] as? String == expected {
-                return done(.success(["method": method, "value": state["value"] ?? "", "trusted": state["trusted"] ?? false]))
+            guard let value = state["value"] as? String, let trusted = state["trusted"] as? Bool else {
+                return done(.failure(UmbraError(2, "could not confirm input. Check the field before retrying.")))
+            }
+            if trusted || value == expected {
+                return done(.success(["method": method, "value": value, "trusted": trusted]))
             }
             if retry { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { check(method, retry: false, next: next) } }
             // A cancelled beforeinput is not delivery. Never replay a possibly partial edit.
-            guard let next, state["beforeinput"] as? Bool != true, state["input"] as? Bool != true, state["value"] as? String == start else {
+            guard let next, state["beforeinput"] as? Bool != true, state["input"] as? Bool != true, value == start else {
                 return done(.failure(UmbraError(2, "could not confirm input. Check the field before retrying.")))
             }
             next()
