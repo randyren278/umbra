@@ -50,6 +50,7 @@ final class Runtime {
         let args: Args
         let tab: Tab?
         var managedTarget: Tab?  // act and api browser take their own holds
+        var scriptOutline = false
         let lane: String
         let accepted = Date()
         let deadline: Date
@@ -185,7 +186,7 @@ final class Runtime {
         }
     }
 
-    func submit(_ command: Command, _ input: Args, _ reply: @escaping Reply) {
+    func submit(_ command: Command, _ input: Args, scriptOutline: Bool = false, _ reply: @escaping Reply) {
         let reply = Once("\(command.name) answered its client twice", reply).call
         if let parentID = input.string("_parent") {
             guard let parent = jobs.first(where: { $0.id == parentID && !$0.finished && $0.deadline > Date() }),
@@ -295,7 +296,14 @@ final class Runtime {
         } else {
             lane = ["batch", "workflow", "script", "habits"].contains(command.name) ? "coordinator:\(id)" : "global:\(id)"
         }
+        // An automatic outline accompanies an already finished script. It can use an
+        // idle page immediately, but must not queue behind somebody else's work.
+        if scriptOutline, jobs.contains(where: { $0.lane == lane }) ||
+            jobs.filter({ $0.started != nil && !$0.coordinator }).count >= effectiveActiveLimit {
+            return reply(.failure(UmbraError(1, "the page is busy")))
+        }
         let job = Job(id, operation, command, Args(values: values), tab, lane, deadline, reply)
+        job.scriptOutline = scriptOutline
         if tab == nil { job.managedTarget = target }
         if job.coordinator {
             for tab in engine.tabs where tab.handoff != nil { job.handedOff.insert(tab.id) }
@@ -382,13 +390,13 @@ final class Runtime {
             answer = .failure(UmbraError(error.code, error.message, details: details.merging(error.details) { _, actual in actual }))
         }
         job.failureDetails = nil
-        if case .success(var value) = answer, job.started != nil, let tab = job.tab, let why = tab.recovered {
+        if case .success(var value) = answer, !job.scriptOutline, job.started != nil, let tab = job.tab, let why = tab.recovered {
             tab.recovered = nil
             value["recovered"] = why
             if let text = value["text"] as? String { value["text"] = text + "\n(recovered: \(why))" }
             answer = .success(value)
         }
-        if case .success = answer, let tab = job.tab, job.command.name != "compile",
+        if case .success = answer, !job.scriptOutline, let tab = job.tab, job.command.name != "compile",
            let recording = tab.extras["compile"] as? CompileRecording {
             recording.commands.append(["command": job.command.name, "args": replayArgs(job.args.values)])
         }
@@ -411,7 +419,7 @@ final class Runtime {
                 finish(child, .failure(UmbraError(2, "parent request interrupted")), interrupt: true)
             }
         }
-        if interrupt, job.started != nil, let tab = job.tab { tab.cancelOperation() }
+        if interrupt, !job.scriptOutline, job.started != nil, let tab = job.tab { tab.cancelOperation() }
         job.hold?.release()
         completed += 1
         var record = job.json

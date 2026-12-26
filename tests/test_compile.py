@@ -124,6 +124,16 @@ class CaptureTests(CompileCase):
     def test_p1_csrf_hidden_input(self):
         self.check('p1')
 
+    def test_script_outline_does_not_add_a_second_read_to_the_replay(self):
+        self.ok('open', self.shop.base + '/login', '--tab', 'w')
+        self.data('compile', 'start', 'shop', '--tab', 'w')
+        ERRANDS['p1'](lambda *a: self.ok(*a, '--tab', 'w'), self.shop.base)
+        result = self.ok('script', 'await umbra.observe()', '--tab', 'w')
+        self.assertIn('Saved', result.text)
+        self.data('compile', 'stop', 'p1', '--tab', 'w')
+        replay = json.loads(self.programs_file().read_text())['shop']['p1']['replay']
+        self.assertEqual([step['command'] for step in replay], ['open', 'fill', 'click', 'wait', 'observe'])
+
     def test_p2_double_submit_cookie(self):
         self.check('p2')
 

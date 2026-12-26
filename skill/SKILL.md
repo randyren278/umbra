@@ -29,8 +29,8 @@ Every command has `umbra help <command>`; the main ones: `text`, `markdown --mai
 Each turn costs you seconds, each command milliseconds. Look once, then write the rest of the errand as one script, including pages you haven't seen yet: you know how shops, lists and forms work, and a wrong guess costs one turn, because the error shows the page it stopped on.
 
 ```sh
-umbra open shop.example --look        # the page's text, its forms, and anything saved for this site
-umbra script '
+umbra open shop.example --new --tab shop --look  # the page's text, its forms, and anything saved for this site
+umbra script --tab shop '
   await umbra.act("here", "search", {values: {q: "desk lamp"}, submit: true});  // send a form of the current page
   await umbra.click("text=Desk Lamp");
   const page = await umbra.text();    // text, markdown, html, get, snapshot: a string; eval: its value
@@ -39,6 +39,7 @@ umbra script '
 '
 ```
 
+- `script --tab shop` keeps page commands, `umbra.act("here", …)` and unnamed `umbra.tab("close")` or `umbra.tab("select")` on `shop`. An explicit tab in a step takes precedence. `umbra.tab("new")` still creates a fresh tab.
 - Quote the script with single quotes and use double quotes inside. Every command is there: `umbra.open(url)`, `umbra.click(target)`, `umbra.fill(target, value)`, `umbra.select(target, "Option")`, `umbra.wait({text: "Saved"})`. Targets are refs, `text=…` or plain CSS, not Playwright selectors. Use loops for several pages or products.
 - Two or more steps left: a script, not one command per turn. Only one left: add `--look` to that `open`, `click`, `press` or `act`, which saves a separate `snapshot` or `text`: `umbra act here search --values '{"q": "lamp"}' --submit --look`.
 - After an error, go on from the page it shows; never repeat a step that already sent something.
