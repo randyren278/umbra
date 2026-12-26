@@ -86,23 +86,32 @@ class AheadTests(base.UmbraCase):
         self.assertEqual(values, ['', 'l', ''])
 
     def test_script_close_does_not_wait_for_an_unrelated_page_summary(self):
+        self.close_while_waiting('desk')
+
+    def test_script_close_can_finish_when_the_only_runtime_slot_is_busy(self):
+        self.close_while_waiting('warehouse')
+
+    def close_while_waiting(self, busy):
         from concurrent.futures import ThreadPoolExecutor
 
         self.server.page('/receiving', '<h1>Receiving desk</h1>')
+        if busy != 'desk':
+            self.ok('open', self.server.url('/'), '--tab', busy, env={'UMBRA_ACTIVE': '1'})
         self.ok('open', self.server.url('/receiving'), '--tab', 'desk')
         self.ok('open', self.server.url('/item'), '--new', '--tab', 'shop')
         with ThreadPoolExecutor(max_workers=1) as pool:
-            waiting = pool.submit(self.ok, 'wait', '--tab', 'desk', '--ms', '4500', '--agent', 'first')
+            waiting = pool.submit(self.ok, 'wait', '--tab', busy, '--ms', '4500', '--agent', 'first')
             stop = time.monotonic() + 3
-            while not any(job['command'] == 'wait' and job['state'] == 'running' and job['tab'] == 'desk'
+            while not any(job['command'] == 'wait' and job['state'] == 'running' and job['tab'] == busy
                           for job in self.json('tasks')['pending']):
                 self.assertLess(time.monotonic(), stop)
                 time.sleep(0.05)
             result = self.umbra('script', 'await umbra.tab("close");', '--agent', 'second', '--timeout', '2')
             self.assertFalse(waiting.done())
-            self.assertEqual([t['tab'] for t in self.json('tabs')['tabs']], ['desk'])
+            self.assertEqual({t['tab'] for t in self.json('tabs')['tabs']}, {'desk', busy})
             self.assertExit(result, 0)
-            self.assertNotIn('Receiving desk', result.text + result.err)
+            if busy == 'desk':
+                self.assertNotIn('Receiving desk', result.text + result.err)
             waiting.result(timeout=6)
         self.assertIn('Receiving desk', self.ok('text', '--tab', 'desk'))
 
