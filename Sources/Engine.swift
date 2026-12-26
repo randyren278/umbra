@@ -120,6 +120,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     var allowNavigation: ((URL) -> Bool)?            // a command that must not leave the page vetoes main-frame navigations, redirects included
     var status: Int?                                 // the last main-frame HTTP status
     var loading: [(Result<Void, UmbraError>) -> Void] = []
+    private let persistent: Bool
     private var loadingURL: URL?                     // also covers the gap before WebKit reports the destination
     private var deferredLoad: ((Result<Void, UmbraError>) -> Void)?
     var dialogs: [[String: Any]] = []                // what each alert, confirm or prompt said and got
@@ -155,6 +156,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
             controller.addUserScript(WKUserScript(source: conditionWaitScript, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         }
         let frame = NSRect(origin: .zero, size: engine.size)
+        persistent = configuration.websiteDataStore.isPersistent
         web = WKWebView(frame: frame, configuration: configuration)
         super.init()
         if !nonvisual { conceal() }
@@ -241,10 +243,11 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
 
     // MARK: Navigation
 
-    /// A queued visit has no page in flight. Counting it as busy would stall the renewal it awaits.
-    var activeSessionURL: URL? {
-        guard deferredLoad == nil, web.configuration.websiteDataStore.isPersistent else { return nil }
-        return loadingURL ?? (busy > 0 || Date().timeIntervalSince(lastUsed) < 3 ? web.url : nil)
+    /// The URL may redirect while the page loads. A queued visit has no request in flight yet.
+    func usingSession(_ owns: (URL?) -> Bool) -> Bool {
+        guard persistent else { return false }
+        let active = (busy > 0 && deferredLoad == nil) || Date().timeIntervalSince(lastUsed) < 3
+        return owns(loadingURL) || (active && owns(web.url))
     }
 
     func load(_ url: URL, done: @escaping (Result<Void, UmbraError>) -> Void) {
@@ -261,7 +264,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
             self.web.load(URLRequest(url: url))
             self.watch(url, from: self.navigations, tries: 1)
         }
-        if web.configuration.websiteDataStore.isPersistent { engine.afterRenewal(url, start) } else { start() }
+        if persistent { engine.afterRenewal(url, start) } else { start() }
     }
 
     /// A watchdog for loads on a starved machine (seen on CI): a load that never starts is

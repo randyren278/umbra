@@ -106,7 +106,7 @@ final class Daemon {
         SignInWindow.handingOff = { self.engine.tabs.contains { $0.handoff != nil } }
         engine.afterRenewal = afterRenewal
         SignInWindow.tabBusy = { site in
-            self.engine.tabs.contains { site.owns($0.activeSessionURL) }
+            self.engine.tabs.contains { $0.usingSession(site.owns) }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             if !SignInWindow.handingOff() && SignInWindow.shown == nil { NSApp.deactivate() }
