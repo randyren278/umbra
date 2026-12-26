@@ -278,6 +278,21 @@ document.body.oninput = e => { if (e.isTrusted) window.inputs++; };
         state = self.call('eval', "const el = document.querySelector('input'); return [el.value, el.disabled, !!window.changed]")
         self.assertEqual(state['value'], ['30', True, False])
 
+    def test_typing_into_a_range_cannot_replace_its_value(self):
+        self.srv.page('/range', """<!doctype html><input type=range value=30 oninput="window.changed = true">""")
+        self.call('open', self.srv.url('/range'))
+        self.call('eval', "document.querySelector('input').focus(); return true")
+        for args in [(), ('--target', 'input')]:
+            with self.subTest(args=args):
+                self.call('type', '', *args)
+                result = self.umbra('type', '5', *args)
+                self.assertExit(result, 64)
+                self.assertSays(result, 'fill')
+                state = self.call('eval', "return [document.querySelector('input').value, !!window.changed]")
+                self.assertEqual(state['value'], ['30', False])
+        self.call('fill', 'input', '60')
+        self.assertEqual(self.call('eval', "return document.querySelector('input').value")['value'], '60')
+
     def test_a_labeled_field_can_format_its_input_and_move_focus_after_delivery(self):
         self.srv.page('/format', """<!doctype html>
 <label id=label>Town<input id=town></label><input id=next>
