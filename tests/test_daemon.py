@@ -1175,6 +1175,26 @@ class SessionCommandTests(SessionCase):
         self.assertEqual(self.eval('return window.child.document.querySelector("select")?.value', '--tab', 'parent'), '')
         self.assertEqual(self.srv.requests('/after-cancel'), [])
 
+    def test_a_recording_does_not_prevent_handoff_or_capture_the_review(self):
+        self.open(self.srv.url('/a'))
+        frames = self.tmp / 'frames'
+        self.json('record', 'start', '--path', str(frames), '--fps', '2', '--seconds', '30')
+        self.assertTrue(wait_for(lambda: self.json('record', 'status')['frames'] > 0, 5))
+        self.json('handoff', 'Review', '--until', 'true', '--timeout', '5')
+        self.assertFalse(self.json('record', 'status')['finished'])
+
+        handoff = base.spawn('handoff', 'Review', '--request', 'review', '--timeout', '12', profile=self.profile)
+        try:
+            self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 5))
+            manifest = frames / 'recording.json'
+            self.assertTrue(wait_for(lambda: json.loads(manifest.read_text())['finished'], 4))
+            self.assertIsNone(handoff.poll())
+            self.assertTrue(self.json('cancel', 'review', guard=False)['wasRunning'])
+        finally:
+            handoff.communicate(timeout=15)
+        self.assertNotEqual(handoff.returncode, 0)
+        self.assertTrue(self.json('record', 'status')['finished'])
+
     def test_handoff_does_not_take_a_tab_held_by_an_active_form(self):
         page = '<form action=/done aria-label="Order"><input name=item><button>Order</button></form>'
         self.srv.page('/order', page)
