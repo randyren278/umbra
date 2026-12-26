@@ -255,8 +255,17 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
             if ["check", "uncheck"].contains(operation), info["checked"] as? Bool == (operation == "check") { return done(.success(["ref": ref, "checked": operation == "check", "text": "already in requested state"])) }
             framePoint(frame, tab, info) { positioned in
                 guard case .success(let point) = positioned else { if case .failure(let error) = positioned { done(.failure(error)) }; return }
-                tab.click(point)
-                tab.afterInput("Mouse") {
+                // Hover can cover the frame from above or replace the target inside it.
+                // Check the same screen point in every ancestor and the original local ref in the child.
+                func recheck(_ checked: @escaping Reply) {
+                    framePoint(frame, tab, info) { mapped in
+                        guard case .success(let next) = mapped, tab.windowPoint(next) == tab.windowPoint(point) else {
+                            return checked(.success(["ok": false]))
+                        }
+                        frame.umbra(tab, "clickReady", info, checked)
+                    }
+                }
+                tab.clickTarget(point, done, recheck: recheck) {
                     if operation == "fill" {
                         guard let value = args.string("value") else { return done(.failure(UmbraError(64, "fill requires args.value"))) }
                         return frame.umbra(tab, "fillStart", ["ref": ref, "clear": true]) { result in
