@@ -215,7 +215,7 @@ func coreCommands() -> [Command] {
             guard let tab = pick(args, engine, reply) else { return }
             tab.go({ $0.reload() }, done: settle(tab, engine, args, reply))
         },
-        Command(name: "tabs", help: "List open tabs; * marks the current one.", usesTab: false) { _, engine, reply in
+        Command(name: "tabs", help: "List open tabs. An asterisk marks the current tab. Temporary tabs are reserved for active requests. Start a separate task with open URL --new --tab NAME.", usesTab: false) { _, engine, reply in
             let list = engine.tabs.map { tab -> [String: Any] in tab.summary.merging(["current": tab === engine.current]) { $1 } }
             let text = engine.tabs.map { ($0 === engine.current ? "* " : "  ") + "\($0.name)\t\($0.web.title ?? "")\t\($0.web.url?.absoluteString ?? "about:blank")" }
             reply(.success(["tabs": list, "text": text.isEmpty ? "no tabs" : text.joined(separator: "\n")]))
