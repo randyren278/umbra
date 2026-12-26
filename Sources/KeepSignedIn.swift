@@ -131,6 +131,18 @@ func keep(_ names: [String], _ on: Bool, file: URL) -> Result<[Site], UmbraError
 /// Now, for what keep-signed-in remembers: the clock's, which a test moves with UMBRA_CLOCK.
 func keepNow() -> Double { clock.now.timeIntervalSince1970 }
 
+/// Wait through a keep-signed-in page's final check and any recovery, then give up the
+/// turn before the visit can run its own sign-in checks.
+private var renewing: [String: (site: Site, turn: Gate.Turn)] = [:]
+
+func afterRenewal(_ url: URL, _ visit: @escaping () -> Void) {
+    guard let renewal = renewing.values.first(where: { $0.turn.held && $0.site.owns(url) }) else { return visit() }
+    siteTurns.run(renewal.site.name, timeout: 150) { turn in
+        turn.release()
+        afterRenewal(url, visit)
+    }
+}
+
 /// A request to the site, so it counts you as active, that also says whether you're still signed
 /// in: the probe, or the login page loaded for a site with neither probe nor cookie. A site with only
 /// a cookie is visited at its root: it is signed in while the cookie is there and the site, once
@@ -198,7 +210,10 @@ func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
         var seen = keepNow()  // when the site answered, not after a recovery's page loads
         let end = { (result: Signed) in
             // A turn that timed out is another run's now, and so is the site's memory.
-            if turn.held { memory = Sessions.save(site.name, memory) }
+            if turn.held {
+                renewing[site.name] = nil
+                memory = Sessions.save(site.name, memory)
+            }
             turn.release()
             done(memory, result)
         }
@@ -243,6 +258,8 @@ func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
             func attempt(_ steps: ArraySlice<(URL, String)>) {
                 // The run answers at 110 seconds; a page begun after 40 might not be done by then.
                 guard let (url, how) = steps.first, wallClock.now.timeIntervalSince(began) < 40 else { return finish(.no, reached, nil, Check.lastReason[site.name] ?? reason) }
+                guard turn.held else { return }
+                renewing[site.name] = (site, turn)
                 Refresh.run(url, site: site) {
                     probe(site) { again, heard in
                         if again == .yes { return finish(.yes, heard, how, nil) }
@@ -255,18 +272,24 @@ func tend(_ site: Site, done: @escaping (Memory, Signed) -> Void) {
             }
             attempt(steps[...])
         }
-        let check = { probeOnline(site, done: recover) }
+        let check = {
+            guard turn.held else { return }
+            if site.probeScript != nil || !site.checkedByRequest { renewing[site.name] = (site, turn) }
+            probeOnline(site, done: recover)
+        }
         guard strategy == "render", let page = site.appPage else { return check() }
         // Avoid spawning a competing Refresh WKWebView if a live agent tab on this site is actively busy:
         // wait briefly for the tab to finish refreshing, then check the resulting session.
-        if SignInWindow.tabBusy(site) {
-            func waitIdle(_ waited: Double = 0) {
-                guard SignInWindow.tabBusy(site), waited < 10 else { return check() }
-                wallClock.after(0.25, on: .main) { waitIdle(waited + 0.25) }
-            }
-            return waitIdle()
+        func waitIdle(_ waited: Double = 0) {
+            guard SignInWindow.tabBusy(site), waited < 10 else { return check() }
+            wallClock.after(0.25, on: .main) { waitIdle(waited + 0.25) }
         }
+        if SignInWindow.tabBusy(site) { return waitIdle() }
         sessionMark(site) { before in
+            // A tab may have started navigating while we read the session state.
+            if SignInWindow.tabBusy(site) { return waitIdle() }
+            guard turn.held else { return }
+            renewing[site.name] = (site, turn)
             Refresh.runMeasuring(page, site: site) { storageHash, loaded in
                 rendered = loaded
                 sessionMark(site) { after in
@@ -369,7 +392,7 @@ func keepSignedIn(_ args: Args, reply: @escaping Reply) {
 
 func keepSignedInCommands() -> [Command] {
     [
-        Command(name: "keep-signed-in", help: "Keep sites from signing you out for being idle: Umbra visits each site marked keepSignedIn in the sites file every ten minutes, from a launch agent that runs this command. With site names, marks them (installing the agent) and visits them now; with --off, unmarks them (the agent goes with the last one). With no names, visits every marked site now. Each site gets what keeps its session alive (a request, its page loaded so its JavaScript refreshes the session, a login-URL retry, or a reminder before a fixed-age session ends), learned from its history and overridable with keepAlive in the sites file; a sign-out is notified once. Prints a line per site (with --json, also each site's strategy, state and learned limits); exits 3 if one is signed out, 4 if one couldn't be checked.",
+        Command(name: "keep-signed-in", help: "Keep sites from signing you out for being idle: Umbra visits each site marked keepSignedIn in the sites file every ten minutes, from a launch agent that runs this command. With site names, marks them (installing the agent) and visits them now; with --off, unmarks them (the agent goes with the last one). With no names, visits every marked site now. When a hidden page is refreshing a session, open waits for it on that site. The request timeout still applies. Each site gets what keeps its session alive (a request, its page loaded so its JavaScript refreshes the session, a login-URL retry, or a reminder before a fixed-age session ends), learned from its history and overridable with keepAlive in the sites file; a sign-out is notified once. Prints a line per site (with --json, also each site's strategy, state and learned limits); exits 3 if one is signed out, 4 if one couldn't be checked.",
                 params: [Param(name: "sites", kind: .array, help: "Site names from the sites file", positional: true),
                          Param(name: "off", kind: .boolean, help: "Stop keeping these sites signed in")],
                 usesTab: false, mcp: false, timeout: 180) { args, _, reply in

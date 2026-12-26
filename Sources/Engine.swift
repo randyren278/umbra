@@ -120,6 +120,8 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     var allowNavigation: ((URL) -> Bool)?            // a command that must not leave the page vetoes main-frame navigations, redirects included
     var status: Int?                                 // the last main-frame HTTP status
     var loading: [(Result<Void, UmbraError>) -> Void] = []
+    private var loadingURL: URL?                     // also covers the gap before WebKit reports the destination
+    private var deferredLoad: ((Result<Void, UmbraError>) -> Void)?
     var dialogs: [[String: Any]] = []                // what each alert, confirm or prompt said and got
     var refusedPopups: [String] = []                 // why each pop-up the page asked for was not opened
     var nextDialog: (accept: Bool, text: String?)?   // the answer for the next one (default: accept)
@@ -239,10 +241,27 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
 
     // MARK: Navigation
 
+    /// A queued visit has no page in flight. Counting it as busy would stall the renewal it awaits.
+    var activeSessionURL: URL? {
+        guard deferredLoad == nil, web.configuration.websiteDataStore.isPersistent else { return nil }
+        return loadingURL ?? (busy > 0 || Date().timeIntervalSince(lastUsed) < 3 ? web.url : nil)
+    }
+
     func load(_ url: URL, done: @escaping (Result<Void, UmbraError>) -> Void) {
-        loading.append(done)
-        web.load(URLRequest(url: url))
-        watch(url, from: navigations, tries: 1)
+        guard deferredLoad == nil else { return done(.failure(UmbraError(1, "tab is waiting for a session renewal"))) }
+        deferredLoad = done
+        watchdog += 1
+        let generation = watchdog, owner = operation
+        let start = { [weak self] in
+            guard let self, self.watchdog == generation, let done = self.deferredLoad else { return }
+            if let owner, !self.engine.runtime.isActive(owner) { return }
+            self.deferredLoad = nil
+            self.loadingURL = url
+            self.loading.append(done)
+            self.web.load(URLRequest(url: url))
+            self.watch(url, from: self.navigations, tries: 1)
+        }
+        if web.configuration.websiteDataStore.isPersistent { engine.afterRenewal(url, start) } else { start() }
     }
 
     /// A watchdog for loads on a starved machine (seen on CI): a load that never starts is
@@ -300,6 +319,12 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     }
 
     func finishLoading(_ result: Result<Void, UmbraError>) {
+        // An old page finishing successfully cannot answer a visit that has not started.
+        if case .failure = result, let deferredLoad {
+            self.deferredLoad = nil
+            loading.append(deferredLoad)
+        }
+        loadingURL = nil
         let waiting = loading
         loading = []
         waiting.forEach { $0(result) }
@@ -346,6 +371,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     }
 
     func failed(_ error: Error) {
+        guard deferredLoad == nil else { return }  // The old page failed before this visit began.
         let error = error as NSError
         if error.code == NSURLErrorCancelled || restarting { return }  // replaced by a newer navigation, which will answer
         if error.domain == "WebKitErrorDomain" && error.code == 102 {  // became a download
@@ -639,6 +665,7 @@ final class Hold {
 
 final class Engine {
     lazy var runtime = Runtime(self)
+    var afterRenewal: (URL, @escaping () -> Void) -> Void = { _, visit in visit() }
     var tabs: [Tab] = []
     var current: Tab?
     var size = NSSize(width: 1280, height: 900)

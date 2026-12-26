@@ -303,13 +303,17 @@ final class Refresh: NSObject, WKNavigationDelegate {
         self.done = nil
         timer?.cancel()
         let loaded = self.loaded
-        let complete = { (hash: String?) in
+        let reading = Race()
+        let complete = { [weak self] (hash: String?) in
+            guard let self, reading.win() else { return }
             self.web.stopLoading()
             DispatchQueue.main.async { Refresh.running.remove(self) }
             persist { done(hash, loaded) }
         }
         guard loaded, let site, site.owns(web.url) else { return complete(nil) }
         let script = "(() => { try { const pairs = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); pairs.push(k + '\\t' + (localStorage.getItem(k) ?? '')); } pairs.sort(); return pairs.join('\\n'); } catch { return ''; } })()"
+        // Reading a storage mark is optional. A page stuck in JavaScript must not hold up a visit.
+        wallClock.after(4, on: .main) { complete(nil) }
         web.evaluateJavaScript(script, in: nil, in: .defaultClient) { result in
             guard case .success(let value) = result, let text = value as? String, !text.isEmpty else { return complete(nil) }
             complete(sha256Hex(text))

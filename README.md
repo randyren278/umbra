@@ -27,7 +27,9 @@ umbra snapshot --interactive
 umbra markdown --main
 ```
 
-For signed-in work, open Umbra and add an account. Umbra keeps those sign-ins in its own store. A person can take over a tab with `umbra handoff`, then return it to the agent. Use Umbra for background browsing and when you request it by name. Use your normal browser for pages you want to see on screen.
+For signed-in work, open Umbra and add an account. Umbra keeps those sign-ins in its own store. When Umbra is renewing a sign-in in a hidden page, an agent opening that site waits for the renewal. Other sites stay available.
+
+A person can take over a tab with `umbra handoff`, then return it to the agent. Use Umbra for background browsing and when you request it by name. Use your normal browser for pages you want to see on screen.
 
 To connect Codex, Claude Code, Claude Desktop or Cursor, print the MCP configuration:
 
