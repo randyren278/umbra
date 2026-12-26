@@ -547,6 +547,33 @@ class SessionCommandTests(SessionCase):
                 info = self.json('open', f'{host}:{self.srv.port}/b')
                 self.assertEqual((info['title'], info['url']), ('Page B', f'http://{host}:{self.srv.port}/b'))
 
+    def test_open_new_skips_a_name_already_in_use(self):
+        self.open(self.srv.url('/b?original'), '--tab', 'tab-2')
+        self.eval('document.body.innerHTML = "<textarea></textarea>"')
+        self.json('fill', 'textarea', 'Draft pending')
+        opened = self.json('open', self.srv.url('/b?new'), '--new', '--agent', 'reader')['tab']
+        self.assertNotEqual(opened, 'tab-2')
+        self.assertEqual([(t['tab'], t['url'], t['current']) for t in self.json('tabs')['tabs']],
+                         [('tab-2', self.srv.url('/b?original'), False), (opened, self.srv.url('/b?new'), True)])
+        self.json('tab', 'close', opened, '--agent', 'reader')
+        self.assertEqual(self.eval('return document.querySelector("textarea").value', '--tab', 'tab-2'), 'Draft pending')
+
+    def test_anonymous_tab_skips_consecutive_explicit_names(self):
+        for name in ('tab-3', 'tab-4'):
+            self.json('tab', 'new', name)
+        new = self.json('tab', 'new')['tab']
+        self.assertNotIn(new, ['tab-3', 'tab-4'])
+        self.assertEqual([t['tab'] for t in self.json('tabs')['tabs']], ['tab-3', 'tab-4', new])
+
+    def test_popup_is_distinct_from_an_explicitly_named_opener(self):
+        self.open(self.srv.url('/a'), '--tab', 'tab-2')
+        self.eval('window.open("/b"); return true')
+        popup = wait_for(lambda: [t for t in self.json('tabs')['tabs'] if t['title'] == 'Page B'], 5)
+        self.assertTrue(popup)
+        self.assertNotEqual(popup[0]['tab'], 'tab-2')
+        self.assertEqual(self.eval('return document.title', '--tab', popup[0]['tab']), 'Page B')
+        self.assertEqual(self.eval('return document.title', '--tab', 'tab-2'), 'Page A')
+
     def test_open_in_a_new_tab(self):
         self.open(self.srv.url('/a'))
         info = self.json('open', self.srv.url('/b'), '--new')
