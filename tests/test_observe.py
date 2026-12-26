@@ -189,6 +189,9 @@ class ObserveTests(base.UmbraCase):
                       "e.preventDefault();e.stopImmediatePropagation();}},true)")
 
     def test_fill_fallback_stops_if_the_first_key_moves_focus(self):
+        # A different control updating during the intercepted insertion is not delivery.
+        self.evaluate("addEventListener('beforeinput', () => document.querySelector('#name')"
+                      ".dispatchEvent(new Event('input', {bubbles: true})), true)")
         self.force_key_fallback('field')
         self.evaluate("""
 const field = document.querySelector('#field'), other = document.createElement('input');

@@ -472,6 +472,27 @@ addEventListener('keydown', e => { if (e.isTrusted) keys.push(e.target.id); }, t
         state = self.call('eval', 'return [keys, first.value, second.value, moving.value]')
         self.assertEqual(state['value'], [['first', 'second'], '', 'x', ''])
 
+    def test_targeted_edit_does_not_follow_focus_after_keydown(self):
+        self.srv.page('/chord', """<!doctype html>
+<input id=first value=Morning><input id=other value=Evening>
+<script>
+const [first, other] = document.querySelectorAll('input');
+first.onkeydown = e => {
+  if (e.isTrusted && e.metaKey && e.key.toLowerCase() === 'a') {
+    other.focus();
+    other.setSelectionRange(2, 2);
+  }
+};
+</script>""")
+        self.call('open', self.srv.url('/chord'))
+        result = self.umbra('press', 'Meta+a', '--target', '#first')
+        read = 'const f = document.activeElement; return [f.id, f.selectionStart, f.selectionEnd]'
+        self.assertEqual(self.call('eval', read)['value'], ['other', 2, 2])
+        self.assertExit(result, 2)
+        self.assertSays(result, 'focus')
+        self.call('press', 'Meta+a', '--target', '#other')
+        self.assertEqual(self.call('eval', read)['value'], ['other', 0, 7])
+
     def test_targeted_enter_waits_for_pending_keys_before_checking_focus(self):
         self.srv.page('/delayed', """<!doctype html>
 <input id=first><input id=other>
