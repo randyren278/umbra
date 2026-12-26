@@ -268,7 +268,9 @@ final class Runtime {
         if let target {
             if let error = accessError(target, input) { return reply(.failure(error)) }
             if command.name == "handoff" {
-                if jobs.contains(where: { job in job.scratchTabs.contains { $0 === target } }) {
+                // A one-shot read holds its page until it closes. A replay can hand
+                // its temporary tab over between steps, when it has no active hold.
+                if target.busy > 0, jobs.contains(where: { job in job.scratchTabs.contains { $0 === target } }) {
                     return reply(.failure(UmbraError(1, "this tab is temporary. Open a named tab before handoff.")))
                 }
                 if jobs.contains(where: { $0.command.name == "act" && $0.operation == target.operation }) {

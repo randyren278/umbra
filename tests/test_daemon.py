@@ -1193,6 +1193,7 @@ class SessionCommandTests(SessionCase):
         finally:
             handoff.communicate(timeout=15)
         self.assertNotEqual(handoff.returncode, 0)
+        self.assertInvisible(self.profile, 'recording tab handed back', settle=3)
         self.assertTrue(self.json('record', 'status')['finished'])
 
     def test_a_brief_handoff_stops_recording_before_its_next_frame(self):
@@ -1202,6 +1203,7 @@ class SessionCommandTests(SessionCase):
         self.assertTrue(wait_for(lambda: self.json('record', 'status')['frames'] == 1, 5))
         self.json('handoff', 'Review', '--until', '(window.checks = (window.checks || 0) + 1, window.checks > 1)',
                   '--timeout', '5', guard=False)
+        self.assertInvisible(self.profile, 'brief review completed', settle=3)
         result = self.json('record', 'status')
         self.assertTrue(result['finished'])
         self.assertEqual(result['frames'], 1)
