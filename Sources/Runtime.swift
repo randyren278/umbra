@@ -170,6 +170,7 @@ final class Runtime {
         // Coordinators submit steps one by one. Only a plan that requested this handoff
         // can continue in the same tab after the person hands it back.
         tab.handoffCoordinator = parent
+        stopRecordingForHandoff(tab)
         // Finish the whole group before releasing a slot. Otherwise interrupting an
         // earlier observer can start the next one midway through the handoff.
         finishing += 1
@@ -266,8 +267,13 @@ final class Runtime {
         let target = tab ?? managedTab(command, input)
         if let target {
             if let error = accessError(target, input) { return reply(.failure(error)) }
-            if command.name == "handoff", jobs.contains(where: { $0.command.name == "act" && $0.operation == target.operation }) {
-                return reply(.failure(UmbraError(1, "tab is busy. Wait for the form to finish before handoff.")))
+            if command.name == "handoff" {
+                if jobs.contains(where: { job in job.scratchTabs.contains { $0 === target } }) {
+                    return reply(.failure(UmbraError(1, "this tab is temporary. Open a named tab before handoff.")))
+                }
+                if jobs.contains(where: { $0.command.name == "act" && $0.operation == target.operation }) {
+                    return reply(.failure(UmbraError(1, "tab is busy. Wait for the form to finish before handoff.")))
+                }
             }
             values["tab"] = target.name
         }

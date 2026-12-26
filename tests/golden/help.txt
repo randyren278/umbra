@@ -248,7 +248,7 @@ Files the page downloaded in this tab, with where they were saved.
 $ umbra help handoff
 usage: umbra handoff [<message>] [--until <string>]
 
-Show this tab for 2FA, CAPTCHA or consent. Umbra refuses agent actions on this tab during handoff. The tab hides when the person closes it or --until holds.
+Show this tab for 2FA, CAPTCHA or consent. Taking over stops recording on this tab. Umbra refuses agent actions on it during handoff. The tab hides when the person closes it or --until holds.
 
   message       What the person should do
   --until       JavaScript condition that ends the handoff by itself

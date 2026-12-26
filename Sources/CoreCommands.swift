@@ -311,7 +311,7 @@ func coreCommands() -> [Command] {
             let text = tab.downloads.map { "\($0["state"] ?? "")\t\($0["path"] ?? $0["error"] ?? "")" }
             reply(.success(["downloads": tab.downloads, "text": text.isEmpty ? "no downloads" : text.joined(separator: "\n")]))
         },
-        Command(name: "handoff", help: "Show this tab for 2FA, CAPTCHA or consent. Umbra refuses agent actions on this tab during handoff. The tab hides when the person closes it or --until holds.",
+        Command(name: "handoff", help: "Show this tab for 2FA, CAPTCHA or consent. Taking over stops recording on this tab. Umbra refuses agent actions on it during handoff. The tab hides when the person closes it or --until holds.",
                 params: [Param(name: "message", kind: .string, help: "What the person should do", positional: true),
                          Param(name: "until", kind: .string, help: "JavaScript condition that ends the handoff by itself")],
                 timeout: 900) { args, engine, reply in

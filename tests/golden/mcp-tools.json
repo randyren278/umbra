@@ -457,7 +457,7 @@
    "openWorldHint": true,
    "readOnlyHint": false
   },
-  "description": "Show this tab for 2FA, CAPTCHA or consent. Umbra refuses agent actions on this tab during handoff. The tab hides when the person closes it or --until holds.",
+  "description": "Show this tab for 2FA, CAPTCHA or consent. Taking over stops recording on this tab. Umbra refuses agent actions on it during handoff. The tab hides when the person closes it or --until holds.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
