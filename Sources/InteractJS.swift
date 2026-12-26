@@ -884,13 +884,6 @@ function arm(el, kind, sameClick) {
   const on = (t, type, fn, capture = true) => { t.addEventListener(type, fn, capture); o.subs.push(() => t.removeEventListener(type, fn, capture)); };
   const log = e => {
     if (kind === 'input' && e.composedPath()[0] !== el) return;
-    // Each fallback key must earn its own input event. An earlier letter can
-    // succeed even when a mask rejects the next one.
-    if (kind === 'input' && e.type === 'keydown' && e.isTrusted) {
-      delete o.seen.input;
-      delete o.seen.beforeinput;
-      o.keyPrevented = false;
-    }
     // A formatter can dispatch its own input before WebKit delivers the edit.
     if (!(e.type in o.seen) || (kind === 'input' && e.type === 'input' && e.isTrusted)) o.seen[e.type] = e.isTrusted;
     if (e.type === 'mousemove' && e.isTrusted) o.moved = true;
@@ -1073,20 +1066,35 @@ function fillStart(a) {
   if (a.checkOnly) {
     const range = obs?.target === el && obs.selection;
     const moved = { error: 'the page changed the selection. Check the field before retrying.' };
-    if (obs?.target !== el || (a.clear !== undefined && current(el).length !== obs.length)) return moved;
+    if (obs?.target !== el || el.type !== obs.fieldType || (a.clear !== undefined && current(el) !== a.initial)) return moved;
     if (el.isContentEditable) {
       const s = win(el).getSelection();
       if (!range || !s.rangeCount || !el.contains(s.anchorNode) || !el.contains(s.focusNode)) return moved;
       if (a.clear === undefined ? !s.isCollapsed :
           s.anchorNode !== range.anchor || s.anchorOffset !== range.start ||
           s.focusNode !== range.focus || s.focusOffset !== range.end) return moved;
+      // Typing advances the caret but leaves the text after it in place.
+      const tail = s.getRangeAt(0).cloneRange();
+      tail.collapse(false);
+      tail.setEnd(el, el.childNodes.length);
+      if (a.clear !== undefined) range.tail = tail.toString().length;
+      else if (tail.toString().length !== range.tail) return moved;
     } else if (el.selectionStart != null) {
-      if (!range || (a.clear === undefined ? el.selectionStart !== el.selectionEnd :
+      if (!range || (a.clear === undefined ? el.selectionStart !== el.selectionEnd || el.value.length - el.selectionEnd !== range.tail :
           el.selectionStart !== range.start || el.selectionEnd !== range.end)) return moved;
     }
     if (a.clear === undefined && (obs.keyPrevented || !obs.seen.input))
       return { error: 'could not confirm keyboard input. Check the field before retrying.' };
+    // Reset before posting the next key. A capture handler can hide its keydown.
+    delete obs.seen.input;
+    delete obs.seen.beforeinput;
+    obs.keyPrevented = false;
     return {};
+  }
+  if (el.maxLength >= 0 && el.type !== 'number') {
+    const kept = a.clear || el.selectionStart == null ? 0 : el.value.length - (a.end ? 0 : el.selectionEnd - el.selectionStart);
+    if (kept + a.length > el.maxLength)
+      return { error: 'the text would exceed the field length limit. No text sent.' };
   }
   if (a.clear) {
     if (el.isContentEditable) win(el).getSelection().selectAllChildren(el); else el.select();
@@ -1106,7 +1114,8 @@ function fillStart(a) {
                       end: a.clear || a.end ? el.value.length : el.selectionEnd };
   }
   const value = current(el);
-  obs.length = value.length;
+  obs.fieldType = el.type;
+  if (el.selectionStart != null) obs.selection.tail = value.length - obs.selection.end;
   // A focused editor can have a selection in the middle, even when its events are hidden.
   if (typeof a.insert === 'string' && el.selectionStart != null)
     return { value, expected: value.slice(0, el.selectionStart) + a.insert + value.slice(el.selectionEnd) };

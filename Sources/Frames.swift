@@ -165,8 +165,7 @@ private func framePoint(_ frame: FrameDocument, _ tab: Tab, _ info: [String: Any
 // A child can still report its editable body as active after the page has moved
 // focus elsewhere. Check the whole chain before selection and again before typing.
 private func startFrameFill(_ tab: Tab, _ frame: FrameDocument, _ ref: String, _ parents: [(FrameDocument, String)],
-                            inserting: String? = nil, _ done: @escaping Reply) {
-    let clear = inserting == nil
+                            text: String, clear: Bool, _ done: @escaping Reply) {
     func focused(_ index: Int, _ run: @escaping () -> Void) {
         if let operation = tab.operation, !tab.engine.runtime.isActive(operation) { return }
         guard index < parents.count else { return run() }
@@ -179,13 +178,14 @@ private func startFrameFill(_ tab: Tab, _ frame: FrameDocument, _ ref: String, _
         }
     }
     focused(0) {
-        var options: [String: Any] = ["ref": ref, "clear": clear]
-        options["insert"] = inserting
+        var options: [String: Any] = ["ref": ref, "clear": clear, "length": text.utf16.count]
+        if !clear { options["insert"] = text }
         frame.umbra(tab, "fillStart", options) { result in
-            guard case .success = result else { return done(result) }
+            guard case .success(let initial) = result else { return done(result) }
             focused(0) {
                 // Selection can dispatch an event that focuses a sibling in this frame.
-                frame.umbra(tab, "fillStart", ["ref": ref, "checkOnly": true, "clear": clear]) { checked in
+                let check: [String: Any] = ["ref": ref, "checkOnly": true, "clear": clear, "initial": initial["value"] ?? ""]
+                frame.umbra(tab, "fillStart", check) { checked in
                     if case .failure = checked { return done(checked) }
                     done(result)
                 }
@@ -232,7 +232,7 @@ func typeInFrame(_ tab: Tab, _ child: String, _ text: String, _ done: @escaping 
         guard info["kind"] as? String == "text", let ref = info["ref"] as? String else {
             return done(.failure(UmbraError(2, "no text editor has focus in the frame. Use press for individual keys.")))
         }
-        startFrameFill(tab, frame, ref, parents, inserting: text) { ready in
+        startFrameFill(tab, frame, ref, parents, text: text, clear: false) { ready in
             guard case .success(let initial) = ready else { return done(ready) }
             if let operation = tab.operation, !tab.engine.runtime.isActive(operation) { return }
             guard let value = initial["value"] as? String else {
@@ -381,7 +381,7 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
                 tab.clickTarget(point, done, recheck: recheck) {
                     if operation == "fill" {
                         guard let value = args.string("value") else { return done(.failure(UmbraError(64, "fill requires args.value"))) }
-                        return startFrameFill(tab, frame, ref, position.parents) { result in
+                        return startFrameFill(tab, frame, ref, position.parents, text: value, clear: true) { result in
                             guard case .success = result else { return done(result) }
                             if value.isEmpty {
                                 guard let backspace = parseKey("Backspace") else { return done(.failure(UmbraError(1, "Backspace key is not defined"))) }

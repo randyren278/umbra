@@ -171,9 +171,12 @@ first.oninput = () => second.focus();
 return true""")
         result = self.umbra('type', '42')
         self.assertExit(result, 2)
-        self.assertSays(result, 'field')
+        self.assertSays(result, 'field length limit', 'No text sent')
         state = self.frame(child, 'eval', script="return Array.from(document.querySelectorAll('input'), f => f.value)")
-        self.assertIn(state['value'], [['', ''], ['4', '']])
+        self.assertEqual(state['value'], ['', ''])
+        self.result('type', '4')
+        state = self.frame(child, 'eval', script="return Array.from(document.querySelectorAll('input'), f => f.value)")
+        self.assertEqual(state['value'], ['4', ''])
 
     def test_scripted_frame_edit_keeps_the_unsaved_tab_during_reclaim(self):
         child = self.frame_id(self.inner.url('/child'))
