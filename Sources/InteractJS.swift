@@ -1108,17 +1108,23 @@ function selectOptions(a) {
   if (off) return { error: `option ${quote(norm(off.label))} in ${describe(el)} is disabled` };
   // Focusing a menu can refresh its choices, even on the same DOM nodes.
   const form = el.form, name = el.name, multi = el.multiple, description = describe(el);
+  // A native popup menu need not give its options layout boxes.
+  const hidden = node => node.hidden || node.getAttribute('aria-hidden') === 'true' ||
+    style(node).display === 'none' || style(node).visibility === 'hidden';
   const wanted = opts.filter(o => chosen.has(o)).map(o => ({
-    option: o, value: o.value, label: o.label, group: o.parentElement, heading: o.parentElement?.label
+    option: o, value: o.value, label: o.label, group: o.parentElement, heading: o.parentElement.label,
+    concealed: hidden(o) || hidden(o.parentElement)
   }));
   function sameMenu(selected) {
     fresh();
     if (deref(a.ref) !== el || disabledOf(el) || !visible(el) || el.form !== form || el.name !== name ||
         el.multiple !== multi || describe(el) !== description) return false;
     if (selected && el.selectedOptions.length !== wanted.length) return false;
-    return wanted.every(({option: o, value, label, group, heading}, i) =>
-      (selected ? el.selectedOptions[i] === o : o.closest('select') === el) && !disabledOf(o) &&
-      o.value === value && o.label === label && o.parentElement === group && group.label === heading);
+    // Sorting a multi-select can change DOM order without changing the set.
+    return wanted.every(({option: o, value, label, group, heading, concealed}) =>
+      o.closest('select') === el && (!selected || o.selected) && !disabledOf(o) &&
+      o.value === value && o.label === label && o.parentElement === group && group.label === heading &&
+      (hidden(o) || hidden(group)) === concealed);
   }
   el.focus();
   if (!sameMenu(false) || deepActive() !== el) return changed;
