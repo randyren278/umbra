@@ -236,6 +236,7 @@ window.result = () => ({same: document.elementFromPoint(170, 262) === leaf,
             ("west.parentElement.label = 'Tomorrow'", 2),
             ("west.replaceWith(new Option('North', 'n'))", 2),
             ("field.setAttribute('aria-label', 'Origin')", 2),
+            ("field.size = 5", 0),
             ("document.querySelector('p').textContent = 'Ready'", 0),
         )
         for index, (mutation, status) in enumerate(cases):
@@ -297,6 +298,7 @@ field.onfocus = field.oninput = field.onchange = e => {{
                 ('change', 'menu.value = "n"', 2, 'n', ['input', 'change']),
                 ('input', 'menu.options[1].label = "North"', 2, 'w', ['input']),
                 ('change', 'menu.options[1].disabled = true', 2, 'w', ['input', 'change']),
+                ('input', 'menu.size = 5', 0, 'w', ['input', 'change']),
                 ('input', 'document.querySelector("p").textContent = "Ready"', 0, 'w', ['input', 'change'])]:
             with self.subTest(event=event, mutation=mutation):
                 self.call('open', self.srv.url('/menu-event'))
