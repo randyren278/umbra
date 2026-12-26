@@ -250,6 +250,11 @@ final class Sidebar: NSView {
         layer?.backgroundColor = night.withAlphaComponent(0.62).cgColor  // tinted glass: the field stays, quieter
         lit.forEach { $0.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.08).cgColor }
     }
+    func hasFocus(on section: Section) -> Bool {
+        guard let button = buttons[section] else { return false }
+        return window?.firstResponder === button
+    }
+
     @objc private func tap(_ sender: NSButton) { pick(Section.allCases[sender.tag]) }
     @objc private func openSettings() { pick(.settings) }
 
@@ -564,6 +569,7 @@ private func stoppedRead(_ record: [String: Any]) -> Bool {
 }
 
 private func activityRows(_ engine: Engine?, _ records: [[String: Any]]) -> [NSView] {
+    let warning = tone(0x954300, 0xff9f43)
     let clock = DateFormatter()
     clock.dateFormat = "HH:mm:ss"
     var out: [NSView] = []
@@ -583,7 +589,7 @@ private func activityRows(_ engine: Engine?, _ records: [[String: Any]]) -> [NSV
         }
         session = record["session"] as? Double
         let failed = record["exit"] != nil, cut = record["interrupted"] as? Bool == true
-        let mark = NSTextField(labelWithAttributedString: NSAttributedString(string: failed ? "!" : cut ? "○" : "●", attributes: [.foregroundColor: failed ? NSColor.systemOrange : cut ? NSColor.secondaryLabelColor : NSColor.systemGreen, .font: NSFont.systemFont(ofSize: failed ? 11 : 8, weight: .bold)]))
+        let mark = NSTextField(labelWithAttributedString: NSAttributedString(string: failed ? "!" : cut ? "○" : "●", attributes: [.foregroundColor: failed ? warning : cut ? NSColor.secondaryLabelColor : NSColor.systemGreen, .font: NSFont.systemFont(ofSize: failed ? 11 : 8, weight: .bold)]))
         let ms = record["ms"] as? Double ?? 0
         let outcome: String
         if let status = record["exit"] {
@@ -592,7 +598,7 @@ private func activityRows(_ engine: Engine?, _ records: [[String: Any]]) -> [NSV
             outcome = cut ? "stopped" : ms < 1000 ? "\(Int(ms)) ms" : String(format: "%.1f s", ms / 1000)
         }
         out.append(line(mark, clock.string(from: when), record["command"] as? String ?? "", record["tab"] as? String, record["agent"] as? String, record["task"] as? String,
-                        outcome, failed ? .systemOrange : .secondaryLabelColor))
+                        outcome, failed ? warning : .secondaryLabelColor))
     }
     return out
 }

@@ -1681,6 +1681,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
 
     private func select(_ picked: Section, focusAccounts: Bool = false) {
         guard page == nil, picked != section else { return }
+        let focusReview = picked == .activity && sidebar?.hasFocus(on: .activity) == true
         section = picked
         showList()
         let to = place(picked)
@@ -1689,6 +1690,8 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             window.contentView?.layoutSubtreeIfNeeded()
             window.makeFirstResponder(add)
             add.scrollToVisible(add.bounds.insetBy(dx: 0, dy: -70))
+        } else if focusReview, let review = activityAccounts, review.window === window {
+            window.makeFirstResponder(review)
         } else if let column {
             rise(column.arrangedSubviews.map { [$0] }, step: 0.045, over: 0.35)
         }

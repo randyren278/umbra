@@ -16,11 +16,13 @@ enum ActivityWindow {
         func labels() -> [String] { views().compactMap { ($0 as? NSTextField)?.stringValue } }
         func buttons() -> [NSButton] { views().compactMap { $0 as? NSButton } }
         guard let activity = buttons().first(where: { $0.accessibilityLabel() == "Activity" }) else { exit(3) }
+        guard window.makeFirstResponder(activity) else { exit(6) }
         activity.performClick(nil)
         window.contentView?.layoutSubtreeIfNeeded()
         let list = labels()
         let actions = buttons().filter { $0.title == "Open Accounts" }
         guard let action = actions.first, !action.visibleRect.isEmpty else { exit(4) }
+        guard window.firstResponder === action, action.accessibilityLabel() == "Open Accounts" else { exit(7) }
         action.performClick(nil)
         window.contentView?.layoutSubtreeIfNeeded()
         guard let add = buttons().first(where: { $0.title == "Add Account…" }), !add.visibleRect.isEmpty else { exit(5) }
