@@ -1017,6 +1017,7 @@ func interactCommands() -> [Command] {
         },
         Command(name: "select", help: """
             Choose options in a <select> by value or visible label (several for a multi-select), then fire input and change. \
+            If the requested option changes, take a new snapshot before retrying. \
             A custom (ARIA) combobox or listbox is not a <select>: click it, then click the option.
             """,
                 params: [targetParam("The <select>: a ref, text=Label, or a CSS selector"),
@@ -1025,9 +1026,9 @@ func interactCommands() -> [Command] {
             guard let tab = withTab(engine, args, reply) else { return }
             locate(tab, ["target": args.string("target") ?? "", "action": "select"], until: deadlines(args).act, absent: args.number("_absent")) { located in
                 guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
-                tab.umbra("selectOptions", ["ref": info["ref"] ?? "", "values": args.strings("values")]) { result in
+                tab.umbra("selectOptions", ["ref": info["ref"] ?? "", "doc": info["doc"] ?? "", "values": args.strings("values")]) { result in
                     guard case .success(let chosen) = result else { if case .failure(let e) = result { reply(.failure(e)) }; return }
-                    if let error = chosen["error"] as? String { return reply(.failure(UmbraError(64, error))) }
+                    if let error = chosen["error"] as? String { return reply(.failure(UmbraError(chosen["stale"] as? Bool == true ? 2 : 64, error))) }
                     let labels = (chosen["selected"] as? [String] ?? []).map { "\"\($0)\"" }.joined(separator: ", ")
                     reply(.success(chosen.merging(["ref": info["ref"] ?? "", "text": "selected \(labels) in \(label(info))"]) { $1 }))
                 }

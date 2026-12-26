@@ -263,7 +263,7 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
             if operation == "fill", info["kind"] as? String == "setter" {
                 return frame.umbra(tab, "setValue", ["ref": ref, "value": args.string("value") ?? ""]) { result in done(result.map { $0.merging(["trusted": false, "method": "setter"]) { $1 } }) }
             }
-            if operation == "select" { return frame.umbra(tab, "selectOptions", ["ref": ref, "values": args.strings("values")], done) }
+            if operation == "select" { return frame.umbra(tab, "selectOptions", ["ref": ref, "doc": info["doc"] ?? "", "values": args.strings("values")], done) }
             if ["check", "uncheck"].contains(operation), info["checked"] as? Bool == (operation == "check") { return done(.success(["ref": ref, "checked": operation == "check", "text": "already in requested state"])) }
             framePoint(frame, tab, info) { positioned in
                 guard case .success(let point) = positioned else { if case .failure(let error) = positioned { done(.failure(error)) }; return }
