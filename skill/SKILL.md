@@ -57,6 +57,8 @@ If `keep-signed-in` is refreshing the site in a hidden page, `open` waits within
 
 Sign in with credentials the request gives. For other commands reporting a sign-out (exit 3), or a login page where content was expected, tell the user which site, then `umbra sign-in <Site>`. Never ask for their password. For 2FA, CAPTCHA or consent screens, use `umbra handoff "Approve the Duo push" --until "<js>"`. When a person takes over, Umbra stops frame capture by `record` and refuses agent actions on it, including queued ones. Wait for control to return and take a fresh snapshot before acting.
 
+If the person wants to review stopped reads, point them to **Activity** in Umbra. **Open Accounts** shows sign-in status without repeating a command.
+
 ## Rules
 
 - Do the actions the request asks for, then report what happened. Ask first before a consequential action (purchase, post, message, refund, deletion) that is your own idea.

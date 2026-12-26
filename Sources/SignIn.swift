@@ -692,6 +692,8 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     private var section = Section.home
     private var tick: Timer?
     private var activityMark = ""              // what the Activity page last showed
+    private weak var activityAccounts: NSButton?
+    private weak var accountControl: NSButton?
     private var nowHolder: NSStackView?
     private var sidebar: Sidebar?
     private var hero: (title: NSTextField, line: NSTextField)?
@@ -1677,7 +1679,27 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     private let width: CGFloat = 640
     private var titlebar: CGFloat { window.frame.height - window.contentLayoutRect.height }
 
+    private func select(_ picked: Section, focusAccounts: Bool = false) {
+        guard page == nil, picked != section else { return }
+        let focusReview = picked == .activity && sidebar?.hasFocus(on: .activity) == true
+        section = picked
+        showList()
+        let to = place(picked)
+        field.glide(to: to.center, size: to.size, calm: to.calm, hush: to.hush, over: 0.7)
+        if focusAccounts, let control = accountControl {
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.makeFirstResponder(control)
+            control.scrollToVisible(control.bounds.insetBy(dx: 0, dy: -70))
+        } else if focusReview, let review = activityAccounts, review.window === window {
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.makeFirstResponder(review)
+        } else if let column {
+            rise(column.arrangedSubviews.map { [$0] }, step: 0.045, over: 0.35)
+        }
+    }
+
     private func showList() {
+        let refocus = activityAccounts != nil && window.firstResponder === activityAccounts
         rows = [:]
         tick?.invalidate()
         window.toolbar = nil
@@ -1690,14 +1712,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         let counts: [Section: Int] = [.activity: Activity.count]
         field.live = !working(engine).isEmpty
         let side = Sidebar(selected: section, counts: counts, status: liveStatus(engine))
-        side.pick = { [weak self] picked in
-            guard let self, picked != section else { return }
-            section = picked
-            showList()
-            let to = place(picked)
-            field.glide(to: to.center, size: to.size, calm: to.calm, hush: to.hush, over: 0.7)
-            rise((self.column?.arrangedSubviews ?? []).map { [$0] }, step: 0.045, over: 0.35)
-        }
+        side.pick = { [weak self] in self?.select($0) }
 
         var page: [NSView] = []
         let heading: NSView
@@ -1743,7 +1758,17 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             words.spacing = 4
             words.edgeInsets = NSEdgeInsets(top: titlebar + 18, left: 28, bottom: 6, right: 28)
             heading = words
-            page += section == .habits ? habitsPage() : section == .activity ? activityPage(engine) : settingsPage()
+            if section == .activity {
+                activityMark = "\(Activity.count) \(working(engine).count)"
+                let accounts = Pill("Open Accounts", target: nil, action: nil)
+                accounts.setAccessibilityLabel("Open Accounts")
+                accounts.setAccessibilityHelp("Review sign-in status for this profile in Home.")
+                accounts.act = { [weak self] in self?.select(.home, focusAccounts: true) }
+                activityAccounts = accounts
+                page += activityPage(engine, accounts: accounts, hasSites: !sites.isEmpty)
+            } else {
+                page += section == .habits ? habitsPage() : settingsPage()
+            }
         }
         if let version = Updates.available, installable, section == .home {
             let dot = Fill(amber, radius: 3)
@@ -1816,6 +1841,10 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         if !unseen { window.collectionBehavior.insert(.fullScreenPrimary) }
         window.contentMinSize = NSSize(width: 1000, height: 680)
         window.contentView = root
+        if refocus, section == .activity, let accounts = activityAccounts, accounts.window === window {
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.makeFirstResponder(accounts)
+        }
         if !listed {
             resize(to: NSSize(width: 1000, height: 680))
             let to = place(section)  // back from a site's page: the eclipse returns to its place
@@ -1885,6 +1914,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         tally.font = .systemFont(ofSize: 12)
         summary = tally
         let add = Pill("Add Account…", target: self, action: #selector(addAccount(_:)))
+        accountControl = sites.isEmpty ? add : nil
         add.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
         add.imagePosition = .imageLeading
         add.imageHugsTitle = true
@@ -1968,7 +1998,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             }
         case .activity:
             let mark = "\(Activity.count) \(working(SignInWindow.engine).count)"  // rebuilt only when it changed, so the scroll stays put
-            if mark != activityMark { activityMark = mark; showList() }
+            if mark != activityMark { showList() }
         default: break
         }
     }
@@ -2047,6 +2077,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         button.widthAnchor.constraint(equalToConstant: 68).isActive = true
 
         let more = NSPopUpButton(frame: .zero, pullsDown: true)
+        if accountControl == nil { accountControl = more }
         more.menu = menu(site, kept: kept)
         more.isBordered = false
         more.imagePosition = .imageOnly
@@ -2075,7 +2106,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     private func menu(_ site: Site, kept: Bool?) -> NSMenu {
         let menu = NSMenu()
         let image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "More")?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .medium).applying(.init(hierarchicalColor: .tertiaryLabelColor)))
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .medium).applying(.init(hierarchicalColor: .secondaryLabelColor)))
         menu.addItem(withTitle: "", action: nil, keyEquivalent: "").image = image
         let keep = menu.addItem(withTitle: "Keep Signed In", action: kept == nil ? nil : #selector(keepSignedIn(_:)), keyEquivalent: "")
         keep.state = kept == true ? .on : .off
@@ -2339,6 +2370,12 @@ final class Pill: NSButton {
         layer?.backgroundColor = (isHighlighted ? fill.withAlphaComponent(prominent || solid ? 0.75 : 0.12) : fill).cgColor
         layer?.borderWidth = prominent || solid ? 0 : 1 / (window?.backingScaleFactor ?? 2)
         layer?.borderColor = NSColor.separatorColor.cgColor
+    }
+
+    // AppKit needs the outline of the custom bezel, including on buttons with an image.
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
     }
 
     @objc private func click() { act?() }
@@ -2617,7 +2654,7 @@ private func settle(_ entry: Site, _ file: URL, _ page: [String: Any]?, _ sessio
 
 func signInCommands() -> [Command] {
     [
-        Command(name: "sign-in", help: "Show the person Umbra's sign-in window. With site names or login URLs, it opens each one still signed out and answers once all are signed in (exit 3 if the window is closed first); a site already signed in answers at once and is never shown. With no sites, the window lists every site.",
+        Command(name: "sign-in", help: "Show the person Umbra's sign-in window. Activity shows which reads stopped at a sign-in check and links to Accounts. With site names or login URLs, it opens each one still signed out and answers once all are signed in (exit 3 if the window is closed first); a site already signed in answers at once and is never shown. With no sites, the window lists every site.",
                 params: [Param(name: "sites", kind: .array, help: "Site names from the sites file, or login URLs", positional: true),
                          Param(name: "save", kind: .string, help: "Add the one site named (a login URL, the site's address such as github.com, or a well-known name such as GitHub) to the sites file under this name, as the window's Add Account does: Umbra finds its login page, learns its sign-in cookie, and agents can use it")],
                 usesTab: false, timeout: 900, deadlineError: { args in
