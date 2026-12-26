@@ -349,14 +349,24 @@ func withParams(_ value: Any, _ params: [String: Any]) -> Any {
 
 /// Runs the replay's commands one by one through the runtime on `tab`, so the browser does the errand the
 /// way it was recorded; `done` gets the first command that failed.
-func replaySteps(_ engine: Engine, _ tab: Tab, _ steps: [[String: Any]], _ params: [String: Any],
+func replaySteps(_ parent: Runtime.Job, _ tab: Tab, _ steps: [[String: Any]], _ params: [String: Any],
                  _ done: @escaping (UmbraError?) -> Void) {
     guard let step = steps.first else { return done(nil) }
-    var values: [String: Any] = ["tab": tab.name, "_wait": 10 * timeScale]
+    guard tab.engine.tabs.contains(where: { $0 === tab }) else { return done(UmbraError(4, "the replay tab closed")) }
+    guard let command = lookup(step["command"] as? String ?? "") else { return done(UmbraError(64, "unknown replay command")) }
+    var values: [String: Any] = ["_wait": 10 * timeScale]
     for (key, value) in step["args"] as? [String: Any] ?? [:] { values[key] = withParams(value, params) }
-    engine.runtime.run(command: step["command"] as? String ?? "", args: values) { result in
+    values["tab"] = tab.name
+    values["_parent"] = parent.id
+    values["_parentOperation"] = parent.operation
+    for key in ["agent", "task"] { values[key] = parent.args.values[key] }
+    // The run waits for this step. Counting both would deadlock a one-slot daemon.
+    parent.waitingForReplay = true
+    tab.engine.runtime.submit(command, Args(values: values), replayTab: tab) { result in
+        parent.waitingForReplay = false
+        guard !parent.finished else { return }
         if case .failure(let error) = result { return done(error) }
-        replaySteps(engine, tab, Array(steps.dropFirst()), params, done)
+        replaySteps(parent, tab, Array(steps.dropFirst()), params, done)
     }
 }
 
@@ -364,18 +374,15 @@ func replaySteps(_ engine: Engine, _ tab: Tab, _ steps: [[String: Any]], _ param
 /// the errand. Its recording is replayed in a tab of its own, recorded again, and compiled under the same
 /// name; `finish` gets the new program's summary, or the replay's own failure.
 func heal(_ engine: Engine, _ site: String, _ name: String, _ replay: [[String: Any]], _ params: [String: Any],
-          _ reason: String, _ operation: String?, _ finish: @escaping Reply) {
-    if let error = engine.runtime.admissionError(newTab: true) { return finish(.failure(error)) }
-    let tab = engine.open(name: "heal-\(UUID().uuidString.prefix(6))", select: false)
-    engine.runtime.trackScratch(tab, operation: operation)
+          _ reason: String, _ args: Args, _ reply: @escaping Reply) {
+    guard let parent = engine.runtime.jobs.first(where: { $0.operation == args.operation && !$0.finished }),
+          let (tab, finish) = scratch(engine, "heal", args, reply) else { return }
     startRecording(tab, site) { _ in
-        replaySteps(engine, tab, replay, params) { stopped in
+        replaySteps(parent, tab, replay, params) { stopped in
             if let stopped {
-                engine.close(tab)
                 return finish(.failure(UmbraError(4, "the run failed: \(reason)\nthe replay stopped: \(stopped.message)")))
             }
             stopRecording(tab, name) { compiled in
-                engine.close(tab)
                 guard case .success(let value) = compiled else {
                     if case .failure(let error) = compiled { return finish(.failure(error)) }
                     return
@@ -503,7 +510,7 @@ func compileCommands() -> [Command] {
                                 ? "" : "; a --commit run would replay the recording and compile it again"
                             return finish(.failure(UmbraError(4, why + hint)))
                         }
-                        heal(engine, site, name, steps, params, why, args.operation, finish)
+                        heal(engine, site, name, steps, params, why, args, finish)
                         return
                     }
                     finish(.success(runReply(outcome, commit: commit)))
