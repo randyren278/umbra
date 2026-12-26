@@ -224,6 +224,71 @@ window.result = () => ({same: document.elementFromPoint(170, 262) === leaf,
         self.assertExit(result, 2)
         self.assertSays(result, 'snapshot')
 
+    def test_select_rechecks_the_field_and_option_after_focus(self):
+        cases = (
+            ("west.value = 'n'", 2),
+            ("west.label = 'North'", 2),
+            ("west.disabled = true", 2),
+            ("west.parentElement.disabled = true", 2),
+            ("west.replaceWith(new Option('North', 'n'))", 2),
+            ("field.setAttribute('aria-label', 'Origin')", 2),
+            ("document.querySelector('p').textContent = 'Ready'", 0),
+        )
+        for index, (mutation, status) in enumerate(cases):
+            with self.subTest(mutation=mutation):
+                path = f'/select-focus-{index}'
+                self.srv.page(path, f"""
+                    <p>Waiting</p>
+                    <select id="wanted" aria-label="Destination">
+                      <option value="e">East</option>
+                      <optgroup label="More"><option value="w">West</option></optgroup>
+                    </select>
+                    <script>
+                      const field = document.querySelector('#wanted'), west = field.options[1];
+                      window.seen = [];
+                      field.onfocus = () => {{ {mutation}; seen.push('focus'); }};
+                      field.oninput = field.onchange = e => seen.push(e.type);
+                    </script>""")
+                self.call('open', self.srv.url(path))
+                result = self.umbra('select', '#wanted', 'West')
+                self.assertExit(result, status)
+                state = self.call('eval', "return [document.querySelector('#wanted').value, window.seen]")['value']
+                if status == 2:
+                    self.assertSays(result, 'snapshot')
+                    self.assertEqual(state, ['e', ['focus']])
+                else:
+                    self.assertSays(result, 'West')
+                    self.assertEqual(state, ['w', ['focus', 'input', 'change']])
+
+    def test_select_stops_if_an_event_changes_the_requested_option(self):
+        self.srv.page('/menu-event', """<p>Order</p>
+<select id=menu aria-label="Counter">
+  <option value="e">East</option>
+  <option value="w">West</option>
+  <option value="n">North</option>
+</select>""")
+        for event, mutation, status, value, events in [
+                ('input', 'menu.value = "n"', 2, 'n', ['input']),
+                ('change', 'menu.value = "n"', 2, 'n', ['input', 'change']),
+                ('input', 'menu.options[1].label = "North"', 2, 'w', ['input']),
+                ('change', 'menu.options[1].disabled = true', 2, 'w', ['input', 'change']),
+                ('input', 'document.querySelector("p").textContent = "Ready"', 0, 'w', ['input', 'change'])]:
+            with self.subTest(event=event, mutation=mutation):
+                self.call('open', self.srv.url('/menu-event'))
+                self.call('eval', f"""
+const menu = document.querySelector('#menu');
+window.eventsSeen = [];
+menu.oninput = menu.onchange = e => {{
+    eventsSeen.push(e.type);
+    if (e.type === '{event}') {{ {mutation}; }}
+}};
+return true""")
+                result = self.umbra('select', '#menu', 'West')
+                self.assertExit(result, status)
+                self.assertSays(result, 'snapshot' if status == 2 else 'West')
+                state = self.call('eval', "return [document.querySelector('#menu').value, window.eventsSeen]")
+                self.assertEqual(state['value'], [value, events])
+
     def test_hover_cannot_change_the_action_of_a_pending_press(self):
         cases = [
             (('fill', '#f', 'hello'), '<input id=f type=text>', "f.type = 'submit'", 'f.type', 'submit'),

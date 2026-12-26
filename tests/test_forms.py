@@ -314,6 +314,31 @@ class FormsTests(base.UmbraCase):
         self.assertEqual(form(post.body), {'title': ['T2'], 'body': ['B']})
         self.assertEqual(self.posts('/item/delete'), [])
 
+    def test_a_changed_menu_cannot_send_an_order_to_another_counter(self):
+        for event, status in [('focus', 2), ('input', 2), ('change', 2), ('none', 0)]:
+            with self.subTest(event=event):
+                receipt = f'/reserved/{event}'
+                self.srv.page(receipt, '<title>Reserved</title>')
+                self.srv.page('/pickup', f"""<form method=post aria-label=Order action={receipt}>
+<label>Counter<select name=counter>
+  <option value=e>East</option><option value=w>West</option><option value=n>North</option>
+</select></label><button>Order</button></form>
+<script>
+const f = document.querySelector('select');
+f.onfocus = f.oninput = f.onchange = e => {{
+    if (e.type === '{event}') f.options[1].value = 'n';
+}};
+</script>""")
+                self.json('open', self.srv.url('/pickup'), '--tab', 'order')
+                result = self.umbra('act', 'here', 'order', '--values', '{"counter":"w"}', '--submit', '--tab', 'order')
+                self.assertExit(result, status)
+                if status:
+                    self.assertEqual(self.posts(receipt), [])
+                    self.assertSays(result, 'snapshot')
+                else:
+                    [post] = self.posts(receipt)
+                    self.assertEqual(form(post.body), {'counter': ['w']})
+
     def test_submit_presses_only_the_learned_button(self):
         self.visit('/post')
         type(self).buttons = '<button name=op value=delete>Delete draft</button><button name=op value=save>Save draft</button>'

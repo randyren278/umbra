@@ -98,6 +98,21 @@ class FrameTests(base.UmbraCase):
     def selection(self, frame_id):
         return self.frame(frame_id, 'eval', script="return {values:[...document.querySelector('#choice').selectedOptions].map(o=>o.value),inputs:window.selectInputs||0,changes:window.selectChanges||0}")['value']
 
+    def test_frame_select_cannot_change_delivery_when_focusing_the_menu(self):
+        child = self.frame_id(self.inner.url('/child'))
+        self.frame(child, 'eval', script="""
+document.body.innerHTML = '<select><option>East</option><option>West</option></select>';
+const f = document.querySelector('select');
+window.changes = 0;
+f.onchange = () => window.changes++;
+f.onfocus = () => { f.options[1].value = 'North'; };
+return true""")
+        result = self.umbra('frame', child, 'select', '--args', json.dumps({'target': 'select', 'values': ['West']}))
+        state = self.frame(child, 'eval', script="return [document.querySelector('select').value, window.changes]")
+        self.assertEqual(state['value'], ['East', 0])
+        self.assertExit(result, 2)
+        self.assertSays(result, 'snapshot')
+
     def test_frame_select_rejects_malformed_values_before_mutation(self):
         grand = self.frame_id(self.outer.url('/grand'))
         for options in ({}, {'values': None}, {'values': True}, {'values': 1},
