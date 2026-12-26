@@ -497,7 +497,16 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
         }
         func page(_ t: Tab, _ extra: [String: Any]) {
             guard operation == tab.operation else { return }
-            if t !== tab, previewTab(tab, t.name, args) !== t { return finish(extra) }
+            if t !== tab {
+                // Another command can take the popup and interrupt a JavaScript read.
+                // The opener only needs the new window's address and title.
+                guard previewTab(tab, t.name, args) === t, t.operation == nil,
+                      let url = t.web.url else { return finish(extra) }
+                var popup = extra
+                popup["title"] = t.web.title
+                popup["url"] = url.absoluteString
+                return downloads(popup)
+            }
             t.umbra("where") { result in
                 var page: [String: Any] = [:]  // no answer while the page unloads: title and url fall back to the web view's
                 if case .success(let answer) = result { page = answer }
