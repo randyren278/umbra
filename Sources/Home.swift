@@ -585,9 +585,14 @@ private func activityRows(_ engine: Engine?, _ records: [[String: Any]]) -> [NSV
         let failed = record["exit"] != nil, cut = record["interrupted"] as? Bool == true
         let mark = NSTextField(labelWithAttributedString: NSAttributedString(string: failed ? "!" : cut ? "○" : "●", attributes: [.foregroundColor: failed ? NSColor.systemOrange : cut ? NSColor.secondaryLabelColor : NSColor.systemGreen, .font: NSFont.systemFont(ofSize: failed ? 11 : 8, weight: .bold)]))
         let ms = record["ms"] as? Double ?? 0
-        let failure = stoppedRead(record) ? "Sign-in check · exit 3" : "exit \(record["exit"] ?? 0)"
+        let outcome: String
+        if let status = record["exit"] {
+            outcome = stoppedRead(record) ? "Sign-in check · exit 3" : "exit \(status)"
+        } else {
+            outcome = cut ? "stopped" : ms < 1000 ? "\(Int(ms)) ms" : String(format: "%.1f s", ms / 1000)
+        }
         out.append(line(mark, clock.string(from: when), record["command"] as? String ?? "", record["tab"] as? String, record["agent"] as? String, record["task"] as? String,
-                        failed ? failure : cut ? "stopped" : ms < 1000 ? "\(Int(ms)) ms" : String(format: "%.1f s", ms / 1000), failed ? .systemOrange : .secondaryLabelColor))
+                        outcome, failed ? .systemOrange : .secondaryLabelColor))
     }
     return out
 }

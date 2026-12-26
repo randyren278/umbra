@@ -1689,13 +1689,13 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
             window.contentView?.layoutSubtreeIfNeeded()
             window.makeFirstResponder(add)
             add.scrollToVisible(add.bounds.insetBy(dx: 0, dy: -70))
-        } else {
-            rise((column?.arrangedSubviews ?? []).map { [$0] }, step: 0.045, over: 0.35)
+        } else if let column {
+            rise(column.arrangedSubviews.map { [$0] }, step: 0.045, over: 0.35)
         }
     }
 
     private func showList() {
-        let refocus = activityAccounts.map { window.firstResponder === $0 } ?? false
+        let refocus = activityAccounts != nil && window.firstResponder === activityAccounts
         rows = [:]
         tick?.invalidate()
         window.toolbar = nil
