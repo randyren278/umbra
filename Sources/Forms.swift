@@ -620,7 +620,9 @@ func formCommands() -> [Command] {
                             run(form.submit.isEmpty ? "press" : "click", form.submit.isEmpty ? ["target": sel, "keys": ["Enter"]] : ["target": sel]) { pressed in
                                 guard case .success(let value) = pressed else { return finish(pressed) }
                                 let navigated = value["navigated"] as? Bool == true || value["newTab"] != nil
-                                formJS(tab, ["op": "read", "want": navigated ? NSNull() : want]) { read in
+                                let status = Race()
+                                func report(_ read: Result<String, UmbraError>) {
+                                    guard status.win(), operation == tab.operation else { return }
                                     let state: [String: Any]
                                     switch read {
                                     case .success(let json): state = object(json)
@@ -651,6 +653,12 @@ func formCommands() -> [Command] {
                                     }
                                     finish(.success(base))
                                 }
+                                if value["newTab"] != nil {
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + previewBudget(engine, args)) {
+                                        report(.failure(UmbraError(2, "status unavailable")))
+                                    }
+                                }
+                                formJS(tab, ["op": "read", "want": navigated ? NSNull() : want], report)
                             }
                         }
                     }

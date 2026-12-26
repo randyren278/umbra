@@ -460,6 +460,7 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
         let race = Race()
         let started = Date()
         var popupID: UUID?
+        var popupDeadline = deadline
         func finish(_ extra: [String: Any]) {
             guard operation == tab.operation else { return }
             guard race.win() else { return }
@@ -496,17 +497,13 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
             check()
         }
         func page(_ t: Tab, _ extra: [String: Any]) {
-            guard operation == tab.operation else { return }
-            let lastUse = t.lastUsed
-            func available() -> Bool {
-                t === tab || (previewTab(tab, t.name, args) === t && t.operation == nil && t.lastUsed == lastUse)
-            }
-            guard available() else { return finish(extra) }
+            guard operation == tab.operation, !race.won else { return }
+            if t !== tab, previewTab(tab, t.name, args) !== t { return finish(extra) }
             let read = Race()
             if t !== tab {
                 // A command taking the popup can interrupt "where" without a callback.
                 // Its title is optional. The original action still needs an answer.
-                let budget = min(0.5, deadline.timeIntervalSinceNow)
+                let budget = min(0.5, popupDeadline.timeIntervalSinceNow)
                 guard budget > 0 else { return finish(extra) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + budget) {
                     if read.win() { finish(extra) }
@@ -514,7 +511,6 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
             }
             t.umbra("where") { result in
                 guard read.win() else { return }
-                guard available() else { return finish(extra) }
                 var page: [String: Any] = [:]  // no answer while the page unloads: title and url fall back to the web view's
                 if case .success(let answer) = result { page = answer }
                 downloads(extra.merging(["title": page["title"] as? String ?? t.web.title ?? "", "url": page["url"] as? String ?? t.web.url?.absoluteString ?? "",
@@ -523,6 +519,7 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
         }
         func follow(_ t: Tab, _ extra: [String: Any]) {
             guard operation == tab.operation else { return }
+            let deadline = t === tab ? deadline : popupDeadline
             // A pop-up starts at about:blank before its own navigation begins.
             if !t.web.isLoading, t !== tab, (t.web.url?.absoluteString ?? "about:blank") == "about:blank",
                Date().timeIntervalSince(started) < 2, Date() < deadline {
@@ -549,6 +546,10 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
             if tab.navigations != before.navigations { return follow(tab, ["navigated": true]) }
             if let opened = engine.tabs.first(where: { $0.opener == tab.id && !before.tabs.contains($0.id) }) {
                 popupID = opened.id
+                // A nested click can have a much longer timeout than the form it sends.
+                if let job = engine.runtime.jobs.first(where: { $0.operation == operation }) {
+                    popupDeadline = min(deadline, job.deadline - 0.3)
+                }
                 return follow(opened, ["newTab": opened.name])
             }
             let waiting = seen["navigating"] as? Bool == true || tab.web.isLoading

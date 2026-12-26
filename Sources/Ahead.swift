@@ -22,7 +22,14 @@ func previewTab(_ opener: Tab, _ popup: String?, _ args: Args) -> Tab? {
     guard let shown = engine.tabs.first(where: { $0.name == (popup ?? opener.name) }),
           popup == nil ? shown === opener : shown.opener == opener.id,
           shown.handoff == nil, engine.runtime.ownerError(shown, args) == nil else { return nil }
+    if popup != nil, shown.previewFor == nil || shown.previewFor != args.operation { return nil }
     return shown
+}
+
+/// Optional receipt reads leave time to report a completed submission.
+func previewBudget(_ engine: Engine, _ args: Args) -> TimeInterval {
+    let deadline = engine.runtime.jobs.first { $0.operation == args.operation }?.deadline
+    return max(0, min(0.5, (deadline?.timeIntervalSinceNow ?? 1) - 0.1))
 }
 
 /// With --look, a successful reply also carries the page and its forms. Any failure to read them leaves the reply alone.
@@ -48,17 +55,14 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
             reply(.success(value))
         }
         guard let shown = previewTab(tab, opened, args) else { return unavailable() }
-        let lastUse = shown.lastUsed
         func available() -> Bool {
-            !preview.won && previewTab(tab, opened, args) === shown &&
-                (opened == nil || (shown.operation == nil && shown.lastUsed == lastUse))
+            !preview.won && previewTab(tab, opened, args) === shown
         }
         if opened != nil {
             // A command taking the popup can interrupt a read without calling back.
             // Don't lose the result of a completed action waiting for an optional preview.
             guard available() else { return unavailable() }
-            let deadline = engine.runtime.jobs.first { $0.operation == args.operation }?.deadline
-            let budget = min(0.5, (deadline?.timeIntervalSinceNow ?? 1) - 0.1)
+            let budget = previewBudget(engine, args)
             guard budget > 0 else { return unavailable() }
             DispatchQueue.main.asyncAfter(deadline: .now() + budget) { unavailable() }
         }
