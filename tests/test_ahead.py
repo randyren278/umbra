@@ -207,6 +207,60 @@ onsubmit="document.querySelector('p').textContent='Payment pending'">
         self.assertNotIn('forms', result)
         self.assertIn(result['newTab'], [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'main'])
 
+    def test_an_interrupted_popup_read_cannot_lose_an_order(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+
+        busy, release = Event(), Event()
+
+        @self.server.route('/receipt-work')
+        def hold(h):
+            busy.set()
+            release.wait(8)
+            h.reply(body='done')
+
+        self.server.page('/placed', 'placed')
+        self.server.page('/order-once', '''<form aria-label=Order method=post action=/placed>
+<input name=item><button>Order</button></form>
+<script>
+document.forms[0].onsubmit = event => {
+  event.preventDefault();
+  const ticket = window.open('', '_blank');
+  ticket.document.title = 'Pickup';
+  ticket.document.body.textContent = 'Collect Friday';
+  fetch('/placed', {method: 'POST', body: new URLSearchParams(new FormData(event.target))});
+  ticket.setTimeout(() => {
+    const req = new ticket.XMLHttpRequest();
+    req.open('GET', location.origin + '/receipt-work', false);
+    req.send();
+  }, 900);
+};
+</script>''')
+        self.ok('open', self.server.url('/order-once'))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            order = pool.submit(self.json, 'act', 'here', 'order', '--values', '{"item":"map"}',
+                                '--submit', '--look', '--timeout', '8', timeout=12)
+            try:
+                self.assertTrue(busy.wait(4))
+                popup, = [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'main']
+                # Keep the popup busy past the two seconds allowed for an initial blank page.
+                time.sleep(1.7)
+                other = pool.submit(self.ok, 'wait', '--tab', popup, '--ms', '1800')
+                stop = time.monotonic() + 3
+                while not any(job['command'] == 'wait' and job['tab'] == popup and job['state'] == 'running'
+                              for job in self.json('tasks')['pending']):
+                    self.assertLess(time.monotonic(), stop)
+                    time.sleep(0.05)
+            finally:
+                release.set()
+            result = order.result(timeout=12)
+            other.result(timeout=6)
+        self.assertEqual([(r.path, r.body) for r in self.server.log if r.method == 'POST'],
+                         [('/placed', b'item=map')])
+        self.assertTrue(result['submitted'])
+        self.assertEqual(result['newTab'], popup)
+        self.assertIn('Collect Friday', self.ok('text', '--tab', popup))
+
     def checkout_with_busy_popup(self, *, leased):
         from concurrent.futures import ThreadPoolExecutor
         from threading import Event
