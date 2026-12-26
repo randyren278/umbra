@@ -2621,7 +2621,7 @@
       "type": "string"
      },
      "tab": {
-      "description": "Tab its commands act on (default: the current tab)",
+      "description": "Default tab for page commands, act here and unnamed tab close or select. A step can specify another tab.",
       "type": "string"
      },
      "task": {
