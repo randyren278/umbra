@@ -639,7 +639,7 @@ func activityPage(_ engine: Engine?, accounts: NSButton) -> [NSView] {
     let count = records.filter(stoppedRead).count
     if count > 0 {
         let title = label("\(count) \(count == 1 ? "read" : "reads") stopped at the sign-in check", 13, .semibold)
-        let note = wrapping(label("Check that you’re signed in to the requested site before trying again.", 12, .regular, .secondaryLabelColor))
+        let note = wrapping(label("Review the site in Accounts. To update its status, choose Check Again from the site’s menu.", 12, .regular, .secondaryLabelColor))
         let explanation = stack([title, note], spacing: 3)
         let summary = stack([explanation, gap(), accounts], vertical: false, spacing: 12)
         summary.edgeInsets = NSEdgeInsets(top: 4, left: 0, bottom: 12, right: 0)
