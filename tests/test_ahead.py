@@ -173,6 +173,7 @@ class AheadTests(base.UmbraCase):
         self.assertNotIn('button "Order"', result['page']['text'])
         self.assertIn('Payment pending', result['messages'])
         self.assertEqual(result['forms'], ['order'])
+        self.assertNotIn('Check the page before submitting again', ' '.join(result.get('warnings', [])))
         printed = self.ok('act', 'here', 'order', '--tab', popup, '--values', '{"item":"lamp"}', '--submit', '--look')
         self.assertEqual(self.posts(), ['/receipt', '/print'])
         self.assertIn(f'umbra act here NAME --tab {popup} --values', printed)
@@ -247,6 +248,7 @@ document.forms[0].addEventListener('submit', event => {
         self.assertNotIn('Different order', json.dumps(result))
         self.assertNotIn('url', result)
         self.assertNotIn('page', result)
+        self.assertIn('Check the page before submitting again', ' '.join(result.get('warnings', [])))
         self.assertIn('Different order', self.ok('text', '--tab', popup))
 
     def test_a_slow_receipt_preserves_the_submitted_order_before_timeout(self):
@@ -366,6 +368,8 @@ document.forms[0].addEventListener('submit', event => {
         self.assertNotIn('forms', result)
         self.assertIn('submitted here book', result['text'])
         self.assertIn('preview unavailable', result['text'])
+        self.assertIn('Check the page before submitting again', ' '.join(result.get('warnings', [])))
+        self.assertEqual(result['text'].count('Check the page before submitting again'), 1)
         self.assertNotIn('page', result)
         self.assertNotIn('Print ticket', json.dumps(result))
         self.assertIn('alert "Card hold placed" → accepted', result['text'])
