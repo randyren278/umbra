@@ -32,11 +32,13 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
         guard case .success(var value) = result else { return reply(result) }
         let opened = value["newTab"] as? String
         if opened != nil, value["url"] == nil { return reply(result) }
+        let preview = Race()
         func unavailable() {
+            guard preview.win() else { return }
             guard let opened else { return reply(result) }
             value["title"] = nil
             value["url"] = nil
-            value["text"] = "opened tab \(opened) (preview unavailable)"
+            value["text"] = submissionText(value, outcome: "opened tab \(opened) (preview unavailable)")
             if var receipt = value["receipt"] as? [String: Any] {
                 receipt["urlAfter"] = nil
                 receipt["complete"] = false
@@ -45,15 +47,29 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
             reply(.success(value))
         }
         guard let shown = previewTab(tab, opened, args) else { return unavailable() }
+        let lastUse = shown.lastUsed
+        func available() -> Bool {
+            !preview.won && previewTab(tab, opened, args) === shown &&
+                (opened == nil || (shown.operation == nil && shown.lastUsed == lastUse))
+        }
+        if opened != nil {
+            // A command taking the popup can interrupt a read without calling back.
+            // Don't lose the result of a completed action waiting for an optional preview.
+            guard available() else { return unavailable() }
+            let deadline = engine.runtime.jobs.first { $0.operation == args.operation }?.deadline
+            let budget = min(0.5, (deadline?.timeIntervalSinceNow ?? 1) - 0.1)
+            guard budget > 0 else { return unavailable() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + budget) { unavailable() }
+        }
         outline(engine, shown.name, args) { page in
-            guard previewTab(tab, opened, args) === shown else { return unavailable() }
-            guard let page, let text = page["text"] as? String, let done = value["text"] as? String else { return reply(result) }
+            guard available(), let page, let text = page["text"] as? String,
+                  let done = value["text"] as? String else { return unavailable() }
             pageForms(shown) { forms in
-                guard previewTab(tab, opened, args) === shown else { return unavailable() }
+                guard available(), preview.win() else { return unavailable() }
                 var lines = [done, text]
                 if !forms.isEmpty {
                     var command = "umbra act here NAME"
-                    if let opened { command += " --tab \(opened)" }
+                    if shown.opener != nil { command += " --tab \(shown.name)" }
                     lines.append("forms, each filled and sent in one call: \(command) --values '{\"field\": \"value\"}' --submit --look")
                 }
                 lines += forms.sorted { $0.key < $1.key }.map { "  " + brief($0.key, $0.value) }

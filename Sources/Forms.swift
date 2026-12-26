@@ -403,6 +403,19 @@ func brief(_ name: String, _ form: FormAction) -> String {
     }.joined(separator: " ")
 }
 
+/// Keep the form's own acknowledgment and warnings even if its popup can no longer be read.
+func submissionText(_ result: [String: Any], outcome: String) -> String {
+    guard result["submitted"] as? Bool == true, let site = result["site"] as? String,
+          let name = result["action"] as? String else { return outcome }
+    var lines = ["submitted \(site) \(name): \(outcome)"]
+    if let messages = result["messages"] as? [String], !messages.isEmpty {
+        lines.append("messages:")
+        lines += messages.map { "  " + $0 }
+    }
+    if let warnings = result["warnings"] as? [String] { lines += warnings }
+    return lines.joined(separator: "\n")
+}
+
 func formCommands() -> [Command] {
     [
         Command(name: "learn-forms", help: "Save the visible forms on this tab's page as actions of SITE, so `act SITE ACTION` fills (and with --submit, submits) one in a single call. Each action keeps the page URL (IDs become {params}, query dropped), the method, the action path, how to find the form again, its fields (name, label, type, required, options) and its submit button's label; never what the fields hold. Hidden inputs are left to the page (it keeps its own CSRF tokens). Forms asking for a password, a one-time code or a file, and log-out forms, are never learned. A page without forms saves nothing and is not an error. Learning again updates the same actions.",
@@ -615,11 +628,10 @@ func formCommands() -> [Command] {
                                         return finish(.failure(UmbraError(4, "the page did not accept the form: " + invalid.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "; "),
                                                                           details: ["invalid": invalid, "messages": messages])))
                                     }
-                                    var text = "submitted \(site) \(name): \(value["text"] as? String ?? "")"
-                                    if !messages.isEmpty { text += "\nmessages:\n" + messages.map { "  " + $0 }.joined(separator: "\n") }
-                                    if !notes.isEmpty { text += "\n" + notes.joined(separator: "\n") }
                                     base.merge(["submitted": true, "navigated": navigated, "changed": [],
-                                                "messages": messages, "text": text]) { $1 }
+                                                "messages": messages]) { $1 }
+                                    if !notes.isEmpty { base["warnings"] = notes }
+                                    base["text"] = submissionText(base, outcome: value["text"] as? String ?? "")
                                     // Keep status messages from the form, but never use its page as the popup's destination.
                                     let page = value["newTab"] == nil ? state : [:]
                                     for key in ["newTab", "url", "title", "changed"] {
