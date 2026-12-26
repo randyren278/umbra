@@ -158,7 +158,7 @@ class AheadTests(base.UmbraCase):
         self.server.page('/checkout', """<title>Checkout</title>
 <form id=order method=post action=/receipt target=_blank onsubmit="document.querySelector('p').textContent='Payment pending'">
 <label>Item <input name=item required></label><button>Order</button></form><p role=status></p>""")
-        self.server.page('/receipt', '<title>Receipt</title><form id=order method=post action=/print>'
+        self.server.page('/receipt', '<title>Receipt</title><form aria-label=Order method=post action=/print>'
                          '<label>Item <input name=item required></label><button>Print receipt</button></form>')
         self.server.page('/print', '<title>Printed</title>')
         self.ok('open', self.server.url('/checkout'))
@@ -171,11 +171,23 @@ class AheadTests(base.UmbraCase):
         self.assertIn('button "Print receipt"', result['page']['text'])
         self.assertNotIn('button "Order"', result['page']['text'])
         self.assertIn('Payment pending', result['messages'])
-        self.assertIn('Payment pending', result['text'])
-        self.assertIn(f'umbra act here NAME --tab {popup} --values', result['text'])
         self.assertEqual(result['forms'], ['order'])
         self.ok('act', 'here', 'order', '--tab', popup, '--values', '{"item":"lamp"}', '--submit')
         self.assertEqual(self.posts(), ['/receipt', '/print'])
+
+    def test_a_popup_form_hint_keeps_the_order_status_and_points_at_the_receipt(self):
+        self.server.page('/ticket', """<form method=post action=/ticket-result target=_blank
+onsubmit="document.querySelector('p').textContent='Payment pending'">
+<input name=item><button>Order</button></form><p role=status></p>""")
+        self.server.page('/ticket-result', '<form aria-label=Order action=/ticket-print>'
+                         '<input name=item><button>Print</button></form>')
+        self.ok('open', self.server.url('/ticket'))
+        text = self.ok('act', 'here', 'order', '--values', '{"item":"lamp"}', '--submit', '--look')
+        self.assertEqual(self.posts(), ['/ticket-result'])
+        popup, = [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'main']
+        self.assertIn('Payment pending', text)
+        self.assertIn(f'umbra act here NAME --tab {popup} --values', text)
+        self.assertIn('button "Print"', text)
 
     def test_act_here_skips_the_preview_when_another_agent_leases_the_popup(self):
         from concurrent.futures import ThreadPoolExecutor
@@ -196,8 +208,10 @@ class AheadTests(base.UmbraCase):
         owner = ('--agent', 'second', '--task', 'schedule')
         self.ok('open', self.server.url('/schedule'), *opener)
         with ThreadPoolExecutor(max_workers=1) as pool:
-            submitted = pool.submit(self.json, 'act', 'here', 'book', '--values', '{"day":"Monday"}',
-                                    '--submit', '--look', '--timeout', '10', *opener, timeout=12)
+            # The nested reply retains its human-readable text as well as the structured fields.
+            submitted = pool.submit(self.json, 'script',
+                                    'return await umbra.act("here","book",{values:{day:"Monday"},submit:true,look:true})',
+                                    '--timeout', '12', *opener, timeout=15)
             try:
                 self.assertTrue(loading.wait(3), 'popup did not start')
                 popup, = [t['tab'] for t in self.json('tabs', *opener)['tabs'] if t['tab'] != 'main']
@@ -206,7 +220,7 @@ class AheadTests(base.UmbraCase):
                 self.assertFalse(submitted.done(), 'act returned while the popup was still loading')
             finally:
                 release.set()
-            result = submitted.result(timeout=12)
+            result = submitted.result(timeout=15)['value']
         self.assertEqual([(r.path, r.body) for r in self.server.log if r.method == 'POST'],
                          [('/booking', b'day=Monday')])
         self.assertEqual(result.get('newTab'), popup)

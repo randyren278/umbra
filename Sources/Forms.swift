@@ -602,7 +602,14 @@ func formCommands() -> [Command] {
                             run(form.submit.isEmpty ? "press" : "click", form.submit.isEmpty ? ["target": sel, "keys": ["Enter"]] : ["target": sel]) { pressed in
                                 guard case .success(let value) = pressed else { return finish(pressed) }
                                 let navigated = value["navigated"] as? Bool == true || value["newTab"] != nil
-                                func submitted(_ state: [String: Any]) {
+                                formJS(tab, ["op": "read", "want": navigated ? NSNull() : want]) { read in
+                                    let state: [String: Any]
+                                    switch read {
+                                    case .success(let json): state = object(json)
+                                    case .failure:
+                                        notes.append("Could not read the result. Check the page before submitting again.")
+                                        state = [:]
+                                    }
                                     let invalid = state["invalid"] as? [String: String] ?? [:], messages = state["messages"] as? [String] ?? []
                                     if !navigated, !invalid.isEmpty {
                                         return finish(.failure(UmbraError(4, "the page did not accept the form: " + invalid.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "; "),
@@ -613,20 +620,12 @@ func formCommands() -> [Command] {
                                     if !notes.isEmpty { text += "\n" + notes.joined(separator: "\n") }
                                     base.merge(["submitted": true, "navigated": navigated, "changed": [],
                                                 "messages": messages, "text": text]) { $1 }
+                                    // Keep status messages from the form, but never use its page as the popup's destination.
+                                    let page = value["newTab"] == nil ? state : [:]
                                     for key in ["newTab", "url", "title", "changed"] {
-                                        if let field = value[key] ?? state[key] { base[key] = field }
+                                        if let field = value[key] ?? page[key] { base[key] = field }
                                     }
                                     finish(.success(base))
-                                }
-                                // A popup has its own page. Never fill missing receipt details from the opener.
-                                if value["newTab"] != nil { return submitted([:]) }
-                                formJS(tab, ["op": "read", "want": navigated ? NSNull() : want]) { read in
-                                    switch read {
-                                    case .success(let json): submitted(object(json))
-                                    case .failure:
-                                        notes.append("Could not read the result. Check the page before submitting again.")
-                                        submitted([:])
-                                    }
                                 }
                             }
                         }
