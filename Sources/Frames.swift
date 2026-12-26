@@ -12,7 +12,12 @@ window.addEventListener('message', event => {
   const el = frames(document).find(e => e.contentWindow === event.source);
   if (el) links.set(el, event.data.token);
 });
-globalThis.__umbraFrame = { token, hit: (child, x, y) => { const el=frames(document).find(e=>links.get(e)===child); let hit=document.elementFromPoint(x,y); while(hit?.shadowRoot) {const deep=hit.shadowRoot.elementFromPoint(x,y); if (!deep || deep===hit) break; hit=deep;} return !!el && hit===el; }, geometry: () => ({ token, url: location.href, title: document.title, width: innerWidth, height: innerHeight, children: frames(document).map(el => {
+function focusedChild() {
+  let el = document.activeElement;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  return el && links.get(el);
+}
+globalThis.__umbraFrame = { token, focusedChild, ownsFocus: child => focusedChild() === child, hit: (child, x, y) => { const el=frames(document).find(e=>links.get(e)===child); let hit=document.elementFromPoint(x,y); while(hit?.shadowRoot) {const deep=hit.shadowRoot.elementFromPoint(x,y); if (!deep || deep===hit) break; hit=deep;} return !!el && hit===el; }, geometry: () => ({ token, url: location.href, title: document.title, width: innerWidth, height: innerHeight, children: frames(document).map(el => {
   const r = el.getBoundingClientRect(), s = getComputedStyle(el);
   let supported = true;
   for (let n = el; n; n = n.parentElement || n.getRootNode()?.host) { const c = getComputedStyle(n); if (c.transform !== 'none' || !['1', 'normal', ''].includes(c.zoom) || c.perspective !== 'none') supported = false; }
@@ -109,7 +114,9 @@ private func frameGeometry(_ tab: Tab, _ done: @escaping ([String: [String: Any]
     }
 }
 
-private func framePoint(_ frame: FrameDocument, _ tab: Tab, _ info: [String: Any], _ done: @escaping (Result<[String: Any], UmbraError>) -> Void) {
+private typealias FramePosition = (point: [String: Any], parents: [(FrameDocument, String)])
+
+private func framePoint(_ frame: FrameDocument, _ tab: Tab, _ info: [String: Any], _ done: @escaping (Result<FramePosition, UmbraError>) -> Void) {
     frameGeometry(tab) { geometry in
         guard let state = tab.extras["frames"] as? FrameStore, geometry[frame.id] != nil else { return done(.failure(UmbraError(2, "frame is no longer attached; run frames again"))) }
         var token = frame.token, point = info, x = info["x"] as? Double ?? 0, y = info["y"] as? Double ?? 0
@@ -132,7 +139,7 @@ private func framePoint(_ frame: FrameDocument, _ tab: Tab, _ info: [String: Any
         guard x >= 0, y >= 0, x < tab.web.bounds.width / tab.web.pageZoom, y < tab.web.bounds.height / tab.web.pageZoom else { return done(.failure(UmbraError(2, "frame target is outside the top viewport; scroll the parent first"))) }
         point["x"] = x; point["y"] = y
         func validate(_ index: Int) {
-            if index == checks.count { return done(.success(point)) }
+            if index == checks.count { return done(.success((point, checks.reversed().map { ($0.0, $0.1) }))) }
             let (parent, child, x, y) = checks[index]
             parent.run(tab, "return globalThis.__umbraFrame?.hit(child,x,y)", ["child": child, "x": x, "y": y]) { result in
                 guard case .success(let hit) = result, hit as? Bool == true else { return done(.failure(UmbraError(2, "frame target is covered in an ancestor document; native input refused"))) }
@@ -140,6 +147,98 @@ private func framePoint(_ frame: FrameDocument, _ tab: Tab, _ info: [String: Any
             }
         }
         validate(0)
+    }
+}
+
+// A child can still report its editable body as active after the page has moved
+// focus elsewhere. Check the whole chain before selection and again before typing.
+private func startFrameFill(_ tab: Tab, _ frame: FrameDocument, _ ref: String, _ parents: [(FrameDocument, String)],
+                            inserting: String? = nil, _ done: @escaping Reply) {
+    let clear = inserting == nil
+    func focused(_ index: Int, _ run: @escaping () -> Void) {
+        if let operation = tab.operation, !tab.engine.runtime.isActive(operation) { return }
+        guard index < parents.count else { return run() }
+        let (parent, child) = parents[index]
+        parent.run(tab, "return globalThis.__umbraFrame?.ownsFocus(child)", ["child": child]) { result in
+            guard case .success(let active) = result, active as? Bool == true else {
+                return done(.failure(UmbraError(2, "the frame lost focus. Take a new snapshot before typing.")))
+            }
+            focused(index + 1, run)
+        }
+    }
+    focused(0) {
+        var options: [String: Any] = ["ref": ref, "clear": clear]
+        options["insert"] = inserting
+        frame.umbra(tab, "fillStart", options) { result in
+            guard case .success = result else { return done(result) }
+            focused(0) {
+                // Selection can dispatch an event that focuses a sibling in this frame.
+                frame.umbra(tab, "fillStart", ["ref": ref, "checkOnly": true, "clear": clear]) { checked in
+                    if case .failure = checked { return done(checked) }
+                    done(result)
+                }
+            }
+        }
+    }
+}
+
+// A cross-origin frame hides its editor and native pickers from the top document.
+private func withFocusedFrame(_ tab: Tab, _ child: String, _ done: @escaping Reply,
+                              _ ready: @escaping (FrameDocument, [(FrameDocument, String)], [String: Any]) -> Void) {
+    let missing = UmbraError(2, "could not locate the focused frame. No text sent. Take a new snapshot.")
+    guard let state = tab.extras["frames"] as? FrameStore,
+          let main = state.frames.values.first(where: { $0.info.isMainFrame }) else { return done(.failure(missing)) }
+    var parents: [(FrameDocument, String)] = []
+    func follow(_ parent: FrameDocument, _ child: String) {
+        guard let frame = state.frames.values.first(where: { $0.token == child }), !frame.info.isMainFrame,
+              !parents.contains(where: { $0.0 === frame }) else { return done(.failure(missing)) }
+        parents.append((parent, child))
+        frame.umbra(tab, "focused", [:]) { result in
+            guard case .success(let info) = result else { return done(result) }
+            if let nested = info["child"] as? String { return follow(frame, nested) }
+            if info["picker"] as? Bool == true {
+                let command = info["kind"] as? String == "setter" ? "fill" : "select"
+                return done(.failure(UmbraError(64, "a native picker has focus. Use frame \(frame.id) \(command) instead.")))
+            }
+            ready(frame, parents, info)
+        }
+    }
+    follow(main, child)
+}
+
+func checkFrameKey(_ tab: Tab, _ child: String, _ reply: @escaping Reply, _ send: @escaping () -> Void) {
+    withFocusedFrame(tab, child, reply) { _, _, _ in send() }
+}
+
+// Commit once, even if the edit itself moves the focus to another field.
+func typeInFrame(_ tab: Tab, _ child: String, _ text: String, _ done: @escaping Reply) {
+    if text.isEmpty { return done(.success(["method": "none", "text": "no text to type"])) }
+    withFocusedFrame(tab, child, done) { frame, parents, info in
+        if info["kind"] as? String == "setter" {
+            return done(.failure(UmbraError(64, "this control takes a complete value. Use frame \(frame.id) fill instead.")))
+        }
+        guard info["kind"] as? String == "text", let ref = info["ref"] as? String else {
+            return done(.failure(UmbraError(2, "no text editor has focus in the frame. Use press for individual keys.")))
+        }
+        startFrameFill(tab, frame, ref, parents, inserting: text) { ready in
+            guard case .success(let initial) = ready else { return done(ready) }
+            if let operation = tab.operation, !tab.engine.runtime.isActive(operation) { return }
+            guard let value = initial["value"] as? String else {
+                return done(.failure(UmbraError(2, "could not read the frame field. No text sent.")))
+            }
+            let expected = initial["expected"] as? String ?? value + text
+            tab.web.insertText(text)
+            tab.afterInput("Key") {
+                frame.umbra(tab, "fillCheck", ["ref": ref]) { checked in
+                    guard case .success(let edit) = checked, let trusted = edit["trusted"] as? Bool,
+                          trusted || edit["value"] as? String == expected else {
+                        return done(.failure(UmbraError(2, "could not confirm input in the frame field. Check it before retrying.")))
+                    }
+                    done(.success(["frame": frame.id, "method": "insertText", "trusted": trusted,
+                                   "text": "typed into \(frame.id) \(ref) via insertText"]))
+                }
+            }
+        }
     }
 }
 
@@ -249,24 +348,29 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
             guard info["status"] as? String == "ok" else { return done(.failure(UmbraError(2, info["message"] as? String ?? "frame target is not actionable"))) }
             let ref = info["ref"] as? String ?? ""
             if operation == "fill", info["kind"] as? String == "setter" {
-                return frame.umbra(tab, "setValue", ["ref": ref, "value": args.string("value") ?? ""]) { result in done(result.map { $0.merging(["trusted": false, "method": "setter"]) { $1 } }) }
+                guard let value = args.string("value") else { return done(.failure(UmbraError(64, "fill requires args.value"))) }
+                return frame.umbra(tab, "setValue", ["ref": ref, "setter": true, "value": value]) { result in done(result.map { $0.merging(["trusted": false, "method": "setter"]) { $1 } }) }
             }
             if operation == "select" { return frame.umbra(tab, "selectOptions", ["ref": ref, "values": args.strings("values")], done) }
             if ["check", "uncheck"].contains(operation), info["checked"] as? Bool == (operation == "check") { return done(.success(["ref": ref, "checked": operation == "check", "text": "already in requested state"])) }
             framePoint(frame, tab, info) { positioned in
-                guard case .success(let point) = positioned else { if case .failure(let error) = positioned { done(.failure(error)) }; return }
+                guard case .success(let position) = positioned else { if case .failure(let error) = positioned { done(.failure(error)) }; return }
+                let point = position.point
                 tab.click(point)
                 tab.afterInput("Mouse") {
                     if operation == "fill" {
                         guard let value = args.string("value") else { return done(.failure(UmbraError(64, "fill requires args.value"))) }
-                        return frame.umbra(tab, "fillStart", ["ref": ref, "clear": true]) { result in
+                        return startFrameFill(tab, frame, ref, position.parents) { result in
                             guard case .success = result else { return done(result) }
                             if value.isEmpty {
                                 guard let backspace = parseKey("Backspace") else { return done(.failure(UmbraError(1, "Backspace key is not defined"))) }
                                 tab.press(backspace)
                             } else { tab.web.insertText(value) }
                             tab.afterInput("Key") { frame.umbra(tab, "fillCheck", ["ref": ref]) { result in
-                                done(result.map { var out = $0; if info["password"] as? Bool == true { out["value"] = "••••••" }; out["ref"] = ref; out["text"] = "filled frame field"; return out })
+                                if case .success(let state) = result, state["input"] as? Bool != true, state["value"] as? String != value {
+                                    return done(.failure(UmbraError(2, "could not confirm input in the frame field. Check it before retrying.")))
+                                }
+                                done(result.map { var out = $0; out["beforeinput"] = nil; if info["password"] as? Bool == true { out["value"] = "••••••" }; out["ref"] = ref; out["text"] = "filled frame field"; return out })
                             } }
                         }
                     }

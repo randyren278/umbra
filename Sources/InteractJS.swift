@@ -268,14 +268,20 @@ function checkedOf(el) {
 const disabledOf = el => (el.matches && el.matches(':disabled')) || !!(el.closest && el.closest('[aria-disabled="true"]'));
 const area = el => { const r = el.getBoundingClientRect(); return r.width * r.height; };
 
+// With nothing focused, activeElement falls back to the document body.
+const fallbackBody = el => el?.localName === 'body' && !el.isContentEditable && !el.hasAttribute('tabindex');
+
 function deepActive() {
   let a = document.activeElement;
   for (;;) {
     if (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
-    else if (a && isFrame(a) && docOf(a) && docOf(a).activeElement && docOf(a).activeElement !== docOf(a).body) a = docOf(a).activeElement;
-    else break;
+    else if (a && isFrame(a)) {
+      const child = docOf(a), active = child && child.activeElement;
+      if (!active || fallbackBody(active)) break;
+      a = active;
+    } else break;
   }
-  return a === document.body ? null : a;
+  return fallbackBody(a) ? null : a;
 }
 
 function states(el, role, active) {
@@ -877,6 +883,7 @@ function arm(el, kind, sameClick) {
     nav: null, link: '', submit: false, unloading: false, prevented: null, files: null, subs: [], from: location.href };
   const on = (t, type, fn, capture = true) => { t.addEventListener(type, fn, capture); o.subs.push(() => t.removeEventListener(type, fn, capture)); };
   const log = e => {
+    if (kind === 'input' && e.composedPath()[0] !== el) return;
     if (!(e.type in o.seen)) o.seen[e.type] = e.isTrusted;
     if (e.type === 'mousemove' && e.isTrusted) o.moved = true;
   };
@@ -1041,32 +1048,65 @@ function clickReady(a) {
 
 function current(el) { return el.isContentEditable ? el.innerText.replace(/\n$/, '') : el.value; }
 
-// Gets a field ready for typing: focused, and either all selected (fill) or caret at the end.
+// Never focus a field back over the page's own decision to move focus.
+function fieldError(el, a) {
+  if (!el || !el.isConnected || (a.doc && a.doc !== doc)) return 'the field left the page';
+  if (disabledOf(el)) return 'the field became disabled';
+  if (el.readOnly || el.getAttribute('aria-readonly') === 'true') return 'the field became read-only';
+  if (fillKind(el) !== (a.setter ? 'setter' : 'text')) return 'the field changed type';
+  if (!a.setter && deepActive() !== el) return 'the field lost focus. Take a new snapshot before typing.';
+}
+
+// Select for fill or move the caret for type, once. Between fallback keys only check the target.
 function fillStart(a) {
-  const el = deref(a.ref);
-  if (!el) return { error: 'the field left the page' };
-  if (deepActive() !== el) el.focus();
+  const el = deref(a.ref), error = fieldError(el, a);
+  if (error) return { error };
+  if (a.checkOnly) {
+    if (a.clear) {
+      const range = obs?.target === el && obs.selection;
+      const selection = range && win(el).getSelection();
+      if ((el.selectionStart != null && (el.selectionStart !== 0 || el.selectionEnd !== el.value.length)) ||
+          (range && (!selection.rangeCount || selection.anchorNode !== range.anchor || selection.anchorOffset !== range.start ||
+            selection.focusNode !== range.focus || selection.focusOffset !== range.end)))
+        return { error: 'the page changed the selection. Check the field before retrying.' };
+    }
+    return {};
+  }
   if (a.clear) {
     if (el.isContentEditable) win(el).getSelection().selectAllChildren(el); else el.select();
   } else if (a.end) {
     if (el.isContentEditable) { const s = win(el).getSelection(); s.selectAllChildren(el); s.collapseToEnd(); }
     else try { el.setSelectionRange(el.value.length, el.value.length); } catch {}
   }
+  const changed = fieldError(el, a);
+  if (changed) return { error: changed };
   arm(el, 'input');
-  return { focused: deepActive() === el, value: current(el) };
+  if (a.clear && el.isContentEditable) {
+    const s = win(el).getSelection();
+    obs.selection = { anchor: s.anchorNode, start: s.anchorOffset, focus: s.focusNode, end: s.focusOffset };
+  }
+  const value = current(el);
+  // A focused editor can have a selection in the middle, even when its events are hidden.
+  if (typeof a.insert === 'string' && el.selectionStart != null)
+    return { value, expected: value.slice(0, el.selectionStart) + a.insert + value.slice(el.selectionEnd) };
+  return { value };
 }
 
 function fillCheck(a) {
   const el = deref(a.ref), o = obs;
-  if (!el) return { error: 'the field left the page' };
-  const seen = o ? o.seen : {};
-  return { value: current(el), input: 'input' in seen || 'beforeinput' in seen, trusted: seen.input === true || seen.beforeinput === true };
+  if (!el || (a.doc && a.doc !== doc)) return { error: 'the field left the page' };
+  const seen = o && o.target === el ? o.seen : {};
+  return { value: current(el), input: 'input' in seen, beforeinput: 'beforeinput' in seen, trusted: seen.input === true };
 }
 
 function setValue(a) {
-  const el = deref(a.ref);
-  if (!el) return { error: 'the field left the page' };
-  el.focus();
+  const el = deref(a.ref), error = fieldError(el, a);
+  if (error) return { error };
+  if (a.setter) {
+    el.focus();
+    const changed = fieldError(el, a);
+    if (changed) return { error: changed };
+  }
   if (el.isContentEditable) el.textContent = a.value; else el.value = a.value;
   el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: a.value }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1081,11 +1121,16 @@ const picker = el => !!el && (el.localName === 'select' && !el.multiple && el.si
 function focused() {
   fresh();
   const el = deepActive();
-  return el ? { ref: ref(el), desc: describe(el), editable: !!fillKind(el) && !el.readOnly, picker: picker(el), url: location.href, doc }
+  if (el && isFrame(el) && !docOf(el)) {
+    return { ref: ref(el), desc: describe(el), child: globalThis.__umbraFrame?.focusedChild() || '', url: location.href, doc };
+  }
+  return el ? { ref: ref(el), desc: describe(el), kind: fillKind(el), editable: !!fillKind(el) && !el.readOnly, picker: picker(el), url: location.href, doc }
     : { url: location.href, doc };
 }
 
-function keyPrevented() { return { prevented: !!(obs && obs.keyPrevented) }; }
+function keyPrevented() {
+  return { prevented: !!obs?.keyPrevented, sameTarget: !!obs && obs.target === deepActive() };
+}
 
 function armKeys() {
   arm(deepActive(), 'keys');

@@ -617,33 +617,60 @@ func modifierFlags(_ text: String?) -> Result<NSEvent.ModifierFlags, UmbraError>
 /// the page saw no input from that, and the value setter as a last resort. Replies with the path used.
 func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, clicked: Bool, done: @escaping (Result<[String: Any], UmbraError>) -> Void) {
     let ref = info["ref"] as? String ?? ""
-    var start = ""  // what the field held, which type keeps
+    var start = "", expected = text
     let operation = tab.operation
-    func check(_ method: String, retry: Bool, next: @escaping () -> Void) {
-        guard operation == tab.operation else { return }
-        tab.umbra("fillCheck", ["ref": ref]) { result in
-            guard case .success(let state) = result, state["error"] == nil else {
-                return done(.failure(UmbraError(2, (try? result.get())?["error"] as? String ?? "the field left the page")))
+    func active() -> Bool {
+        guard operation == tab.operation else { return false }
+        guard let operation else { return true }
+        return tab.engine.runtime.isActive(operation)
+    }
+    func field(_ method: String, _ options: [String: Any], _ next: @escaping ([String: Any]) -> Void) {
+        guard active() else { return }
+        var options = options
+        options["ref"] = ref
+        options["doc"] = info["doc"]
+        tab.umbra(method, options) { result in
+            guard active() else { return }
+            switch result {
+            case .failure(let error): done(.failure(error))
+            case .success(let state):
+                if let error = state["error"] as? String { return done(.failure(UmbraError(2, error))) }
+                next(state)
             }
-            if state["input"] as? Bool == true || (clear && state["value"] as? String == text) {
+        }
+    }
+    func prepare(end: Bool, _ next: @escaping ([String: Any]) -> Void) {
+        var options: [String: Any] = ["clear": clear, "end": end]
+        if !clear, !end { options["insert"] = text }
+        field("fillStart", options) { state in
+            // Selecting text queues select and selectionchange. Let their handlers run
+            // before committing text or posting the first fallback key.
+            guard clear || end else { return next(state) }
+            field("fillStart", ["checkOnly": true, "clear": clear]) { _ in next(state) }
+        }
+    }
+    func check(_ method: String, retry: Bool, next: @escaping () -> Void) {
+        field("fillCheck", [:]) { state in
+            if state["input"] as? Bool == true || state["value"] as? String == expected {
                 return done(.success(["method": method, "value": state["value"] ?? "", "trusted": state["trusted"] ?? false]))
             }
             if retry { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { check(method, retry: false, next: next) } }
+            // A cancelled beforeinput is not delivery. Never replay a possibly partial edit.
+            if state["beforeinput"] as? Bool == true || state["value"] as? String != start {
+                return done(.failure(UmbraError(2, "could not confirm input. Check the field before retrying.")))
+            }
             next()
         }
     }
+    let direct = info["kind"] as? String == "setter"
     func setter() {
-        guard operation == tab.operation else { return }
-        tab.umbra("setValue", ["ref": ref, "value": clear ? text : start + text]) { result in
-            switch result {
-            case .success(let state): done(.success(["method": "setter", "value": state["value"] ?? "", "trusted": false]))
-            case .failure(let error): done(.failure(error))
-            }
+        field("setValue", ["setter": direct, "value": expected]) { state in
+            guard let value = state["value"] as? String else { return done(.failure(UmbraError(2, "the field left the page"))) }
+            done(.success(["method": "setter", "value": value, "trusted": false]))
         }
     }
     func keys() {
-        guard operation == tab.operation else { return }
-        tab.umbra("fillStart", ["ref": ref, "clear": clear]) { _ in
+        prepare(end: false) { _ in
             // One key at a time, each once the page has the last: a cancel stops the rest, rather than
             // leaving a queue of them to arrive after it.
             var rest = text.map { characterKey($0) }
@@ -652,23 +679,31 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
                 rest = [backspace]
             }
             func next() {
-                guard operation == tab.operation else { return }
+                guard active() else { return }
                 guard !rest.isEmpty else { return check("keys", retry: true, next: setter) }
                 tab.press(rest.removeFirst())
-                tab.afterInput("Key", next)
+                tab.afterInput("Key") {
+                    if rest.isEmpty { return next() }
+                    field("fillStart", ["checkOnly": true]) { _ in next() }
+                }
             }
             next()
         }
     }
-    if info["kind"] as? String == "setter" { return setter() }
-    tab.umbra("fillStart", ["ref": ref, "clear": clear, "end": clicked]) { result in
-        guard case .success(let state) = result, state["error"] == nil else { return done(.failure(UmbraError(2, "the field left the page"))) }
+    if direct {
+        guard clear else {
+            if text.isEmpty { return done(.success(["method": "none"])) }
+            return done(.failure(UmbraError(64, "this control takes a complete value. Use fill instead of type.")))
+        }
+        return setter()
+    }
+    prepare(end: clicked) { state in
         start = state["value"] as? String ?? ""
+        if !clear { expected = state["expected"] as? String ?? start + text }
         if text.isEmpty {
             if !clear || start.isEmpty { return done(.success(["method": "none", "value": start])) }
             return keys()
         }
-        guard operation == tab.operation else { return }
         tab.web.insertText(text)
         check("insertText", retry: true, next: keys)
     }
@@ -863,7 +898,7 @@ func interactCommands() -> [Command] {
             Replace what a text field, textarea or contenteditable holds with a value, typed as trusted input. Focuses it \
             with a native click, selects the old contents and inserts the value as a keyboard would, so React and other \
             framework-controlled fields see it. An empty value clears the field. Date, time, color and range inputs are \
-            set directly. The result says which input path was used.
+            set directly. If a field loses focus, check its contents before retrying.
             """,
                 params: [targetParam("Field: a ref (e3), text=Label, or a CSS selector; a label targets its control"),
                          Param(name: "value", kind: .string, help: "Text to put in the field", required: true, positional: true)],
@@ -872,8 +907,8 @@ func interactCommands() -> [Command] {
             typeInto(tab, args, target: args.string("target") ?? "", text: args.string("value") ?? "", clear: true, reply: reply)
         },
         Command(name: "type", help: """
-            Type text as trusted input without clearing the field first. Types into --target (focused with a native click, \
-            caret at the end) or into whatever has focus; with nothing editable focused, the text goes out as key presses.
+            Type text as trusted input without clearing the field first. Uses the current selection. A new click on --target puts the caret at the end. \
+            With no editor it sends keys, except in a cross-origin frame. Use fill for date, time, color and range inputs.
             """,
                 params: [Param(name: "text", kind: .string, help: "Text to type", required: true, positional: true),
                          Param(name: "target", kind: .string, help: "Field to type into (default: the focused element)")],
@@ -886,6 +921,7 @@ func interactCommands() -> [Command] {
                 if info["picker"] as? Bool == true {
                     return reply(.failure(UmbraError(64, "\(label(info)) has focus, and typing into it could open a native popup; use select or fill instead")))
                 }
+                if let child = info["child"] as? String { return typeInFrame(tab, child, text, reply) }
                 guard info["editable"] as? Bool == true else {
                     text.forEach { tab.press(characterKey($0)) }
                     return tab.afterInput("Key") {
@@ -906,7 +942,7 @@ func interactCommands() -> [Command] {
             Keys: Enter, Tab, Escape, Backspace, Delete, ArrowUp/Down/Left/Right, Home, End, PageUp, PageDown, Space, \
             F1–F12 or a single character; chords: Meta+a, Shift+Tab, Control+Enter. Meta+a/c/x/v select all, copy, cut \
             and paste unless the page handles them. Tab moves as in Safari, between text fields and menus; Alt+Tab also \
-            reaches buttons, checkboxes and links. Waits for a navigation the keys start (Enter submitting a form).
+            reaches buttons, checkboxes and links. Checks --target before the first key. Later keys follow focus. Waits for navigation.
             """,
                 params: [Param(name: "keys", kind: .array, help: "Keys or chords, pressed one after another", required: true, positional: true),
                          Param(name: "target", kind: .string, help: "Element to focus first"),
@@ -919,40 +955,66 @@ func interactCommands() -> [Command] {
                 keys.append(key)
             }
             let (act, total) = deadlines(args)
-            let go = { (info: [String: Any]) in
+            let target = args.string("target")
+            func go(_ result: Result<[String: Any], UmbraError>) {
+                guard case .success(let info) = result else { return reply(result) }
                 let before = Before(tab, engine, info)
                 var rest = keys[...]
+                // A handler may move focus while WebKit catches up. Verify just before the first
+                // key. Later keys can deliberately go elsewhere, e.g. Tab followed by a letter.
+                func focused(_ send: @escaping ([String: Any]) -> Void) {
+                    tab.umbra("focused") { result in
+                        guard case .success(let now) = result else { return reply(result) }
+                        if target != nil && rest.startIndex == keys.startIndex {
+                            guard info["focused"] as? Bool == true, let ref = info["ref"] as? String,
+                                  let doc = info["doc"] as? String, now["ref"] as? String == ref,
+                                  now["doc"] as? String == doc else {
+                                return reply(.failure(UmbraError(2, "target did not keep focus. No keys sent. Take a new snapshot.")))
+                            }
+                        }
+                        send(now)
+                    }
+                }
                 // Plain keys go out together; an editing chord waits to see whether the page took it, and
                 // a key that could open a native picker first checks what has focus.
                 func next(_ finished: @escaping () -> Void) {
                     while let key = rest.first {
                         if opensPicker(key) {
                             return tab.afterInput("Key") {
-                                tab.umbra("focused") { result in
-                                    guard case .success(let now) = result else { if case .failure(let error) = result { reply(.failure(error)) }; return }
+                                focused { now in
                                     if now["picker"] as? Bool == true {
                                         return reply(.failure(UmbraError(64, "\(label(now)) has focus, and that key would open a native popup; use select or fill instead")))
                                     }
-                                    guard rest.popFirst() != nil else { return invariant(false, "press: a picker check answered twice") }
-                                    tab.press(key)
-                                    next(finished)
+                                    func send() {
+                                        guard rest.popFirst() != nil else { return invariant(false, "press: a picker check answered twice") }
+                                        tab.press(key)
+                                        next(finished)
+                                    }
+                                    if let child = now["child"] as? String { return checkFrameKey(tab, child, reply, send) }
+                                    send()
                                 }
                             }
                         }
+                        let firstTargeted = target != nil && rest.startIndex == keys.startIndex
                         rest = rest.dropFirst()
                         tab.press(key)
                         guard let command = editCommand(key) else { continue }
                         return tab.afterInput("Key") {
                             tab.umbra("keyPrevented") { result in
                                 guard case .success(let page) = result else { if case .failure(let error) = result { reply(.failure(error)) }; return }
-                                if page["prevented"] as? Bool != true { tab.edit(command) }
+                                if page["prevented"] as? Bool != true {
+                                    if firstTargeted && page["sameTarget"] as? Bool != true {
+                                        return reply(.failure(UmbraError(2, "focus moved during the shortcut. Check the page before retrying.")))
+                                    }
+                                    tab.edit(command)
+                                }
                                 next(finished)
                             }
                         }
                     }
                     tab.afterInput("Key", finished)
                 }
-                next {
+                func finish() {
                     aftermath(tab, engine, before, args, deadline: total) { fields in
                         var fields = fields
                         if info["ref"] != nil { fields["ref"] = info["ref"]; fields["element"] = info["desc"] }
@@ -960,13 +1022,15 @@ func interactCommands() -> [Command] {
                         reply(.success(outcome(tab, before, "pressed \(args.strings("keys").joined(separator: " "))\(on)", fields)))
                     }
                 }
-            }
-            if let target = args.string("target") {
-                return locate(tab, ["target": target, "action": "focus", "arm": "keys"], until: act, absent: args.number("_absent")) { located in
-                    switch located { case .success(let info): go(info); case .failure(let e): reply(.failure(e)) }
+                if target != nil, let key = keys.first, !opensPicker(key) {
+                    return focused { _ in next(finish) }
                 }
+                next(finish)
             }
-            tab.umbra("armKeys") { result in go((try? result.get()) ?? [:]) }
+            if let target {
+                return locate(tab, ["target": target, "action": "focus", "arm": "keys"], until: act, absent: args.number("_absent"), done: go)
+            }
+            tab.umbra("armKeys", done: go)
         },
         Command(name: "select", help: """
             Choose options in a <select> by value or visible label (several for a multi-select), then fire input and change. \
