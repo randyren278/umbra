@@ -5,7 +5,7 @@
 # Engine use none of SignIn, Server, Interact or Sessions, Runtime never uses Recipes and only main uses main.
 API: Clock, CoreCommands, Engine, Gate, Registry, Runtime, Store
 Activity: Clock, Store
-Ahead: Compile, Engine, Forms, Registry, Routes, Runtime
+Ahead: Compile, Engine, Forms, Gate, Registry, Routes, Runtime
 BrowserView: Server
 Capture: CaptureObserve, CaptureText, Engine, Faults, Registry, Runtime, Store
 CaptureObserve: Capture, Engine, Events, Registry, Runtime
