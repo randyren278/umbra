@@ -340,7 +340,7 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
                                 if case .success(let state) = result, state["input"] as? Bool != true, state["value"] as? String != value {
                                     return done(.failure(UmbraError(2, "could not confirm input in the frame field. Check it before retrying.")))
                                 }
-                                done(result.map { var out = $0; if info["password"] as? Bool == true { out["value"] = "••••••" }; out["ref"] = ref; out["text"] = "filled frame field"; return out })
+                                done(result.map { var out = $0; out["beforeinput"] = nil; if info["password"] as? Bool == true { out["value"] = "••••••" }; out["ref"] = ref; out["text"] = "filled frame field"; return out })
                             } }
                         }
                     }
