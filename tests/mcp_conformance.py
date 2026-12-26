@@ -554,10 +554,13 @@ class Calls(unittest.TestCase):
             plan = {'file': str(path), 'checkpoint': str(path.with_suffix('.state'))}
             workflow = self.server.call('workflow', plan)
             retried = self.server.call('workflow', dict(plan, resume=True, resolve='retry'))
-        resume = self.read_hint + ' Resume this workflow from the same checkpoint with --resume --resolve retry.'
+        resume = ('Call `sign-in` with no sites to open Accounts. Wait for the person to check the requested site. '
+                  'To retry this read with the same guard, resume this workflow from the same checkpoint '
+                  'with --resume --resolve retry.')
         with self.subTest(recovery='checkpoint'):
             self.assertEqual(retried['structuredContent']['code'], 3)
             self.assertIn('--resume --resolve retry', workflow['structuredContent']['hint'])
+            self.assertNotIn('then retry this read', workflow['structuredContent']['hint'])
             self.assertNotIn('--resume', batch['structuredContent']['hint'])
         step = 'step 1/1 command: ' + problem
         for tool, result, status, expected, hint in [
@@ -610,6 +613,11 @@ class Calls(unittest.TestCase):
         self.assertIn('elsewhere', text(unrelated))
         self.assertNotIn('sign-in', text(unrelated))
         self.assertNotIn('Unrelated invoice', text(unrelated))
+        checked = self.server.call('script', {'body': 'await umbra.status(); ' + cycle})
+        self.assertIs(checked['isError'], True)
+        self.assertIn('elsewhere', text(checked))
+        self.assertNotIn('sign-in', text(checked))
+        self.assertNotIn('Unrelated invoice', text(checked))
 
     def test_argument_mistakes_are_tool_errors(self):
         result = self.server.call('open', {})
