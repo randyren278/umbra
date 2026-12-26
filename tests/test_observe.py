@@ -340,14 +340,17 @@ return true""")
     def test_fill_rechecks_the_length_limit_after_select(self):
         for limit in (4, 5):
             with self.subTest(limit=limit):
-                self.evaluate("""
+                start = self.evaluate("""
 document.body.innerHTML = '<input id=draft maxlength=8 value=West>';
 const t = document.querySelector('#draft');
 t.focus();
+// WebKit may select the whole draft on focus. Start with a caret instead.
+t.setSelectionRange(2, 2);
 window.edited = false;
 t.oninput = () => { window.edited = true; };
-t.onselect = () => { t.maxLength = """ + str(limit) + """; };
-return true""")
+t.onselect = () => { if (t.selectionStart !== t.selectionEnd) t.maxLength = """ + str(limit) + """; };
+return [t.selectionStart, t.selectionEnd, t.maxLength]""")
+                self.assertEqual(start['value'], [2, 2, 8])
                 result = self.umbra('fill', '#draft', 'North')
                 self.assertExit(result, 2 if limit == 4 else 0)
                 state = self.evaluate("const t = document.querySelector('#draft'); return [t.maxLength, t.value, window.edited]")
