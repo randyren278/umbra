@@ -1041,6 +1041,39 @@ class SessionCommandTests(SessionCase):
         self.assertEqual(act.returncode, 0, err)
         self.assertEqual([r.method for r in self.srv.requests('/placed')], ['POST'])
 
+    def test_popup_close_during_navigation_rejects_queued_lease_before_name_reuse(self):
+        self.open(self.srv.url('/a'), '--tab', 'opener')
+        self.eval('window.child = window.open("/a"); return !!window.child', '--tab', 'opener')
+        self.json('wait', '--tab', 'opener', '--timeout', '5', '--js',
+                  'child.location.pathname === "/a" && child.document.readyState === "complete"')
+        popup, = [row['tab'] for row in self.json('tabs')['tabs'] if row['tab'] != 'opener']
+
+        previous = len(self.srv.requests('/release'))
+        self.release.clear()
+        lease = None
+        opening = base.spawn('open', self.srv.url('/release'), '--tab', popup, '--timeout', '20',
+                             profile=self.profile)
+        try:
+            self.assertTrue(wait_for(lambda: len(self.srv.requests('/release')) > previous, 5))
+            lease = base.spawn('lease', '--tab', popup, '--agent', 'first', '--request', 'claim',
+                               '--timeout', '15', profile=self.profile)
+            self.assertTrue(wait_for(lambda: any(job['request'] == 'claim' and job['state'] == 'queued'
+                                                 for job in self.json('tasks')['pending']), 5))
+            # The opener can close its popup while a tab close command would wait behind open.
+            self.eval('window.child.close(); return true', '--tab', 'opener')
+            self.assertTrue(wait_for(lambda: opening.poll() is not None, 5))
+        finally:
+            self.release.set()
+            _, open_error = opening.communicate(timeout=10)
+            if lease is not None:
+                _, lease_error = lease.communicate(timeout=16)
+        self.assertEqual(opening.returncode, 4, open_error)
+        self.assertIn(b'closed', open_error)
+        replacement = self.umbra('open', self.srv.url('/a'), '--new', '--tab', popup, '--agent', 'second')
+        self.assertExit(replacement, 0)
+        self.assertEqual(lease.returncode, 64, lease_error)
+        self.assertIn(b'closed', lease_error)
+
     def test_form_discovery_reports_the_popup_closed_while_loading(self):
         self.srv.page('/order-close', '<form aria-label=Order method=post action=/lost-order>'
                       '<input name=item><button>Order</button></form><img src=/release>')

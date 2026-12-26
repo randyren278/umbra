@@ -777,22 +777,24 @@ final class Engine {
     }
 
     func close(_ tab: Tab) {
-        closeEvents(tab)
-        guard tabs.contains(where: { $0 === tab }) else { return }
-        if tab.handoff != nil { tab.endHandoff() }
+        guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
+        // Closing a subscription or finishing a load can start queued work synchronously.
+        // Retire this exact tab and its lease before any of those callbacks run.
+        tabs.remove(at: index)
         runtime.leases.removeValue(forKey: tab.name)
-        FormState.shared.tabs.removeObject(forKey: tab.web)
-        tab.operation = nil
-        tab.web.stopLoading()
-        tab.finishLoading(.failure(UmbraError(4, "the tab closed")))
-        tab.detachWindow()
-        tabs.removeAll { $0 === tab }
         if current === tab {
             // A script may close the current page while its own scratch tab is still open.
             current = tabs.last { candidate in
                 !runtime.jobs.contains { job in job.scratchTabs.contains { $0 === candidate } }
             }
         }
+        closeEvents(tab)
+        if tab.handoff != nil { tab.endHandoff() }
+        FormState.shared.tabs.removeObject(forKey: tab.web)
+        tab.operation = nil
+        tab.web.stopLoading()
+        tab.finishLoading(.failure(UmbraError(4, "the tab closed")))
+        tab.detachWindow()
         let closed = tab.onClose
         tab.onClose = nil
         closed?()
