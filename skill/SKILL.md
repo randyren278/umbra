@@ -48,6 +48,8 @@ umbra script --tab shop '
 
 ## Sign-in and humans
 
+If `read --cookie` exits with 3, the required cookie was missing on the final host. The script didn’t run. Check the requested site with the person in Accounts, then retry with the same guard.
+
 If `keep-signed-in` is refreshing the site in a hidden page, `open` waits within its usual timeout. Let it finish before retrying.
 
 Sign in with credentials the request gives. Exit 3, or a login page where content was expected, means signed out: tell the user which site, then `umbra sign-in <Site>`; never ask for their password. For 2FA, CAPTCHA or consent screens, use `umbra handoff "Approve the Duo push" --until "<js>"`. When a person takes over, Umbra stops frame capture by `record` and refuses agent actions on it, including queued ones. Wait for control to return and take a fresh snapshot before acting.

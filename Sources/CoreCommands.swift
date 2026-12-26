@@ -379,7 +379,8 @@ func coreCommands() -> [Command] {
                             guard let request = args.operation, engine.runtime.isActive(request), tab.operation == request else { return }
                             let host = tab.web.url?.host ?? ""
                             if let cookie = args.string("cookie"), !cookies.contains(where: { $0.name == cookie && $0.sent(to: host) }) {
-                                return finish(.failure(UmbraError(3, "signed out of \(host)")))
+                                let hint = "Call `sign-in` to let the person check the requested site in Accounts, then retry this read."
+                                return finish(.failure(UmbraError(3, readSessionProblem(url, on: host), details: ["hint": hint])))
                             }
                             let script = args.string("script") ?? ""
                             tab.run(script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "return document.documentElement.outerHTML" : script) { result in

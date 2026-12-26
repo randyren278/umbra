@@ -242,6 +242,7 @@ case "read":
         if budget != nil { values["deadline"] = deadline.timeIntervalSince1970 }
         switch call("read", values, spawn: !context.isEmpty) {
         case .success(let value): emit(value["output"]); exit(0)
+        case .failure(let error) where error.code == 3: fail(3, error.message + " " + readSignInAdvice)
         case .failure(let error): fail(error.code, error.message)
         }
     }
