@@ -82,6 +82,29 @@ for (const button of document.querySelectorAll('button')) {
         self.assertExit(count, 0)
         self.assertEqual(json.loads(count.text)['value'], 1)
 
+    def test_page_click_never_uses_a_preview_target_implicitly(self):
+        outer, inner = Server(), Server()
+        self.addCleanup(outer.close)
+        self.addCleanup(inner.close)
+        self.addCleanup(self.umbra, 'stop')
+        outer.page('/page', f"""<button onclick="window.picks++">Show date</button>
+<script>window.picks = 0</script><iframe title=Hours src="{inner.url('/choices')}"></iframe>""")
+        inner.page('/choices', """<button>Choose</button><button>Commit</button>
+<script>window.picks = 0; document.addEventListener('click', () => window.picks++)</script>""")
+
+        opened = self.umbra('open', outer.url('/page'), '--look')
+        self.assertExit(opened, 0)
+        self.assertIn('- button "Show date" [ref=e1]', opened.text)
+        frame = re.search(r'button "Choose" \[frame=(f\d+) target=e1\]', opened.text).group(1)
+        self.assertIn(f'button "Commit" [frame={frame} target=e2]', opened.text)
+        self.assertExit(self.umbra('click', 'e1'), 0)
+        self.assertExit(self.umbra('click', 'e2'), 64)
+        page = self.umbra('eval', 'return window.picks')
+        widget = self.umbra('frame', frame, 'eval', '--args', '{"script":"return window.picks"}', '--json')
+        self.assertExit(page, 0)
+        self.assertExit(widget, 0)
+        self.assertEqual((page.text.strip(), json.loads(widget.text)['value']), ('1', 0))
+
     def test_look_scopes_generated_refs_and_leaves_text_and_observe_alone(self):
         outer, inner = Server(), Server()
         self.addCleanup(outer.close)
