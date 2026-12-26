@@ -154,6 +154,35 @@ return true""")
         state = self.frame(child, 'eval', script="return Array.from(document.querySelectorAll('input'), f => f.value)")
         self.assertEqual(state['value'], ['Wabcest', 'East'])
 
+    def test_type_in_a_quiet_embedded_editor_uses_the_selection_once(self):
+        child = self.frame_id(self.inner.url('/child'))
+        self.frame(child, 'eval', script="""
+document.body.innerHTML = '<input value=West>';
+const field = document.querySelector('input');
+field.focus();
+field.setSelectionRange(1,3);
+for (const name of ['beforeinput', 'input']) addEventListener(name, e => e.stopImmediatePropagation(), true);
+return true""")
+        result = self.result('type', 'abc')
+        self.assertFalse(result['trusted'])
+        self.assertEqual(self.frame(child, 'eval', script="return document.querySelector('input').value")['value'], 'Wabct')
+
+    def test_a_focused_embedded_picker_refuses_keys_and_points_to_select(self):
+        child = self.frame_id(self.inner.url('/child'))
+        self.frame(child, 'eval', script="""
+document.body.innerHTML = '<select><option>East</option><option>West</option></select>';
+const field = document.querySelector('select');
+field.focus();
+window.keys = 0;
+field.onkeydown = e => { e.preventDefault(); window.keys++; };
+return true""")
+        for args in [('type', 'x'), ('press', 'Space')]:
+            with self.subTest(args=args):
+                result = self.umbra(*args)
+                self.assertExit(result, 64)
+                self.assertSays(result, 'select')
+        self.assertEqual(self.frame(child, 'eval', script='return window.keys')['value'], 0)
+
     def test_frame_input_stops_after_selection_moves_to_a_sibling(self):
         grand = self.frame_id(self.outer.url('/grand'))
         for value in ['Evening', '']:

@@ -600,6 +600,22 @@ document.body.onkeydown = e => { if (e.isTrusted) window.keys.push(e.target.loca
         self.call('press', 'x', '--target', 'body')
         self.assertEqual(self.call('eval', 'return window.keys')['value'], ['body'])
 
+    def test_fill_stops_if_a_rich_editor_collapses_the_selection(self):
+        self.srv.page('/rich', """<!doctype html><div contenteditable>West</div>
+<script>
+const editor = document.querySelector('div');
+document.onselectionchange = () => {
+  if (!getSelection().isCollapsed) getSelection().collapseToEnd();
+};
+</script>""")
+        for value in ['East', '']:
+            with self.subTest(value=value):
+                self.call('open', self.srv.url('/rich'))
+                result = self.umbra('fill', 'div', value)
+                self.assertEqual(self.call('eval', "return document.querySelector('div').innerText")['value'], 'West')
+                self.assertExit(result, 2)
+                self.assertSays(result, 'selection')
+
     def test_fill_does_not_send_input_if_selecting_text_moves_focus(self):
         self.srv.page('/choose-time', """<!doctype html>
 <input id=wanted value=Morning><input id=other value=Evening>
