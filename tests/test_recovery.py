@@ -77,6 +77,171 @@ class RecoveryTests(base.UmbraCase):
         self.assertTrue(self.run_json('click', ref, '--tab', 't')['healed'])
         self.assertEqual(self.umbra('eval', 'return document.getElementById("out").textContent', '--tab', 't').text.strip(), 'did beta Delete')
 
+    def test_removed_row_does_not_heal_to_the_only_other_delete_button(self):
+        self.assertExit(self.umbra('open', self.srv.url('/rows'), '--tab', 't'), 0)
+        lines = self.umbra('snapshot', '--tab', 't').text.splitlines()
+        _, beta = [line.split('[ref=')[1].split(']')[0] for line in lines if 'Delete' in line and '[ref=' in line]
+        remove = 'document.querySelector("#l li:last-child").remove(); return document.getElementById("l").textContent'
+        self.assertEqual(self.run_json('eval', remove, '--tab', 't')['value'], 'alpha Delete')
+        result = self.umbra('click', beta, '--tab', 't')
+        self.assertEqual(self.run_json('eval', 'return document.getElementById("out").textContent', '--tab', 't')['value'], '')
+        self.assertExit(result, 64)
+        self.assertIn('take a new snapshot', result.err + result.text)
+
+    def assert_refused_click(self, ref):
+        result = self.umbra('click', ref, '--tab', 't')
+        self.assertEqual(self.run_json('eval', 'return document.querySelector("p").textContent', '--tab', 't')['value'], '')
+        self.assertExit(result, 64)
+
+    def test_a_duplicate_that_disappears_does_not_heal_to_its_twin(self):
+        for index in (0, 1):
+            with self.subTest(removed=index):
+                self.assertExit(self.umbra('open', self.srv.url('/dup'), '--tab', 't'), 0)
+                lines = self.umbra('snapshot', '--tab', 't').text.splitlines()
+                refs = [line.split('[ref=')[1].split(']')[0] for line in lines if 'Delete' in line and '[ref=' in line]
+                self.assertEqual(len(refs), 2)
+                remove = f'document.querySelectorAll("#l li")[{index}].remove(); return document.querySelectorAll("#l li").length'
+                self.assertEqual(self.run_json('eval', remove, '--tab', 't')['value'], 1)
+                self.assert_refused_click(refs[index])
+
+    def test_a_partial_outline_cannot_make_a_duplicate_unique(self):
+        for options in (('--scope', '#l li:first-child'), ('--max', '100')):
+            with self.subTest(options=options):
+                self.assertExit(self.umbra('open', self.srv.url('/dup'), '--tab', 't'), 0)
+                self.assertEqual(self.umbra('snapshot', '--tab', 't').text.count('button "Delete"'), 2)
+                lines = self.umbra('snapshot', *options, '--tab', 't').text.splitlines()
+                [ref] = [line.split('[ref=')[1].split(']')[0] for line in lines if 'button "Delete"' in line]
+                self.assertExit(self.umbra('eval', 'document.querySelector("#l li").remove()', '--tab', 't'), 0)
+                self.assert_refused_click(ref)
+
+    def test_recovery_does_not_click_a_control_skipped_by_the_snapshot(self):
+        self.srv.page('/hidden-twin', """<main><button>Delete</button><div aria-hidden="true">
+            <button onclick="document.querySelector('p').textContent='wrong'">Delete</button></div><p></p></main>""")
+        ref = self.ref('/hidden-twin', 'Delete')
+        self.assertExit(self.umbra('eval', 'document.querySelector("button").remove()', '--tab', 't'), 0)
+        self.assert_refused_click(ref)
+
+    def test_a_partial_snapshot_retires_previous_recovery_matches(self):
+        ref = self.ref('/rows', 'Delete')
+        append = ('const row = document.querySelector("#l li"); const other = row.cloneNode(true); '
+                  'other.querySelector("button").onclick = () => document.getElementById("out").textContent = "wrong"; '
+                  'row.after(other)')
+        self.assertExit(self.umbra('eval', append, '--tab', 't'), 0)
+        self.assertIn('button "Delete"', self.umbra('snapshot', '--scope', '#l li:nth-child(2)', '--tab', 't').text)
+        self.assertExit(self.umbra('eval', 'document.querySelector("#l li").remove()', '--tab', 't'), 0)
+        self.assert_refused_click(ref)
+
+    def test_a_rendered_shadow_twin_still_makes_recovery_ambiguous(self):
+        self.srv.page('/shadow', '<main><button>Delete</button><div id=host aria-hidden=true></div><p></p></main>')
+        ref = self.ref('/shadow', 'Delete')
+        swap = """const b = document.querySelector('button');
+            host.attachShadow({mode: 'open'}).appendChild(b.cloneNode(true));
+            const x = b.cloneNode(true);
+            x.onclick = () => document.querySelector('p').textContent = 'wrong';
+            b.replaceWith(x)"""
+        self.assertExit(self.umbra('eval', swap, '--tab', 't'), 0)
+        self.assert_refused_click(ref)
+
+    def test_moving_a_label_does_not_move_an_unnamed_fields_ref(self):
+        self.srv.page('/move', '<main><div contenteditable>draft</div><div contenteditable aria-label="Beta">draft</div></main>')
+        ref = self.ref('/move', 'textbox')
+        swap = """document.querySelector('main').innerHTML =
+            '<div contenteditable aria-label="Alpha">draft</div><div contenteditable>draft</div>'"""
+        self.assertExit(self.umbra('eval', swap, '--tab', 't'), 0)
+        result = self.umbra('fill', ref, 'edited', '--tab', 't')
+        values = 'return [...document.querySelectorAll("div")].map(el => el.textContent)'
+        self.assertEqual(self.run_json('eval', values, '--tab', 't')['value'], ['draft', 'draft'])
+        self.assertExit(result, 64)
+
+    def test_a_panel_swap_is_not_a_redraw_of_the_same_control(self):
+        self.srv.page('/panels', """<main><div><button>Delete</button></div><div aria-hidden="true">
+            <button onclick="document.querySelector('p').textContent='wrong'">Delete</button></div><p></p></main>""")
+        for redraw_twin in (False, True):
+            with self.subTest(redraw_twin=redraw_twin):
+                ref = self.ref('/panels', 'Delete')
+                swap = ('const a = document.querySelector("div"); a.setAttribute("aria-hidden", "true"); '
+                        'a.nextElementSibling.removeAttribute("aria-hidden"); a.innerHTML += ""')
+                if redraw_twin:
+                    swap += '; a.nextElementSibling.innerHTML += ""'
+                self.assertExit(self.umbra('eval', swap, '--tab', 't'), 0)
+                self.assert_refused_click(ref)
+
+    def test_a_changed_control_retires_its_previous_name(self):
+        for hidden in (False, True):
+            with self.subTest(hidden=hidden):
+                self.srv.page('/show', """<main><button id=first>Delete</button>
+                    <button onclick="first.hidden=false;first.textContent='Archive'">Show</button><p></p></main>""")
+                ref = self.ref('/show', 'Delete')
+                if hidden:
+                    self.assertExit(self.umbra('eval', 'first.hidden = true', '--tab', 't'), 0)
+                self.assertIn(f'button "Archive" [ref={ref}]', self.umbra('click', 'text=Show', '--tab', 't').text)
+                redraw = """const b = document.createElement('button'); b.textContent = 'Delete';
+                    b.onclick = () => document.querySelector('p').textContent = 'wrong'; first.replaceWith(first.cloneNode(true), b)"""
+                self.assertExit(self.umbra('eval', redraw, '--tab', 't'), 0)
+                self.assert_refused_click(ref)
+
+    def test_a_proxy_label_cannot_retarget_a_replaced_checkbox(self):
+        self.srv.page('/proxy', '<main><label for=a>Manage</label><input hidden type=checkbox id=a aria-label="Alpha"></main>')
+        ref = self.ref('/proxy', 'Alpha')
+        swap = """document.querySelector("main").innerHTML = '<label for=b>Manage</label><input hidden type=checkbox id=b aria-label="Beta">'"""
+        self.assertExit(self.umbra('eval', swap, '--tab', 't'), 0)
+        result = self.umbra('check', ref, '--tab', 't')
+        self.assertFalse(self.run_json('eval', 'return document.querySelector("input").checked', '--tab', 't')['value'])
+        self.assertExit(result, 64)
+
+    def test_recovery_uses_the_same_outline_mode(self):
+        self.srv.page('/image', """<main><button>Delete</button><div role="img">
+            <button onclick="document.querySelector('p').textContent='wrong'">Delete</button></div><p></p></main>""")
+        ref = self.ref('/image', 'Delete')
+        self.assertExit(self.umbra('eval', 'document.querySelector("button").remove()', '--tab', 't'), 0)
+        self.assert_refused_click(ref)
+
+    def test_reinserted_original_gets_a_ref_distinct_from_the_healed_one(self):
+        ref = self.ref('/one', 'open alpha')
+        keep = 'window.first = document.querySelector("li"); first.replaceWith(first.cloneNode(true))'
+        self.assertExit(self.umbra('eval', keep, '--tab', 't'), 0)
+        self.assertTrue(self.run_json('click', ref, '--tab', 't')['healed'])
+        self.assertExit(self.umbra('eval', 'document.querySelector("li").replaceWith(window.first)', '--tab', 't'), 0)
+        line = next(line for line in self.umbra('snapshot', '--tab', 't').text.splitlines() if 'open alpha' in line)
+        returned = line.split('[ref=')[1].split(']')[0]
+        self.assertNotEqual(returned, ref)
+        self.assertExit(self.umbra('click', returned, '--tab', 't'), 0)
+        self.assertEqual(self.run_json('eval', 'return document.getElementById("out").textContent', '--tab', 't')['value'], 'did alpha open alpha')
+
+    def test_an_unnamed_field_does_not_heal_to_a_named_field_with_the_same_text(self):
+        self.srv.page('/fields', '<main><div contenteditable>draft</div><div contenteditable aria-label="Other">draft</div></main>')
+        ref = self.ref('/fields', 'textbox')
+        self.assertExit(self.umbra('eval', 'document.querySelector("div").remove()', '--tab', 't'), 0)
+        result = self.umbra('fill', ref, 'edited', '--tab', 't')
+        self.assertEqual(self.run_json('eval', 'return document.querySelector("div").textContent', '--tab', 't')['value'], 'draft')
+        self.assertExit(result, 64)
+
+    def test_a_healed_ref_cannot_outlive_its_replacement(self):
+        ref = self.ref('/rows', 'Delete')
+        self.assertExit(self.umbra('click', 'text=Redraw', '--tab', 't'), 0)
+        self.assertTrue(self.run_json('click', ref, '--tab', 't')['healed'])
+        duplicate = ('const row = document.querySelector("#l li"); const twin = row.cloneNode(true); '
+                     'twin.querySelector("button").onclick = () => document.getElementById("out").textContent = "wrong"; '
+                     'row.after(twin); document.getElementById("out").textContent = ""')
+        self.assertExit(self.umbra('eval', duplicate, '--tab', 't'), 0)
+        self.assertEqual(self.umbra('snapshot', '--tab', 't').text.count('button "Delete"'), 3)
+        self.assertExit(self.umbra('eval', 'document.querySelector("#l li").remove()', '--tab', 't'), 0)
+        self.assert_refused_click(ref)
+
+    def test_row_button_does_not_heal_to_a_standalone_button(self):
+        ref = self.ref('/rows', 'Delete')
+        move = 'document.getElementById("l").replaceWith(document.querySelector("#l li:last-child button"))'
+        self.assertExit(self.umbra('eval', move, '--tab', 't'), 0)
+        self.assert_refused_click(ref)
+
+    def test_unique_standalone_button_still_heals(self):
+        ref = self.ref('/rows', 'Redraw')
+        replace = ('const b = document.getElementById("r"); b.replaceWith(b.cloneNode(true)); '
+                   'document.getElementById("l").replaceChildren()')
+        self.assertExit(self.umbra('eval', replace, '--tab', 't'), 0)
+        self.assertTrue(self.run_json('click', ref, '--tab', 't')['healed'])
+        self.assertEqual(self.run_json('eval', 'return document.querySelectorAll("#l li").length', '--tab', 't')['value'], 2)
+
     def test_identical_rows_do_not_heal(self):
         ref = self.ref('/dup', 'Delete')
         self.assertExit(self.umbra('click', 'text=Redraw', '--tab', 't'), 0)

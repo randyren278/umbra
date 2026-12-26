@@ -5,45 +5,68 @@ let interactJS = #"""
 (() => {
 if (globalThis.__umbra) return;
 const refOf = new WeakMap(), refs = new Map();
-let counter = 0, styles = new Map(), labelMaps = new Map(), obs = null;
+let counter = 0, styles = new Map(), labelMaps = new Map(), anchors = new WeakMap(), obs = null;
 const doc = Math.random().toString(36).slice(2);  // tells a new document from this one after a navigation
 // Computed styles and label lookups are cached for the length of one call.
-const fresh = () => { styles = new Map(); labelMaps = new Map(); };
+const fresh = () => { styles = new Map(); labelMaps = new Map(); anchors = new WeakMap(); };
 // The page world forwards its navigate events (they never reach an isolated world) under this name.
 document.addEventListener('NAV_EVENT', e => { if (obs) obs.nav = JSON.parse(e.detail); });
 
 const ref = el => {
   let r = refOf.get(el);
-  if (!r) { r = 'e' + ++counter; refOf.set(el, r); refs.set(r, new WeakRef(el)); }
+  if (!r || refs.get(r)?.deref() !== el) { r = 'e' + ++counter; refOf.set(el, r); refs.set(r, new WeakRef(el)); }
   return r;
 };
 const deref = r => { const el = refs.get(r)?.deref(); return el && el.isConnected ? el : null; };
 // What a ref pointed at, to find the same element again when the page re-renders and drops the node.
 const prints = new Map();
+
 const CELL = new Set(['li', 'tr', 'article', 'fieldset', 'dialog', 'form', 'section', 'nav']);
 function anchorOf(el) {
   for (let n = up(el); n && n.nodeType === 1; n = up(n)) {
     const label = n.getAttribute('aria-label') || (n.getAttribute('aria-labelledby') ? nameOf(n, roleOf(n)) : '');
     if (label) return norm(label);
-    if (CELL.has(n.localName) || /^(row|listitem|group)$/.test(n.getAttribute('role'))) return clip(norm(n.textContent), 80);
+    if (CELL.has(n.localName) || /^(row|listitem|group)$/.test(n.getAttribute('role'))) {
+      if (!anchors.has(n)) anchors.set(n, clip(norm(n.textContent), 80));
+      return anchors.get(n);
+    }
   }
   return '';
 }
 const sample = el => clip(norm(el.textContent), 60);
-const printOf = (el, role, name) => ({ tag: el.localName, role, name, text: sample(el), anchor: anchorOf(el), page: location.href.split('#')[0] });
-// The one visible element that is what the ref was; nothing when none or several are (never a guess).
+function printOf(el, role, name) {
+  const text = name ? '' : sample(el);
+  return name || text ? JSON.stringify([el.localName, role, name, text, anchorOf(el)]) : null;
+}
+// A redraw creates a new node. A control already there, even if hidden, is never a replacement.
+// Index just the relevant tags, once per document or shadow root, without retaining any nodes.
+function remember(seen, interactive) {
+  const roots = new Map(), page = location.href.split('#')[0];
+  for (const [key, el] of seen) if (el) {
+    const root = el.getRootNode();
+    if (!roots.has(root)) roots.set(root, { root: new WeakRef(root), tags: new Set() });
+    const group = roots.get(root);
+    group.tags.add(CSS.escape(el.localName));
+    prints.set(refOf.get(el), { key, interactive, group, page });
+  }
+  for (const [root, group] of roots) group.before = new WeakSet(root.querySelectorAll([...group.tags].join(',')));
+}
+// Recover from the same view the agent saw, so a skipped control cannot become the new target.
 function heal(r) {
   const p = prints.get(r);
-  if (!p || !(p.name || p.text) || p.page !== location.href.split('#')[0]) return null;
-  let hits = [];
-  for (const root of scopes(document)) for (const el of root.querySelectorAll(p.tag)) {
-    const role = roleOf(el);
-    if (role === p.role && (p.name ? nameOf(el, role) === p.name : sample(el) === p.text) && visible(el)) hits.push(el);
+  if (!p || redactions || p.page !== location.href.split('#')[0]) return null;
+  const el = outline({ interactive: p.interactive, max: 100000 }, p.key);
+  if (!el || el.getRootNode() !== p.group.root.deref() || p.group.before.has(el)) return null;
+  // A rendered competitor can be absent from the outline, including in a shadow tree.
+  // For an unnamed target even a newly labelled field can still have the original text.
+  const [tag, role, name, text, anchor] = JSON.parse(p.key);
+  for (const root of scopes(document)) for (const other of root.querySelectorAll(CSS.escape(tag))) {
+    if (other !== el && roleOf(other) === role && (name ? nameOf(other, role) === name : sample(other) === text)
+        && visible(other) && anchorOf(other) === anchor) return null;
   }
-  if (hits.length > 1) hits = hits.filter(el => anchorOf(el) === p.anchor);
-  if (hits.length !== 1) return null;
-  refs.set(r, new WeakRef(hits[0]));
-  return hits[0];
+  prints.delete(r);  // A later snapshot will track the replacement under its own ref.
+  refs.set(r, new WeakRef(el));
+  return el;
 }
 let redactions = null;
 const clean = s => {
@@ -464,8 +487,13 @@ function boxOf(el) {
 function emit(cx, depth, el, role, proxy) {
   const c = proxy || el;
   const name = proxy ? nameOf(el, 'label') || nameOf(proxy, role) : nameOf(el, role);
-  const r = ref(el);
-  prints.set(r, printOf(el, role, proxy ? nameOf(el, role) : name));
+  // Labels can point to different controls, and a pointer cursor alone is not an identity.
+  if (cx.seen && !proxy && roleOf(el) === role) {
+    const key = printOf(el, role, name);
+    if (key) cx.seen.set(key, cx.seen.has(key) ? null : el);
+  }
+  // A lookup follows the same outline budget without giving unseen controls new refs.
+  const r = cx.lookup ? '' : cx.seen ? ref(el) : changedRef(el);
   let s = `- ${role}${name ? ' ' + quote(name) + (hinted.has(el) || hinted.has(c) ? ' (hint)' : '') : ''} [ref=${r}]`;
   if (cx.boxes) { const b = boxOf(el); if (b) s += ` box=${b}`; }
   const st = states(c, role, cx.active);
@@ -483,7 +511,7 @@ function visit(el, depth, cx, ia, inl, pc, inside) {
   if (SKIP.has(tag) || el.getAttribute('aria-hidden') === 'true' || el.inert) return;
   const st = style(el), disp = st.display;
   if (disp === 'none') {
-    if (tag === 'input' && el.type === 'file' && !proxied(el)) push(cx, depth, `- button${nameOf(el, 'button') ? ' ' + quote(nameOf(el, 'button')) : ''} [ref=${ref(el)}] [type=file] [hidden]`) && cx.refs++;
+    if (!cx.lookup && tag === 'input' && el.type === 'file' && !proxied(el)) push(cx, depth, `- button${nameOf(el, 'button') ? ' ' + quote(nameOf(el, 'button')) : ''} [ref=${ref(el)}] [type=file] [hidden]`) && cx.refs++;
     return;
   }
   if (inl && !inlineLevel(el)) inl = false;
@@ -580,7 +608,7 @@ function snapshot(a) {
   try { return outline(a); } finally { redactions = null; }
 }
 
-function outline(a) {
+function outline(a, lookup) {
   fresh();
   let root = document.body || document.documentElement, note = '';
   if (a.scope) {
@@ -593,7 +621,14 @@ function outline(a) {
     if (modal) { root = modal; note = `- note: a modal dialog is open, so only it is shown (--scope body shows the page behind it)\n`; }
   }
   const cx = { lines: [], size: 0, max: Math.max(1, Math.min(100000, a.max ?? 25000)), depth: Math.max(0, Math.min(100, a.depth ?? 100)), depthLimited: false, full: false, refs: 0, active: deepActive(), boxes: !!a.boxes };
+  // Only a complete page can establish uniqueness. A partial view can hide a second match.
+  cx.lookup = lookup;
+  if (!a.scope && !note && !a._redact) cx.seen = new Map();
   if (root) visit(root, 0, cx, !!a.interactive, false, '', false);
+  const complete = cx.seen && !cx.full && !cx.depthLimited;
+  if (lookup) return complete ? cx.seen.get(lookup) : null;
+  prints.clear();
+  if (complete) remember(cx.seen, !!a.interactive);
   let text = note + (cx.lines.join('\n') || (a.interactive ? '(nothing interactive is visible)' : '(nothing visible)'));
   if (cx.full) text += `\n… cut at ${cx.max} characters; narrow it with --scope <css>${a.interactive ? '' : ' or --interactive'}, or raise --max`;
   return a._redact ? { text: clean(text), refs: cx.refs, truncated: cx.full || cx.depthLimited, depthLimited: cx.depthLimited, redacted: true }
@@ -712,6 +747,13 @@ function leftLine(el) {
   return text || role ? `- ${role || el.localName}${text ? ' ' + quote(text) : ''}` : '';
 }
 
+// A change summary can reuse a ref after the control has changed its meaning.
+function changedRef(el) {
+  const r = ref(el);
+  prints.delete(r);
+  return r;
+}
+
 // The summary of what changed since begin(): new elements as an outline with refs, gone ones, text and state
 // changes. Without a.final, only how long the page has been quiet.
 function changed(a) {
@@ -743,11 +785,11 @@ function changed(a) {
   }
   for (const el of [...moved].filter(el => ![...moved].some(o => o !== el && el.contains(o))).slice(0, 6)) {
     const text = clip(norm(el.innerText || el.textContent), 80), role = roleOf(el) || clickableRole(el);
-    if (text && room()) out.push(`~ ${role || el.localName} ${quote(text)}${ACTIVE.has(role) ? ` [ref=${ref(el)}]` : ''}`);
+    if (text && room()) out.push(`~ ${role || el.localName} ${quote(text)}${ACTIVE.has(role) ? ` [ref=${changedRef(el)}]` : ''}`);
   }
   for (const el of [...flips].slice(0, 6)) {
     const role = roleOf(el) || clickableRole(el);
-    if (role && now.has(el) && room()) out.push(`~ ${role}${nameOf(el, role) ? ' ' + quote(nameOf(el, role)) : ''} [ref=${ref(el)}] ${states(el, role)}`.trimEnd());
+    if (role && now.has(el) && room()) out.push(`~ ${role}${nameOf(el, role) ? ' ' + quote(nameOf(el, role)) : ''} [ref=${changedRef(el)}] ${states(el, role)}`.trimEnd());
   }
   let text = out.join('\n');
   if (text.length > 1024) text = text.slice(0, text.lastIndexOf('\n', 1000)) + '\n…';
