@@ -127,18 +127,24 @@ class FrameTests(base.UmbraCase):
 
     def test_frame_fill_respects_cancelled_input_and_changed_selection(self):
         child = self.frame_id(self.inner.url('/child'))
-        for mode in ['cancel', 'collapse']:
+        for mode in ['cancel', 'collapse', 'complete']:
             for value in ['East', '']:
                 with self.subTest(mode=mode, value=value):
                     self.frame(child, 'eval', script="""
 document.body.innerHTML = '<input value=West>';
 const field = document.querySelector('input');
 if (MODE === 'cancel') field.onbeforeinput = e => e.preventDefault();
+else if (MODE === 'complete') field.onselect = () => {
+  if (field.selectionEnd <= field.selectionStart) return;
+  field.onselect = null;
+  field.value = 'West End';
+  field.setSelectionRange(0, 4);
+};
 else field.onselect = () => { if (field.selectionEnd > field.selectionStart) field.setSelectionRange(0,0); };
 return true""".replace('MODE', json.dumps(mode)))
                     result = self.umbra('frame', child, 'fill', '--args', json.dumps({'target': 'input', 'value': value}))
                     state = self.frame(child, 'eval', script="return document.querySelector('input').value")
-                    self.assertEqual(state['value'], 'West')
+                    self.assertEqual(state['value'], 'West End' if mode == 'complete' else 'West')
                     self.assertExit(result, 2)
                     self.assertSays(result, 'input' if mode == 'cancel' else 'selection')
 

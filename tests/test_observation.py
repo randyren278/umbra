@@ -589,6 +589,43 @@ field.onselect = () => { if (field.selectionEnd > field.selectionStart) field.se
                 self.assertExit(result, 2)
                 self.assertSays(result, 'selection')
 
+    def test_a_longer_draft_with_the_same_selection_cannot_receive_a_partial_fill(self):
+        self.srv.page('/suggest', """<input value=West><script>
+const field = document.querySelector('input');
+window.edits = 0;
+field.oninput = () => window.edits++;
+field.onselect = () => {
+  if (field.selectionEnd <= field.selectionStart) return;
+  field.onselect = null;
+  field.value = 'West End';
+  field.setSelectionRange(0, 4);
+};
+</script>""")
+        for value in ['East', '']:
+            with self.subTest(value=value):
+                self.call('open', self.srv.url('/suggest'))
+                result = self.umbra('fill', 'input', value)
+                state = self.call('eval', "return [window.edits, document.querySelector('input').value]")
+                self.assertEqual(state['value'], [0, 'West End'])
+                self.assertExit(result, 2)
+                self.assertSays(result, 'selection')
+
+    def test_a_cancelled_backspace_cannot_clear_the_draft_with_a_setter(self):
+        self.srv.page('/keep', """<input value=West><script>
+const field = document.querySelector('input');
+window.edits = 0;
+field.oninput = () => window.edits++;
+field.onkeydown = e => {
+  if (e.key === 'Backspace') e.preventDefault();
+};
+</script>""")
+        self.call('open', self.srv.url('/keep'))
+        result = self.umbra('fill', 'input', '')
+        state = self.call('eval', "return [window.edits, document.querySelector('input').value]")
+        self.assertEqual(state['value'], [0, 'West'])
+        self.assertExit(result, 2)
+        self.assertSays(result, 'input')
+
     def test_press_can_target_an_explicitly_focusable_body(self):
         self.srv.page('/game', """<body tabindex=0><input><script>
 document.querySelector('input').focus();
