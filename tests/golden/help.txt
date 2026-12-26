@@ -894,7 +894,7 @@ usage: umbra script [<body>] [--tab <string>]
 Run JavaScript that drives the browser with many commands in one call: `await umbra.open(url)`, `umbra.click("text=Next")`, `umbra.fill(target, value)`, `umbra.act("here", "search", {values: {q: "x"}, submit: true})`. Every command is there under its own name (learn-forms is learnForms), with its arguments in order, then its options as an object. text, markdown, html, get and snapshot give a string, eval its value, the others their --json reply. A failed command throws an Error with its exit code as .code. Use variables, if, loops and try as usual, and `return` the answer; with nothing returned, the reply is the page's outline.
 
   body          JavaScript (async function body); `-` or omitted reads stdin on the CLI
-  --tab         Tab its commands act on (default: the current tab)
+  --tab         Default tab for page commands, act here and unnamed tab close or select. A step can specify another tab.
   --timeout     Seconds before the command gives up
   --agent       Agent owning the task and any tab lease
   --task        Task owning the request and any tab lease

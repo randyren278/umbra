@@ -62,6 +62,14 @@ private final class Script: NSObject, WKScriptMessageHandlerWithReply {
     var ran: [String] = []
     init(_ engine: Engine, _ args: Args) { self.engine = engine; self.args = args }
 
+    func step(_ command: Command, _ input: [String: Any], outline: Bool = false, _ reply: @escaping Reply) {
+        var values = input
+        for key in ["agent", "task", "deadline", "cwd", "sitesFile"] { values[key] = args.values[key] }
+        values["_parent"] = args.string("request")
+        values["_parentOperation"] = args.operation
+        engine.runtime.submit(command, Args(values: values), scriptOutline: outline, reply)
+    }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
         let answer = { (value: [String: Any]) in
@@ -76,11 +84,17 @@ private final class Script: NSObject, WKScriptMessageHandlerWithReply {
             var values = try scriptArguments(command, given)
             try validate(command, values)
             ran.append(command.name)
-            for key in ["agent", "task", "deadline", "cwd", "sitesFile"] { values[key] = args.values[key] }
-            values["_parent"] = args.string("request")
-            values["_parentOperation"] = args.operation
-            if values["tab"] == nil, command.usesTab { values["tab"] = args.values["tab"] }
-            engine.runtime.run(command: command.name, args: values) { result in
+            if let tab = args.string("tab") {
+                // Only act here uses the current page. Saved forms keep their own site tab.
+                if values["tab"] == nil, command.usesTab || (command.name == "act" && values["site"] as? String == "here") {
+                    values["tab"] = tab
+                }
+                if command.name == "tab", values["name"] == nil, let action = values["action"] as? String,
+                   action == "close" || action == "select" {
+                    values["name"] = tab
+                }
+            }
+            step(command, values) { result in
                 switch result {
                 case .failure(let error): answer(["error": "\(command.name): \(error.message)", "code": Int(error.code)])
                 case .success(let value):
@@ -101,7 +115,7 @@ func scriptCommands() -> [Command] {
             variables, if, loops and try as usual, and `return` the answer; with nothing returned, the reply is the page's outline.
             """,
                 params: [Param(name: "body", kind: .string, help: "JavaScript (async function body); `-` or omitted reads stdin on the CLI", positional: true),
-                         Param(name: "tab", kind: .string, help: "Tab its commands act on (default: the current tab)")],
+                         Param(name: "tab", kind: .string, help: "Default tab for page commands, act here and unnamed tab close or select. A step can specify another tab.")],
                 usesTab: false, timeout: 120) { args, engine, reply in
             guard let body = args.string("body"), !body.isEmpty else { return reply(.failure(UmbraError(64, "script needs JavaScript, as an argument or on stdin"))) }
             guard let (tab, finish) = scratch(engine, "script", args, reply) else { return }
@@ -114,8 +128,17 @@ func scriptCommands() -> [Command] {
                 done = true
                 controller.removeScriptMessageHandler(forName: "umbraScript", contentWorld: scriptWorld)
                 let page = { (done: @escaping (String?) -> Void) in
-                    guard !script.ran.isEmpty else { return done(nil) }
-                    outline(engine, args.string("tab"), args) { done($0?["text"] as? String) }
+                    // A script holds its own scratch tab, not the page it describes.
+                    // Reserve that page like any other step, including on the failure path.
+                    guard !script.ran.isEmpty, let observe = lookup("observe"),
+                          case .success(let shown) = engine.tab(args), shown.operation == nil,
+                          let job = engine.runtime.jobs.first(where: { $0.operation == args.operation }) else { return done(nil) }
+                    let budget = min(0.5, job.deadline.timeIntervalSinceNow - 0.1)
+                    guard budget > 0 else { return done(nil) }
+                    script.step(observe, ["tab": shown.name, "max": lookBudget, "timeout": budget], outline: true) { result in
+                        guard case .success(let page) = result else { return done(nil) }
+                        done(page["text"] as? String)
+                    }
                 }
                 switch result {
                 case .failure(let error):

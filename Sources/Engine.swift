@@ -782,7 +782,12 @@ final class Engine {
         tab.finishLoading(.failure(UmbraError(4, "the tab closed")))
         tab.detachWindow()
         tabs.removeAll { $0 === tab }
-        if current === tab { current = tabs.last }
+        if current === tab {
+            // A script may close the current page while its own scratch tab is still open.
+            current = tabs.last { candidate in
+                !runtime.jobs.contains { job in job.scratchTabs.contains { $0 === candidate } }
+            }
+        }
         let closed = tab.onClose
         tab.onClose = nil
         closed?()

@@ -65,6 +65,8 @@ Python, TypeScript and Swift clients are single files in [sdk/](sdk/); each one'
 
 A snapshot turns a page into a compact list of headings and controls. An agent can act on a ref such as `e1`, then snapshot again after navigation. The tab and its sign-in carry over between commands.
 
+When several tasks are open, use `umbra script --tab orders 'return await umbra.text()'` to stay on the tab named `orders`. The same name applies to `umbra.act("here", …)`, `umbra.tab("select")` and `umbra.tab("close")` unless a step names another tab.
+
 Against the Northwind Ops fixture (`python3 bench/site/server.py --port 8765`):
 
 ```console
