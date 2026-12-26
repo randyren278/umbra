@@ -124,6 +124,26 @@ class FrameTests(base.UmbraCase):
         self.assertEqual(self.frame(child, 'eval', script="return document.querySelector('#name').value")['value'], 'Before')
         self.assertExit(self.umbra('frame', child, 'unsupported'), 64)
 
+    def test_frame_input_stops_after_selection_moves_to_a_sibling(self):
+        grand = self.frame_id(self.outer.url('/grand'))
+        for value in ['Evening', '']:
+            with self.subTest(value=value):
+                self.frame(grand, 'eval', script="""
+document.body.innerHTML = '<input id=wanted value=Morning><input id=other value=Noon>';
+const [field, other] = document.querySelectorAll('input');
+window.wrong = 0;
+for (const type of ['beforeinput', 'input', 'keydown'])
+  other.addEventListener(type, e => { if (e.isTrusted) window.wrong++; });
+field.onselect = () => { if (field.selectionEnd > field.selectionStart) other.focus(); };
+return true""")
+                args = json.dumps({'target': '#wanted', 'value': value})
+                result = self.umbra('frame', grand, 'fill', '--args', args)
+                state = self.frame(grand, 'eval', script="""
+return [document.activeElement.id, window.wrong, ...Array.from(document.querySelectorAll('input'), el => el.value)]""")
+                self.assertEqual(state['value'], ['other', 0, 'Morning', 'Noon'])
+                self.assertExit(result, 2)
+                self.assertSays(result, 'focus')
+
     def test_frame_fill_cannot_count_an_unrelated_input_as_delivery(self):
         grand = self.frame_id(self.outer.url('/grand'))
         self.frame(grand, 'eval', script="""

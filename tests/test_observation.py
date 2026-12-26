@@ -542,6 +542,19 @@ document.body.oninput = e => { if (e.isTrusted) window.inputs++; };
         self.call('fill', 'input', '60')
         self.assertEqual(self.call('eval', "return document.querySelector('input').value")['value'], '60')
 
+    def test_type_does_not_append_twice_if_the_editor_hides_its_input_events(self):
+        self.srv.page('/quiet-editor', """<!doctype html><input id=note value=West>
+<script>
+window.keys = 0;
+addEventListener('keydown', e => { if (e.isTrusted) window.keys++; }, true);
+for (const type of ['beforeinput', 'input'])
+  addEventListener(type, e => { if (!window.keys) e.stopImmediatePropagation(); }, true);
+</script>""")
+        self.call('open', self.srv.url('/quiet-editor'))
+        self.call('type', ' End', '--target', '#note')
+        self.assertEqual(self.call('eval', "return [document.querySelector('#note').value, window.keys]")['value'],
+                         ['West End', 0])
+
     def test_a_labeled_field_can_format_its_input_and_move_focus_after_delivery(self):
         self.srv.page('/format', """<!doctype html>
 <label id=label>Town<input id=town></label><input id=next>
