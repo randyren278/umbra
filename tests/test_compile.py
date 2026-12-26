@@ -390,6 +390,70 @@ class HealTests(CompileCase):
         self.assertEqual(self.shop.get('/__ledger'), [expected])
         self.assertFalse(any(t['tab'].startswith(('run-', 'heal-')) for t in self.data('tabs')['tabs']))
 
+    def repair_wait(self, cancel):
+        from threading import Event
+
+        values, _ = self.recorded_then_redeployed('p1')
+        server = Server()
+        self.addCleanup(server.close)
+        release = Event()
+        server.page('/basket', '<title>Basket</title>')
+        server.page('/done', '{"saved":true}', ctype='application/json')
+
+        @server.route('/hold')
+        def hold(h):
+            release.wait(10)
+            h.reply(200, '{"done":true}', 'application/json')
+
+        script = """
+        await (await fetch('/done', {method:'POST', body:'first'})).json();
+        fetch('/hold', {method:'POST', body:'second'}).catch(() => {});
+        return true;
+        """
+        programs = json.loads(self.programs_file().read_text())
+        programs['shop']['p1']['replay'] = [
+            {'command': 'open', 'args': {'url': server.url('/basket')}},
+            {'command': 'eval', 'args': {'script': script}},
+        ]
+        self.programs_file().write_text(json.dumps(programs))
+        before = self.programs_file().read_bytes()
+        owner = ('--agent', 'reader', '--task', 'repair')
+        run = base.spawn('run', 'shop', 'p1', '--params', json.dumps(values), '--commit',
+                         '--request', 'repair-order', *owner, '--timeout', '28', profile=self.profile)
+        try:
+            server.wait_for('/hold', timeout=8)
+            deadline = time.monotonic() + 6
+            while time.monotonic() < deadline:
+                tasks = self.data('tasks')
+                if any(j['command'] == 'eval' and (j['tab'] or '').startswith('heal-')
+                       and j['state'] == 'completed' and 'errorCode' not in j for j in tasks['history']):
+                    break
+                time.sleep(.05)
+            else:
+                self.fail('repair did not start waiting for the response')
+            self.assertTrue(any(j['request'] == 'repair-order' for j in tasks['pending']))
+            if cancel:
+                self.ok('cancel', 'repair-order', *owner)
+        finally:
+            release.set()
+            run.communicate(timeout=31)
+        self.assertEqual(run.returncode, 2 if cancel else 0)
+        if cancel:
+            # Wait through the 15 second window for compiling an unanswered write.
+            until = time.monotonic() + 16
+            while time.monotonic() < until and self.programs_file().read_bytes() == before:
+                time.sleep(.1)
+        changed = self.programs_file().read_bytes() != before
+        self.assertEqual(len(server.requests('/done')), 1)
+        self.assertEqual(len(server.requests('/hold')), 1)
+        self.assertEqual(changed, not cancel)
+
+    def test_a_cancelled_repair_cannot_replace_the_saved_program(self):
+        self.repair_wait(True)
+
+    def test_a_completed_repair_saves_the_updated_program(self):
+        self.repair_wait(False)
+
     def test_a_repair_cannot_parametrize_a_tab_command(self):
         self.recorded_then_redeployed('p1')
         # A recorded field value of "select" can also stand for the tab action.

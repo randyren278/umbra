@@ -252,13 +252,18 @@ func unanswered(_ events: [[String: Any]]) -> Int {
     return events.filter { $0["kind"] as? String == "sent" && !answered.contains($0["id"] as? String ?? "") }.count
 }
 
-func stopRecording(_ tab: Tab, _ name: String, _ reply: @escaping Reply, waitUntil: Date = Date().addingTimeInterval(15)) {
+func stopRecording(_ tab: Tab, _ name: String, operation: String, waitUntil: Date = Date().addingTimeInterval(15), _ reply: @escaping Reply) {
+    // The final replay step releases its tab while the recording waits for writes.
+    // Only the original request can still authorize a save.
+    guard tab.engine.runtime.isActive(operation) else { return }
     guard let recording = tab.extras["compile"] as? CompileRecording else {
         return reply(.failure(UmbraError(64, "tab \(tab.name) is not recording; run `compile start SITE` first")))
     }
     let pending = unanswered(recording.events)
     if pending > 0 && Date() < waitUntil {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { stopRecording(tab, name, reply, waitUntil: waitUntil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            stopRecording(tab, name, operation: operation, waitUntil: waitUntil, reply)
+        }
         return
     }
     tab.extras["compile"] = nil
@@ -272,6 +277,7 @@ func stopRecording(_ tab: Tab, _ name: String, _ reply: @escaping Reply, waitUnt
     }
     tab.run(compileJS + summaryJS + "\nconst result = compileProgram(capture);\nreturn JSON.stringify({result, summary: summarize(result)});",
             ["capture": ["site": recording.site, "origin": origin, "events": events]], in: umbraWorld) { result in
+        guard tab.engine.runtime.isActive(operation) else { return }
         guard case .success(let value) = result else {
             if case .failure(let error) = result { reply(.failure(error)) }
             return
@@ -386,7 +392,7 @@ func heal(_ engine: Engine, _ site: String, _ name: String, _ replay: [[String: 
             if let stopped {
                 return finish(.failure(UmbraError(4, "the run failed: \(reason)\nthe replay stopped: \(stopped.message)")))
             }
-            stopRecording(tab, name) { compiled in
+            stopRecording(tab, name, operation: parent.operation) { compiled in
                 guard case .success(let value) = compiled else {
                     if case .failure(let error) = compiled { return finish(.failure(error)) }
                     return
@@ -416,7 +422,8 @@ func compileCommands() -> [Command] {
             }
             guard let tab = pick(args, engine, reply) else { return }
             if action == "start" { return startRecording(tab, name, reply) }
-            stopRecording(tab, name, reply)
+            guard let operation = args.operation else { return reply(.failure(UmbraError(2, "request is no longer active"))) }
+            stopRecording(tab, name, operation: operation, reply)
         },
         Command(name: "programs",
                 help: "The programs `compile stop` saved, for one site or all, as `site name (params: a, b) N steps`. --forget deletes the site's programs.",
