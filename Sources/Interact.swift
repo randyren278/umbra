@@ -867,7 +867,7 @@ func interactCommands() -> [Command] {
             Replace what a text field, textarea or contenteditable holds with a value, typed as trusted input. Focuses it \
             with a native click, selects the old contents and inserts the value as a keyboard would, so React and other \
             framework-controlled fields see it. An empty value clears the field. Date, time, color and range inputs are \
-            set directly. The result says which input path was used.
+            set directly. If a field loses focus, check its contents before retrying.
             """,
                 params: [targetParam("Field: a ref (e3), text=Label, or a CSS selector; a label targets its control"),
                          Param(name: "value", kind: .string, help: "Text to put in the field", required: true, positional: true)],
@@ -877,7 +877,7 @@ func interactCommands() -> [Command] {
         },
         Command(name: "type", help: """
             Type text as trusted input without clearing the field first. Types into --target (focused with a native click, \
-            caret at the end) or into whatever has focus; with nothing editable focused, the text goes out as key presses.
+            caret at the end) or into whatever has focus. With no editor focused it sends keys. Use fill for date, time, color and range inputs.
             """,
                 params: [Param(name: "text", kind: .string, help: "Text to type", required: true, positional: true),
                          Param(name: "target", kind: .string, help: "Field to type into (default: the focused element)")],
@@ -910,7 +910,7 @@ func interactCommands() -> [Command] {
             Keys: Enter, Tab, Escape, Backspace, Delete, ArrowUp/Down/Left/Right, Home, End, PageUp, PageDown, Space, \
             F1–F12 or a single character; chords: Meta+a, Shift+Tab, Control+Enter. Meta+a/c/x/v select all, copy, cut \
             and paste unless the page handles them. Tab moves as in Safari, between text fields and menus; Alt+Tab also \
-            reaches buttons, checkboxes and links. Waits for a navigation the keys start (Enter submitting a form).
+            reaches buttons, checkboxes and links. Checks --target before the first key. Later keys follow focus. Waits for navigation.
             """,
                 params: [Param(name: "keys", kind: .array, help: "Keys or chords, pressed one after another", required: true, positional: true),
                          Param(name: "target", kind: .string, help: "Element to focus first"),
