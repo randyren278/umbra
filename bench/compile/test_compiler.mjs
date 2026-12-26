@@ -287,6 +287,122 @@ test('E1: the errand compiles to lookup, claim page, three writes; reading the p
   clean(p, E_TOKEN, E_W1, E_W2, 'randy@example.com', 'DY-1042', '499.99');
 });
 
+test('E1: a trace on the claim page does not replace the order id from the lookup', () => {
+  const c = structuredClone(e1);
+  const page = c.events.find(e => e.id === 'r4');
+  page.response = '<i aria-hidden="true" data-trace="x7311y" data-note="synthetic"></i>' + page.response;
+  const start = step(compiled(c), 'POST', 'api/claim/start');
+  assert.deepEqual(leaf(start.body, 'order_id'), { from: 'r3', json: ['id'] });
+});
+
+test('a later named input still wins over an earlier JSON value', () => {
+  const c = structuredClone(e1);
+  const page = c.events.find(e => e.id === 'r4');
+  page.response = '<input type="hidden" name="order_id" value="7311">' + page.response;
+  const start = step(compiled(c), 'POST', 'api/claim/start');
+  assert.deepEqual(leaf(start.body, 'order_id'), { from: 'r4', html: { tag: 'input', name: 'order_id' } });
+});
+
+test('when only page text matches, the latest page supplies the new order id on replay', () => {
+  const old = req('r1', 'GET', '/history', { via: 'document', response: '<p>Previous order 7311</p>' });
+  const page = req('r2', 'GET', '/claim', { via: 'document', response: '<p>Claim for order 7311</p>' });
+  const start = req('w1', 'POST', '/api/start', { body: json({ order_id: 7311 }), response: '{}' });
+  const p = compiled({ site: 'shop', origin: O, events: [old, page, start] });
+  const order = leaf(step(p, 'POST', 'api/start').body, 'order_id');
+  assert.equal(order.from, 'r2');
+  assert.equal(applies('<p>Claim for order 8422</p>', order), '8422');
+});
+
+test('an unrelated balance cannot replace the order code printed on a page', () => {
+  const balance = req('r1', 'GET', '/rewards', { response: '{"points":7311}' });
+  const page = doc('r2', '/claim', '<p>Order ORD7311X</p>');
+  const start = req('w1', 'POST', '/api/start', { body: json({ order_id: 7311 }), response: '{}' });
+  const p = compiled({ site: 'shop', origin: O, events: [balance, page, start] });
+  const order = leaf(step(p, 'POST', 'api/start').body, 'order_id');
+  assert.equal(order.from, 'r2');
+  assert.equal(applies('<p>Order ORD8422X</p>', order), '8422');
+});
+
+test('a lookup cannot bring back a failed write via its query', () => {
+  const refused = req('w0', 'POST', '/api/start', { status: 422, response: '{"reference":4321}' });
+  const lookup = req('r1', 'GET', '/api/order?ref=4321', { response: ORDER });
+  const page = doc('r2', '/claim', '<p>Order ORD7311X</p>');
+  const start = req('w1', 'POST', '/api/start', { body: json({ order_id: 7311 }), response: '{}' });
+  const p = compiled({ site: 'shop', origin: O, events: [refused, lookup, page, start] });
+  assert.deepEqual(p.steps.map(s => s.id), ['r2', 'w1']);
+  assert.equal(leaf(step(p, 'POST', 'api/start').body, 'order_id').from, 'r2');
+});
+
+test('a profile id cannot shadow the order lookup used to open the claim', () => {
+  const order = req('r1', 'GET', '/api/orders', { response: ORDER });
+  const profile = req('r2', 'GET', '/profile', { response: '{"id":7311,"name":"June"}' });
+  const page = doc('r3', '/claim?sku=AW-01', '<i data-trace="x7311y"></i>');
+  const start = req('w1', 'POST', '/api/start', { body: json({ order_id: 7311, name: 'June' }), response: '{}' });
+  const p = compiled({ site: 'shop', origin: O, events: [order, profile, page, start] });
+  const body = step(p, 'POST', 'api/start').body;
+  assert.deepEqual(leaf(body, 'order_id'), { from: 'r1', json: ['id'] });
+  assert.deepEqual(leaf(body, 'name'), { from: 'r2', json: ['name'] });
+});
+
+test('a number from a successful write still comes from that write', () => {
+  const preview = req('r1', 'GET', '/preview', { response: ORDER });
+  const create = req('w1', 'POST', '/create', { body: json({ sku: 'AW-01' }), response: 'Created ORD7311X!' });
+  const confirm = req('w2', 'POST', '/confirm', { body: json({ order_id: 7311 }), response: '{}' });
+  const p = compiled({ site: 'shop', origin: O, events: [preview, create, confirm] });
+  const order = leaf(step(p, 'POST', 'confirm').body, 'order_id');
+  assert.equal(order.from, 'w1');
+  assert.equal(applies('Created ORD8422X!', order), '8422');
+});
+
+test('a nested customer id is not the order id of the lookup result', () => {
+  const lookup = req('r1', 'GET', '/api/orders', { response: '{"id":9000,"sku":"AW-01","customer":{"id":7311}}' });
+  const page = doc('r2', '/claim?sku=AW-01', '<p>Order ORD7311X</p>');
+  const start = req('w1', 'POST', '/api/start', { body: json({ order_id: 7311 }), response: '{}' });
+  const p = compiled({ site: 'shop', origin: O, events: [lookup, page, start] });
+  const order = leaf(step(p, 'POST', 'api/start').body, 'order_id');
+  assert.equal(order.from, 'r2');
+  assert.equal(applies('<p>Order ORD8422X</p>', order), '8422');
+});
+
+test('a generic id does not select a profile unrelated to the page', () => {
+  const profile = req('r1', 'GET', '/profile', { response: '{"id":7311}' });
+  const page = doc('r2', '/claim', '<p>Order ORD7311X</p>');
+  const start = req('w1', 'POST', '/api/start', { body: json({ id: 7311 }), response: '{}' });
+  const p = compiled({ site: 'shop', origin: O, events: [profile, page, start] });
+  const order = leaf(step(p, 'POST', 'api/start').body, 'id');
+  assert.equal(order.from, 'r2');
+  assert.equal(applies('<p>Order ORD8422X</p>', order), '8422');
+});
+
+test('a typed SKU keeps the page that depends on it', () => {
+  const lookup = req('r1', 'GET', '/api/orders', { response: ORDER });
+  const sku = input('sku', 'USER-01');
+  const page = doc('r2', '/claim?sku=USER-01', '<p>Order ORD7311X</p>');
+  const start = req('w1', 'POST', '/api/start', { body: json({ order_id: 7311 }), response: '{}' });
+  const p = compiled({ site: 'shop', origin: O, events: [lookup, sku, page, start] });
+  assert.deepEqual(p.params.map(p => p.name), ['sku']);
+  assert.deepEqual(p.steps.map(s => s.id), ['r2', 'w1']);
+  assert.equal(leaf(step(p, 'POST', 'api/start').body, 'order_id').from, 'r2');
+});
+
+test('a different origin cannot supply an unlinked order id', () => {
+  const lookup = req('r1', 'GET', '/api/orders', { url: 'http://127.0.0.1:5556/api/orders', response: ORDER });
+  const page = doc('r2', '/claim', '<p>Order ORD7311X</p>');
+  const start = req('w1', 'POST', '/api/start', { body: json({ order_id: 7311 }), response: '{}' });
+  const p = compiled({ site: 'shop', origin: O, events: [lookup, page, start] });
+  assert.equal(leaf(step(p, 'POST', 'api/start').body, 'order_id').from, 'r2');
+});
+
+test('a matching reference in a refused write does not bring that write back into the errand', () => {
+  const lookup = req('r1', 'GET', '/api/orders', { response: ORDER });
+  const failed = req('w0', 'POST', '/api/start', { body: json({ order_id: null }), status: 422, response: '{"reference":7311}' });
+  const page = req('r2', 'GET', '/claim', { via: 'document', response: '<i data-trace="x7311y"></i>' });
+  const start = req('w1', 'POST', '/api/start', { body: json({ order_id: 7311 }), response: '{}' });
+  const p = compiled({ site: 'shop', origin: O, events: [lookup, failed, page, start] });
+  assert.deepEqual(p.steps.map(s => s.id), ['r1', 'w1']);
+  assert.deepEqual(leaf(step(p, 'POST', 'api/start').body, 'order_id'), { from: 'r1', json: ['id'] });
+});
+
 test('a short number echoed under the same key comes from the earlier answer', () => {
   const quote = req('r1', 'POST', '/api/shipping', { body: json({ qty: 2 }), response: '{"total":35}' });
   const pay = req('w1', 'POST', '/api/pay', { body: json({ total: 35 }), response: '{"ok": true}' });

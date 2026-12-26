@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 
 import test_umbra as base
-from server import CANARY
+from server import CANARY, Server
 
 BENCH = Path(__file__).resolve().parents[1] / 'bench/compile'
 sys.path.insert(0, str(BENCH))
@@ -216,6 +216,50 @@ class RunTests(CompileCase):
     def test_e1(self):
         done, _ = self.run_program('e1')
         self.assertIn('claim_id', json.dumps(done['result']))
+
+    def test_replay_prefers_order_json_to_a_later_page_substring(self):
+        srv = Server()
+        self.addCleanup(srv.close)
+        srv.page('/robots.txt', 'User-agent: *', ctype='text/plain')
+        order = {'id': 7311, 'sku': 'AW-01'}
+
+        @srv.route('/api/order')
+        def lookup(h):
+            h.reply(200, json.dumps(order), 'application/json', [('Cache-Control', 'no-store')])
+
+        srv.page('/lookup', """<a hidden>Claim</a><script>
+            fetch('/api/order').then(r => r.json()).then(order => {
+                const link = document.querySelector('a');
+                link.href = '/claim?' + new URLSearchParams(order);
+                link.hidden = false;
+            });
+        </script>""")
+        # The trace happens to contain the recorded order id. Only the lookup has the SKU.
+        srv.page('/claim', """<button data-trace="x7311y">Submit</button><script>
+            document.querySelector('button').onclick = async () => {
+                const q = new URLSearchParams(location.search);
+                const body = JSON.stringify({order_id: Number(q.get('id')), sku: q.get('sku')});
+                await fetch('/api/claim', {method: 'POST', headers: {'Content-Type': 'application/json'}, body});
+                document.body.textContent = 'Submitted';
+            };
+        </script>""", headers=[('Cache-Control', 'no-store')])
+        srv.page('/api/claim', '{"ok":true}', ctype='application/json')
+
+        self.ok('open', srv.url('/robots.txt'), '--tab', 'w')
+        self.data('compile', 'start', 'shop', '--tab', 'w')
+        self.ok('open', srv.url('/lookup'), '--tab', 'w')
+        self.ok('click', 'text=Claim', '--tab', 'w')
+        self.ok('click', 'text=Submit', '--tab', 'w')
+        self.ok('wait', '--text', 'Submitted', '--tab', 'w')
+        self.data('compile', 'stop', 'claim', '--tab', 'w')
+        self.assertEqual([json.loads(r.body) for r in srv.requests('/api/claim')], [{'order_id': 7311, 'sku': 'AW-01'}])
+
+        order.update(id=8242, sku='AW-02')
+        srv.log.clear()
+        self.data('run', 'shop', 'claim', '--commit')
+        self.assertEqual([(r.method, r.path, json.loads(r.body) if r.body else None)
+                          for r in srv.requests() if r.path != '/robots.txt'],
+                         [('GET', '/api/order', None), ('POST', '/api/claim', {'order_id': 8242, 'sku': 'AW-02'})])
 
     def test_missing_param(self):
         self.record('p5')
