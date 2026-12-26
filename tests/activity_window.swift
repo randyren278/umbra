@@ -1,6 +1,8 @@
 // Check the window against real loopback history. Never send input to the desktop.
 import AppKit
 
+var args: [String] = []  // The command line normally lives in main.swift.
+
 @main
 enum ActivityWindow {
     static func main() throws {
