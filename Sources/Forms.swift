@@ -404,16 +404,22 @@ func brief(_ name: String, _ form: FormAction) -> String {
 }
 
 /// Keep the form's own acknowledgment and warnings even if its popup can no longer be read.
-func submissionText(_ result: [String: Any], outcome: String) -> String {
+func describeSubmission(_ result: inout [String: Any], outcome: String, unconfirmed: Bool) {
     guard result["submitted"] as? Bool == true, let site = result["site"] as? String,
-          let name = result["action"] as? String else { return outcome }
+          let name = result["action"] as? String else { result["text"] = outcome; return }
     var lines = ["submitted \(site) \(name): \(outcome)"]
     if let messages = result["messages"] as? [String], !messages.isEmpty {
         lines.append("messages:")
         lines += messages.map { "  " + $0 }
     }
-    if let warnings = result["warnings"] as? [String] { lines += warnings }
-    return lines.joined(separator: "\n")
+    // CLI JSON omits text, so a caller must also get the advice in warnings.
+    var warnings = result["warnings"] as? [String] ?? []
+    let warning = "Check the page before submitting again."
+    if unconfirmed && !warnings.contains(warning) {
+        warnings.append(warning)
+        result["warnings"] = warnings
+    }
+    result["text"] = (lines + warnings).joined(separator: "\n")
 }
 
 func formCommands() -> [Command] {
@@ -624,10 +630,12 @@ func formCommands() -> [Command] {
                                 func report(_ read: Result<String, UmbraError>) {
                                     guard status.win(), operation == tab.operation else { return }
                                     let state: [String: Any]
+                                    var unconfirmed = value["text"] == nil || (value["newTab"] != nil && value["url"] == nil)
                                     switch read {
                                     case .success(let json): state = object(json)
                                     case .failure:
-                                        notes.append("Could not read the result. Check the page before submitting again.")
+                                        notes.append("Could not read the result.")
+                                        unconfirmed = true
                                         state = [:]
                                     }
                                     let invalid = state["invalid"] as? [String: String] ?? [:], messages = state["messages"] as? [String] ?? []
@@ -637,14 +645,8 @@ func formCommands() -> [Command] {
                                     }
                                     base.merge(["submitted": true, "navigated": navigated, "changed": [],
                                                 "messages": messages]) { $1 }
-                                    let outcome: String
-                                    if let detail = value["text"] as? String { outcome = detail }
-                                    else {
-                                        outcome = "no confirmation"
-                                        notes.append("Check the page before submitting again.")
-                                    }
                                     if !notes.isEmpty { base["warnings"] = notes }
-                                    base["text"] = submissionText(base, outcome: outcome)
+                                    describeSubmission(&base, outcome: value["text"] as? String ?? "no confirmation", unconfirmed: unconfirmed)
                                     if value["newTab"] != nil { popupNotices = actionNotices(value) }
                                     // Keep status messages from the form, but never use its page as the popup's destination.
                                     let page = value["newTab"] == nil ? state : [:]

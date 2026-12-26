@@ -46,7 +46,7 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
             value["title"] = nil
             value["url"] = nil
             let detail = notices ?? actionNotices(value)
-            value["text"] = submissionText(value, outcome: "opened tab \(opened) (preview unavailable)" + detail)
+            describeSubmission(&value, outcome: "opened tab \(opened) (preview unavailable)" + detail, unconfirmed: true)
             if var receipt = value["receipt"] as? [String: Any] {
                 receipt["urlAfter"] = nil
                 receipt["complete"] = false
