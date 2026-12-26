@@ -548,10 +548,14 @@ class SessionCommandTests(SessionCase):
 
     def test_open_new_skips_a_name_already_in_use(self):
         self.open(self.srv.url('/b?original'), '--tab', 'tab-2')
-        opened = self.json('open', self.srv.url('/b?new'), '--new')['tab']
+        self.eval('document.body.innerHTML = "<textarea></textarea>"')
+        self.json('fill', 'textarea', 'Draft pending')
+        opened = self.json('open', self.srv.url('/b?new'), '--new', '--agent', 'reader')['tab']
         self.assertNotEqual(opened, 'tab-2')
         self.assertEqual([(t['tab'], t['url'], t['current']) for t in self.json('tabs')['tabs']],
                          [('tab-2', self.srv.url('/b?original'), False), (opened, self.srv.url('/b?new'), True)])
+        self.json('tab', 'close', opened, '--agent', 'reader')
+        self.assertEqual(self.eval('return document.querySelector("textarea").value', '--tab', 'tab-2'), 'Draft pending')
 
     def test_anonymous_tab_skips_consecutive_explicit_names(self):
         for name in ('tab-3', 'tab-4'):
