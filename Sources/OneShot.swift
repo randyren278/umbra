@@ -5,6 +5,8 @@ import WebKit
 
 let leaving = Race()
 
+let readSignInAdvice = "Check the requested site in Accounts (`umbra sign-in`), then retry this read with the same guard."
+
 /// Ends a headless run once session cookies are kept.
 func leave(_ code: Int32, _ message: String = "") {
     guard leaving.win() else { return }
@@ -84,7 +86,7 @@ func read(_ url: URL, script: String, cookie: String?, wait: Double, until: Stri
         store.httpCookieStore.getAllCookies { cookies in
             let host = web.url?.host ?? ""
             if let cookie, !cookies.contains(where: { $0.name == cookie && $0.sent(to: host) }) {
-                return leave(3, "signed out of \(host)")
+                return leave(3, readSessionProblem(url, on: host) + " " + readSignInAdvice)
             }
             let body = script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? "return document.documentElement.outerHTML" : script

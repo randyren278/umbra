@@ -10,18 +10,46 @@ private let scriptSteps = 200
 private let textual: Set = ["text", "markdown", "html", "get", "snapshot", "observe"]
 
 private let scriptJS = #"""
-const log = [];
+const log = [], recovery = new WeakMap(), messages = new Map();
 const call = async (name, args) => {
   const answer = JSON.parse(await webkit.messageHandlers.umbraScript.postMessage(JSON.stringify([name, args])));
-  if ('error' in answer) throw Object.assign(new Error(answer.error), { code: answer.code });
+  if ('error' in answer) {
+    const error = Object.assign(new Error([answer.error, answer.hint].filter(Boolean).join(' ')), { code: answer.code });
+    if (answer.hint) {
+      recovery.set(error, answer);
+      messages.set(error.message, answer);
+    }
+    throw error;
+  }
   return answer.value;
 };
 const umbra = new Proxy({}, { get: (_, name) => typeof name === 'string' && name !== 'then' ? (...args) => call(name, args) : undefined });
 const show = x => typeof x === 'string' ? x : JSON.stringify(x);
 const print = { log: (...xs) => { log.push(xs.map(show).join(' ')); } };
 const AsyncFunction = (async () => {}).constructor;
-const value = await new AsyncFunction('umbra', 'console', body)(umbra, print);
-return JSON.stringify({ value: value === undefined ? null : value, log });
+try {
+  const value = await new AsyncFunction('umbra', 'console', body)(umbra, print);
+  return JSON.stringify({ value: value === undefined ? null : value, log });
+} catch (error) {
+  // Only an escaping command error carries its recovery step. The script may have caught an earlier one.
+  // A wrapper can add context with Error.cause. Don't invoke getters or follow a cycle forever.
+  let cause = error, step;
+  for (let i = 0; i < 8 && cause instanceof Error; i++) {
+    step = recovery.get(cause);
+    if (step) break;
+    cause = Object.getOwnPropertyDescriptor(cause, 'cause')?.value;
+  }
+  // Some callers wrap the complete message instead of passing the original error.
+  const message = messages.size ? String(error) : '';
+  if (!step) for (const [original, result] of messages) {
+    if (message.includes(original)) { step = result; break; }
+  }
+  if (step) {
+    const text = message.replace(' ' + step.hint, '');
+    return { error: text.includes(step.error) ? text : text + ': ' + step.error, hint: step.hint };
+  }
+  throw error;
+}
 """#
 
 /// The script's calls, positional arguments then an options object, as a command's named values.
@@ -60,6 +88,7 @@ private func kebab(_ name: String) -> String {
 private final class Script: NSObject, WKScriptMessageHandlerWithReply {
     let engine: Engine, args: Args
     var ran: [String] = []
+    var usedPage = false
     init(_ engine: Engine, _ args: Args) { self.engine = engine; self.args = args }
 
     func step(_ command: Command, _ input: [String: Any], outline: Bool = false, _ reply: @escaping Reply) {
@@ -84,9 +113,11 @@ private final class Script: NSObject, WKScriptMessageHandlerWithReply {
             var values = try scriptArguments(command, given)
             try validate(command, values)
             ran.append(command.name)
+            let usesPage = command.usesTab || (command.name == "act" && values["site"] as? String == "here")
+            if usesPage { usedPage = true }
             if let tab = args.string("tab") {
                 // Only act here uses the current page. Saved forms keep their own site tab.
-                if values["tab"] == nil, command.usesTab || (command.name == "act" && values["site"] as? String == "here") {
+                if values["tab"] == nil, usesPage {
                     values["tab"] = tab
                 }
                 if command.name == "tab", values["name"] == nil, let action = values["action"] as? String,
@@ -96,7 +127,10 @@ private final class Script: NSObject, WKScriptMessageHandlerWithReply {
             }
             step(command, values) { result in
                 switch result {
-                case .failure(let error): answer(["error": "\(command.name): \(error.message)", "code": Int(error.code)])
+                case .failure(let error):
+                    var failure: [String: Any] = ["error": "\(command.name): \(error.message)", "code": Int(error.code)]
+                    failure["hint"] = error.details["hint"]
+                    answer(failure)
                 case .success(let value):
                     answer(["value": command.name == "eval" ? value["value"] ?? NSNull() : textual.contains(command.name) ? value["text"] ?? value : value])
                 }
@@ -128,6 +162,8 @@ func scriptCommands() -> [Command] {
                 done = true
                 controller.removeScriptMessageHandler(forName: "umbraScript", contentWorld: scriptWorld)
                 let page = { (done: @escaping (String?) -> Void) in
+                    // A read and a status query can both finish without using the selected page.
+                    if case .failure = result, !script.usedPage, script.ran.contains("read") { return done(nil) }
                     // A script holds its own scratch tab, not the page it describes.
                     // Reserve that page like any other step, including on the failure path.
                     guard !script.ran.isEmpty, let observe = lookup("observe"),
@@ -140,14 +176,18 @@ func scriptCommands() -> [Command] {
                         done(page["text"] as? String)
                     }
                 }
+                let after = script.ran.isEmpty ? "" : "\nafter: " + script.ran.joined(separator: ", ")
                 switch result {
                 case .failure(let error):
                     // The page as it stands goes with the failure: what the caller needs to try again.
                     page { text in
-                        let after = script.ran.isEmpty ? "" : "\nafter: " + script.ran.joined(separator: ", ")
                         finish(.failure(UmbraError(error.code, ([error.message + after] + [text].compactMap { $0 }.map { "page:\n" + $0 }).joined(separator: "\n"), details: ["ran": script.ran])))
                     }
                 case .success(let value):
+                    if let step = value as? [String: Any], let reason = step["error"] as? String, let hint = step["hint"] as? String {
+                        // A protected read used its own scratch tab. The selected page belongs to another task.
+                        return finish(.failure(UmbraError(2, "script failed: \(reason)" + after, details: ["ran": script.ran, "hint": hint])))
+                    }
                     guard let got = (value as? String).flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) }) as? [String: Any],
                           let log = got["log"] as? [String], let returned = got["value"] else { return finish(.failure(UmbraError(1, "the script's answer is not JSON"))) }
                     let answer = { (text: String?) in
