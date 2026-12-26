@@ -1026,11 +1026,14 @@ func interactCommands() -> [Command] {
             guard let tab = withTab(engine, args, reply) else { return }
             locate(tab, ["target": args.string("target") ?? "", "action": "select"], until: deadlines(args).act, absent: args.number("_absent")) { located in
                 guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
-                tab.umbra("selectOptions", ["ref": info["ref"] ?? "", "doc": info["doc"] ?? "", "values": args.strings("values")]) { result in
+                guard let ref = info["ref"] as? String, let doc = info["doc"] as? String else {
+                    return reply(.failure(UmbraError(2, "could not locate the menu. Take a new snapshot before selecting again.")))
+                }
+                tab.umbra("selectOptions", ["ref": ref, "doc": doc, "values": args.strings("values")]) { result in
                     guard case .success(let chosen) = result else { if case .failure(let e) = result { reply(.failure(e)) }; return }
                     if let error = chosen["error"] as? String { return reply(.failure(UmbraError(chosen["stale"] as? Bool == true ? 2 : 64, error))) }
                     let labels = (chosen["selected"] as? [String] ?? []).map { "\"\($0)\"" }.joined(separator: ", ")
-                    reply(.success(chosen.merging(["ref": info["ref"] ?? "", "text": "selected \(labels) in \(label(info))"]) { $1 }))
+                    reply(.success(chosen.merging(["ref": ref, "text": "selected \(labels) in \(label(info))"]) { $1 }))
                 }
             }
         },
