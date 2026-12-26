@@ -319,7 +319,7 @@ func coreCommands() -> [Command] {
             let timeout = args.number("timeout") ?? 900
             let begin = {
                 tab.handoff = { report(tab, reply) }
-                engine.runtime.handoffStarted(tab)
+                engine.runtime.handoffStarted(tab, parent: args.string("_parentOperation"))
                 guard tab.handoff != nil else { return }
                 tab.reveal(args.string("message") ?? "Finish this step, then close the window")
                 // The runtime closes the handoff at the request deadline.

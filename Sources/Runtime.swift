@@ -55,6 +55,7 @@ final class Runtime {
         let reply: Reply
         let bytes: Int
         var started: Date?
+        var handedOff: Set<UUID> = []
         var scratchTabs: [Tab] = []
         var onCancel: [() -> Void] = []
         var onFinish: [() -> Void] = []
@@ -134,7 +135,15 @@ final class Runtime {
         guard tab.handoff == nil else {
             return UmbraError(1, "tab is under human control. Wait for handoff to end, then take a fresh snapshot.")
         }
+        if let operation = args.string("_parentOperation") ?? args.operation,
+           jobs.contains(where: { $0.operation == operation && $0.handedOff.contains(tab.id) }) {
+            return UmbraError(1, "handoff interrupted this request. Take a fresh snapshot before continuing.")
+        }
         return nil
+    }
+
+    private func changesAllTabs(_ command: Command, _ args: Args) -> Bool {
+        command.name == "block" && args.bool("all") && (args.bool("none") || !args.strings("types").isEmpty)
     }
 
     // act and api browser manage their own holds. They still target an existing tab
@@ -156,9 +165,15 @@ final class Runtime {
 
     // Requests can queue while handoff is waiting for the tab or checking --until.
     // Refuse them when the person takes over, before a timeout or cancellation releases the lane.
-    func handoffStarted(_ tab: Tab) {
-        for job in jobs where job.started == nil && (job.tab ?? managedTab(job.command, job.args)) === tab {
-            if let error = accessError(tab, job.args) { finish(job, .failure(error)) }
+    func handoffStarted(_ tab: Tab, parent: String?) {
+        // Coordinators submit steps one by one. Only a plan that requested this handoff
+        // can continue in the same tab after the person hands it back.
+        for job in jobs where job.coordinator && job.operation != parent { job.handedOff.insert(tab.id) }
+        for job in jobs {
+            let queued = job.started == nil && (job.tab ?? managedTab(job.command, job.args)) === tab
+            if queued || changesAllTabs(job.command, job.args), let error = accessError(tab, job.args) {
+                finish(job, .failure(error))
+            }
         }
     }
 
@@ -231,6 +246,11 @@ final class Runtime {
         if !command.usesTab, input.bool("all"), let protected = engine.tabs.first(where: { ownerError($0, input) != nil }) {
             return reply(.failure(UmbraError(64, "tab \(protected.name) is leased; --all requires ownership of every tab")))
         }
+        if changesAllTabs(command, input) {
+            for target in engine.tabs {
+                if let error = accessError(target, input) { return reply(.failure(error)) }
+            }
+        }
         if let tab = tab ?? managedTab(command, input) {
             if let error = accessError(tab, input) { return reply(.failure(error)) }
             values["tab"] = tab.name
@@ -240,6 +260,9 @@ final class Runtime {
             : tab.map { ($0.extras["apiSession"] as? String).map { "api:\($0)" } ?? "tab:\($0.name)" }
                 ?? (["batch", "workflow", "script", "habits"].contains(command.name) ? "coordinator:\(id)" : "global:\(id)")
         let job = Job(id, operation, command, Args(values: values), tab, lane, deadline, reply)
+        if job.coordinator {
+            for tab in engine.tabs where tab.handoff != nil { job.handedOff.insert(tab.id) }
+        }
         jobs.append(job)
         peakQueued = max(peakQueued, jobs.filter { $0.started == nil }.count)
         let timer = DispatchSource.makeTimerSource(queue: .main)

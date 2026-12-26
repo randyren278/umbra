@@ -636,6 +636,22 @@ private func withForms(_ act: @escaping (Args, Engine, [String: FormAction], Tab
             catch { return reply(.failure(error as! UmbraError)) }
         }
         guard let tab = pick(args, engine, reply) else { return }
-        settled(tab) { pageForms(tab) { act(args, engine, $0, tab, reply) } }
+        guard tab.handoff == nil, tab.busy == 0 else {
+            return reply(.failure(UmbraError(1, "tab \(tab.name) is busy. Wait for the current action to finish.")))
+        }
+        // This page may still be loading. Hold it through discovery, then transfer
+        // control synchronously to the form action, which takes its own hold.
+        let hold = tab.hold(args.operation)
+        if let operation = args.operation { engine.runtime.onFinish(operation, hold.release) }
+        settled(tab) {
+            pageForms(tab) { forms in
+                hold.release()
+                if let operation = args.operation, !engine.runtime.isActive(operation) { return }
+                guard engine.tabs.contains(where: { $0 === tab }) else {
+                    return reply(.failure(UmbraError(4, "tab closed during form discovery")))
+                }
+                act(args, engine, forms, tab, reply)
+            }
+        }
     }
 }
