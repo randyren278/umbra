@@ -161,6 +161,20 @@ return true""")
         state = self.frame(child, 'eval', script="return Array.from(document.querySelectorAll('input'), f => f.value)")
         self.assertEqual(state['value'], ['Wabcest', 'East'])
 
+    def test_type_reports_when_a_focused_frame_accepts_only_one_character(self):
+        child = self.frame_id(self.inner.url('/child'))
+        self.frame(child, 'eval', script="""
+document.body.innerHTML = '<input maxlength=1><input>';
+const [first, second] = document.querySelectorAll('input');
+first.focus();
+first.oninput = () => second.focus();
+return true""")
+        result = self.umbra('type', '42')
+        self.assertExit(result, 2)
+        self.assertSays(result, 'field')
+        state = self.frame(child, 'eval', script="return Array.from(document.querySelectorAll('input'), f => f.value)")
+        self.assertIn(state['value'], [['', ''], ['4', '']])
+
     def test_scripted_frame_edit_keeps_the_unsaved_tab_during_reclaim(self):
         child = self.frame_id(self.inner.url('/child'))
         self.frame(child, 'eval', script="""

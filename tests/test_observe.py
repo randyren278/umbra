@@ -189,21 +189,29 @@ class ObserveTests(base.UmbraCase):
                       "e.preventDefault();e.stopImmediatePropagation();}},true)")
 
     def test_fallback_cannot_use_the_first_edit_to_confirm_a_cancelled_last_key(self):
-        for event in ['keydown', 'beforeinput']:
+        for event in ['keydown', 'beforeinput', 'capture']:
             with self.subTest(event=event):
                 self.evaluate("""
 document.body.innerHTML = '<input id=draft>';
 const field = document.querySelector('#draft');
 field.focus();
 window.keysSeen = [];
-field.onkeydown = e => window.keysSeen.push(e.key);
+const when = '""" + event + """';
+addEventListener('keydown', e => {
+    if (e.target !== field) return;
+    window.keysSeen.push(e.key);
+    if (when === 'capture' && window.keysSeen.length === 2) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    }
+}, true);
 addEventListener('beforeinput', e => {
     if (e.target === field && !window.keysSeen.length) {
         e.preventDefault();
         e.stopImmediatePropagation();
     }
 }, true);
-field.addEventListener('""" + event + """', e => {
+field.addEventListener(when, e => {
     if (window.keysSeen.length === 2) e.preventDefault();
 });
 return true""")
@@ -214,7 +222,7 @@ return true""")
                 self.assertSays(result, 'input')
 
     def test_type_fallback_stops_if_the_editor_selects_the_draft(self):
-        for event, value, keys in [('beforeinput', 'West', []), ('input', 'Westx', ['x'])]:
+        for event, value, keys in [('beforeinput', 'West', []), ('input', 'Westx', ['x']), ('rewind', 'Westx', ['x'])]:
             with self.subTest(event=event):
                 self.evaluate("""
 document.body.innerHTML = '<input id=draft value=West>';
@@ -231,7 +239,10 @@ window.addEventListener('beforeinput', e => {
         if (t.dataset.when === 'beforeinput') t.select();
     }
 }, true);
-t.oninput = () => { if (t.dataset.when === 'input') t.select(); };
+t.oninput = () => {
+    if (t.dataset.when === 'input') t.select();
+    if (t.dataset.when === 'rewind') t.setSelectionRange(0, 0);
+};
 t.dataset.when = '""" + event + """';
 return true""")
                 result = self.umbra('type', 'xy', '--target', '#draft')
@@ -239,6 +250,18 @@ return true""")
                 self.assertSays(result, 'selection')
                 state = self.evaluate('return [document.querySelector("#draft").value,window.keysSeen]')
                 self.assertEqual(state['value'], [value, keys])
+
+    def test_key_fallback_can_type_in_the_middle_of_a_draft(self):
+        self.force_key_fallback('draft')
+        self.evaluate("""
+const t = document.querySelector('#draft');
+t.value = 'West';
+t.focus();
+t.setSelectionRange(1, 2);
+t.onkeydown = () => ++window.lateKeys;
+return true""")
+        self.result('type', 'xyz')
+        self.assertEqual(self.evaluate("return document.querySelector('#draft').value")['value'], 'Wxyzst')
 
     def test_a_formatting_editor_can_send_an_input_before_the_trusted_edit(self):
         self.evaluate("""

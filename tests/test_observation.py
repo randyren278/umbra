@@ -610,6 +610,25 @@ field.onselect = () => {
                 self.assertExit(result, 2)
                 self.assertSays(result, 'selection')
 
+    def test_a_new_suggestion_in_an_email_field_cannot_take_the_pending_fill(self):
+        self.srv.page('/complete', """<input type=email value=west><script>
+const field = document.querySelector('input');
+window.edits = 0;
+field.oninput = () => window.edits++;
+field.onselect = () => {
+  field.onselect = null;
+  field.value = 'east';
+};
+</script>""")
+        for value in ['north', '']:
+            with self.subTest(value=value):
+                self.call('open', self.srv.url('/complete'))
+                result = self.umbra('fill', 'input', value)
+                state = self.call('eval', "return [window.edits, document.querySelector('input').value]")
+                self.assertEqual(state['value'], [0, 'east'])
+                self.assertExit(result, 2)
+                self.assertSays(result, 'selection')
+
     def test_a_cancelled_backspace_cannot_clear_the_draft_with_a_setter(self):
         self.srv.page('/keep', """<input value=West><script>
 const field = document.querySelector('input');
