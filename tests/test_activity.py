@@ -73,6 +73,7 @@ class ActivityTests(unittest.TestCase):
         old = [{'t': now - 31 * 86400 + i, 'command': 'open', 'ms': 1, 'session': 1} for i in range(500)]
         fresh = [{'t': now - 86400 + i, 'command': 'click', 'ms': 1, 'session': 2} for i in range(10_500)]
         path = SUPPORT / f'activity-{u.profile}.jsonl'
+        path.parent.mkdir(parents=True, exist_ok=True)  # The fixture can precede the first daemon launch.
         path.write_text(''.join(json.dumps(e) + '\n' for e in old + fresh))
         u.cli('open', url=self.origin + '/login', tab='bound')
         entries = log(u)
