@@ -133,6 +133,58 @@ class FrameTests(base.UmbraCase):
                 self.assertExit(result, code)
                 self.assertIn(said, result.err)
 
+    def assert_frame_hover_refused(self, url, setup):
+        self.result('pointer', 'move', '--x', '5', '--y', '5')
+        pages = (self.outer.url('/main'), self.inner.url('/child'), self.outer.url('/grand'))
+        ids = {page: self.frame_id(page) for page in pages}
+        for frame in ids.values():
+            self.frame(frame, 'eval', script='''
+                window.presses = [];
+                for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click'])
+                    document.addEventListener(type, e => window.presses.push([type, e.target.id]), true);
+            ''')
+        target = ids[url]
+        self.frame(target, 'eval', script=setup)
+        ready = self.frame(target, 'watch', target='#wanted', state='visible', duration=3)
+        self.assertTrue(ready['matched'])
+        result = self.umbra('frame', target, 'click', '--args', json.dumps({'target': ready['ref']}))
+        self.assertIs(self.frame(target, 'eval', script='return window.changed')['value'], True)
+        for page, frame in ids.items():
+            self.assertEqual(self.frame(frame, 'eval', script='return window.presses')['value'], [], page)
+        self.assertExit(result, 2)
+        self.assertSays(result, 'no click sent')
+
+    def test_frame_click_refuses_target_removed_on_hover(self):
+        self.assert_frame_hover_refused(self.inner.url('/child'), '''
+            const other = document.createElement('button');
+            other.style.cssText = 'position:fixed;left:32px;top:24px;width:152px;height:52px';
+            const wanted = other.cloneNode();
+            other.id = 'other';
+            wanted.id = 'wanted';
+            document.body.append(other, wanted);
+            wanted.onmouseover = e => {
+                if (!e.isTrusted) return;
+                wanted.remove();
+                window.changed = document.elementFromPoint(e.clientX, e.clientY) === other;
+            };
+        ''')
+
+    def test_frame_click_refuses_ancestor_covered_on_hover(self):
+        # The grandchild can synchronously cover the top frame through a cross-origin parent.
+        self.assert_frame_hover_refused(self.outer.url('/grand'), '''
+            const wanted = document.querySelector('#button');
+            wanted.id = 'wanted';
+            wanted.onmouseover = e => {
+                if (!e.isTrusted) return;
+                const cover = top.document.createElement('button');
+                cover.id = 'cover';
+                cover.style.cssText = 'position:fixed;inset:0;width:100%;height:100%';
+                top.document.body.append(cover);
+                const rect = top.document.querySelector('#child').getBoundingClientRect();
+                window.changed = top.document.elementFromPoint(rect.left + 10, rect.top + 10) === cover;
+            };
+        ''')
+
     def test_ancestor_overlay_refuses_native_click(self):
         grand = self.frame_id(self.outer.url('/grand'))
         self.result('eval', "const overlay=document.createElement('div'); overlay.style='position:fixed;inset:0;background:transparent;z-index:99999';document.body.append(overlay)")
