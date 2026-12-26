@@ -611,22 +611,22 @@ func formCommands() -> [Command] {
                                     var text = "submitted \(site) \(name): \(value["text"] as? String ?? "")"
                                     if !messages.isEmpty { text += "\nmessages:\n" + messages.map { "  " + $0 }.joined(separator: "\n") }
                                     if !notes.isEmpty { text += "\n" + notes.joined(separator: "\n") }
-                                    base.merge(["submitted": true, "navigated": navigated, "changed": value["changed"] ?? [],
+                                    base.merge(["submitted": true, "navigated": navigated, "changed": [],
                                                 "messages": messages, "text": text]) { $1 }
+                                    for key in ["newTab", "url", "title", "changed"] {
+                                        if let field = value[key] ?? state[key] { base[key] = field }
+                                    }
                                     finish(.success(base))
                                 }
-                                if let popup = value["newTab"] {
-                                    // The opener has its own form and title. Never use it as the receipt.
-                                    base["newTab"] = popup
-                                    base["url"] = value["url"]
-                                    base["title"] = value["title"]
-                                    return submitted([:])
-                                }
+                                // A popup has its own page. Never fill missing receipt details from the opener.
+                                if value["newTab"] != nil { return submitted([:]) }
                                 formJS(tab, ["op": "read", "want": navigated ? NSNull() : want]) { read in
-                                    let state = object((try? read.get()) ?? "")
-                                    base["url"] = value["url"] ?? state["url"] ?? ""
-                                    base["title"] = value["title"] ?? state["title"] ?? ""
-                                    submitted(state)
+                                    switch read {
+                                    case .success(let json): submitted(object(json))
+                                    case .failure:
+                                        notes.append("Could not read the result. Check the page before submitting again.")
+                                        submitted([:])
+                                    }
                                 }
                             }
                         }
