@@ -264,9 +264,12 @@ final class Runtime {
         // A form takes its own hold, but must still serialize with every other command
         // on that tab, including the first use of a saved form that opens a new tab.
         let lane: String
-        if command.name == "api" { lane = "api:\(input.string("name") ?? "")" }
-        else if let target { lane = (target.extras["apiSession"] as? String).map { "api:\($0)" } ?? "tab:\(target.name)" }
-        else if command.name == "act", let site = input.string("site") {
+        if command.name == "api" {
+            if let session = input.string("name") { lane = "api:\(session)" }
+            else { lane = "api:" }  // api list has no session
+        } else if let target {
+            lane = (target.extras["apiSession"] as? String).map { "api:\($0)" } ?? "tab:\(target.name)"
+        } else if command.name == "act", let site = input.string("site") {
             if site == "here", case .failure(let error) = engine.tab(input) { return reply(.failure(error)) }
             lane = "tab:\(input.string("tab") ?? "act-\(site)")"
         } else {
