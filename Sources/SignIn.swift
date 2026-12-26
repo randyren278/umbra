@@ -2106,7 +2106,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     private func menu(_ site: Site, kept: Bool?) -> NSMenu {
         let menu = NSMenu()
         let image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "More")?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .medium).applying(.init(hierarchicalColor: .tertiaryLabelColor)))
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .medium).applying(.init(hierarchicalColor: .secondaryLabelColor)))
         menu.addItem(withTitle: "", action: nil, keyEquivalent: "").image = image
         let keep = menu.addItem(withTitle: "Keep Signed In", action: kept == nil ? nil : #selector(keepSignedIn(_:)), keyEquivalent: "")
         keep.state = kept == true ? .on : .off
