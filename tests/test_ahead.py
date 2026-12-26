@@ -56,6 +56,140 @@ class AheadTests(base.UmbraCase):
 
     # script
 
+    def test_script_act_here_submits_the_named_tab_while_another_tab_is_current(self):
+        for tab in ['reading', 'other']:
+            self.server.page('/form-' + tab, f'<form method=post aria-label=Order action=/send-{tab}>'
+                             '<label>Size <select name=size><option value="">Pick</option><option value=l>Large</option></select></label>'
+                             '<button>Order</button></form>')
+            self.server.page('/send-' + tab, f'<title>Order in {tab}</title>')
+            self.ok('open', self.server.url('/form-' + tab), '--tab', tab)
+        self.assertEqual([t['tab'] for t in self.json('tabs')['tabs'] if t['current']], ['other'])
+
+        got = self.script('return await umbra.act("here", "order", {values: {size: "l"}, submit: true})',
+                          '--tab', 'reading')
+        self.assertTrue(got['value']['submitted'])
+        self.assertEqual(self.posts(), ['/send-reading'])
+        self.assertEqual(self.json('eval', 'return document.title', '--tab', 'reading')['value'], 'Order in reading')
+        self.assertEqual(self.json('eval', 'return document.querySelector("select").value', '--tab', 'other')['value'], '')
+
+    def test_script_act_here_respects_an_explicit_tab_override(self):
+        self.server.page('/order-override', '<form aria-label=Order><label>Size '
+                         '<select name=size><option value="">Pick</option><option value=l>Large</option></select></label>'
+                         '<button>Order</button></form>')
+        for tab in ['east', 'west', 'current']:
+            self.ok('open', self.server.url('/order-override'), '--tab', tab)
+        self.script('await umbra.act("here", "order", {tab: "west", values: {size: "l"}}); return true',
+                    '--tab', 'east')
+        self.assertEqual(self.posts(), [])
+        values = [self.json('eval', 'return document.querySelector("[name=size]").value', '--tab', tab)['value']
+                  for tab in ['east', 'west', 'current']]
+        self.assertEqual(values, ['', 'l', ''])
+
+    def test_script_close_does_not_wait_for_an_unrelated_page_summary(self):
+        self.close_while_waiting('desk')
+
+    def test_script_close_can_finish_when_the_only_runtime_slot_is_busy(self):
+        self.close_while_waiting('warehouse')
+
+    def close_while_waiting(self, busy):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.server.page('/receiving', '<h1>Receiving desk</h1>')
+        if busy != 'desk':
+            self.ok('open', self.server.url('/'), '--tab', busy, env={'UMBRA_ACTIVE': '1'})
+        self.ok('open', self.server.url('/receiving'), '--tab', 'desk')
+        self.ok('open', self.server.url('/item'), '--new', '--tab', 'shop')
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            waiting = pool.submit(self.ok, 'wait', '--tab', busy, '--ms', '4500', '--agent', 'first')
+            stop = time.monotonic() + 3
+            while not any(job['command'] == 'wait' and job['state'] == 'running' and job['tab'] == busy
+                          for job in self.json('tasks')['pending']):
+                self.assertLess(time.monotonic(), stop)
+                time.sleep(0.05)
+            result = self.umbra('script', 'await umbra.tab("close");', '--agent', 'second', '--timeout', '2')
+            self.assertFalse(waiting.done())
+            self.assertEqual({t['tab'] for t in self.json('tabs')['tabs']}, {'desk', busy})
+            self.assertExit(result, 0)
+            if busy == 'desk':
+                self.assertNotIn('Receiving desk', result.text + result.err)
+            waiting.result(timeout=6)
+        self.assertIn('Receiving desk', self.ok('text', '--tab', 'desk'))
+
+    def test_script_close_never_includes_the_newly_current_owners_page(self):
+        self.server.page('/private-order', '<h1>Evening order</h1>')
+        self.ok('open', self.server.url('/private-order'), '--tab', 'orders', '--agent', 'first')
+        self.ok('lease', '--tab', 'orders', '--agent', 'first')
+        for ending in ['', 'throw new Error("stopped");']:
+            with self.subTest(ending=ending):
+                self.ok('open', self.server.url('/item'), '--new', '--tab', 'shop', '--agent', 'second')
+                result = self.umbra('script', 'await umbra.tab("close");' + ending, '--agent', 'second')
+                if ending:
+                    self.assertNotEqual(result.code, 0)
+                    self.assertSays(result, 'stopped')
+                else:
+                    self.assertExit(result, 0)
+                self.assertNotIn('Evening order', result.text + result.err)
+                self.assertEqual([t['tab'] for t in self.json('tabs')['tabs']], ['orders'])
+                self.assertIn('Evening order', self.ok('text', '--tab', 'orders', '--agent', 'first'))
+
+    def test_a_script_closing_the_named_current_tab_continues_on_the_other_page(self):
+        self.ok('open', self.server.url('/item'), '--tab', 'reading')
+        self.ok('open', self.server.url('/'), '--tab', 'shop')
+        got = self.script('''
+            const {closed} = await umbra.tab("close", "shop");
+            return [closed, await umbra.text("#stock")];''')
+        self.assertEqual(got['value'], ['shop', 'In stock: 4'])
+        self.assertEqual([(t['tab'], t['title'], t['current']) for t in self.json('tabs')['tabs']],
+                         [('reading', 'Item', True)])
+
+    def test_a_script_closes_its_named_tab_by_default_even_when_another_is_current(self):
+        self.ok('open', self.server.url('/item'), '--tab', 'reading')
+        self.ok('open', self.server.url('/'), '--tab', 'shop')
+        got = self.script('return (await umbra.tab("close")).closed;', '--tab', 'reading')
+        self.assertEqual(got['value'], 'reading')
+        self.assertEqual([(t['tab'], t['title'], t['current']) for t in self.json('tabs')['tabs']],
+                         [('shop', 'Shop', True)])
+
+    def test_a_script_respects_an_explicit_close_name_and_leaves_new_tabs_fresh(self):
+        self.ok('open', self.server.url('/item'), '--tab', 'reading')
+        self.ok('open', self.server.url('/'), '--tab', 'shop')
+        got = self.script('''
+            const fresh = await umbra.tab("new");
+            const {closed} = await umbra.tab("close", "shop");
+            return [fresh.tab, closed, await umbra.text("#stock")];''', '--tab', 'reading')
+        fresh, closed, stock = got['value']
+        self.assertRegex(fresh, r'^tab-[0-9]+$')
+        self.assertEqual((closed, stock), ('shop', 'In stock: 4'))
+        self.assertEqual([(t['tab'], t['title'], t['current']) for t in self.json('tabs')['tabs']],
+                         [('reading', 'Item', False), (fresh, '', True)])
+
+    def test_script_select_inherits_its_tab_only_when_the_name_is_omitted(self):
+        self.ok('open', self.server.url('/item'), '--tab', 'reading')
+        self.ok('open', self.server.url('/'), '--tab', 'shop')
+        result = self.script('''
+            const selected = await umbra.tab("select");
+            const explicit = await umbra.tab("select", "shop");
+            return [selected.tab, explicit.tab];
+        ''', '--tab', 'reading')
+        self.assertEqual(result['value'], ['reading', 'shop'])
+        self.assertEqual([t['tab'] for t in self.json('tabs')['tabs'] if t['current']], ['shop'])
+
+    def test_script_never_closes_the_current_draft_for_a_missing_tab(self):
+        self.server.page('/memo', '<title>Draft</title><textarea id=note></textarea>')
+        self.ok('open', self.server.url('/memo'), '--tab', 'reading')
+        self.ok('fill', '#note', 'Unsent')
+        done = self.script("""
+            try { return await umbra.tab("close"); }
+            catch (error) { return [error.code, error.message]; }
+        """, '--tab', 'gone')
+        self.assertIsInstance(done['value'], list)
+        self.assertEqual(done['value'][0], 64)
+        self.assertIn('no tab named gone', done['value'][1])
+        self.assertEqual(self.json('eval', 'return document.querySelector("#note").value',
+                                   '--tab', 'reading')['value'], 'Unsent')
+        self.assertEqual([(t['tab'], t['title'], t['current']) for t in self.json('tabs')['tabs']],
+                         [('reading', 'Draft', True)])
+
     def test_a_script_branches_on_what_it_read_and_returns_it(self):
         got = self.script(f'''
             await umbra.open("{self.server.url('/')}");

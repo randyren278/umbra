@@ -3,7 +3,7 @@
 import Foundation
 
 let lookParam = Param(name: "look", kind: .boolean, help: "Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions")
-private let lookBudget = 6000
+let lookBudget = 6000
 
 /// The page's outline as `observe` gives it, or nil when it can't be read.
 func outline(_ engine: Engine, _ tab: String?, _ args: Args, _ done: @escaping ([String: Any]?) -> Void) {
