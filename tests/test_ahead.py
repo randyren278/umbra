@@ -207,7 +207,7 @@ onsubmit="document.querySelector('p').textContent='Payment pending'">
         self.assertNotIn('forms', result)
         self.assertIn(result['newTab'], [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'main'])
 
-    def test_act_here_skips_the_preview_when_another_agent_leases_the_popup(self):
+    def checkout_with_busy_popup(self, *, leased):
         from concurrent.futures import ThreadPoolExecutor
         from threading import Event
 
@@ -221,11 +221,11 @@ onsubmit="document.querySelector('p').textContent='Payment pending'">
             h.reply(body='<title>Booking</title><button>Print ticket</button>')
 
         self.server.page('/schedule', '<title>Schedule</title><form id=book method=post action=/booking target=_blank>'
-                                      '<label>Day <input name=day required></label><button>Book</button></form>')
+                                      '<label>Day <input name=day required></label><button onclick="alert(&quot;Card hold placed&quot;)">Book</button></form>')
         opener = ('--agent', 'first', '--task', 'schedule')
         owner = ('--agent', 'second', '--task', 'schedule')
         self.ok('open', self.server.url('/schedule'), *opener)
-        with ThreadPoolExecutor(max_workers=1) as pool:
+        with ThreadPoolExecutor(max_workers=2) as pool:
             # The nested reply retains its human-readable text as well as the structured fields.
             submitted = pool.submit(self.json, 'script',
                                     'return await umbra.act("here","book",{values:{day:"Monday"},submit:true,look:true})',
@@ -234,12 +234,23 @@ onsubmit="document.querySelector('p').textContent='Payment pending'">
                 self.assertTrue(loading.wait(3), 'popup did not start')
                 tabs = self.json('tabs', *opener)['tabs']
                 popup, = [t['tab'] for t in tabs if t['tab'].startswith('tab-')]
-                lease = self.json('lease', '--tab', popup, '--seconds', '60', *owner)
-                self.assertEqual(lease['lease']['agent'], 'second')
+                if leased:
+                    lease = self.json('lease', '--tab', popup, '--seconds', '60', *owner)
+                    self.assertEqual(lease['lease']['agent'], 'second')
+                else:
+                    reading = pool.submit(self.ok, 'wait', '--tab', popup, '--ms', '2500', *opener)
+                    stop = time.monotonic() + 3
+                    while not any(job['command'] == 'wait' and job['state'] == 'running' and job['tab'] == popup
+                                  for job in self.json('tasks')['pending']):
+                        self.assertLess(time.monotonic(), stop)
+                        time.sleep(0.05)
                 self.assertFalse(submitted.done(), 'act returned while the popup was still loading')
             finally:
                 release.set()
             result = submitted.result(timeout=15)['value']
+            if not leased:
+                self.assertFalse(reading.done(), 'the acknowledgment waited for another command')
+                reading.result(timeout=5)
         self.assertEqual([(r.path, r.body) for r in self.server.log if r.method == 'POST'],
                          [('/booking', b'day=Monday')])
         self.assertEqual(result.get('newTab'), popup)
@@ -251,7 +262,14 @@ onsubmit="document.querySelector('p').textContent='Payment pending'">
         self.assertIn('preview unavailable', result['text'])
         self.assertNotIn('page', result)
         self.assertNotIn('Print ticket', json.dumps(result))
-        self.assertIn('button "Print ticket"', self.json('snapshot', '--tab', popup, *owner)['snapshot'])
+        self.assertIn('alert "Card hold placed" → accepted', result['text'])
+        self.assertIn('button "Print ticket"', self.json('snapshot', '--tab', popup, *(owner if leased else opener))['snapshot'])
+
+    def test_act_here_skips_the_preview_when_another_agent_leases_the_popup(self):
+        self.checkout_with_busy_popup(leased=True)
+
+    def test_a_receipt_in_use_keeps_the_submit_dialog(self):
+        self.checkout_with_busy_popup(leased=False)
 
     def test_act_here_previews_then_submits_the_open_page_without_loading_it_again(self):
         self.ok('open', self.server.url('/'))
