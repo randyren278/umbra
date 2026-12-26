@@ -487,6 +487,7 @@ class SessionCommandTests(SessionCase):
         cls.srv = srv = Server()
         srv.page('/a', PAGE_A)
         srv.page('/a-held', PAGE_HELD)
+        srv.page('/review', '<script>window.sent=0</script><button id=send onclick="window.sent++">Send</button>')
         cls.release = threading.Event()  # answers /release; on its own after 10 s, so a failed test holds nothing
 
         @srv.route('/release')
@@ -777,6 +778,508 @@ class SessionCommandTests(SessionCase):
                 self.assertEqual(proc.returncode, 2, err)
                 self.assertInvisible(self.profile, 'handoff timed out', settle=3)  # 1 s was short under 3 full suites at once
                 self.assertEqual(self.eval(VISIBLE), '["visible",true]')
+
+    def assertAnsweredOrQueued(self, proc, request):
+        def ready():
+            return proc.poll() is not None or any(item['request'] == request and item['state'] == 'queued'
+                                                 for item in self.json('tasks', guard=False)['pending'])
+        self.assertTrue(wait_for(ready, 4), request)
+
+    def assertHandoffRefusesClick(self, cancel):
+        owner = ['--agent', 'alice', '--task', 'review']
+        tab = ['--tab', 'draft', *owner]
+        self.open(self.srv.url('/b'), '--tab', 'other')
+        self.open(self.srv.url('/review'), *tab)
+        self.json('lease', *tab)
+        handoff = base.spawn('handoff', 'Review draft', *tab, '--request', 'review', '--timeout', '6', profile=self.profile)
+        self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 5), 'the handoff window never showed')
+        click = base.spawn('click', '#send', *tab, '--request', 'send', '--timeout', '12', profile=self.profile)
+
+        # On the old daemon the click queues. End the handoff with that click still live to expose a late send.
+        self.assertAnsweredOrQueued(click, 'send')
+        self.assertEqual(self.eval('return document.title', '--tab', 'other', guard=False), 'Page B')
+        during = click.poll()
+        self.assertIsNone(handoff.poll())
+        if cancel:
+            self.assertTrue(self.json('cancel', 'review', *owner, guard=False)['wasRunning'])
+        _, end_error = handoff.communicate(timeout=10)
+        _, click_error = click.communicate(timeout=15)
+        self.assertEqual(handoff.returncode, 2, end_error)
+        self.assertRegex(end_error, b'cancelled' if cancel else b'deadline|timed out')
+        self.assertInvisible(self.profile, 'handoff ended', settle=3)
+        self.assertEqual(self.eval('return window.sent', *tab), '0', 'the old click sent the draft')
+        self.assertEqual(during, 1, click_error)
+        self.assertIn(b'under human control', click_error)
+        self.assertIn(b'snapshot', click_error)
+        self.assertExit(self.umbra('click', '#send', *tab), 0)
+        self.assertEqual(self.eval('return window.sent', *tab), '1')
+
+    def test_click_during_handoff_does_not_fire_after_timeout(self):
+        self.assertHandoffRefusesClick(cancel=False)
+
+    def test_click_during_handoff_does_not_fire_after_cancel(self):
+        self.assertHandoffRefusesClick(cancel=True)
+
+    def test_click_queued_behind_handoff_runs_only_if_already_done(self):
+        def submit(request, state, *args):
+            proc = base.spawn(*args, '--request', request, '--timeout', '20', profile=self.profile)
+            self.assertTrue(wait_for(lambda: any(item['request'] == request and item['state'] == state
+                                                 for item in self.json('tasks')['pending']), 5), request)
+            return proc
+
+        for until in ['true', 'false']:
+            with self.subTest(until=until):
+                self.open(self.srv.url(f'/review?until={until}'))
+                block = submit('block', 'running', 'wait', '--js', 'false')
+                handoff = submit('review', 'queued', 'handoff', 'Review draft', '--until', until)
+                click = submit('send', 'queued', 'click', '#send')
+                self.assertTrue(self.json('cancel', 'block', guard=False)['wasRunning'])
+                block.communicate(timeout=5)
+                self.assertEqual(block.returncode, 2)
+                if until == 'false':
+                    self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 5))
+                    self.assertTrue(self.json('cancel', 'review', guard=False)['wasRunning'])
+                _, end_error = handoff.communicate(timeout=8)
+                _, click_error = click.communicate(timeout=8)
+                self.assertInvisible(self.profile, 'queued handoff ended', settle=3)
+                if until == 'true':
+                    self.assertEqual(handoff.returncode, 0, end_error)
+                    self.assertEqual(click.returncode, 0, click_error)
+                    self.assertEqual(self.eval('return window.sent'), '1')
+                else:
+                    self.assertEqual(handoff.returncode, 2, end_error)
+                    self.assertEqual(self.eval('return window.sent'), '0', 'the queued click sent the draft')
+                    self.assertEqual(click.returncode, 1, click_error)
+                    self.assertIn(b'under human control', click_error)
+                    self.assertIn(b'snapshot', click_error)
+
+    def test_interrupting_one_observer_cannot_let_a_queued_batch_read_during_handoff(self):
+        self.open(self.srv.url('/a'), '--tab', 'other', env={'UMBRA_ACTIVE': '1'})
+        self.open(self.srv.url('/review'), '--tab', 'review')
+        self.release.clear()
+        self.eval('fetch("/release").then(() => window.ready = true); return true', '--tab', 'other')
+
+        def pending(command, state):
+            return any(item['command'] == command and item['state'] == state for item in self.json('tasks')['pending'])
+
+        waiting = base.spawn('events', 'review', '--kind', 'url', '--wait', '20', '--timeout', '25',
+                             profile=self.profile)
+        try:
+            self.assertTrue(wait_for(lambda: pending('events', 'running'), 5))
+            # The first event read finishes synchronously while handoff checks its condition.
+            # This leaves the read on review pending when the old observer is interrupted.
+            steps = [{'command': 'wait', 'args': {'tab': 'other', 'js': 'window.ready'}},
+                     {'command': 'events', 'args': {'target': 'other'}},
+                     {'command': 'events', 'args': {'target': 'review'}}]
+            batch = base.spawn('batch', json.dumps(steps), '--timeout', '22', profile=self.profile)
+            self.assertTrue(wait_for(lambda: pending('wait', 'running'), 5))
+            handoff = base.spawn('handoff', 'Review', '--tab', 'review', '--request', 'handoff',
+                                 '--until', 'false', '--timeout', '15', profile=self.profile)
+            self.assertTrue(wait_for(lambda: pending('handoff', 'queued'), 5))
+        finally:
+            self.release.set()
+        self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 5))
+        self.assertTrue(self.json('cancel', 'handoff', guard=False)['wasRunning'])
+        handoff.communicate(timeout=6)
+        _, waiter_error = waiting.communicate(timeout=25)
+        _, error = batch.communicate(timeout=23)
+        self.assertInvisible(self.profile, 'handoff cancelled', settle=3)
+        self.assertEqual(waiting.returncode, 1, waiter_error)
+        self.assertNotEqual(batch.returncode, 0)
+        self.assertIn(b'under human control', error)
+
+    def test_handoff_interrupts_observers_of_its_tab_only(self):
+        self.open(self.srv.url('/review'), '--tab', 'review')
+        self.open(self.srv.url('/review'), '--new', '--tab', 'other')
+        self.release.clear()
+        self.eval('fetch("/release").then(() => window.done = true); return true', '--tab', 'review')
+        waiting = base.spawn('events', 'review', '--kind', 'url', '--wait', '12', '--request', 'previous',
+                             '--timeout', '17', profile=self.profile)
+        try:
+            self.assertTrue(wait_for(lambda: any(item['request'] == 'previous' and item['state'] == 'running'
+                                                 for item in self.json('tasks')['pending']), 5))
+            handoff = base.spawn('handoff', 'Review order', '--tab', 'review', '--until', 'window.done',
+                                 '--timeout', '15', profile=self.profile)
+            self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 5))
+            later = self.umbra('events', 'review', guard=False)
+            other = self.json('events', 'other', guard=False)
+            interrupted = wait_for(lambda: waiting.poll() is not None, 2)
+            self.assertIsNone(handoff.poll())
+        finally:
+            self.release.set()
+            if waiting.poll() is None:
+                self.umbra('cancel', 'previous', guard=False)
+        _, err = handoff.communicate(timeout=10)
+        _, waiter_error = waiting.communicate(timeout=5)
+        self.assertEqual(handoff.returncode, 0, err)
+        self.assertInvisible(self.profile, 'handoff ended', settle=3)
+        self.assertIn('cursor', self.json('events', 'review'))
+        self.assertIn('cursor', other)
+        self.assertExit(later, 1)
+        self.assertSays(later, 'under human control')
+        self.assertTrue(interrupted)
+        self.assertEqual(waiting.returncode, 1, waiter_error)
+        self.assertIn(b'under human control', waiter_error)
+
+    def test_script_refusal_during_handoff_omits_the_page(self):
+        self.open(self.srv.url('/review'), '--tab', 'draft')
+        self.release.clear()
+        try:
+            self.eval('document.querySelector("#send").textContent = "Review copy"; '
+                      'fetch("/release").then(() => window.done = true); return true', '--tab', 'draft')
+            handoff = base.spawn('handoff', 'Review draft', '--tab', 'draft', '--until', 'window.done',
+                                 '--timeout', '15', profile=self.profile)
+            self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 5))
+            refused = self.umbra('script', '--tab', 'draft', 'await umbra.click("#send")',
+                                 '--timeout', '5', guard=False, timeout=8)
+            self.assertIsNone(handoff.poll())
+        finally:
+            self.release.set()
+        _, err = handoff.communicate(timeout=10)
+        self.assertEqual(handoff.returncode, 0, err)
+        self.assertInvisible(self.profile, 'handoff condition met', settle=3)
+        self.assertEqual(self.eval('return window.sent', '--tab', 'draft'), '0')
+        self.assertIn('Review copy', self.umbra('observe', '--tab', 'draft').text)
+        self.assertNotEqual(refused.code, 0)
+        self.assertSays(refused, 'under human control', 'snapshot')
+        self.assertNotIn('page:', refused.err)
+        self.assertNotIn('Review copy', refused.err + refused.text)
+
+    def test_act_here_during_handoff_cannot_wait_for_a_slot_then_submit(self):
+        self.srv.page('/checkout', '<form method=post action=/review-order aria-label="Order">'
+                      '<label>Size <select name=size><option value="">Pick</option><option value=l>Large</option></select></label>'
+                      '<button>Order</button></form>')
+        self.srv.page('/review-order', '<title>Ordered</title>')
+        self.open(self.srv.url('/checkout'), env={'UMBRA_ACTIVE': '1'})
+        self.assertEqual(self.json('runtime')['limits']['active'], 1)
+        order = ['act', 'here', 'order', '--values', '{"size":"l"}', '--submit', '--timeout', '15']
+        handoff = base.spawn('handoff', 'Review order', '--request', 'review', '--timeout', '12', profile=self.profile)
+        self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 5))
+        act = base.spawn(*order, '--request', 'order', profile=self.profile)
+        self.assertAnsweredOrQueued(act, 'order')
+        during = act.poll()
+        self.assertTrue(self.json('cancel', 'review', guard=False)['wasRunning'])
+        _, end_error = handoff.communicate(timeout=8)
+        _, act_error = act.communicate(timeout=18)
+        self.assertEqual(handoff.returncode, 2, end_error)
+        self.assertInvisible(self.profile, 'handoff cancelled', settle=3)
+        self.assertEqual(self.srv.requests('/review-order'), [], 'the refused order was submitted')
+        self.assertEqual(during, 1, act_error)
+        self.assertIn(b'under human control', act_error)
+        self.assertIn(b'snapshot', act_error)
+        self.assertTrue(self.json(*order)['submitted'])
+        self.assertEqual([r.method for r in self.srv.requests('/review-order')], ['POST'])
+
+    def test_cancelled_initial_handoff_check_cannot_take_over_later(self):
+        self.open(self.srv.url('/review'))
+        self.release.clear()
+        asked = len(self.srv.requests('/release'))
+        until = "(await fetch('/release').catch(() => {}), window.checked = true, false)"
+        handoff = base.spawn('handoff', 'Review draft', '--until', until, '--request', 'review',
+                             '--timeout', '15', profile=self.profile)
+        try:
+            self.srv.wait_for('/release', count=asked + 1, timeout=5)
+            self.assertTrue(self.json('cancel', 'review', guard=False)['wasRunning'])
+        finally:
+            self.release.set()
+        _, err = handoff.communicate(timeout=8)
+        self.assertEqual(handoff.returncode, 2, err)
+        self.assertExit(self.umbra('wait', '--js', 'window.checked', '--timeout', '5'), 0)
+        self.assertExit(self.umbra('click', '#send'), 0)
+        self.assertEqual(self.eval('return window.sent'), '1')
+
+    def test_handoff_does_not_reopen_a_popup_closed_during_its_initial_check(self):
+        self.open(self.srv.url('/a'), '--tab', 'parent')
+        self.eval('window.child = window.open("/b")', '--tab', 'parent')
+        popup = wait_for(lambda: [t for t in self.json('tabs')['tabs'] if t['title'] == 'Page B'], 5)
+        self.assertTrue(popup)
+        self.release.clear()
+        asked = len(self.srv.requests('/release'))
+        handoff = base.spawn('handoff', 'Review', '--tab', popup[0]['tab'], '--timeout', '9',
+                             '--until', "(await fetch('/release'), false)", profile=self.profile)
+        try:
+            self.srv.wait_for('/release', count=asked + 1, timeout=5)
+            self.eval('window.child.close()', '--tab', 'parent', guard=False)
+            self.assertTrue(wait_for(lambda: len(self.json('status', guard=False)['tabs']) == 1, 3))
+        finally:
+            self.release.set()
+        _, err = handoff.communicate(timeout=12)
+        self.assertEqual(handoff.returncode, 4, err)
+        self.assertIn(b'closed', err)
+        self.assertInvisible(self.profile, 'popup closed')
+
+    def test_form_discovery_keeps_its_tab_until_it_finishes(self):
+        self.srv.page('/before-order', '<title>Delivery</title><form aria-label=Order method=post action=/placed>'
+                      '<label>Size <select name=size><option value="">Pick</option><option value=l>Large</option></select></label>'
+                      '<button>Order</button></form><img src=/release>')
+        self.srv.page('/placed', '<title>Ordered</title>')
+        self.open(self.srv.url('/a'), '--tab', 'parent')
+        self.release.clear()
+        asked = len(self.srv.requests('/release'))
+        try:
+            self.eval('window.child = window.open("/before-order")', '--tab', 'parent')
+            self.srv.wait_for('/release', count=asked + 1, timeout=5)
+            popup, = [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'parent']
+            act = base.spawn('act', 'here', 'order', '--values', '{"size":"l"}', '--submit', '--tab', popup,
+                             '--request', 'order', '--timeout', '15', profile=self.profile)
+            self.assertTrue(wait_for(lambda: any(j['request'] == 'order' and j['state'] == 'running'
+                                                 for j in self.json('tasks')['pending']), 4))
+            # Even a read must not replace the order's hold while it waits for the page.
+            downloads = base.spawn('downloads', '--tab', popup, '--request', 'files',
+                                   '--timeout', '18', profile=self.profile)
+            self.assertAnsweredOrQueued(downloads, 'files')
+            result = self.umbra('handoff', 'Review', '--tab', popup, '--timeout', '3',
+                                '--until', '(window.checks = (window.checks || 0) + 1, window.checks > 1)', guard=False)
+            self.assertIsNone(act.poll())
+        finally:
+            self.release.set()
+        _, err = act.communicate(timeout=18)
+        _, files_err = downloads.communicate(timeout=20)
+        self.assertEqual(downloads.returncode, 0, files_err)
+        self.assertExit(result, 1)
+        self.assertSays(result, 'busy')
+        self.assertEqual(act.returncode, 0, err)
+        self.assertEqual([r.method for r in self.srv.requests('/placed')], ['POST'])
+
+    def test_form_discovery_reports_the_popup_closed_while_loading(self):
+        self.srv.page('/order-close', '<form aria-label=Order method=post action=/lost-order>'
+                      '<input name=item><button>Order</button></form><img src=/release>')
+        self.open(self.srv.url('/a'), '--tab', 'parent')
+        self.release.clear()
+        asked = len(self.srv.requests('/release'))
+        try:
+            self.eval('window.child = window.open("/order-close")', '--tab', 'parent')
+            self.srv.wait_for('/release', count=asked + 1, timeout=5)
+            popup, = [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'parent']
+            act = base.spawn('act', 'here', 'order', '--values', '{"item":"apple"}', '--submit', '--tab', popup,
+                             '--request', 'order', '--timeout', '8', profile=self.profile)
+            self.assertTrue(wait_for(lambda: any(j['request'] == 'order' and j['state'] == 'running'
+                                                 for j in self.json('tasks')['pending']), 4))
+            self.eval('window.child.close()', '--tab', 'parent')
+            _, err = act.communicate(timeout=10)
+        finally:
+            self.release.set()
+        self.assertEqual(act.returncode, 4, err)
+        self.assertIn(b'closed', err)
+        self.assertEqual(self.srv.requests('/lost-order'), [])
+
+    def test_form_discovery_rechecks_a_lease_acquired_while_queued(self):
+        self.srv.page('/delivery', '<form aria-label=Delivery><input name=item><button>Order</button></form>')
+        self.open(self.srv.url('/delivery'), '--tab', 'shop', env={'UMBRA_ACTIVE': '1'})
+        wait = base.spawn('wait', '--js', 'false', '--tab', 'shop', '--timeout', '15',
+                          '--request', 'hold', profile=self.profile)
+        self.assertTrue(wait_for(lambda: any(j['request'] == 'hold' and j['state'] == 'running'
+                                             for j in self.json('tasks')['pending']), 4))
+        lease = base.spawn('lease', '--agent', 'alice', '--tab', 'shop', '--request', 'take', profile=self.profile)
+        self.assertAnsweredOrQueued(lease, 'take')
+        act = base.spawn('act', 'here', 'unknown', '--tab', 'shop', '--agent', 'bob',
+                         '--request', 'read', profile=self.profile)
+        self.assertAnsweredOrQueued(act, 'read')
+        self.assertTrue(self.json('cancel', 'hold')['wasRunning'])
+        wait.communicate(timeout=6)
+        _, lease_err = lease.communicate(timeout=8)
+        _, err = act.communicate(timeout=10)
+        self.assertEqual(lease.returncode, 0, lease_err)
+        self.assertEqual(act.returncode, 64, err)
+        self.assertIn(b'leased', err)
+        self.assertNotIn(b'delivery', err.lower())
+
+    def test_handoff_refuses_changes_to_all_tabs_from_another_tab(self):
+        self.open(self.srv.url('/a'), '--tab', 'other', env={'UMBRA_ACTIVE': '1'})
+        self.open(self.srv.url('/review'), '--tab', 'draft')
+        handoff = base.spawn('handoff', 'Review', '--tab', 'draft', '--request', 'review',
+                             '--timeout', '12', profile=self.profile)
+        self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 5))
+        block = base.spawn('block', 'scripts', '--all', '--tab', 'other', '--request', 'block',
+                           '--timeout', '15', profile=self.profile)
+        self.assertAnsweredOrQueued(block, 'block')
+        self.assertTrue(self.json('cancel', 'review', guard=False)['wasRunning'])
+        handoff.communicate(timeout=6)
+        _, err = block.communicate(timeout=12)
+        self.assertEqual(handoff.returncode, 2)
+        self.assertInvisible(self.profile, 'handoff cancelled', settle=3)
+        self.assertEqual(self.json('block', '--tab', 'draft')['blocked'], [])
+        self.assertEqual(block.returncode, 1, err)
+        self.assertIn(b'under human control', err)
+        self.assertEqual(self.json('block', 'scripts', '--tab', 'other')['blocked'], ['scripts'])
+
+    def test_batch_started_during_handoff_cannot_send_after_handback(self):
+        self.open(self.srv.url('/a'), '--tab', 'other', env={'UMBRA_ACTIVE': '1'})
+        self.open(self.srv.url('/review'), '--tab', 'draft')
+        handoff = base.spawn('handoff', 'Review', '--tab', 'draft', '--request', 'review',
+                             '--timeout', '12', profile=self.profile)
+        self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 5))
+        steps = [{'command': 'wait', 'args': {'tab': 'other', 'js': 'true'}},
+                 {'command': 'click', 'args': {'tab': 'draft', 'target': '#send'}}]
+        batch = base.spawn('batch', json.dumps(steps), '--timeout', '18', profile=self.profile)
+        self.assertTrue(wait_for(lambda: batch.poll() is not None or any(j['command'] == 'wait' and j['state'] == 'queued'
+                                  for j in self.json('tasks', guard=False)['pending']), 5))
+        self.assertTrue(self.json('cancel', 'review', guard=False)['wasRunning'])
+        handoff.communicate(timeout=6)
+        _, err = batch.communicate(timeout=20)
+        self.assertEqual(handoff.returncode, 2)
+        self.assertInvisible(self.profile, 'handoff cancelled', settle=3)
+        self.assertEqual(self.eval('return window.sent', '--tab', 'draft'), '0')
+        self.assertNotEqual(batch.returncode, 0)
+        self.assertIn(b'handoff', err)
+        self.assertExit(self.umbra('batch', json.dumps(steps)), 0)
+        self.assertEqual(self.eval('return window.sent', '--tab', 'draft'), '1')
+
+    def test_batch_cannot_click_a_popup_created_during_a_later_handoff(self):
+        start = threading.Event()
+
+        @self.srv.route('/handback-start')
+        def show_popup(h):
+            h.reply(200 if start.wait(15) else 408)
+
+        self.srv.page('/handback-parent', '''<title>Parent</title><script>
+            fetch('/handback-start').then(r => r.ok && window.open('/handback-popup'));
+            </script>''')
+        self.srv.page('/handback-popup', '''<title>Popup</title>
+            <button id=send onclick="window.sent = true">Send</button>
+            <script>window.sent = false; window.opener.popupReady = true;</script>''')
+        self.open(self.srv.url('/handback-parent'))
+        self.release.clear()
+        self.open(self.srv.url('/a-held'), '--tab', 'other')
+        # The third tab doesn't exist when this batch starts.
+        steps = [{'command': 'wait', 'args': {'tab': 'other', 'selector': '#late', 'timeout': 15}},
+                 {'command': 'click', 'args': {'tab': 'tab-3', 'target': '#send'}}]
+        batch = base.spawn('batch', json.dumps(steps), profile=self.profile)
+        try:
+            self.assertTrue(wait_for(lambda: any(row['command'] == 'wait' and row['state'] == 'running'
+                                                 for row in self.json('tasks')['pending']), 3))
+            handoff = base.spawn('handoff', 'inspect the popup', '--tab', 'main', '--until', 'window.popupReady',
+                                 '--timeout', '6', profile=self.profile)
+            self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 3))
+            start.set()
+            handoff.communicate(timeout=10)
+            self.assertEqual(handoff.returncode, 0)
+            self.assertIsNone(batch.poll(), 'the wait must outlast the handoff')
+        finally:
+            start.set()
+            self.release.set()
+            _, err = batch.communicate(timeout=20)
+        self.assertInvisible(self.profile, 'popup handed back', settle=2)
+        self.assertEqual(self.eval('return window.sent', '--tab', 'tab-3'), 'false')
+        self.assertNotEqual(batch.returncode, 0)
+        self.assertIn(b'handoff', err)
+        self.assertExit(self.umbra('click', '#send', '--tab', 'tab-3'), 0)
+        self.assertEqual(self.eval('return window.sent', '--tab', 'tab-3'), 'true')
+
+    def test_batch_can_continue_after_its_own_completed_handoff(self):
+        self.open(self.srv.url('/review'), '--tab', 'draft')
+        steps = [{'command': 'handoff', 'args': {'tab': 'draft', 'message': 'Review',
+                                                'until': '(window.checks = (window.checks || 0) + 1, window.checks > 1)'}},
+                 {'command': 'click', 'args': {'tab': 'draft', 'target': '#send'}}]
+        result = self.json('batch', json.dumps(steps), '--timeout', '12', guard=False)
+        self.assertTrue(result['completed'])
+        self.assertInvisible(self.profile, 'review completed', settle=3)
+        self.assertEqual(self.json('eval', 'return [window.checks > 1, window.sent]', '--tab', 'draft')['value'], [True, 1])
+
+    def test_cancelling_a_form_while_waiting_for_discovery_never_submits(self):
+        self.srv.page('/order-held', '<form aria-label=Order method=post action=/after-cancel>'
+                      '<label>Size <select name=size><option value="">Pick</option><option value=l>Large</option></select></label>'
+                      '<button>Order</button></form><img src=/release>')
+        self.srv.page('/after-cancel', '<title>Placed</title>')
+        self.open(self.srv.url('/a'), '--tab', 'parent')
+        self.release.clear()
+        asked = len(self.srv.requests('/release'))
+        try:
+            self.eval('window.child = window.open("/order-held")', '--tab', 'parent')
+            self.srv.wait_for('/release', count=asked + 1, timeout=5)
+            popup, = [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'parent']
+            act = base.spawn('act', 'here', 'order', '--values', '{"size":"l"}', '--submit', '--tab', popup,
+                             '--request', 'order', '--timeout', '15', profile=self.profile)
+            self.assertTrue(wait_for(lambda: any(j['request'] == 'order' and j['state'] == 'running'
+                                                 for j in self.json('tasks')['pending']), 4))
+            self.assertTrue(self.json('cancel', 'order')['wasRunning'])
+            _, err = act.communicate(timeout=6)
+            self.assertEqual(act.returncode, 2, err)
+        finally:
+            self.release.set()
+        # Observe from the opener so the check itself cannot interrupt a late continuation.
+        self.assertExit(self.umbra('wait', '--js', "window.child.document.readyState == 'complete'", '--tab', 'parent'), 0)
+        self.assertEqual(self.eval('return window.child.document.querySelector("select")?.value', '--tab', 'parent'), '')
+        self.assertEqual(self.srv.requests('/after-cancel'), [])
+
+    def test_a_recording_does_not_prevent_handoff_or_capture_the_review(self):
+        self.open(self.srv.url('/a'))
+        frames = self.tmp / 'frames'
+        self.json('record', 'start', '--path', str(frames), '--fps', '2', '--seconds', '30')
+        self.assertTrue(wait_for(lambda: self.json('record', 'status')['frames'] > 0, 5))
+        self.json('handoff', 'Review', '--until', 'true', '--timeout', '5')
+        self.assertFalse(self.json('record', 'status')['finished'])
+
+        handoff = base.spawn('handoff', 'Review', '--request', 'review', '--timeout', '12', profile=self.profile)
+        try:
+            self.assertTrue(wait_for(lambda: shown(daemon_of(self.profile)), 5))
+            manifest = frames / 'recording.json'
+            self.assertTrue(wait_for(lambda: json.loads(manifest.read_text())['finished'], 4))
+            self.assertIsNone(handoff.poll())
+            self.assertTrue(self.json('cancel', 'review', guard=False)['wasRunning'])
+        finally:
+            handoff.communicate(timeout=15)
+        self.assertNotEqual(handoff.returncode, 0)
+        self.assertInvisible(self.profile, 'recording tab handed back', settle=3)
+        self.assertTrue(self.json('record', 'status')['finished'])
+
+    def test_a_brief_handoff_stops_recording_before_its_next_frame(self):
+        self.open(self.srv.url('/a'))
+        frames = self.tmp / 'frames'
+        self.json('record', 'start', '--path', str(frames), '--fps', '0.1', '--seconds', '30')
+        self.assertTrue(wait_for(lambda: self.json('record', 'status')['frames'] == 1, 5))
+        self.json('handoff', 'Review', '--until', '(window.checks = (window.checks || 0) + 1, window.checks > 1)',
+                  '--timeout', '5', guard=False)
+        self.assertInvisible(self.profile, 'brief review completed', settle=3)
+        result = self.json('record', 'status')
+        self.assertTrue(result['finished'])
+        self.assertEqual(result['frames'], 1)
+        self.assertEqual(result['reason'], 'handoff')
+
+    def test_handoff_cannot_interrupt_a_temporary_read_tab(self):
+        self.open(self.srv.url('/a'))
+        self.release.clear()
+        previous = len(self.srv.requests('/release'))
+        read = base.spawn('read', self.srv.url('/release'), '--request', 'reading', '--timeout', '10',
+                          profile=self.profile)
+        try:
+            self.srv.wait_for('/release', count=previous + 1, timeout=5)
+            tab, = [t['tab'] for t in self.status()['tabs'] if t['tab'].startswith('read-')]
+            attempt = self.umbra('handoff', 'Review', '--tab', tab, '--until', 'true', '--timeout', '3')
+        finally:
+            self.release.set()
+            output, error = read.communicate(timeout=15)
+        self.assertExit(attempt, 1)
+        self.assertSays(attempt, 'temporary')
+        self.assertEqual(read.returncode, 0, error)
+        self.assertIn(b'go', output)
+
+    def test_handoff_does_not_take_a_tab_held_by_an_active_form(self):
+        page = '<form action=/done aria-label="Order"><input name=item><button>Order</button></form>'
+        self.srv.page('/order', page)
+        self.open(self.srv.url('/order'))
+        self.json('learn-forms', 'shop')
+        release = threading.Event()
+
+        @self.srv.route('/order')
+        def held(h):
+            release.wait(12)
+            h.reply(body=page)
+
+        asked = len(self.srv.requests('/order'))
+        act = base.spawn('act', 'shop', 'order', '--values', '{"item":"apple"}', '--request', 'order',
+                         '--timeout', '18', profile=self.profile)
+        try:
+            self.srv.wait_for('/order', count=asked + 1, timeout=5)
+            result = self.umbra('handoff', 'Review', '--tab', 'act-shop', '--timeout', '4', guard=False)
+            self.assertIsNone(act.poll())
+        finally:
+            release.set()
+        _, err = act.communicate(timeout=15)
+        self.assertExit(result, 1)
+        self.assertSays(result, 'busy')
+        self.assertEqual(act.returncode, 0, err)
+        self.assertEqual(self.eval('return document.querySelector("input").value', '--tab', 'act-shop'), 'apple')
 
     def test_handoff_preserves_the_agents_viewport_and_form(self):
         self.open(self.srv.url('/a'))

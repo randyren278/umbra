@@ -457,7 +457,7 @@
    "openWorldHint": true,
    "readOnlyHint": false
   },
-  "description": "Show the tab to the person so they can do a step Umbra can't (2FA, CAPTCHA, consent); returns when they close the window or --until holds, and hides it again.",
+  "description": "Show this tab for 2FA, CAPTCHA or consent. Taking over stops frame recording on this tab. Umbra refuses agent actions on it during handoff. The tab hides when the person closes it or --until holds.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
