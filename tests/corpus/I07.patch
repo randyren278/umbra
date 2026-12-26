@@ -7,7 +7,7 @@ diff --git a/Sources/Interact.swift b/Sources/Interact.swift
              }
 -            func next() {
 -                guard active() else { return }
--                guard !rest.isEmpty else { return check("keys", retry: true, next: setter) }
+-                guard !rest.isEmpty else { return check("keys", retry: true) }
 -                tab.press(rest.removeFirst())
 -                tab.afterInput("Key") {
 -                    if rest.isEmpty { return next() }
@@ -17,7 +17,7 @@ diff --git a/Sources/Interact.swift b/Sources/Interact.swift
 -            next()
 +            guard active() else { return }
 +            rest.forEach { tab.press($0) }
-+            tab.afterInput("Key") { check("keys", retry: true, next: setter) }
++            tab.afterInput("Key") { check("keys", retry: true) }
          }
      }
      if direct {

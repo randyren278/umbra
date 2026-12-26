@@ -1066,6 +1066,8 @@ function fillStart(a) {
   if (a.checkOnly) {
     const range = obs?.target === el && obs.selection;
     const moved = { error: 'the page changed the selection. Check the field before retrying.' };
+    if (obs?.target !== el || (a.clear !== undefined && current(el).length !== obs.length)) return moved;
+    if (obs.keyPrevented) return { error: 'the page cancelled keyboard input. Check the field before retrying.' };
     if (el.isContentEditable) {
       const s = win(el).getSelection();
       if (!range || !s.rangeCount || !el.contains(s.anchorNode) || !el.contains(s.focusNode)) return moved;
@@ -1096,6 +1098,7 @@ function fillStart(a) {
                       end: a.clear || a.end ? el.value.length : el.selectionEnd };
   }
   const value = current(el);
+  obs.length = value.length;
   // A focused editor can have a selection in the middle, even when its events are hidden.
   if (typeof a.insert === 'string' && el.selectionStart != null)
     return { value, expected: value.slice(0, el.selectionStart) + a.insert + value.slice(el.selectionEnd) };
@@ -1112,12 +1115,10 @@ function fillCheck(a) {
 function setValue(a) {
   const el = deref(a.ref), error = fieldError(el, a);
   if (error) return { error };
-  if (a.setter) {
-    el.focus();
-    const changed = fieldError(el, a);
-    if (changed) return { error: changed };
-  }
-  if (el.isContentEditable) el.textContent = a.value; else el.value = a.value;
+  el.focus();
+  const changed = fieldError(el, a);
+  if (changed) return { error: changed };
+  el.value = a.value;
   el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: a.value }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
   if (obs) obs.off();
