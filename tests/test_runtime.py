@@ -158,6 +158,43 @@ class RuntimeTests(unittest.TestCase):
         times = [job.result()['result']['value'] for job in jobs]
         self.assertLess(max(t[0] for t in times), min(t[1] for t in times), times)
 
+    def wait_for_answer_or_queue(self, future, request):
+        deadline = time.monotonic() + 5
+        while not future.done():
+            if any(j['request'] == request and j['state'] == 'queued' for j in self.ok('tasks')['pending']):
+                return
+            self.assertLess(time.monotonic(), deadline, request)
+            time.sleep(.02)
+
+    def test_missing_name_cannot_act_on_a_future_leased_tab(self):
+        self.open('busy')
+        self.open('safe')
+        for action in ('close', 'select'):
+            with self.subTest(action=action):
+                self.ok('tab', action='select', name='busy')
+                block = self.pool.submit(self.call, 'wait', tab='busy', js='false', request='block', timeout=12)
+                name = 'draft-' + action
+                try:
+                    self.assertEqual(self.pending()[0]['state'], 'running')
+                    command = self.pool.submit(self.call, 'tab', action=action, name=name, request=action)
+                    self.wait_for_answer_or_queue(command, action)
+                    answered = command.done()
+                    self.open(name)
+                    self.ok('lease', tab=name, agent='alice')
+                    self.ok('tab', action='select', name='safe')
+                finally:
+                    self.ok('cancel', id='block')
+                self.assertEqual(block.result(timeout=5)['error']['code'], 2)
+                result = command.result(timeout=5)
+                tabs = self.ok('tabs')['tabs']
+                self.assertIn(name, [t['tab'] for t in tabs])
+                self.assertFalse(self.call('eval', tab=name, script='return 1')['ok'])
+                self.assertEqual(self.ok('eval', tab=name, agent='alice', script='return 1')['value'], 1)
+                self.assertEqual([t['tab'] for t in tabs if t['current']], ['safe'])
+                self.assertTrue(answered, 'a missing tab should not queue against the current tab')
+                self.assertEqual(result['error']['code'], 64)
+                self.assertIn(name, result['error']['message'])
+
     def test_lease_enforced_for_navigation_eval_and_close(self):
         self.open()
         result = base.umbra('lease', '--tab', 'a', '--agent', 'alice', '--task', 'work', '--json', profile=self.profile, env=self.env)
