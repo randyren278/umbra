@@ -229,7 +229,8 @@ extension Tab {
     /// Hover or the first click can uncover a different control. Check the original point after
     /// WebKit processes each move or click, before sending another press.
     func clickTarget(_ info: [String: Any], _ reply: @escaping Reply, button: String = "left", count: Int = 1,
-                     flags: NSEvent.ModifierFlags = [], beforeDown: (() -> Void)? = nil, done: @escaping () -> Void) {
+                     flags: NSEvent.ModifierFlags = [], beforeDown: (() -> Void)? = nil,
+                     recheck: ((@escaping Reply) -> Void)? = nil, done: @escaping () -> Void) {
         let point = windowPoint(info), operation = self.operation
         func active() -> Bool {
             guard operation == self.operation else { return false }
@@ -240,7 +241,7 @@ extension Tab {
             afterInput("Mouse") {
                 guard active() else { return }
                 if click > count { return done() }
-                self.umbra("clickReady", info) { result in
+                let checked: Reply = { result in
                     guard active() else { return }
                     guard case .success(let state) = result, state["ok"] as? Bool == true, self.windowPoint(info) == point else {
                         let sent = click == 1 ? "no click sent" : "\(click - 1) of \(count) clicks sent"
@@ -250,6 +251,8 @@ extension Tab {
                     self.mouseClick(point, button, click, flags)
                     next(click + 1)
                 }
+                if let recheck { recheck(checked) }
+                else { self.umbra("clickReady", info, done: checked) }
             }
         }
         guard active() else { return }
