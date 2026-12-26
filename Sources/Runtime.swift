@@ -129,6 +129,39 @@ final class Runtime {
         return UmbraError(64, "tab \(tab.name) is leased by another agent/task; provide its matching --agent and --task")
     }
 
+    private func accessError(_ tab: Tab, _ args: Args) -> UmbraError? {
+        if let error = ownerError(tab, args) { return error }
+        guard tab.handoff == nil else {
+            return UmbraError(1, "tab is under human control. Wait for handoff to end, then take a fresh snapshot.")
+        }
+        return nil
+    }
+
+    // act and api browser manage their own holds. They still target an existing tab
+    // even when a full queue or a busy API session delays their command body.
+    private func managedTab(_ command: Command, _ args: Args) -> Tab? {
+        let name: String
+        switch command.name {
+        case "act":
+            guard let site = args.string("site") else { return nil }
+            if site == "here" { return try? engine.tab(args).get() }
+            name = args.string("tab") ?? "act-\(site)"
+        case "api" where args.string("action") == "browser":
+            guard let session = args.string("name") else { return nil }
+            name = args.string("tab") ?? "api-\(session)"
+        default: return nil
+        }
+        return engine.tabs.first { $0.name == name }
+    }
+
+    // Requests can queue while handoff is waiting for the tab or checking --until.
+    // Refuse them when the person takes over, before a timeout or cancellation releases the lane.
+    func handoffStarted(_ tab: Tab) {
+        for job in jobs where job.started == nil && (job.tab ?? managedTab(job.command, job.args)) === tab {
+            if let error = accessError(tab, job.args) { finish(job, .failure(error)) }
+        }
+    }
+
     func submit(_ command: Command, _ input: Args, _ reply: @escaping Reply) {
         let reply = Once("\(command.name) answered its client twice", reply).call
         if let parentID = input.string("_parent") {
@@ -198,8 +231,8 @@ final class Runtime {
         if !command.usesTab, input.bool("all"), let protected = engine.tabs.first(where: { ownerError($0, input) != nil }) {
             return reply(.failure(UmbraError(64, "tab \(protected.name) is leased; --all requires ownership of every tab")))
         }
-        if let tab {
-            if let error = ownerError(tab, input) { return reply(.failure(error)) }
+        if let tab = tab ?? managedTab(command, input) {
+            if let error = accessError(tab, input) { return reply(.failure(error)) }
             values["tab"] = tab.name
         }
         values["request"] = id
@@ -250,8 +283,12 @@ final class Runtime {
             blocked.insert(job.lane)
             if let tab = job.tab {
                 guard engine.tabs.contains(where: { $0 === tab }) else { finish(job, .failure(UmbraError(64, "target tab closed before request started"))); continue }
-                if let error = ownerError(tab, job.args) { finish(job, .failure(error)); continue }
-                guard tab.handoff == nil || job.command.name == "handoff" else { finish(job, .failure(UmbraError(1, "tab is under human control"))); continue }
+                if let error = accessError(tab, job.args) { finish(job, .failure(error)); continue }
+                // A form can hold the tab without occupying its command lane.
+                if job.command.name == "handoff", tab.busy > 0 {
+                    finish(job, .failure(UmbraError(1, "tab is busy. Wait for the current action to finish before handoff.")))
+                    continue
+                }
                 job.hold = tab.hold(job.operation)
             }
             job.started = Date(); if !job.coordinator { active += 1 }
@@ -404,7 +441,11 @@ final class Runtime {
         guard let command = lookup(name) else { return reply(.failure(UmbraError(1, "no command named \(name)"))) }
         var values = values
         for key in ["_operation", "agent", "task"] { values[key] = caller.values[key] }
-        command.run(Args(values: values), engine, Once("\(name) replied twice", reply).call)
+        let args = Args(values: values)
+        if command.usesTab, case .success(let tab) = engine.tab(args), let error = accessError(tab, args) {
+            return reply(.failure(error))
+        }
+        command.run(args, engine, Once("\(name) replied twice", reply).call)
     }
 
     func snapshot() -> [String: Any] {
