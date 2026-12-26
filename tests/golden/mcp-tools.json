@@ -2090,7 +2090,7 @@
    "openWorldHint": true,
    "readOnlyHint": false
   },
-  "description": "Show the person Umbra's sign-in window. With site names or login URLs, it opens each one still signed out and answers once all are signed in (exit 3 if the window is closed first); a site already signed in answers at once and is never shown. With no sites, the window lists every site.",
+  "description": "Show the person Umbra's sign-in window. Activity shows which reads stopped at a sign-in check and links to Accounts. With site names or login URLs, it opens each one still signed out and answers once all are signed in (exit 3 if the window is closed first); a site already signed in answers at once and is never shown. With no sites, the window lists every site.",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
