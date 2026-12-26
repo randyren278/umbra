@@ -510,17 +510,21 @@ class Calls(unittest.TestCase):
         self.assertIs(result['isError'], True)
         self.assertIn('boom', text(result))
 
+    read_hint = ('Call `sign-in` with no sites to open Accounts. Wait for the person to check '
+                 'the requested site, then retry this read with the same guard.')
+    read_problem = 'You may be signed out of 127.0.0.1. The required session cookie is missing'
+
     def test_signed_out_suggests_sign_in(self):
-        result = self.server.call('read', {'url': BASE + '/page', 'cookie': 'session'})
-        self.assertIs(result['isError'], True)
-        self.assertIn('signed out of 127.0.0.1', text(result))
-        self.assertIn('Call `sign-in`', text(result))
-        self.assertIn('may be signed out', text(result))
-        self.assertIn('required session cookie', text(result))
-        self.assertEqual(result['structuredContent']['code'], 3)
-        self.assertIn('Call `sign-in`', result['structuredContent']['hint'])
-        self.assertIn('retry this read', result['structuredContent']['hint'])
-        self.assertEqual(text(result).count('Call `sign-in`'), 1)
+        for path, landing in (('/page', ''), ('/continue-reading', ' on localhost')):
+            with self.subTest(path=path):
+                result = self.server.call('read', {'url': BASE + path, 'cookie': 'session'})
+                self.assertIs(result['isError'], True)
+                info = result['structuredContent']
+                self.assertEqual(info['code'], 3)
+                message = self.read_problem + landing + '.'
+                self.assertEqual(info['message'], message)
+                self.assertEqual(info['hint'], self.read_hint)
+                self.assertEqual(text(result), message + '\n' + self.read_hint)
 
     def test_nested_reads_keep_the_recovery_step(self):
         args = {'url': BASE + '/page', 'cookie': 'missing_read_marker', 'script': 'return "ran"'}
@@ -531,8 +535,8 @@ class Calls(unittest.TestCase):
         self.assertFalse(caught.get('isError'))
         code, message = caught['structuredContent']['value']
         self.assertEqual(code, 3)
-        self.assertIn('Accounts', message)
-        self.assertIn('retry this read', message)
+        problem = self.read_problem + ' on localhost.'
+        self.assertEqual(message, 'read: ' + problem + ' ' + self.read_hint)
         steps = [{'command': 'read', 'args': args}]
         batch = self.server.call('batch', {'steps': json.dumps(steps)})
         self.assertIs(batch['isError'], True)
@@ -550,19 +554,24 @@ class Calls(unittest.TestCase):
             plan = {'file': str(path), 'checkpoint': str(path.with_suffix('.state'))}
             workflow = self.server.call('workflow', plan)
             retried = self.server.call('workflow', dict(plan, resume=True, resolve='retry'))
+        resume = self.read_hint + ' Resume this workflow from the same checkpoint with --resume --resolve retry.'
         with self.subTest(recovery='checkpoint'):
             self.assertEqual(retried['structuredContent']['code'], 3)
             self.assertIn('--resume --resolve retry', workflow['structuredContent']['hint'])
             self.assertNotIn('--resume', batch['structuredContent']['hint'])
-        for tool, result, status in [('script', uncaught, 2), ('batch', batch, 3), ('workflow', workflow, 3)]:
+        step = 'step 1/1 command: ' + problem
+        for tool, result, status, expected, hint in [
+                ('script', uncaught, 2, 'script failed: Error: read: ' + problem + '\nafter: read', self.read_hint),
+                ('batch', batch, 3, step, self.read_hint),
+                ('workflow', workflow, 3, step + '; checkpoint pending', resume),
+                ('retry', retried, 3, step + '; checkpoint pending', resume)]:
             with self.subTest(tool=tool):
                 self.assertIs(result['isError'], True)
                 info = result['structuredContent']
                 self.assertEqual(info['code'], status)
-                self.assertIn('localhost', info['message'])
-                self.assertIn('127.0.0.1', info['message'])
-                self.assertIn('with no sites', info['hint'])
-                self.assertIn('same guard', info['hint'])
+                self.assertEqual(info['message'], expected)
+                self.assertEqual(info['hint'], hint)
+                self.assertEqual(text(result), expected + '\n' + hint)
                 self.assertEqual(text(result).count('sign-in'), 1)
                 self.assertNotIn('larger timeout', text(result))
                 self.assertNotIn('Unrelated invoice', text(result))

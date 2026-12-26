@@ -520,16 +520,16 @@ class ReadTests(UmbraCase):
 
         script = 'await fetch("/read-ran", {method: "POST"}); return document.title'
         before = len(self.srv.requests('/read-ran'))
-        for path, destination in (('/review', '127.0.0.1'), ('/continue', 'localhost')):
+        for path, landing in (('/review', ''), ('/continue', ' on localhost')):
             with self.subTest(path=path):
                 r = self.read(path + '?ref=sample', script, '--cookie', 'missing_read_marker')
                 self.assertExit(r, 3)
                 self.assertEqual(r.out, b'')
                 self.assertEqual(len(self.srv.requests('/read-ran')), before)
-                self.assertSays(r, 'may be signed out of 127.0.0.1', 'required session cookie',
-                                'umbra sign-in', 'retry this read')
-                self.assertIn(destination, r.err)
-                self.assertEqual(r.err.count('127.0.0.1'), 1)
+                self.assertEqual(r.err, 'You may be signed out of 127.0.0.1. '
+                                 f'The required session cookie is missing{landing}. '
+                                 'Check the requested site in Accounts (`umbra sign-in`), '
+                                 'then retry this read with the same guard.\n')
                 for private in ('/review', '/continue', 'sample', 'missing_read_marker'):
                     self.assertNotIn(private, r.err)
         control = self.read('/continue', script)
