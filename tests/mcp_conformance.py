@@ -559,6 +559,12 @@ class Calls(unittest.TestCase):
         other = self.server.call('script', {'body': 'try { ' + read + ' } catch {} throw Error("elsewhere")'})
         self.assertIn('elsewhere', text(other))
         self.assertNotIn('sign-in', text(other))
+        rethrow = 'try { ' + read + ' } catch (e) { e.message = "Invoice 42: " + e.message; throw e }'
+        annotated = self.server.call('script', {'body': rethrow})
+        self.assertIs(annotated['isError'], True)
+        self.assertIn('Invoice 42', annotated['structuredContent']['message'])
+        self.assertIn('same guard', annotated['structuredContent']['hint'])
+        self.assertEqual(text(annotated).count('sign-in'), 1)
 
     def test_argument_mistakes_are_tool_errors(self):
         result = self.server.call('open', {})
