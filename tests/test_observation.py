@@ -138,6 +138,234 @@ class ObservationTests(base.UmbraCase):
         self.assertNotIn('Clemence', self.snapshot())
         self.assertIn('Mady', self.snapshot())
 
+    def test_click_stops_when_mouseover_exposes_another_button(self):
+        self.srv.page('/swap', '''<!doctype html><title>Confirm</title>
+<style>button { position: fixed; left: 80px; top: 230px; width: 180px; height: 64px } #front { z-index: 2 }</style>
+<button id=back onclick="document.querySelector('output').textContent = 'Other'">Other</button>
+<button id=front onmouseover="if (event.isTrusted) this.remove()">Commit</button><output></output>
+<script>
+window.presses = [];
+for (const type of ['pointerdown', 'mousedown', 'click']) {
+  addEventListener(type, e => { if (e.isTrusted) presses.push([type, e.target.id]); }, true);
+}
+</script>''')
+        self.assertExit(self.umbra('open', self.srv.url('/swap')), 0)
+        ref = self.ref(self.line(self.snapshot(), 'button "Commit"'))
+        result = self.umbra('click', ref)
+        state = self.call('eval', '''return {removed: !document.getElementById('front'),
+            under: document.elementFromPoint(170, 262).id, presses, effect: document.querySelector('output').textContent}''')['value']
+        self.assertEqual(state, {'removed': True, 'under': 'back', 'presses': [], 'effect': ''})
+        self.assertExit(result, 2)
+        self.assertSays(result, 'snapshot')
+
+    def test_synthetic_move_before_native_move_does_not_block_a_stable_click(self):
+        self.srv.page('/move', '''<!doctype html><title>Stable</title>
+<button id=save style="position:fixed;left:80px;top:230px;width:180px;height:64px">Save</button>
+<script>
+window.moves = []; window.clicks = [];
+addEventListener('mousemove', e => moves.push(e.isTrusted), true);
+save.onmouseover = () => {
+  save.style.background = 'gold';
+  save.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+};
+save.onclick = e => clicks.push(e.isTrusted);
+</script>''')
+        self.assertExit(self.umbra('open', self.srv.url('/move')), 0)
+        result = self.umbra('click', '#save')
+        state = self.call('eval', 'return {moves, clicks}')['value']
+        self.assertEqual(state['moves'][:2], [False, True])
+        self.assertEqual(state['clicks'], [True])
+        self.assertExit(result, 0)
+
+    def test_click_stops_when_a_card_reveals_a_child_button(self):
+        for event, count, expected in [('mouseover', 1, []), ('click', 2, [['mousedown', 'card'], ['click', 'card']])]:
+            with self.subTest(event=event):
+                path = '/card-' + event
+                self.srv.page(path, '''<!doctype html><title>Card</title>
+<div role=button id=card style="position:fixed;left:80px;top:230px;width:180px;height:64px">Commit
+<button hidden id=other style="position:absolute;inset:0;width:100%;height:100%">Other</button></div>
+<script>
+window.presses = [];
+for (const type of ['mousedown', 'click']) {
+  addEventListener(type, e => { if (e.isTrusted) presses.push([type, e.target.id]); }, true);
+}
+card.addEventListener('EVENT', () => other.hidden = false, { once: true });
+</script>'''.replace('EVENT', event))
+                self.assertExit(self.umbra('open', self.srv.url(path)), 0)
+                result = self.umbra('click', '#card', '--count', str(count))
+                state = self.call('eval', 'return {under: document.elementFromPoint(170, 262).id, presses}')['value']
+                self.assertEqual(state, {'under': 'other', 'presses': expected})
+                self.assertExit(result, 2)
+                self.assertSays(result, 'snapshot', 'no click sent' if count == 1 else '1 of 2')
+
+    def test_click_stops_when_the_same_leaf_gains_a_link_ancestor(self):
+        self.srv.page('/wrap', '''<!doctype html><title>Card</title>
+<div role=button id=card style="position:fixed;left:80px;top:230px;width:180px;height:64px">
+<span style="position:absolute;inset:0">Commit</span></div>
+<script>
+const card = document.getElementById('card'), leaf = card.firstElementChild;
+window.presses = [];
+for (const type of ['pointerdown', 'mousedown', 'click']) {
+  addEventListener(type, e => { if (e.isTrusted) window.presses.push(type); }, true);
+}
+card.addEventListener('mouseover', () => {
+  const link = document.createElement('a');
+  link.href = '#other';
+  leaf.replaceWith(link);
+  link.append(leaf);
+}, { once: true });
+window.result = () => ({same: document.elementFromPoint(170, 262) === leaf,
+  wrapped: leaf.parentElement.localName, presses: window.presses, hash: location.hash});
+</script>''')
+        self.assertExit(self.umbra('open', self.srv.url('/wrap')), 0)
+        result = self.umbra('click', '#card')
+        self.assertEqual(self.call('eval', 'return window.result()')['value'],
+                         {'same': True, 'wrapped': 'a', 'presses': [], 'hash': ''})
+        self.assertExit(result, 2)
+        self.assertSays(result, 'snapshot')
+
+    def test_hover_cannot_change_the_action_of_a_pending_press(self):
+        cases = [
+            (('fill', '#f', 'hello'), '<input id=f type=text>', "f.type = 'submit'", 'f.type', 'submit'),
+            (('type', 'hello', '--target', '#f'), '<input id=f type=text>', 'f.readOnly = true', 'f.readOnly', True),
+            (('check', '#f'), '<input id=f type=checkbox>', "f.type = 'submit'", 'f.type', 'submit'),
+            (('check', '#f'), '<input id=f type=checkbox>', 'f.checked = true', 'f.checked', True),
+            (('check', 'label'), '<label for=f>Ready</label><input id=f type=checkbox><input id=other type=checkbox>',
+             "document.querySelector('label').htmlFor = 'other'", "document.querySelector('label').control.id", 'other'),
+            (('click', '#f'), '<a id=f href="#old">Open</a>', "f.href = '#new'", 'f.hash', '#new'),
+            (('click', '#f'), '<button id=f>Save</button>', "f.form.action = '#new'", "f.form.getAttribute('action')", '#new'),
+            (('check', '#f'), '<input id=f type=radio name=shipping value=standard>',
+             "f.value = 'express'", 'f.value', 'express'),
+            (('click', '#f'), '<button id=f name=mode value=save>Save</button>', "f.name = 'other'", 'f.name', 'other'),
+            (('click', '#f'), '<button id=f name=action value=save>Save</button>', "f.value = 'other'", 'f.value', 'other'),
+            (('click', '#f'), '<input name=action><button id=f>Save</button>',
+             "f.form.setAttribute('action', '#new')", "f.form.getAttribute('action')", '#new'),
+        ]
+        for i, (command, control, change, read, expected) in enumerate(cases):
+            with self.subTest(command=command, change=change):
+                path = f'/action-{i}'
+                self.srv.page(path, f'''<!doctype html><title>Confirm</title>
+<style>#f {{ position:fixed; left:80px; top:{80 + i * 60}px; width:180px; height:50px; appearance:none; border:1px solid }}</style>
+<form action="#old" onsubmit="event.preventDefault()">{control}</form>
+<script>
+const f = document.getElementById('f');
+window.eventsSeen = [];
+for (const type of ['pointerdown', 'mousedown', 'click', 'submit', 'input']) {{
+  addEventListener(type, () => window.eventsSeen.push(type), true);
+}}
+f.addEventListener('mouseover', () => {{ {change}; }}, {{ once: true }});
+window.result = () => ({{ current: {read}, events: window.eventsSeen }});
+</script>''')
+                self.assertExit(self.umbra('open', self.srv.url(path)), 0)
+                result = self.umbra(*command)
+                self.assertEqual(self.call('eval', 'return window.result()')['value'], {'current': expected, 'events': []})
+                self.assertExit(result, 2)
+                self.assertSays(result, 'snapshot')
+
+    def test_field_named_parent_node_does_not_block_a_sibling_click(self):
+        self.srv.page('/named-parent', '''<!doctype html><title>Form</title>
+<form><input name=parentNode><button type=button id=save onclick="window.saved = event.isTrusted">Save</button></form>''')
+        self.assertExit(self.umbra('open', self.srv.url('/named-parent')), 0)
+        self.assertExit(self.umbra('click', '#save', '--timeout', '2', timeout=8), 0)
+        self.assertIs(self.call('eval', 'return window.saved')['value'], True)
+
+    def test_click_rechecks_the_same_origin_frame_after_mouse_move(self):
+        self.srv.page('/inside', '''<!doctype html><title>Inside</title>
+<style>button { position:fixed; width:40px; height:40px; left:30px; top:30px } #other { left:80px; top:80px }</style>
+<button id=ask onmousemove="if (frameElement.hasAttribute('data-shrink')) frameElement.style.transform='scale(.5)'">A</button>
+<button id=other>B</button>
+<script>
+window.presses = [];
+for (const type of ['mousedown', 'click']) {
+  addEventListener(type, e => { if (e.isTrusted) window.presses.push([type, e.target.id]); }, true);
+}
+</script>''')
+        for shrink, width, presses in [(True, 200, []), (False, 400, [['mousedown', 'ask'], ['click', 'ask']])]:
+            with self.subTest(shrink=shrink):
+                path = '/shrink' if shrink else '/stable'
+                self.srv.page(path, f'''<!doctype html><title>Frame</title>
+<div style="transform:translateX(12px) translateZ(0)">
+<iframe width=400 height=300 style="border:0;transform-origin:0 0" src="/inside" {'data-shrink' if shrink else ''}></iframe></div>''')
+                self.assertExit(self.umbra('open', self.srv.url(path)), 0)
+                result = self.umbra('click', '#ask')
+                state = self.call('eval', '''const frame = document.querySelector('iframe');
+                    return [frame.getBoundingClientRect().width, frame.contentWindow.presses]''')['value']
+                self.assertEqual(state, [width, presses])
+                self.assertExit(result, 2 if shrink else 0)
+                if shrink:
+                    self.assertSays(result, 'snapshot')
+
+    def test_double_click_can_toggle_the_same_checkbox_twice(self):
+        self.srv.page('/twice', '''<!doctype html><title>Toggle</title>
+<input id=box type=checkbox><script>
+window.toggles = [];
+document.getElementById('box').onclick = e => { if (e.isTrusted) window.toggles.push(e.target.checked); };
+</script>''')
+        self.assertExit(self.umbra('open', self.srv.url('/twice')), 0)
+        self.assertExit(self.umbra('click', '#box', '--count', '2'), 0)
+        self.assertEqual(self.call('eval', 'return window.toggles')['value'], [True, False])
+
+    def test_refused_upload_preserves_the_existing_file_selection(self):
+        self.srv.page('/selection', '''<!doctype html><title>Selection</title>
+<input id=pick type=file style="position:fixed;left:80px;top:230px" onmouseover="this.hidden = true">
+<script>
+const dt = new DataTransfer();
+dt.items.add(new File(['old'], 'original.txt'));
+pick.files = dt.files;
+</script>''')
+        path = self.tmp / 'new.txt'
+        path.write_text('new')
+        self.assertExit(self.umbra('open', self.srv.url('/selection')), 0)
+        result = self.umbra('upload', '#pick', str(path))
+        state = self.call('eval', 'return {hidden: pick.hidden, files: [...pick.files].map(f => f.name)}')['value']
+        self.assertEqual(state, {'hidden': True, 'files': ['original.txt']})
+        self.assertExit(result, 2)
+        self.assertSays(result, 'snapshot')
+
+    def test_clearing_a_required_upload_cannot_expose_another_button_to_a_press(self):
+        self.srv.page('/required', '''<!doctype html><title>Required attachment</title>
+<style>button, input { position:fixed; left:80px; top:230px; width:180px; height:64px }
+input { z-index:2 } input:invalid { visibility:hidden }</style>
+<button id=back>Other</button><input type=file id=pick required multiple>
+<script>
+window.emptyHit = document.elementFromPoint(170, 262).id;
+const dt = new DataTransfer();
+dt.items.add(new File(['one'], 'first.txt'));
+dt.items.add(new File(['second'], 'second.txt'));
+pick.files = dt.files;
+window.presses = [];
+for (const type of ['pointerdown', 'mousedown', 'click']) {
+  addEventListener(type, e => { if (e.isTrusted) presses.push([type, e.target.id]); }, true);
+}
+</script>''')
+        path = self.tmp / 'new.txt'
+        path.write_text('new')
+        self.assertExit(self.umbra('open', self.srv.url('/required')), 0)
+        result = self.umbra('upload', '#pick', str(path))
+        state = self.call('eval', '''return {emptyHit, presses, under: document.elementFromPoint(170, 262).id,
+            files: [...pick.files].map(f => [f.name, f.size])}''')['value']
+        self.assertEqual(state, {'emptyHit': 'back', 'presses': [], 'under': 'pick',
+                                 'files': [['first.txt', 3], ['second.txt', 6]]})
+        self.assertExit(result, 2)
+        self.assertSays(result, 'snapshot')
+
+    def test_cancelled_upload_cannot_supply_a_later_file_chooser(self):
+        self.srv.page('/chooser', '''<!doctype html><title>Chooser</title>
+<button id=choose onclick="fetch('/pressed')">Choose</button>
+<input type=file id=later onchange="window.answered = true" oncancel="window.answered = true">''')
+        self.srv.page('/pressed', 'ok')
+        path = self.tmp / 'cancelled.txt'
+        path.write_text('cancelled')
+        self.assertExit(self.umbra('open', self.srv.url('/chooser')), 0)
+        upload = base.spawn('upload', '#choose', str(path), '--request', 'pending-upload', profile=self.profile)
+        self.srv.wait_for('/pressed', timeout=5)
+        self.call('cancel', 'pending-upload')
+        upload.communicate(timeout=5)
+        self.assertEqual(upload.returncode, 2)
+        self.assertExit(self.umbra('click', '#later'), 0)
+        self.assertExit(self.umbra('wait', '--js', 'window.answered', '--timeout', '3'), 0)
+        self.assertEqual(self.call('eval', 'return later.files.length')['value'], 0)
+
     # Listener-only clickables
 
     def test_listener_only_elements_have_refs(self):

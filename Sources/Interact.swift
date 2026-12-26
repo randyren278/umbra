@@ -215,13 +215,46 @@ extension Tab {
 
     func click(_ info: [String: Any], button: String = "left", count: Int = 1, flags: NSEvent.ModifierFlags = []) {
         let point = windowPoint(info)
+        mouse(.mouseMoved, point, flags: flags)
+        for click in 1...max(1, count) { mouseClick(point, button, click, flags) }
+    }
+
+    private func mouseClick(_ point: NSPoint, _ button: String, _ click: Int, _ flags: NSEvent.ModifierFlags) {
         let (down, up): (NSEvent.EventType, NSEvent.EventType) = button == "right" ? (.rightMouseDown, .rightMouseUp)
             : button == "middle" ? (.otherMouseDown, .otherMouseUp) : (.leftMouseDown, .leftMouseUp)
-        mouse(.mouseMoved, point, flags: flags)
-        for click in 1...max(1, count) {
-            mouse(down, point, clicks: click, flags: flags)
-            mouse(up, point, clicks: click, flags: flags)
+        mouse(down, point, clicks: click, flags: flags)
+        mouse(up, point, clicks: click, flags: flags)
+    }
+
+    /// Hover or the first click can uncover a different control. Check the original point after
+    /// WebKit processes each move or click, before sending another press.
+    func clickTarget(_ info: [String: Any], _ reply: @escaping Reply, button: String = "left", count: Int = 1,
+                     flags: NSEvent.ModifierFlags = [], beforeDown: (() -> Void)? = nil, done: @escaping () -> Void) {
+        let point = windowPoint(info), operation = self.operation
+        func active() -> Bool {
+            guard operation == self.operation else { return false }
+            guard let operation else { return true }
+            return engine.runtime.isActive(operation)
         }
+        func next(_ click: Int) {
+            afterInput("Mouse") {
+                guard active() else { return }
+                if click > count { return done() }
+                self.umbra("clickReady", info) { result in
+                    guard active() else { return }
+                    guard case .success(let state) = result, state["ok"] as? Bool == true, self.windowPoint(info) == point else {
+                        let sent = click == 1 ? "no click sent" : "\(click - 1) of \(count) clicks sent"
+                        return reply(.failure(UmbraError(2, "could not confirm \(label(info)) under the pointer (\(sent)). Take a new snapshot before retrying.")))
+                    }
+                    if click == 1 { beforeDown?() }
+                    self.mouseClick(point, button, click, flags)
+                    next(click + 1)
+                }
+            }
+        }
+        guard active() else { return }
+        mouse(.mouseMoved, point, flags: flags)
+        next(1)
     }
 }
 
@@ -644,7 +677,7 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
 /// fill and type: focus the field with a native click unless it has focus, then enter the text.
 func typeInto(_ tab: Tab, _ args: Args, target: String, text: String, clear: Bool, reply: @escaping Reply) {
     let (act, _) = deadlines(args)
-    locate(tab, ["target": target, "action": clear ? "fill" : "type"], until: act, absent: args.number("_absent")) { located in
+    locate(tab, ["target": target, "action": clear ? "fill" : "type", "arm": "click"], until: act, absent: args.number("_absent")) { located in
         guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
         let start = { (clicked: Bool) in
             enter(text, tab, info, clear: clear, clicked: clicked) { result in
@@ -667,8 +700,7 @@ func typeInto(_ tab: Tab, _ args: Args, target: String, text: String, clear: Boo
             }
         }
         if info["focused"] as? Bool == true || info["kind"] as? String == "setter" { return start(false) }
-        tab.click(info)
-        tab.afterInput("Mouse") { start(true) }
+        tab.clickTarget(info, reply) { start(true) }
     }
 }
 
@@ -813,8 +845,7 @@ func interactCommands() -> [Command] {
             locate(tab, ["target": args.string("target") ?? "", "action": "click", "arm": button == "right" ? "right" : "click"], until: act, absent: args.number("_absent")) { located in
                 guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
                 let before = Before(tab, engine, info)
-                tab.click(info, button: button, count: count, flags: flags)
-                tab.afterInput("Mouse") {
+                tab.clickTarget(info, reply, button: button, count: count, flags: flags) {
                     aftermath(tab, engine, before, args, deadline: total) { fields in
                         let verb = count == 3 ? "triple-clicked" : count == 2 ? "double-clicked" : button == "left" ? "clicked" : "\(button)-clicked"
                         var fields = fields
@@ -1119,9 +1150,10 @@ func interactCommands() -> [Command] {
                     }
                 }
                 if info["hidden"] as? Bool == true { return direct() }
-                tab.uploads = files
-                tab.click(info)
-                tab.afterInput("Mouse") {
+                tab.clickTarget(info, reply, beforeDown: {
+                    tab.uploads = files
+                    if let operation = tab.operation { engine.runtime.onFinish(operation) { tab.uploads = [] } }
+                }) {
                     var polls = 0
                     func watch() {
                         tab.umbra("filesOf", ["ref": info["input"] ?? ""]) { result in
@@ -1310,8 +1342,7 @@ func checkCommand(_ name: String, _ want: Bool) -> Command {
                 return reply(.failure(UmbraError(64, "\(label(info)) is a radio button: check another option instead")))
             }
             let before = Before(tab, engine, info)
-            tab.click(info)
-            tab.afterInput("Mouse") {
+            tab.clickTarget(info, reply) {
                 aftermath(tab, engine, before, args, deadline: total) { fields in
                     tab.umbra("stateOf", ["ref": info["ref"] ?? ""]) { result in
                         let now: Bool?
