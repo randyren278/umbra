@@ -555,6 +555,24 @@ for (const type of ['beforeinput', 'input'])
         self.assertEqual(self.call('eval', "return [document.querySelector('#note').value, window.keys]")['value'],
                          ['West End', 0])
 
+    def test_fill_does_not_send_input_if_selecting_text_moves_focus(self):
+        self.srv.page('/choose-time', """<!doctype html>
+<input id=wanted value=Morning><input id=other value=Evening>
+<script>
+const [first, other] = document.querySelectorAll('input');
+window.wrong = 0;
+for (const type of ['keydown', 'beforeinput', 'input'])
+  other.addEventListener(type, e => { if (e.isTrusted) window.wrong++; });
+first.onselect = () => { if (first.selectionEnd > first.selectionStart) other.focus(); };
+</script>""")
+        self.call('open', self.srv.url('/choose-time'))
+        result = self.umbra('fill', '#wanted', 'Noon')
+        state = self.call('eval', """
+return [document.activeElement.id, window.wrong, ...Array.from(document.querySelectorAll('input'), el => el.value)]""")
+        self.assertEqual(state['value'], ['other', 0, 'Morning', 'Evening'])
+        self.assertExit(result, 2)
+        self.assertSays(result, 'focus')
+
     def test_a_labeled_field_can_format_its_input_and_move_focus_after_delivery(self):
         self.srv.page('/format', """<!doctype html>
 <label id=label>Town<input id=town></label><input id=next>
