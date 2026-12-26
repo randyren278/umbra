@@ -268,14 +268,20 @@ function checkedOf(el) {
 const disabledOf = el => (el.matches && el.matches(':disabled')) || !!(el.closest && el.closest('[aria-disabled="true"]'));
 const area = el => { const r = el.getBoundingClientRect(); return r.width * r.height; };
 
+// With nothing focused, activeElement falls back to the document body.
+const fallbackBody = el => el?.localName === 'body' && !el.isContentEditable && !el.hasAttribute('tabindex');
+
 function deepActive() {
   let a = document.activeElement;
   for (;;) {
     if (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
-    else if (a && isFrame(a) && docOf(a) && docOf(a).activeElement && docOf(a).activeElement !== docOf(a).body) a = docOf(a).activeElement;
-    else break;
+    else if (a && isFrame(a)) {
+      const child = docOf(a), active = child && child.activeElement;
+      if (!active || fallbackBody(active)) break;
+      a = active;
+    } else break;
   }
-  return a === document.body ? null : a;
+  return fallbackBody(a) ? null : a;
 }
 
 function states(el, role, active) {
@@ -877,8 +883,12 @@ function arm(el, kind, sameClick) {
     nav: null, link: '', submit: false, unloading: false, prevented: null, files: null, subs: [], from: location.href };
   const on = (t, type, fn, capture = true) => { t.addEventListener(type, fn, capture); o.subs.push(() => t.removeEventListener(type, fn, capture)); };
   const log = e => {
-    if (!(e.type in o.seen)) o.seen[e.type] = e.isTrusted;
+    if (kind === 'input' && e.composedPath()[0] !== el) return;
+    // A formatter can dispatch its own input before WebKit delivers the edit.
+    if (!(e.type in o.seen) || (kind === 'input' && e.type === 'input' && e.isTrusted)) o.seen[e.type] = e.isTrusted;
     if (e.type === 'mousemove' && e.isTrusted) o.moved = true;
+    // Check cancellation after dispatch. A handler can also stop propagation.
+    if (e.type === 'keydown' && e.isTrusted) o.keyDown = e;
   };
   for (const w of new Set([window, el ? win(el) : window])) {
     for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu', 'mousemove', 'mouseover',
@@ -891,7 +901,6 @@ function arm(el, kind, sameClick) {
       const u = new URL(a.href, location.href);
       if (!u.hash || u.href.split('#')[0] !== location.href.split('#')[0]) o.link = u.href;
     }, false);
-    on(w, 'keydown', e => { o.keyPrevented = e.defaultPrevented; }, false);
     on(w, 'change', e => { const t = e.composedPath()[0]; if (t && t.type === 'file') o.files = [...t.files].map(f => ({ name: f.name, size: f.size })); });
     if (kind === 'right') on(w, 'contextmenu', e => e.preventDefault());  // a native menu would block the daemon
   }
@@ -1041,33 +1050,151 @@ function clickReady(a) {
 
 function current(el) { return el.isContentEditable ? el.innerText.replace(/\n$/, '') : el.value; }
 
-// Gets a field ready for typing: focused, and either all selected (fill) or caret at the end.
+// Never focus a field back over the page's own decision to move focus.
+function fieldError(el, a) {
+  if (!el || !el.isConnected || (a.doc && a.doc !== doc)) return 'the field left the page';
+  if (disabledOf(el)) return 'the field became disabled';
+  if (el.readOnly || el.getAttribute('aria-readonly') === 'true') return 'the field became read-only';
+  if (fillKind(el) !== (a.setter ? 'setter' : 'text')) return 'the field changed type';
+  if (!a.setter && deepActive() !== el) return 'the field lost focus. Take a new snapshot before typing.';
+}
+
+// WebKit represents a selection inside an email input as a collapsed range in
+// its parent. Never credit the selection of an unrelated paragraph as space.
+function selectedEmail(el) {
+  if (el.type !== 'email' || !el.value || deepActive() !== el) return false;
+  const s = win(el).getSelection();
+  return !!s && s.isCollapsed && s.anchorNode === el.parentNode && s.toString() === el.value;
+}
+
+// A shadow editor's document selection can point outside the shadow root.
+function editorRange(el) {
+  const s = win(el).getSelection(), root = el.getRootNode();
+  if (!s?.rangeCount) return null;
+  let r = s.getRangeAt(0);
+  if (root.host && s.getComposedRanges) {
+    const span = s.getComposedRanges({ shadowRoots: [root] })[0];
+    if (!span || !el.contains(span.startContainer) || !el.contains(span.endContainer)) return null;
+    r = el.ownerDocument.createRange();
+    r.setStart(span.startContainer, span.startOffset);
+    r.setEnd(span.endContainer, span.endOffset);
+  }
+  return el.contains(r.commonAncestorContainer) ? r : null;
+}
+
+// An attachment-only draft has no innerText. An empty editor often has a <br>.
+function hasAttachment(el) {
+  return el.isContentEditable && !!el.querySelector('img,hr,video,audio,canvas,svg,iframe,object,embed,[contenteditable="false"]');
+}
+
+function tooLong(el, clear, end, length) {
+  if (!(el.maxLength >= 0) || el.type === 'number') return false;
+  const selected = end || el.selectionStart == null ? 0 : el.selectionEnd - el.selectionStart;
+  const replace = clear || (!end && selectedEmail(el));
+  return (replace ? 0 : el.value.length - selected) + length > el.maxLength;
+}
+
+// Keep the original selection for the first insert or fallback key. Once typing
+// starts a fresh selection could replace text the caller never meant to edit.
 function fillStart(a) {
-  const el = deref(a.ref);
-  if (!el) return { error: 'the field left the page' };
-  if (deepActive() !== el) el.focus();
+  const el = deref(a.ref), error = fieldError(el, a);
+  if (error) return { error };
+  const limit = { error: 'the text would exceed the field length limit. No text sent.' };
+  if (a.checkOnly) {
+    const range = obs?.target === el && obs.selection;
+    const moved = { error: 'the page changed the selection. Check the field before retrying.' };
+    if (obs?.target !== el || el.type !== obs.fieldType || (a.clear !== undefined && current(el) !== a.initial)) return moved;
+    if (el.isContentEditable) {
+      const r = editorRange(el);
+      if (!range || !r || (a.clear === undefined ? !r.collapsed :
+          r.startContainer !== range.anchor || r.startOffset !== range.start ||
+          r.endContainer !== range.focus || r.endOffset !== range.end)) return moved;
+      // Typing advances the caret but leaves the text after it in place.
+      const tail = r.cloneRange();
+      tail.collapse(false);
+      tail.setEnd(el, el.childNodes.length);
+      if (a.clear !== undefined) range.tail = tail.toString().length;
+      else if (tail.toString().length !== range.tail) return moved;
+    } else if (el.selectionStart != null) {
+      if (!range || (a.clear === undefined ? el.selectionStart !== el.selectionEnd || el.value.length - el.selectionEnd !== range.tail :
+          el.selectionStart !== range.start || el.selectionEnd !== range.end)) return moved;
+    }
+    if (el.type === 'email' && a.clear !== undefined && selectedEmail(el) !== obs.emailSelected) return moved;
+    if (a.clear !== undefined && tooLong(el, a.clear, false, obs.editLength)) return limit;
+    if (a.clear === undefined && (obs.keyDown?.defaultPrevented || !obs.seen.input))
+      return { error: 'could not confirm keyboard input. Check the field before retrying.' };
+    // Reset before posting the next key. A capture handler can hide its keydown.
+    delete obs.seen.input;
+    delete obs.seen.beforeinput;
+    delete obs.keyDown;
+    return {};
+  }
+  if (tooLong(el, a.clear, a.end, a.length)) return limit;
   if (a.clear) {
     if (el.isContentEditable) win(el).getSelection().selectAllChildren(el); else el.select();
   } else if (a.end) {
     if (el.isContentEditable) { const s = win(el).getSelection(); s.selectAllChildren(el); s.collapseToEnd(); }
-    else try { el.setSelectionRange(el.value.length, el.value.length); } catch {}
+    else if (el.selectionStart != null) el.setSelectionRange(el.value.length, el.value.length);
+    else if (el.value) return { error: 'cannot place the caret at the end of this field. Use fill with the complete value.' };
   }
+  const changed = fieldError(el, a);
+  if (changed) return { error: changed };
   arm(el, 'input');
-  return { focused: deepActive() === el, value: current(el) };
+  if (el.isContentEditable) {
+    const r = editorRange(el);
+    if (!r) return { error: 'the selection left the editor. Check the field before retrying.' };
+    obs.selection = { anchor: r.startContainer, start: r.startOffset, focus: r.endContainer, end: r.endOffset };
+  } else if (el.selectionStart != null) {
+    obs.selection = { start: a.clear ? 0 : a.end ? el.value.length : el.selectionStart,
+                      end: a.clear || a.end ? el.value.length : el.selectionEnd };
+  }
+  const value = current(el);
+  obs.fieldType = el.type;
+  obs.editLength = a.length;
+  obs.clearing = a.clear && !a.length;
+  obs.emailSelected = selectedEmail(el);
+  if (el.selectionStart != null) obs.selection.tail = value.length - obs.selection.end;
+  // A focused editor can have a selection in the middle, even when its events are hidden.
+  if (typeof a.insert === 'string' && obs.emailSelected) return { value, expected: a.insert };
+  if (typeof a.insert === 'string' && el.selectionStart != null)
+    return { value, expected: value.slice(0, el.selectionStart) + a.insert + value.slice(el.selectionEnd) };
+  // Formatting can split a selection across nodes. Only use text offsets if they
+  // describe the displayed text exactly (block breaks and hidden content may differ).
+  if (typeof a.insert === 'string' && el.isContentEditable && value === el.textContent) {
+    const r = editorRange(el);
+    if (r) {
+      const prefix = r.cloneRange();
+      prefix.setStart(el, 0);
+      prefix.setEnd(r.startContainer, r.startOffset);
+      const start = prefix.toString().length;
+      return { value, expected: value.slice(0, start) + a.insert + value.slice(start + r.toString().length) };
+    }
+  }
+  return { value, empty: !value && !hasAttachment(el) };
 }
 
 function fillCheck(a) {
   const el = deref(a.ref), o = obs;
-  if (!el) return { error: 'the field left the page' };
-  const seen = o ? o.seen : {};
-  return { value: current(el), input: 'input' in seen || 'beforeinput' in seen, trusted: seen.input === true || seen.beforeinput === true };
+  if (!el || (a.doc && a.doc !== doc)) return { error: 'the field left the page' };
+  const seen = o && o.target === el ? o.seen : {};
+  if (o?.clearing && hasAttachment(el))
+    return { error: 'the editor still contains an attachment. Check it before retrying.' };
+  // Replacing a selection with identical text must at least consume the selection.
+  if (a.same && !seen.input && (el.isContentEditable ? !editorRange(el)?.collapsed : selectedEmail(el) || el.selectionStart !== el.selectionEnd))
+    return { error: 'could not confirm input. Check the selection before retrying.' };
+  return { value: current(el), input: 'input' in seen, beforeinput: 'beforeinput' in seen, trusted: seen.input === true };
 }
 
 function setValue(a) {
-  const el = deref(a.ref);
-  if (!el) return { error: 'the field left the page' };
+  const el = deref(a.ref), error = fieldError(el, a);
+  if (error) return { error };
+  const type = el.type;
   el.focus();
-  if (el.isContentEditable) el.textContent = a.value; else el.value = a.value;
+  const changed = fieldError(el, a);
+  if (changed) return { error: changed };
+  if (el.type !== type || deepActive() !== el)
+    return { error: 'the control changed or lost focus. Take a new snapshot before filling it.' };
+  el.value = a.value;
   el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: a.value }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
   if (obs) obs.off();
@@ -1081,11 +1208,16 @@ const picker = el => !!el && (el.localName === 'select' && !el.multiple && el.si
 function focused() {
   fresh();
   const el = deepActive();
-  return el ? { ref: ref(el), desc: describe(el), editable: !!fillKind(el) && !el.readOnly, picker: picker(el), url: location.href, doc }
+  if (el && isFrame(el) && !docOf(el)) {
+    return { ref: ref(el), desc: describe(el), child: globalThis.__umbraFrame?.focusedChild() || '', url: location.href, doc };
+  }
+  return el ? { ref: ref(el), desc: describe(el), kind: fillKind(el), picker: picker(el), url: location.href, doc }
     : { url: location.href, doc };
 }
 
-function keyPrevented() { return { prevented: !!(obs && obs.keyPrevented) }; }
+function keyPrevented() {
+  return { prevented: !!obs?.keyDown?.defaultPrevented, sameTarget: !!obs && obs.target === deepActive() };
+}
 
 function armKeys() {
   arm(deepActive(), 'keys');

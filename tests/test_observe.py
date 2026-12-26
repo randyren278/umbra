@@ -181,9 +181,281 @@ class ObserveTests(base.UmbraCase):
         self.assertEqual(self.result('eval', "return document.querySelector('#latefield').value")['value'], '')
         self.assertEqual(self.result('eval', "return document.querySelector('#name').value")['value'], 'Following')
 
+    def force_key_fallback(self, name):
+        # An editor can intercept insertText. Keep the field focused so the native
+        # key fallback runs, then let the first real key through.
+        self.evaluate("const field=document.createElement('input');field.id='" + name + "';document.body.append(field);"
+                      "window.lateKeys=0;addEventListener('beforeinput',e=>{if(e.target===field&&!window.lateKeys){"
+                      "e.preventDefault();e.stopImmediatePropagation();}},true)")
+
+    def test_fallback_cannot_use_the_first_edit_to_confirm_a_cancelled_last_key(self):
+        for event in ['keydown', 'beforeinput', 'capture']:
+            with self.subTest(event=event):
+                self.evaluate("""
+document.body.innerHTML = '<input id=draft>';
+const field = document.querySelector('#draft');
+field.focus();
+window.keysSeen = [];
+const when = '""" + event + """';
+addEventListener('keydown', e => {
+    if (e.target !== field) return;
+    window.keysSeen.push(e.key);
+    if (when === 'capture' && window.keysSeen.length === 2) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    }
+}, true);
+addEventListener('beforeinput', e => {
+    if (e.target === field && !window.keysSeen.length) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    }
+}, true);
+field.addEventListener(when, e => {
+    if (window.keysSeen.length === 2) e.preventDefault();
+});
+return true""")
+                result = self.umbra('type', 'xy', '--target', '#draft')
+                state = self.evaluate('return [document.querySelector("#draft").value,window.keysSeen]')
+                self.assertEqual(state['value'], ['x', ['x', 'y']])
+                self.assertExit(result, 2)
+                self.assertSays(result, 'input')
+
+    def test_type_fallback_stops_if_the_editor_selects_the_draft(self):
+        for event, value, keys in [('beforeinput', 'West', []), ('input', 'Westx', ['x']), ('rewind', 'Westx', ['x'])]:
+            with self.subTest(event=event):
+                self.evaluate("""
+document.body.innerHTML = '<input id=draft value=West>';
+const t = document.querySelector('#draft');
+t.focus();
+t.setSelectionRange(4, 4);
+window.keysSeen = [];
+t.onkeydown = e => window.keysSeen.push(e.key);
+window.addEventListener('beforeinput', e => {
+    if (e.target !== t) return;
+    if (!window.keysSeen.length) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (t.dataset.when === 'beforeinput') t.select();
+    }
+}, true);
+t.oninput = () => {
+    if (t.dataset.when === 'input') t.select();
+    if (t.dataset.when === 'rewind') t.setSelectionRange(0, 0);
+};
+t.dataset.when = '""" + event + """';
+return true""")
+                result = self.umbra('type', 'xy', '--target', '#draft')
+                self.assertExit(result, 2)
+                self.assertSays(result, 'selection')
+                state = self.evaluate('return [document.querySelector("#draft").value,window.keysSeen]')
+                self.assertEqual(state['value'], [value, keys])
+
+    def test_key_fallback_can_type_in_the_middle_of_a_draft(self):
+        self.force_key_fallback('draft')
+        self.evaluate("""
+const t = document.querySelector('#draft');
+t.value = 'West';
+t.focus();
+t.setSelectionRange(1, 2);
+t.onkeydown = () => ++window.lateKeys;
+return true""")
+        self.result('type', 'xyz')
+        self.assertEqual(self.evaluate("return document.querySelector('#draft').value")['value'], 'Wxyzst')
+
+    def test_a_formatting_editor_can_send_an_input_before_the_trusted_edit(self):
+        self.evaluate("""
+document.body.innerHTML = '<input id=town>';
+const t = document.querySelector('#town');
+t.onbeforeinput = () => t.dispatchEvent(new Event('input', {bubbles:true}));
+window.changes = [];
+t.oninput = e => {
+    changes.push(e.isTrusted);
+    if (e.isTrusted) t.value = t.value.toUpperCase();
+};
+return true""")
+        result = self.result('fill', '#town', 'Bath')
+        self.assertTrue(result['trusted'])
+        self.assertEqual(self.evaluate('return [changes, document.querySelector("#town").value]')['value'],
+                         [[False, True], 'BATH'])
+
+    def test_typing_at_a_readonly_editor_cannot_follow_its_keys_to_another_field(self):
+        self.evaluate("""
+document.body.innerHTML = '<input id=review readonly value=West><input id=other>';
+const review = document.querySelector('#review');
+window.keyCount = 0;
+review.onkeydown = () => { keyCount++; document.querySelector('#other').focus(); };
+review.focus();
+return true""")
+        result = self.umbra('type', 'east')
+        self.assertEqual(self.evaluate('return [keyCount, document.querySelector("#other").value]')['value'], [0, ''])
+        self.assertExit(result, 2)
+        self.assertSays(result, 'read-only')
+
+    def test_targeted_type_cannot_replace_a_populated_field_with_no_caret_api(self):
+        for kind, value, suffix in [('email', 'north', 'east'), ('number', '123', '4')]:
+            with self.subTest(kind=kind):
+                self.evaluate("""
+document.body.innerHTML = '<input id=region type=""" + kind + """ value=""" + value + """>';
+const field = document.querySelector('#region');
+field.onclick = () => field.select();
+return true""")
+                result = self.umbra('type', suffix, '--target', '#region')
+                self.assertEqual(self.evaluate('return document.querySelector("#region").value')['value'], value)
+                self.assertExit(result, 2)
+                self.assertSays(result, 'caret', 'fill')
+                self.result('fill', '#region', value + suffix)
+                self.assertEqual(self.evaluate('return document.querySelector("#region").value')['value'], value + suffix)
+
+    def test_fill_rejects_a_synthetic_input_that_did_not_edit_the_field(self):
+        self.evaluate("""
+document.body.innerHTML = '<input id=draft value=West>';
+const t = document.querySelector('#draft');
+t.onbeforeinput = e => {
+    e.preventDefault();
+    t.dispatchEvent(new Event('input', {bubbles:true}));
+};
+return true""")
+        result = self.umbra('fill', '#draft', 'East')
+        self.assertExit(result, 2)
+        self.assertEqual(self.evaluate('return document.querySelector("#draft").value')['value'], 'West')
+
+    def test_focused_email_can_replace_a_full_selection_at_its_length_limit(self):
+        for method in ('select', 'shortcut', 'other'):
+            with self.subTest(method=method):
+                self.evaluate("""
+document.body.innerHTML = '<input id=mail type=email maxlength=7><p>north@x</p>';
+const field = document.querySelector('#mail');
+field.focus();
+field.value = 'north@x';
+window.edits = 0;
+field.oninput = e => { if (e.isTrusted) window.edits++; };
+if (METHOD === 'select') field.select();
+if (METHOD === 'other') getSelection().selectAllChildren(document.querySelector('p'));
+return true""".replace('METHOD', json.dumps(method)))
+                if method == 'shortcut':
+                    self.assertExit(self.umbra('press', 'Meta+a', '--target', '#mail'), 0)
+                result = self.umbra('type', 'south@y')
+                state = self.evaluate("return [document.querySelector('#mail').value, window.edits]")
+                if method == 'other':
+                    self.assertEqual(state['value'], ['north@x', 0])
+                    self.assertExit(result, 2)
+                else:
+                    self.assertEqual(state['value'], ['south@y', 1])
+                    self.assertExit(result, 0)
+
+    def test_focused_email_does_not_truncate_typing(self):
+        for limit in (6, 7):
+            with self.subTest(limit=limit):
+                self.evaluate("""
+document.body.innerHTML = '<input id=draft type=email maxlength=""" + str(limit) + """>';
+const t = document.querySelector('#draft');
+t.focus();
+// Assign after focus to put the caret at the end without setSelectionRange.
+t.value = 'North';
+window.edited = false;
+t.oninput = () => { window.edited = true; };
+return true""")
+                result = self.umbra('type', 'xy')
+                self.assertExit(result, 2 if limit == 6 else 0)
+                state = self.evaluate("return [document.querySelector('#draft').value, window.edited]")
+                self.assertEqual(state['value'], ['North', False] if limit == 6 else ['Northxy', True])
+
+    def test_fill_rechecks_the_length_limit_after_select(self):
+        for limit in (4, 5):
+            with self.subTest(limit=limit):
+                start = self.evaluate("""
+document.body.innerHTML = '<input id=draft maxlength=8 value=West>';
+const t = document.querySelector('#draft');
+t.focus();
+// WebKit may select the whole draft on focus. Start with a caret instead.
+t.setSelectionRange(2, 2);
+window.edited = false;
+t.oninput = () => { window.edited = true; };
+t.onselect = () => { if (t.selectionStart !== t.selectionEnd) t.maxLength = """ + str(limit) + """; };
+return [t.selectionStart, t.selectionEnd, t.maxLength]""")
+                self.assertEqual(start['value'], [2, 2, 8])
+                result = self.umbra('fill', '#draft', 'North')
+                self.assertExit(result, 2 if limit == 4 else 0)
+                state = self.evaluate("const t = document.querySelector('#draft'); return [t.maxLength, t.value, window.edited]")
+                self.assertEqual(state['value'], [4, 'West', False] if limit == 4 else [5, 'North', True])
+
+    def test_range_fill_rechecks_focus_and_type(self):
+        for mode in ('redirect', 'color', 'stable'):
+            with self.subTest(mode=mode):
+                self.evaluate("""
+document.body.innerHTML = '<input id=level type=range value=25><input id=other value=West>';
+const t = document.querySelector('#level'), other = document.querySelector('#other');
+const mode = '""" + mode + """';
+window.eventsSeen = [];
+for (const el of [t, other]) {
+    el.oninput = el.onchange = e => window.eventsSeen.push([el.id, e.type]);
+}
+t.onfocus = () => {
+    if (mode === 'redirect') other.focus();
+    if (mode === 'color') {
+        t.type = 'color';
+        t.value = '#112233';
+    }
+};
+return true""")
+                result = self.umbra('fill', '#level', '75')
+                self.assertExit(result, 0 if mode == 'stable' else 2)
+                state = self.evaluate("""
+const t = document.querySelector('#level'), other = document.querySelector('#other');
+return [t.type, t.value, other.value, document.activeElement === other, window.eventsSeen]""")
+                if mode == 'redirect':
+                    self.assertEqual(state['value'], ['range', '25', 'West', True, []])
+                elif mode == 'color':
+                    self.assertEqual(state['value'], ['color', '#112233', 'West', False, []])
+                else:
+                    self.assertEqual(state['value'], ['range', '75', 'West', False, [['level', 'input'], ['level', 'change']]])
+
+    def test_cancelled_select_all_leaves_the_caret_where_the_field_put_it(self):
+        for blocked in (True, False):
+            with self.subTest(blocked=blocked):
+                self.evaluate("""
+document.body.innerHTML = '<input id=draft value=West>';
+const field = document.querySelector('#draft');
+field.focus();
+field.setSelectionRange(2,2);
+window.keyed = 0;
+field.onkeydown = e => {
+  if (e.metaKey && e.key.toLowerCase() === 'a') {
+    window.keyed++;
+    if (BLOCKED) { e.preventDefault(); e.stopPropagation(); }
+  }
+};
+return true""".replace("BLOCKED",json.dumps(blocked)))
+                result = self.umbra('press','Meta+a','--target','#draft')
+                state = self.evaluate("const t=document.querySelector('#draft'); return [keyed,t.selectionStart,t.selectionEnd,t.value]")
+                self.assertEqual(state['value'], [1, 2, 2, 'West'] if blocked else [1, 0, 4, 'West'])
+                self.assertExit(result,0)
+
+    def test_fill_fallback_stops_if_the_first_key_moves_focus(self):
+        # A different control updating during the intercepted insertion is not delivery.
+        self.evaluate("addEventListener('beforeinput', () => document.querySelector('#name')"
+                      ".dispatchEvent(new Event('input', {bubbles: true})), true)")
+        self.force_key_fallback('field')
+        self.evaluate("""
+const field = document.querySelector('#field'), other = document.createElement('input');
+other.id = 'nextfield';
+other.value = 'Evening';
+document.body.append(other);
+window.targets = [];
+addEventListener('keydown', e => { if (e.isTrusted) { window.lateKeys++; window.targets.push(e.target.id); } });
+field.oninput = () => other.focus();
+return true""")
+        result = self.umbra('fill', '#field', 'abc')
+        self.assertExit(result, 2)
+        self.assertSays(result, 'focus')
+        state = self.evaluate("return [window.targets, document.querySelector('#field').value, document.activeElement.value]")
+        self.assertEqual(state['value'], [['field'], 'a', 'Evening'])
+
     def test_cancelled_fill_fallback_cannot_emit_late_native_keys(self):
-        self.evaluate("window.lateKeys=0;addEventListener('keydown',()=>window.lateKeys++);const field=document.createElement('input');field.id='blurfield';field.onfocus=()=>field.blur();document.body.append(field)")
-        self.cancel_running('cancel-fallback-fill', 'fill', '#blurfield', 'CANCELLED', delay=.005)
+        self.force_key_fallback('fallbackfield')
+        self.evaluate("addEventListener('keydown',()=>window.lateKeys++)")
+        self.cancel_running('cancel-fallback-fill', 'fill', '#fallbackfield', 'CANCELLED', delay=.005)
         keys_after_cancel = self.result('eval', 'return window.lateKeys')['value']
         self.result('fill', '#name', 'Following')
         self.result('wait', '--ms', '350')
@@ -196,9 +468,9 @@ class ObserveTests(base.UmbraCase):
         I07): 53 by the read, Shift keydowns included. The keys before the cancel count too, so the line is half the text:
         8 runs at once on the laptop saw 2 to 10."""
         first = f'/first-key-{time.monotonic_ns()}'  # the page says so itself: an eval would wait behind the fill
-        self.evaluate("window.lateKeys=0;addEventListener('keydown',()=>{if(!window.lateKeys++)navigator.sendBeacon('" + first + "');"
-                      "const t=performance.now();while(performance.now()-t<40){}});const field=document.createElement('input');"
-                      "field.id='slowfield';field.onfocus=()=>field.blur();document.body.append(field)")
+        self.force_key_fallback('slowfield')
+        self.evaluate("addEventListener('keydown',()=>{if(!window.lateKeys++)navigator.sendBeacon('" + first + "');"
+                      "const t=performance.now();while(performance.now()-t<40){}})")
         text = 'CANCELLED EARLY ' * 3
         process = base.spawn('fill', '#slowfield', text, '--request', 'cancel-slow-fill', profile=self.profile)
         self.assertIsNotNone(self.srv.wait_for(first, timeout=10), 'the page never got a key')

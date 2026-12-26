@@ -1,6 +1,7 @@
 """Cross-origin native frame evaluation/input and canvas coordinate input on localhost."""
 import json
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -98,6 +99,53 @@ class FrameTests(base.UmbraCase):
     def selection(self, frame_id):
         return self.frame(frame_id, 'eval', script="return {values:[...document.querySelector('#choice').selectedOptions].map(o=>o.value),inputs:window.selectInputs||0,changes:window.selectChanges||0}")['value']
 
+    def test_frame_fill_distinguishes_an_attachment_from_an_empty_draft(self):
+        child = self.frame_id(self.inner.url('/child'))
+        for kind, shadow, cancel in [
+                ('text', False, False), ('text', True, False), ('image', False, False),
+                ('image', True, False), ('rule', False, False), ('image', False, True),
+                ('blank', False, False), ('break', False, False)]:
+            with self.subTest(kind=kind, shadow=shadow, cancel=cancel):
+                self.frame(child, 'eval', script="""
+document.body.innerHTML = '<div id=host></div>';
+const host = document.querySelector('#host');
+const root = SHADOW ? host.attachShadow({mode:'open'}) : host;
+const draft = document.createElement('div');
+draft.contentEditable = 'true';
+draft.id = 'draft';
+draft.style.minHeight = '45px';
+draft.innerHTML = {text: 'old', image: '<img width=20 height=20>', rule: '<hr>', blank: '', break: '<br>'}[KIND];
+root.append(draft);
+let keys = 0, edits = 0;
+draft.onkeydown = e => { if (e.key === 'Backspace') keys++; };
+draft.onbeforeinput = e => { if (CANCEL) e.preventDefault(); };
+draft.oninput = e => { if (e.isTrusted) edits++; };
+window.report = () => [draft.innerText.trim(), !!draft.querySelector('img,hr'), keys, edits];
+return true""".replace('SHADOW', json.dumps(shadow)).replace('KIND', json.dumps(kind)).replace('CANCEL', json.dumps(cancel)))
+                value = 'new' if kind == 'text' else ''
+                args = json.dumps({'target': '#draft', 'value': value})
+                result = self.umbra('frame', child, 'fill', '--args', args)
+                state = self.frame(child, 'eval', script='return window.report()')
+                self.assertEqual(state['value'], [value, cancel, int(kind in ('image', 'rule')),
+                                                  int(not cancel and kind in ('text', 'image', 'rule'))])
+                self.assertExit(result, 2 if cancel else 0)
+
+    def test_clearing_an_empty_frame_draft_leaves_previous_tags_alone(self):
+        child = self.frame_id(self.inner.url('/child'))
+        for start in ['', 'East']:
+            with self.subTest(start=start):
+                self.frame(child, 'eval', script="""
+document.body.innerHTML = '<input><output>Library</output>';
+const field = document.querySelector('input');
+field.value = START;
+field.onkeydown = e => {
+  if (e.key === 'Backspace' && !field.value) document.querySelector('output').value = '';
+};
+return true""".replace('START', json.dumps(start)))
+                self.frame(child, 'fill', target='input', value='')
+                state = self.frame(child, 'eval', script="return [document.querySelector('input').value,document.querySelector('output').value]")
+                self.assertEqual(state['value'], ['', 'Library'])
+
     def test_frame_select_rejects_malformed_values_before_mutation(self):
         grand = self.frame_id(self.outer.url('/grand'))
         for options in ({}, {'values': None}, {'values': True}, {'values': 1},
@@ -123,6 +171,230 @@ class FrameTests(base.UmbraCase):
         self.assertIn('geometry', result.err)
         self.assertEqual(self.frame(child, 'eval', script="return document.querySelector('#name').value")['value'], 'Before')
         self.assertExit(self.umbra('frame', child, 'unsupported'), 64)
+
+    def test_frame_fill_respects_cancelled_input_and_changed_selection(self):
+        child = self.frame_id(self.inner.url('/child'))
+        for mode in ['cancel', 'collapse', 'complete']:
+            for value in ['East', '']:
+                with self.subTest(mode=mode, value=value):
+                    self.frame(child, 'eval', script="""
+document.body.innerHTML = '<input value=West>';
+const field = document.querySelector('input');
+if (MODE === 'cancel') field.onbeforeinput = e => e.preventDefault();
+else if (MODE === 'complete') field.onselect = () => {
+  if (field.selectionEnd <= field.selectionStart) return;
+  field.onselect = null;
+  field.value = 'West End';
+  field.setSelectionRange(0, 4);
+};
+else field.onselect = () => { if (field.selectionEnd > field.selectionStart) field.setSelectionRange(0,0); };
+return true""".replace('MODE', json.dumps(mode)))
+                    result = self.umbra('frame', child, 'fill', '--args', json.dumps({'target': 'input', 'value': value}))
+                    state = self.frame(child, 'eval', script="return document.querySelector('input').value")
+                    self.assertEqual(state['value'], 'West End' if mode == 'complete' else 'West')
+                    self.assertExit(result, 2)
+                    self.assertSays(result, 'input' if mode == 'cancel' else 'selection')
+
+    def test_type_reaches_one_focused_editor_in_an_embedded_page(self):
+        child = self.frame_id(self.inner.url('/child'))
+        self.frame(child, 'eval', script="""
+document.body.innerHTML = '<input value=West><input value=East>';
+const [first, second] = document.querySelectorAll('input');
+first.focus();
+first.setSelectionRange(1,1);
+first.oninput = e => { if (e.isTrusted) second.focus(); };
+return true""")
+        self.result('type', 'abc')
+        state = self.frame(child, 'eval', script="return Array.from(document.querySelectorAll('input'), f => f.value)")
+        self.assertEqual(state['value'], ['Wabcest', 'East'])
+
+    def test_type_reports_when_a_focused_frame_accepts_only_one_character(self):
+        child = self.frame_id(self.inner.url('/child'))
+        self.frame(child, 'eval', script="""
+document.body.innerHTML = '<input maxlength=1><input>';
+const [first, second] = document.querySelectorAll('input');
+first.focus();
+first.oninput = () => second.focus();
+return true""")
+        result = self.umbra('type', '42')
+        self.assertExit(result, 2)
+        self.assertSays(result, 'field length limit', 'No text sent')
+        state = self.frame(child, 'eval', script="return Array.from(document.querySelectorAll('input'), f => f.value)")
+        self.assertEqual(state['value'], ['', ''])
+        self.result('type', '4')
+        state = self.frame(child, 'eval', script="return Array.from(document.querySelectorAll('input'), f => f.value)")
+        self.assertEqual(state['value'], ['4', ''])
+
+    def test_scripted_frame_edit_keeps_the_unsaved_tab_during_reclaim(self):
+        child = self.frame_id(self.inner.url('/child'))
+        self.frame(child, 'eval', script="""
+document.body.innerHTML = '<input>';
+const t = document.querySelector('input');
+t.onbeforeinput = e => { e.preventDefault(); t.value = e.data; };
+t.focus();
+return true""")
+        result = self.result('type', 'X')
+        self.assertFalse(result['trusted'])
+        self.assertNotIn('value', result)
+        self.assertEqual(self.frame(child, 'eval', script="return document.querySelector('input').value")['value'], 'X')
+        self.result('open', self.outer.url('/main'), '--new', '--tab', 'clean')
+        time.sleep(5.2)  # critical reclaim starts after five idle seconds
+        self.result('runtime', '--reclaim')
+        self.assertEqual([t['tab'] for t in self.result('tabs')['tabs']], ['main'])
+        self.assertEqual(self.result('frame', child, 'eval', '--args', json.dumps({
+            'script': "return document.querySelector('input').value"}), '--tab', 'main')['value'], 'X')
+
+    def test_type_in_a_quiet_embedded_editor_uses_the_selection_once(self):
+        child = self.frame_id(self.inner.url('/child'))
+        self.frame(child, 'eval', script="""
+document.body.innerHTML = '<input value=West>';
+const field = document.querySelector('input');
+field.focus();
+field.setSelectionRange(1,3);
+for (const name of ['beforeinput', 'input']) addEventListener(name, e => e.stopImmediatePropagation(), true);
+return true""")
+        result = self.result('type', 'abc')
+        self.assertFalse(result['trusted'])
+        self.assertEqual(self.frame(child, 'eval', script="return document.querySelector('input').value")['value'], 'Wabct')
+
+    def test_type_replaces_a_selection_across_quiet_rich_text_nodes_once(self):
+        child = self.frame_id(self.inner.url('/child'))
+        self.frame(child, 'eval', script="""
+document.body.innerHTML = '<div contenteditable>We<b>st</b></div>';
+const field = document.querySelector('div');
+field.focus();
+getSelection().setBaseAndExtent(field.firstChild, 1, field.lastChild.firstChild, 1);
+for (const name of ['beforeinput', 'input']) addEventListener(name, e => e.stopImmediatePropagation(), true);
+return true""")
+        result = self.umbra('type', 'abc', '--json')
+        state = self.frame(child, 'eval', script="return document.querySelector('div').innerText")
+        self.assertEqual(state['value'], 'Wabct')
+        self.assertExit(result, 0)
+        self.assertIs(json.loads(result.text)['trusted'], False)
+
+    def test_a_cancelled_edit_over_the_same_text_cannot_confirm_delivery(self):
+        child = self.frame_id(self.inner.url('/child'))
+        self.frame(child, 'eval', script="""
+document.body.innerHTML = '<div contenteditable>We<b>st</b></div>';
+const field = document.querySelector('div');
+field.focus();
+getSelection().setBaseAndExtent(field.firstChild, 1, field.lastChild.firstChild, 1);
+field.onbeforeinput = e => e.preventDefault();
+return true""")
+        result = self.umbra('type', 'es')
+        self.assertEqual(self.frame(child, 'eval', script='return getSelection().toString()')['value'], 'es')
+        self.assertExit(result, 2)
+        self.assertSays(result, 'input')
+
+    def test_a_focused_embedded_picker_refuses_keys_and_points_to_select(self):
+        child = self.frame_id(self.inner.url('/child'))
+        self.frame(child, 'eval', script="""
+document.body.innerHTML = '<select><option>East</option><option>West</option></select>';
+const field = document.querySelector('select');
+field.focus();
+window.keys = 0;
+field.onkeydown = e => { e.preventDefault(); window.keys++; };
+return true""")
+        for args in [('type', 'x'), ('press', 'Space')]:
+            with self.subTest(args=args):
+                result = self.umbra(*args)
+                self.assertExit(result, 64)
+                self.assertSays(result, 'select')
+        self.assertEqual(self.frame(child, 'eval', script='return window.keys')['value'], 0)
+
+    def test_frame_input_stops_after_selection_moves_to_a_sibling(self):
+        grand = self.frame_id(self.outer.url('/grand'))
+        for value in ['Evening', '']:
+            with self.subTest(value=value):
+                self.frame(grand, 'eval', script="""
+document.body.innerHTML = '<input id=wanted value=Morning><input id=other value=Noon>';
+const [field, other] = document.querySelectorAll('input');
+window.wrong = 0;
+for (const type of ['beforeinput', 'input', 'keydown'])
+  other.addEventListener(type, e => { if (e.isTrusted) window.wrong++; });
+field.onselect = () => { if (field.selectionEnd > field.selectionStart) other.focus(); };
+return true""")
+                args = json.dumps({'target': '#wanted', 'value': value})
+                result = self.umbra('frame', grand, 'fill', '--args', args)
+                state = self.frame(grand, 'eval', script="""
+return [document.activeElement.id, window.wrong, ...Array.from(document.querySelectorAll('input'), el => el.value)]""")
+                self.assertEqual(state['value'], ['other', 0, 'Morning', 'Noon'])
+                self.assertExit(result, 2)
+                self.assertSays(result, 'focus')
+
+    def test_frame_fill_cannot_count_an_unrelated_input_as_delivery(self):
+        grand = self.frame_id(self.outer.url('/grand'))
+        self.frame(grand, 'eval', script="""
+const field = document.createElement('input');
+field.id = 'reservation';
+field.value = 'Morning';
+document.body.prepend(field);
+window.intercepted = 0;
+addEventListener('beforeinput', e => {
+  if (e.target !== field) return;
+  window.intercepted++;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  document.body.dispatchEvent(new Event('input', {bubbles:true}));
+}, true);
+return true""")
+        args = json.dumps({'target': '#reservation', 'value': 'Evening'})
+        result = self.umbra('frame', grand, 'fill', '--args', args)
+        state = self.frame(grand, 'eval', script="return [window.intercepted, document.querySelector('#reservation').value]")
+        self.assertEqual(state['value'], [1, 'Morning'])
+        self.assertExit(result, 2)
+        self.assertSays(result, 'input')
+
+    def test_frame_body_editor_loses_focus_to_a_parent_field(self):
+        grand = self.frame_id(self.outer.url('/grand'))
+        self.result('eval', """
+const other = document.createElement('input');
+other.value = 'Evening';
+window.events = 0;
+for (const type of ['keydown', 'beforeinput', 'input'])
+  other.addEventListener(type, e => { if (e.isTrusted) window.events++; });
+document.body.append(other);
+return true""")
+        self.frame(grand, 'eval', script="""
+document.body.textContent = 'Draft';
+document.body.contentEditable = 'true';
+document.body.onclick = () => top.document.querySelector('input').focus();
+return true""")
+        result = self.umbra('frame', grand, 'fill', '--args', json.dumps({'target': 'body', 'value': 'Lunch'}))
+        top = self.result('eval', 'return [window.events, document.activeElement.value]')
+        self.assertEqual(top['value'], [0, 'Evening'])
+        self.assertExit(result, 2)
+        self.assertSays(result, 'focus')
+        self.assertEqual(self.frame(grand, 'eval', script='return document.body.innerText.trim()')['value'], 'Draft')
+        self.frame(grand, 'eval', script='document.body.onclick = null; return true')
+        self.frame(grand, 'fill', target='body', value='Lunch')
+        self.assertEqual(self.frame(grand, 'eval', script='return document.body.innerText.trim()')['value'], 'Lunch')
+
+    def test_frame_fill_stops_when_focus_moves_to_a_parent_field(self):
+        grand = self.frame_id(self.outer.url('/grand'))
+        self.result('eval', """
+const other = document.createElement('input');
+other.value = 'evening';
+window.events = 0;
+for (const type of ['keydown', 'beforeinput', 'input'])
+  other.addEventListener(type, e => { if (e.isTrusted) window.events++; });
+document.body.append(other);
+return true""")
+        self.frame(grand, 'eval', script="""
+const field = document.createElement('input');
+field.id = 'morning';
+field.value = 'morning';
+window.focuses = 0;
+field.onfocus = () => { if (++window.focuses === 1) top.document.querySelector('input').focus(); };
+document.body.prepend(field);
+return true""")
+        result = self.umbra('frame', grand, 'fill', '--args', json.dumps({'target': '#morning', 'value': 'noon'}))
+        self.assertExit(result, 2)
+        self.assertSays(result, 'focus')
+        state = self.frame(grand, 'eval', script="return [window.focuses, document.querySelector('#morning').value]")
+        self.assertEqual(state['value'], [1, 'morning'])
+        top = self.result('eval', 'return [window.events, document.activeElement.value]')
+        self.assertEqual(top['value'], [0, 'evening'])
 
     def test_frame_get_of_a_missing_or_malformed_target_fails_like_get(self):
         grand = self.frame_id(self.outer.url('/grand'))

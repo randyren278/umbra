@@ -30,7 +30,7 @@ Gate:
 Habits: Clock, Engine, KeepSignedIn, Registry, Runtime, Store
 Home: Activity, Clock, Engine, Habits, Registry, Runtime, SignIn
 Inspector: Engine, Faults, Gate, ProcessMetrics, Registry, Runtime, Server
-Interact: Ahead, CaptureObserve, Clock, Engine, Faults, Gate, InteractJS, Observe, Registry, Runtime
+Interact: Ahead, CaptureObserve, Clock, Engine, Faults, Frames, Gate, InteractJS, Observe, Registry, Runtime
 InteractJS:
 KeepSignedIn: Clock, Gate, Notify, Registry, Sessions, SignIn, Store
 LoginPage: SignIn, Store

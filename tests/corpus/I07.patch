@@ -1,21 +1,23 @@
 diff --git a/Sources/Interact.swift b/Sources/Interact.swift
-index e366dc4..89655a0 100644
 --- a/Sources/Interact.swift
 +++ b/Sources/Interact.swift
-@@ -589,13 +589,9 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
+@@ -648,16 +648,9 @@
                  guard let backspace = parseKey("Backspace") else { return done(.failure(UmbraError(1, "Backspace is not a known key"))) }
                  rest = [backspace]
              }
 -            func next() {
--                guard operation == tab.operation else { return }
--                guard !rest.isEmpty else { return check("keys", retry: true, next: setter) }
+-                guard active() else { return }
+-                guard !rest.isEmpty else { return check("keys", retry: true) }
 -                tab.press(rest.removeFirst())
--                tab.afterInput("Key", next)
+-                tab.afterInput("Key") {
+-                    if rest.isEmpty { return next() }
+-                    field("fillStart", ["checkOnly": true]) { _ in next() }
+-                }
 -            }
 -            next()
-+            guard operation == tab.operation else { return }
++            guard active() else { return }
 +            rest.forEach { tab.press($0) }
-+            tab.afterInput("Key") { check("keys", retry: true, next: setter) }
++            tab.afterInput("Key") { check("keys", retry: true) }
          }
      }
-     if info["kind"] as? String == "setter" { return setter() }
+     if direct {
