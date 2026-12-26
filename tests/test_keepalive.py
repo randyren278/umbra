@@ -19,6 +19,8 @@ import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -331,6 +333,116 @@ class RotatingToken(KeepAliveCase):
         self.assertEqual(self.s['reused'], 0, 'no token was spent twice')
         self.assertGreaterEqual(self.s['refreshes'], 4)
         self.assertEqual(self.notices('signed-out'), [])
+
+
+class RenderOverlap(KeepAliveCase):
+    """A hidden page has already started renewing when the agent asks to open the same site."""
+
+    @contextmanager
+    def pending_open(self, timeout=20, queue_second=False):
+        release = threading.Event()
+        ordered = threading.Event()
+        self.srv.page('/', '''<title>app</title><script>
+            fetch("/renew").then(r => r.text()).then(step => { localStorage.renewalStep = step })
+        </script>''')
+        self.srv.page('/api/me', '{}', ctype='application/json')
+        self.srv.page('/visit', '<script>document.title = localStorage.renewalStep || "early"</script>')
+        self.srv.page('/other', '<title>other</title>')
+
+        @self.srv.route('/renew')
+        def renew(h):
+            first = len(self.srv.requests('/renew')) == 1
+            if release.wait(15) and first and not self.srv.requests('/visit'):
+                ordered.set()
+            step = 'renewed' if first else 'renewed twice'
+            h.reply(200, step, 'text/plain')
+
+        def wait_running(request):
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline:
+                tasks = self.umbra('tasks', '--json', sites=self.sites, timeout=4)
+                self.assertEqual(tasks.code, 0)
+                self.assertEqual(len(self.srv.requests('/visit')), 0, 'open raced the hidden renewal')
+                if any(job['request'] == request and job['state'] == 'running' for job in json.loads(tasks.out)['pending']):
+                    break
+                time.sleep(.02)
+            else:
+                self.fail(f'{request} did not enter the running state')
+
+        # Start the daemon first, or keep-signed-in runs in its own process.
+        self.sites = base.write_sites([self.site(keepAlive='render')])
+        self.assertEqual(self.umbra('tabs', sites=self.sites, timeout=10).code, 0)
+        self.addCleanup(self.umbra, 'stop', sites=self.sites, timeout=10)
+        if queue_second:
+            # A new tab has no URL for the busy check. Reuse a matching tab after the
+            # three-second grace period for a recently completed load.
+            self.srv.page('/idle', '<title>idle</title>')
+            idle = self.umbra('open', self.srv.url('/idle'), '--tab', 'live', sites=self.sites, timeout=10)
+            self.assertEqual(idle.code, 0)
+            time.sleep(3.1)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            keep = pool.submit(self.umbra, 'keep-signed-in', '--json', sites=self.sites, timeout=35)
+            try:
+                self.srv.wait_for('/renew', timeout=10)
+                if queue_second:
+                    second = pool.submit(self.umbra, 'keep-signed-in', '--request', 'second', '--json',
+                                         sites=self.sites, timeout=35)
+                    wait_running('second')
+                visit = pool.submit(self.umbra, 'open', self.srv.url('/visit'), '--tab', 'live',
+                                    '--request', 'visit', '--timeout', str(timeout), '--json', sites=self.sites, timeout=25)
+                wait_running('visit')
+                other = self.umbra('open', self.srv.url('/other', host='localhost'), '--tab', 'other',
+                                   '--timeout', '5', sites=self.sites, timeout=8)
+                self.assertEqual(other.code, 0, 'an unrelated site must stay usable')
+                self.assertEqual(len(self.srv.requests('/other')), 1)
+                self.assertEqual(len(self.srv.requests('/visit')), 0, 'open raced the hidden renewal')
+                yield visit
+                self.assertEqual(len(self.srv.requests('/renew')), 1, 'a second render started before release')
+                self.assertFalse(keep.done(), 'renewal ended before release')
+            finally:
+                release.set()
+            if queue_second:
+                self.assertEqual(second.result(timeout=30).code, 0)
+            result = keep.result(timeout=30)
+            self.assertEqual(result.code, 0)
+            self.assertEqual(json.loads(result.out)['sites'][0]['state'], 'signedIn')
+            self.assertTrue(ordered.is_set(), 'renewal timed out or the visit arrived before its response')
+
+    def test_same_site_open_waits_for_hidden_renewal(self):
+        with self.pending_open() as visit:
+            self.assertFalse(visit.done())
+        opened = visit.result(timeout=5)
+        self.assertEqual(opened.code, 0)
+        self.assertEqual(json.loads(opened.out)['title'], 'renewed')
+        self.assertEqual(len(self.srv.requests('/visit')), 1)
+
+    def test_queued_renewal_does_not_wait_on_the_visit_behind_it(self):
+        # Counting the waiting tab as busy would make the second pass skip its render.
+        with self.pending_open(queue_second=True) as visit:
+            self.assertFalse(visit.done())
+        opened = visit.result(timeout=5)
+        self.assertEqual(opened.code, 0)
+        self.assertEqual(json.loads(opened.out)['title'], 'renewed twice')
+        self.assertEqual(len(self.srv.requests('/renew')), 2)
+        self.assertEqual(len(self.srv.requests('/visit')), 1)
+
+    def test_cancelled_open_never_navigates_after_renewal(self):
+        with self.pending_open() as visit:
+            self.assertEqual(self.umbra('cancel', 'visit', sites=self.sites, timeout=4).code, 0)
+            self.assertEqual(visit.result(timeout=4).code, 2)
+        self.assert_fresh_visit()
+
+    def test_timed_out_open_never_navigates_after_renewal(self):
+        with self.pending_open(timeout=5) as visit:
+            self.assertTimedOut(visit.result(timeout=10), 5)
+        self.assert_fresh_visit()
+
+    def assert_fresh_visit(self):
+        self.srv.page('/fresh', '<title>fresh</title>')
+        fresh = self.umbra('open', self.srv.url('/fresh'), '--tab', 'live', sites=self.sites, timeout=10)
+        self.assertEqual(fresh.code, 0)
+        self.assertEqual(len(self.srv.requests('/fresh')), 1)
+        self.assertEqual(len(self.srv.requests('/visit')), 0)
 
 
 class FixedLifetime(KeepAliveCase):

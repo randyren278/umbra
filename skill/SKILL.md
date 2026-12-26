@@ -46,6 +46,8 @@ umbra script '
 
 ## Sign-in and humans
 
+If `keep-signed-in` is refreshing the site in a hidden page, `open` waits within its usual timeout. Let it finish before retrying.
+
 Sign in with credentials the request gives. Exit 3, or a login page where content was expected, means signed out: tell the user which site, then `umbra sign-in <Site>`; never ask for their password. For 2FA, CAPTCHA or consent screens: `umbra handoff "Approve the Duo push" --until "<js>"`.
 
 ## Rules
