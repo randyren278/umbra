@@ -207,9 +207,7 @@ onsubmit="document.querySelector('p').textContent='Payment pending'">
         self.assertNotIn('forms', result)
         self.assertIn(result['newTab'], [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'main'])
 
-    def test_an_interrupted_popup_read_cannot_lose_an_order(self):
-        from concurrent.futures import ThreadPoolExecutor
-
+    def order_in_blank_popup(self, *, busy):
         self.server.page('/placed', 'placed')
         self.server.page('/order-once', '''<form aria-label=Order method=post action=/placed>
 <label>Item <input name=item required></label><button>Order</button></form>
@@ -220,17 +218,65 @@ document.forms[0].addEventListener('submit', event => {
   fetch('/placed', {method: 'POST', body: new URLSearchParams(new FormData(event.target))});
   ticket.document.title = 'Pickup';
   ticket.document.body.textContent = 'Collect Friday';
-  ticket.setTimeout("const end = performance.now() + 3200; while (performance.now() < end) {}", 1300);
+  if (BUSY) ticket.setTimeout("const end = performance.now() + 3200; while (performance.now() < end) {}", 1300);
 });
-</script>''')
+</script>'''.replace('BUSY', json.dumps(busy)))
         self.ok('open', self.server.url('/order-once'))
+
+    def test_an_order_does_not_preview_another_commands_replacement_page(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.order_in_blank_popup(busy=False)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            order = pool.submit(self.json, 'act', 'here', 'order', '--values', '{"item":"map"}',
+                                '--submit', '--look', '--timeout', '8', timeout=12)
+            self.server.wait_for('/placed', timeout=5)
+            popup, = [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'main']
+            self.ok('eval', 'document.title = document.body.textContent = "Different order"', '--tab', popup)
+            self.assertFalse(order.done())
+            result = order.result(timeout=10)
+        self.assertEqual(self.posts(), ['/placed'])
+        self.assertTrue(result['submitted'])
+        self.assertEqual(result['newTab'], popup)
+        self.assertNotIn('Different order', json.dumps(result))
+        self.assertNotIn('url', result)
+        self.assertNotIn('page', result)
+        self.assertIn('Different order', self.ok('text', '--tab', popup))
+
+    def test_a_slow_receipt_preserves_the_submitted_order_before_timeout(self):
+        from threading import Event
+
+        release = Event()
+
+        @self.server.route('/print-later')
+        def receipt(h):
+            release.wait(8)
+            h.reply(body='<title>Receipt</title><p>Collect next week</p>')
+
+        self.server.page('/book-now', '<form method=post action=/print-later target=_blank>'
+                                     '<input name=item><button>Book</button></form>')
+        self.ok('open', self.server.url('/book-now'))
+        try:
+            result = self.json('act', 'here', 'book', '--values', '{"item":"map"}',
+                               '--submit', '--look', '--timeout', '3', timeout=6)
+        finally:
+            release.set()
+        self.assertEqual(self.posts(), ['/print-later'])
+        self.assertTrue(result['submitted'])
+        self.assertNotIn('page', result)
+        self.assertIn('Collect next week', self.ok('text', '--tab', result['newTab']))
+
+    def test_an_interrupted_popup_read_cannot_lose_an_order(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.order_in_blank_popup(busy=True)
         with ThreadPoolExecutor(max_workers=2) as pool:
             order = pool.submit(self.json, 'act', 'here', 'order', '--values', '{"item":"map"}',
                                 '--submit', '--look', '--timeout', '8', timeout=12)
             self.server.wait_for('/placed', timeout=5)
             popup, = [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'main']
             # The opener checks the blank popup after 2 s. Take it while its script is still busy.
-            time.sleep(3)
+            time.sleep(2.15)
             other = pool.submit(self.ok, 'wait', '--tab', popup, '--ms', '3000')
             stop = time.monotonic() + 3
             while not any(job['command'] == 'wait' and job['tab'] == popup and job['state'] == 'running'
