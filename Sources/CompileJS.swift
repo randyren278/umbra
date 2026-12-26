@@ -227,6 +227,39 @@ function compileProgram(capture) {
     }
   }
 
+  // A document marker can contain the same digits as an order_id by chance. Prefer the
+  // matching resource's own id, never a nested id or a number from a different endpoint.
+  function pageID(page, name, value, idx) {
+    const resource = typeof name === 'string' && name.match(/^(.+?)(?:_id|Id)$/)?.[1].toLowerCase();
+    if (!resource) return null;
+    const origin = originOfUrl(events[idx].url);
+    const linked = new Set();
+    // Replacing a page must not discard a parameter or another input it needs.
+    for (const b of [...page.url.path, ...page.url.query.map(pair => pair[1]), ...page.headers.map(pair => pair[1])]) {
+      if (typeof b === 'string' || 'const' in b) continue;
+      if (!b.json) return null;
+      linked.add(b.from);
+    }
+    if (linked.size > 1) return null;
+    let found = null;
+    for (let i = idx - 1; i >= 0; i--) {
+      const e = events[i];
+      if (e.kind !== 'request' || e.method !== 'GET' || !(e.status >= 200 && e.status < 300) ||
+          landings.has(i) || isNoise(e) || originOfUrl(e.url) !== origin) continue;
+      // A new read that depends on a refused write could cause the write to be replayed.
+      if (linked.size ? !linked.has(e.id) : i >= firstWrite) continue;
+      const endpoint = urlPath(e.url).toLowerCase().split('/').filter(Boolean).at(-1);
+      if (endpoint !== resource && endpoint !== resource + 's') continue;
+      let data;
+      try { data = JSON.parse(e.response); } catch (err) { continue; }
+      const key = data?.[name] === value ? name : 'id';
+      if (data?.[key] !== value) continue;
+      if (found) return null;
+      found = { from: e.id, json: [key] };
+    }
+    return found;
+  }
+
   // `url` narrows the search to that answer: a JSON Patch value comes from the resource it patches.
   function findFromKeyed(name, value, idx, url) {
     if (name == null) return null;
@@ -389,7 +422,17 @@ function compileProgram(capture) {
       const j = idToIdx.get(from.from);
       if (j !== undefined) {
         if (landings.has(j)) from.from = events[landings.get(j)].id;
-        else buildStep(j);
+        else {
+          buildStep(j);
+          if (b.around && events[j].via === 'document' && events[j].method === 'GET' && Number.isInteger(value) &&
+              /\w$/.test(b.around.before) && /^\w/.test(b.around.after)) {
+            const lookup = pageID(steps.get(j), name, value, j);
+            if (lookup) {
+              buildStep(idToIdx.get(lookup.from));
+              return lookup;
+            }
+          }
+        }
       }
     }
     return b;
