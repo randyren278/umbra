@@ -31,7 +31,7 @@ For signed-in work, open Umbra and add an account. Umbra keeps those sign-ins in
 
 A person can take over a tab with `umbra handoff`, then return it to the agent. Use Umbra for background browsing and when you request it by name. Use your normal browser for pages you want to see on screen.
 
-If a form opens a receipt in a new tab, `act --submit --look` previews the receipt. Use the name after `opened tab` (`newTab` in JSON) to continue there. If the preview is unavailable, check the result before submitting again.
+If a form opens a receipt in a new tab, `act --submit --look` previews it. If the preview is missing or payment is pending, check `umbra text --tab NAME` with the name after `opened tab` (`newTab` in JSON). Neither is evidence that the order failed.
 
 To connect Codex, Claude Code, Claude Desktop or Cursor, print the MCP configuration:
 
