@@ -15,16 +15,28 @@ func outline(_ engine: Engine, _ tab: String?, _ args: Args, _ done: @escaping (
     }
 }
 
+/// An action holds its own tab. Its popup can be closed, handed to a person or leased
+/// to another task while it loads. Resolve the same tab that a named read would use.
+func previewTab(_ opener: Tab, _ popup: String?, _ args: Args) -> Tab? {
+    let engine = opener.engine
+    guard let shown = engine.tabs.first(where: { $0.name == (popup ?? opener.name) }),
+          popup == nil ? shown === opener : shown.opener == opener.id,
+          shown.handoff == nil, engine.runtime.ownerError(shown, args) == nil else { return nil }
+    return shown
+}
+
 /// With --look, a successful reply also carries the page and its forms. Any failure to read them leaves the reply alone.
 func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply) -> Reply {
     guard args.bool("look") else { return reply }
     return { result in
         guard case .success(var value) = result else { return reply(result) }
         let opened = value["newTab"] as? String
-        let shown = engine.tabs.first { $0.name == opened } ?? tab
+        guard let shown = previewTab(tab, opened, args) else { return reply(result) }
         outline(engine, shown.name, args) { page in
-            guard let page, let text = page["text"] as? String, let done = value["text"] as? String else { return reply(.success(value)) }
+            guard previewTab(tab, opened, args) === shown,
+                  let page, let text = page["text"] as? String, let done = value["text"] as? String else { return reply(result) }
             pageForms(shown) { forms in
+                guard previewTab(tab, opened, args) === shown else { return reply(result) }
                 var lines = [done, text]
                 if !forms.isEmpty { lines.append("forms, each filled and sent in one call: umbra act here NAME --values '{\"field\": \"value\"}' --submit --look") }
                 lines += forms.sorted { $0.key < $1.key }.map { "  " + brief($0.key, $0.value) }
