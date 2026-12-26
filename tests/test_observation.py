@@ -257,7 +257,7 @@ window.result = () => ({same: document.elementFromPoint(170, 262) === leaf,
                     self.assertSays(result, 'snapshot')
                     self.assertEqual(state, ['e', ['focus']])
                 else:
-                    self.assertSays(result, 'West')
+                    self.assertIn('selected "West"', result.text)
                     self.assertEqual(state, ['w', ['focus', 'input', 'change']])
 
     def test_select_stops_if_an_event_changes_the_requested_option(self):
@@ -285,7 +285,10 @@ menu.oninput = menu.onchange = e => {{
 return true""")
                 result = self.umbra('select', '#menu', 'West')
                 self.assertExit(result, status)
-                self.assertSays(result, 'snapshot' if status == 2 else 'West')
+                if status == 2:
+                    self.assertSays(result, 'snapshot')
+                else:
+                    self.assertIn('selected "West"', result.text)
                 state = self.call('eval', "return [document.querySelector('#menu').value, window.eventsSeen]")
                 self.assertEqual(state['value'], [value, events])
 
