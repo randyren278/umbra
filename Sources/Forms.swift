@@ -413,10 +413,11 @@ func describeSubmission(_ result: inout [String: Any], outcome: String, unconfir
         lines += messages.map { "  " + $0 }
     }
     // CLI JSON omits text, so a caller must also get the advice in warnings.
-    var warnings = result["warnings"] as? [String] ?? []
-    let warning = "Check the page before submitting again."
-    if unconfirmed && !warnings.contains(warning) {
-        warnings.append(warning)
+    var warnings: [String] = []
+    if let existing = result["warnings"] as? [String] { warnings = existing }
+    if unconfirmed {
+        let warning = "Check the page before submitting again."
+        if !warnings.contains(warning) { warnings.append(warning) }
         result["warnings"] = warnings
     }
     result["text"] = (lines + warnings).joined(separator: "\n")
