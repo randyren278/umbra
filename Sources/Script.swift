@@ -15,7 +15,7 @@ const call = async (name, args) => {
   const answer = JSON.parse(await webkit.messageHandlers.umbraScript.postMessage(JSON.stringify([name, args])));
   if ('error' in answer) {
     const error = Object.assign(new Error([answer.error, answer.hint].filter(Boolean).join(' ')), { code: answer.code });
-    if (answer.hint) recovery.set(error, answer);
+    if (answer.hint) recovery.set(error, answer.hint);
     throw error;
   }
   return answer.value;
@@ -29,7 +29,10 @@ try {
   return JSON.stringify({ value: value === undefined ? null : value, log });
 } catch (error) {
   // Only an escaping command error carries its recovery step. The script may have caught an earlier one.
-  if (recovery.has(error)) return recovery.get(error);
+  if (recovery.has(error)) {
+    const hint = recovery.get(error);
+    return { error: String(error).replace(' ' + hint, ''), hint };
+  }
   throw error;
 }
 """#
