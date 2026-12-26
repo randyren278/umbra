@@ -63,6 +63,76 @@ popup.onclick=e=>{window.clickedTrusted=e.isTrusted;window.open('/slow')};
         self.assertTrue(result['trusted'])
         self.assertEqual([tab['tab'] for tab in self.command('tabs')['tabs']], ['acted'])
 
+    def test_look_skips_a_popup_leased_during_navigation(self):
+        def booking(h):
+            self.loading.set()
+            if not self.release.wait(9):
+                return h.reply(status=503)
+            h.reply(body='<title>Schedule</title><h1>Available days</h1>'
+                         '<form id=booking action=/choose><label>Preferred day <input name=day></label>'
+                         '<button>Book</button></form>')
+
+        self.server.route('/booking')(booking)
+        self.server.page('/schedule', '''<script>window.clicks=0</script>
+<a id=open target=_blank href=/booking onclick="window.clicks++">View schedule</a>''')
+        opener = ('--agent', 'first', '--task', 'schedule')
+        owner = ('--agent', 'second', '--task', 'schedule')
+        self.command('open', self.server.url('/schedule'), '--tab', 'acted', *opener)
+        clicked = self.pool.submit(self.command, 'click', '#open', '--tab', 'acted', '--look',
+                                   '--request', 'open-schedule', '--timeout', '10', *opener)
+        try:
+            self.assertTrue(self.loading.wait(3), 'popup did not start')
+            popup, = [t['tab'] for t in self.command('tabs', *opener)['tabs'] if t['tab'] != 'acted']
+            lease = self.command('lease', '--tab', popup, '--seconds', '60', *owner)
+            self.assertEqual(lease['lease']['agent'], 'second')
+            pending = self.command('tasks', *opener)['pending']
+            self.assertTrue(any(j['request'] == 'open-schedule' and j['state'] == 'running' for j in pending))
+        finally:
+            self.release.set()
+        result = clicked.result(timeout=12)
+        self.assertEqual(result.get('newTab'), popup)
+        self.assertTrue(result['trusted'])
+        self.assertFalse(result['receipt']['complete'])
+        self.assertFalse({'page', 'forms', 'title', 'url'} & result.keys())
+        self.assertNotIn('urlAfter', result['receipt'])
+        self.assertNotIn(self.server.url('/booking'), json.dumps(result))
+        self.assertNotIn('Available days', json.dumps(result))
+        self.assertNotIn('Preferred day', json.dumps(result))
+        self.assertEqual(self.command('eval', 'return window.clicks', '--tab', 'acted', *opener)['value'], 1)
+        self.assertIn('Available days', self.command('snapshot', '--tab', popup, *owner)['snapshot'])
+        refused = base.umbra('snapshot', '--tab', popup, *opener, '--json', profile=self.profile, timeout=12)
+        self.assertEqual(refused.code, 64)
+
+    def test_look_explains_an_unavailable_popup_in_plain_text(self):
+        clicked = self.pool.submit(base.umbra, 'click', '#popup', '--tab', 'acted', '--look',
+                                   '--timeout', '8', profile=self.profile, timeout=12)
+        try:
+            self.assertTrue(self.loading.wait(3), 'popup did not start')
+            popup, = [t['tab'] for t in self.command('tabs')['tabs'] if t['tab'] != 'acted']
+            self.command('lease', '--tab', popup, '--seconds', '60', '--agent', 'other')
+        finally:
+            self.release.set()
+        result = clicked.result(timeout=10)
+        self.assertEqual(result.code, 0, result.err)
+        self.assertIn(f'opened tab {popup} (preview unavailable)', result.text)
+        self.assertNotIn('Independent page', result.text)
+        self.assertNotIn(self.server.url('/slow'), result.text)
+
+    def test_a_closed_popup_does_not_preview_its_opener(self):
+        clicked = self.pool.submit(self.command, 'click', '#popup', '--tab', 'acted', '--look', '--timeout', '8')
+        try:
+            self.assertTrue(self.loading.wait(3), 'popup did not start')
+            popup, = [t['tab'] for t in self.command('tabs')['tabs'] if t['tab'] != 'acted']
+            self.command('tab', 'close', popup)
+        finally:
+            self.release.set()
+        result = clicked.result(timeout=10)
+        self.assertEqual(result['newTab'], popup)
+        self.assertTrue(result['trusted'])
+        self.assertFalse(result['receipt']['complete'])
+        self.assertFalse({'page', 'forms', 'title', 'url'} & result.keys())
+        self.assertEqual([t['tab'] for t in self.command('tabs')['tabs']], ['acted'])
+
     def test_native_popup_still_belongs_to_its_opener(self):
         clicked = self.pool.submit(self.command, 'click', '#popup', '--tab', 'acted', '--timeout', '6')
         self.assertTrue(self.loading.wait(3), 'native popup did not start')

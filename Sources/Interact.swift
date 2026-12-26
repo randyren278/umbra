@@ -444,7 +444,7 @@ struct Before {
 
 /// After native input: reads what the page observed, then waits for a navigation, pop-up or download
 /// the input started (a navigate event, a new provisional load, a new tab), up to `deadline`.
-func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, deadline: Date, done: @escaping ([String: Any]) -> Void) {
+func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, deadline: Date, done: @escaping ([String: Any]) -> Void) {
     let operation = tab.operation
     var timer: DispatchSourceTimer?
     func clearDeadline() {
@@ -459,10 +459,20 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, deadline: Date, d
         }
         let race = Race()
         let started = Date()
+        var popupID: UUID?
         func finish(_ extra: [String: Any]) {
             guard operation == tab.operation else { return }
             guard race.win() else { return }
             clearDeadline()
+            if let name = extra["newTab"] as? String {
+                // A closed or failed popup never inherits the opener's title and address.
+                seen["title"] = nil
+                seen["url"] = nil
+                if previewTab(tab, name, args)?.id != popupID {
+                    seen["newTab"] = name
+                    return done(seen)
+                }
+            }
             seen.merge(extra) { $1 }
             done(seen)
         }
@@ -487,6 +497,7 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, deadline: Date, d
         }
         func page(_ t: Tab, _ extra: [String: Any]) {
             guard operation == tab.operation else { return }
+            if t !== tab, previewTab(tab, t.name, args) !== t { return finish(extra) }
             t.umbra("where") { result in
                 var page: [String: Any] = [:]  // no answer while the page unloads: title and url fall back to the web view's
                 if case .success(let answer) = result { page = answer }
@@ -521,6 +532,7 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, deadline: Date, d
             guard operation == tab.operation else { return }
             if tab.navigations != before.navigations { return follow(tab, ["navigated": true]) }
             if let opened = engine.tabs.first(where: { $0.opener == tab.id && !before.tabs.contains($0.id) }) {
+                popupID = opened.id
                 return follow(opened, ["newTab": opened.name])
             }
             let waiting = seen["navigating"] as? Bool == true || tab.web.isLoading
@@ -543,7 +555,8 @@ func outcome(_ tab: Tab, _ before: Before, _ did: String, _ fields: [String: Any
     let title = fields["title"] as? String ?? "", url = fields["url"] as? String ?? ""
     let page = "\(title.isEmpty ? "(no title)" : title) · \(url)"
     if let name = fields["newTab"] as? String {
-        text += " → opened tab \(name): \(page) (switch with: tab select \(name))"
+        text += " → opened tab \(name)"
+        text += fields["url"] == nil ? " (preview unavailable)" : ": \(page) (switch with: tab select \(name))"
     } else if fields["navigated"] as? Bool == true {
         text += " → \(page)" + (fields["loading"] as? Bool == true ? " (still loading)" : "")
     } else if !before.url.isEmpty, !url.isEmpty, url != before.url {
@@ -575,7 +588,10 @@ func outcome(_ tab: Tab, _ before: Before, _ did: String, _ fields: [String: Any
     receipt["navigation"] = fields["navigated"] as? Bool ?? false
     receipt["dialogs"] = dialogs.count
     receipt["downloads"] = (fields["downloads"] as? [Any])?.count ?? 0
-    receipt["complete"] = fields["error"] == nil && refused.isEmpty && fields["loading"] as? Bool != true && fields["downloading"] as? Bool != true
+    let unavailable = fields["newTab"] != nil && fields["url"] == nil
+    if unavailable { receipt["urlAfter"] = nil }
+    receipt["complete"] = !unavailable && fields["error"] == nil && refused.isEmpty
+        && fields["loading"] as? Bool != true && fields["downloading"] as? Bool != true
     result["receipt"] = receipt
     result["navigating"] = nil
     result["download"] = nil
@@ -830,7 +846,7 @@ func interactCommands() -> [Command] {
                 guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
                 let before = Before(tab, engine, info)
                 tab.clickTarget(info, reply, button: button, count: count, flags: flags) {
-                    aftermath(tab, engine, before, deadline: total) { fields in
+                    aftermath(tab, engine, before, args, deadline: total) { fields in
                         let verb = count == 3 ? "triple-clicked" : count == 2 ? "double-clicked" : button == "left" ? "clicked" : "\(button)-clicked"
                         var fields = fields
                         fields["ref"] = info["ref"]
@@ -937,7 +953,7 @@ func interactCommands() -> [Command] {
                     tab.afterInput("Key", finished)
                 }
                 next {
-                    aftermath(tab, engine, before, deadline: total) { fields in
+                    aftermath(tab, engine, before, args, deadline: total) { fields in
                         var fields = fields
                         if info["ref"] != nil { fields["ref"] = info["ref"]; fields["element"] = info["desc"] }
                         let on = info["ref"] != nil ? " on \(label(info))" : ""
@@ -1327,7 +1343,7 @@ func checkCommand(_ name: String, _ want: Bool) -> Command {
             }
             let before = Before(tab, engine, info)
             tab.clickTarget(info, reply) {
-                aftermath(tab, engine, before, deadline: total) { fields in
+                aftermath(tab, engine, before, args, deadline: total) { fields in
                     tab.umbra("stateOf", ["ref": info["ref"] ?? ""]) { result in
                         let now: Bool?
                         switch result {
