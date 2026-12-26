@@ -33,6 +33,8 @@ A person can take over a tab with `umbra handoff`. Taking over stops frame captu
 
 If a form opens a receipt in a new tab, `act --submit --look` previews it. If the preview is missing or payment is pending, check `umbra text --tab NAME` with the name after `opened tab` (`newTab` in JSON). Neither is evidence that the order failed.
 
+If `read --cookie` exits with code 3, the page it reached was missing the required cookie. A redirect may have taken it to a different site. Check the site you requested in Accounts (`umbra sign-in`), then retry the same protected read. The script hasn’t run.
+
 To connect Codex, Claude Code, Claude Desktop or Cursor, print the MCP configuration:
 
 ```sh

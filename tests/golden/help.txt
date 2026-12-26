@@ -300,7 +300,7 @@ Load a page in a scratch tab, run a script (or return its HTML), and close it.
 
   url           Page URL
   --script      JavaScript (async function body)
-  --cookie      Fail with exit 3 unless this cookie is set for the page
+  --cookie      Require this cookie on the final host after redirects. If missing, exit 3 before running the script.
   --wait        Seconds to let the page settle
   --until       JavaScript condition to wait for, across redirects
   --timeout     Seconds before the command gives up

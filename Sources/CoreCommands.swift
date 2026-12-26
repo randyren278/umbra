@@ -365,7 +365,7 @@ func coreCommands() -> [Command] {
         Command(name: "read", help: "Load a page in a scratch tab, run a script (or return its HTML), and close it.",
                 params: [Param(name: "url", kind: .string, help: "Page URL", required: true, positional: true),
                          Param(name: "script", kind: .string, help: "JavaScript (async function body)"),
-                         Param(name: "cookie", kind: .string, help: "Fail with exit 3 unless this cookie is set for the page"),
+                         Param(name: "cookie", kind: .string, help: "Require this cookie on the final host after redirects. If missing, exit 3 before running the script."),
                          Param(name: "wait", kind: .number, help: "Seconds to let the page settle"),
                          Param(name: "until", kind: .string, help: "JavaScript condition to wait for, across redirects")],
                 usesTab: false, timeout: 90) { args, engine, reply in
@@ -379,7 +379,9 @@ func coreCommands() -> [Command] {
                             guard let request = args.operation, engine.runtime.isActive(request), tab.operation == request else { return }
                             let host = tab.web.url?.host ?? ""
                             if let cookie = args.string("cookie"), !cookies.contains(where: { $0.name == cookie && $0.sent(to: host) }) {
-                                return finish(.failure(UmbraError(3, "signed out of \(host)")))
+                                let reason = readSessionProblem(url, on: host)
+                                let hint = "Call `sign-in` with no sites to open Accounts. Wait for the person to check the requested site, then retry this read with the same guard."
+                                return finish(.failure(UmbraError(3, reason, details: ["hint": hint])))
                             }
                             let script = args.string("script") ?? ""
                             tab.run(script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "return document.documentElement.outerHTML" : script) { result in

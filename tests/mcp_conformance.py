@@ -188,6 +188,11 @@ class Page(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path == '/continue-reading':
+            self.send_response(302)
+            self.send_header('Location', BASE.replace('127.0.0.1', 'localhost') + '/page')
+            self.end_headers()
+            return
         body = PAGE.encode()
         self.send_response(200)
         self.send_header('Set-Cookie', f'mcp_seen={CANARY}page; Path=/')
@@ -505,11 +510,106 @@ class Calls(unittest.TestCase):
         self.assertIs(result['isError'], True)
         self.assertIn('boom', text(result))
 
+    read_hint = ('Call `sign-in` with no sites to open Accounts. Wait for the person to check '
+                 'the requested site, then retry this read with the same guard.')
+    read_problem = 'You may be signed out of 127.0.0.1. The required session cookie is missing'
+
     def test_signed_out_suggests_sign_in(self):
-        result = self.server.call('read', {'url': BASE + '/page', 'cookie': 'session'})
-        self.assertIs(result['isError'], True)
-        self.assertIn('signed out of 127.0.0.1', text(result))
-        self.assertIn('Call `sign-in`', text(result))
+        for path, landing in (('/page', ''), ('/continue-reading', ' on localhost')):
+            with self.subTest(path=path):
+                result = self.server.call('read', {'url': BASE + path, 'cookie': 'session'})
+                self.assertIs(result['isError'], True)
+                info = result['structuredContent']
+                self.assertEqual(info['code'], 3)
+                message = self.read_problem + landing + '.'
+                self.assertEqual(info['message'], message)
+                self.assertEqual(info['hint'], self.read_hint)
+                self.assertEqual(text(result), message + '\n' + self.read_hint)
+
+    def test_nested_reads_keep_the_recovery_step(self):
+        args = {'url': BASE + '/page', 'cookie': 'missing_read_marker', 'script': 'return "ran"'}
+        args['url'] = BASE + '/continue-reading'
+        read = 'await umbra.read(' + json.dumps(args) + ')'
+        script = 'try { ' + read + ' } catch (e) { return [e.code, e.message] }'
+        caught = self.server.call('script', {'body': script})
+        self.assertFalse(caught.get('isError'))
+        code, message = caught['structuredContent']['value']
+        self.assertEqual(code, 3)
+        problem = self.read_problem + ' on localhost.'
+        self.assertEqual(message, 'read: ' + problem + ' ' + self.read_hint)
+        steps = [{'command': 'read', 'args': args}]
+        batch = self.server.call('batch', {'steps': json.dumps(steps)})
+        self.assertIs(batch['isError'], True)
+        self.assertEqual(batch['structuredContent']['code'], 3)
+        self.assertIn('Accounts', text(batch))
+        self.assertIn('retry this read', text(batch))
+        self.assertNotIn('open the page again', text(batch))
+        self.open_page()
+        placed = self.server.call('eval', {'script': 'document.body.innerHTML = "<button>Unrelated invoice</button>"'})
+        self.assertFalse(placed.get('isError'))
+        uncaught = self.server.call('script', {'body': read})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'plan.json'
+            path.write_text(json.dumps({'steps': steps}))
+            plan = {'file': str(path), 'checkpoint': str(path.with_suffix('.state'))}
+            workflow = self.server.call('workflow', plan)
+            retried = self.server.call('workflow', dict(plan, resume=True, resolve='retry'))
+        resume = self.read_hint + ' Resume this workflow from the same checkpoint with --resume --resolve retry.'
+        with self.subTest(recovery='checkpoint'):
+            self.assertEqual(retried['structuredContent']['code'], 3)
+            self.assertIn('--resume --resolve retry', workflow['structuredContent']['hint'])
+            self.assertNotIn('--resume', batch['structuredContent']['hint'])
+        step = 'step 1/1 command: ' + problem
+        for tool, result, status, expected, hint in [
+                ('script', uncaught, 2, 'script failed: Error: read: ' + problem + '\nafter: read', self.read_hint),
+                ('batch', batch, 3, step, self.read_hint),
+                ('workflow', workflow, 3, step + '; checkpoint pending', resume),
+                ('retry', retried, 3, step + '; checkpoint pending', resume)]:
+            with self.subTest(tool=tool):
+                self.assertIs(result['isError'], True)
+                info = result['structuredContent']
+                self.assertEqual(info['code'], status)
+                self.assertEqual(info['message'], expected)
+                self.assertEqual(info['hint'], hint)
+                self.assertEqual(text(result), expected + '\n' + hint)
+                self.assertEqual(text(result).count('sign-in'), 1)
+                self.assertNotIn('larger timeout', text(result))
+                self.assertNotIn('Unrelated invoice', text(result))
+                self.assertNotIn('Unrelated invoice', info['message'])
+        other = self.server.call('script', {'body': 'try { ' + read + ' } catch {} throw Error("elsewhere")'})
+        self.assertIn('elsewhere', text(other))
+        self.assertNotIn('sign-in', text(other))
+        rethrow = 'try { ' + read + ' } catch (e) { e.message = "Invoice 42: " + e.message; throw e }'
+        annotated = self.server.call('script', {'body': rethrow})
+        self.assertIs(annotated['isError'], True)
+        self.assertIn('Invoice 42', annotated['structuredContent']['message'])
+        self.assertIn('same guard', annotated['structuredContent']['hint'])
+        self.assertEqual(text(annotated).count('sign-in'), 1)
+        for rethrow in ['e.message = "Loading invoice"; throw e', 'throw Error("Loading invoice: " + e.message)']:
+            with self.subTest(rethrow=rethrow):
+                script = 'try { ' + read + ' } catch (e) { ' + rethrow + ' }'
+                failed = self.server.call('script', {'body': script})
+                self.assertIs(failed['isError'], True)
+                self.assertIn('Loading invoice', text(failed))
+                self.assertNotIn('Unrelated invoice', text(failed))
+                self.assertIn('localhost', text(failed))
+                self.assertIn('127.0.0.1', text(failed))
+                self.assertIn('same guard', failed['structuredContent']['hint'])
+                self.assertEqual(text(failed).count('sign-in'), 1)
+                self.assertNotIn('larger timeout', text(failed))
+        with self.subTest(recovery='wrapped'):
+            wrap = 'try { ' + read + ' } catch (cause) { throw new Error("Loading invoice", {cause}) }'
+            wrapped = self.server.call('script', {'body': wrap})
+            self.assertIn('Loading invoice', text(wrapped))
+            self.assertIn('localhost', text(wrapped))
+            self.assertIn('same guard', wrapped['structuredContent']['hint'])
+            self.assertEqual(text(wrapped).count('sign-in'), 1)
+            self.assertNotIn('Unrelated invoice', text(wrapped))
+        cycle = 'try { ' + read + ' } catch {} const e = Error("elsewhere"); e.cause = e; throw e'
+        unrelated = self.server.call('script', {'body': cycle})
+        self.assertIn('elsewhere', text(unrelated))
+        self.assertNotIn('sign-in', text(unrelated))
+        self.assertNotIn('Unrelated invoice', text(unrelated))
 
     def test_argument_mistakes_are_tool_errors(self):
         result = self.server.call('open', {})
