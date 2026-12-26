@@ -144,6 +144,28 @@ class CookieTests(KeepAliveCase):
 
 
 class RunTests(KeepAliveCase):
+    def test_upgrade_keeps_learned_session_limits(self):
+        self.srv.route('/api/me')(lambda h: h.reply(200, '{}', 'application/json'))
+        sites = base.write_sites([self.site()])
+        now = self.clock.now()
+        # The 0.8.0 record predates idpDomains. A check of this site must also keep the other site's history.
+        lapse = {'at': now - 2400, 'gap': 3600, 'lived': 7200, 'strategy': 'ping', 'recovered': False}
+        old = {'state': 'signedIn', 'strategy': 'render', 'signedInAt': now - 1800, 'lastContact': now - 60,
+               'lastYes': now - 60, 'checkedAt': now - 60, 'survived': 900, 'fatal': 3600, 'lapses': [lapse],
+               'notified': False, 'reminded': False, 'moved': False}
+        other = {**old, 'idpDomains': ['localhost']}
+        path = base.LOCKS / f'sessions-{self.profile}.json'
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path.write_text(json.dumps({'Kept': old, 'Other': other}))
+
+        row = self.keep(sites, 0)['Kept']
+        self.assertEqual((row['interval'], row['lapses'], row['strategy']), (1200, 1, 'render'))
+        self.assertEqual(row['idleLimit'], {'over': 900, 'upTo': 3600})
+        saved = json.loads(path.read_text())
+        self.assertEqual(saved['Kept']['lapses'], [lapse])
+        self.assertEqual(saved['Kept']['idpDomains'], [])
+        self.assertEqual(saved['Other'], other)
+
     def test_a_run_queued_behind_other_work_still_checks_every_site(self):
         self.srv.route('/api/me')(lambda h: h.reply(200, '{}', 'application/json'))
         sites = base.write_sites([self.site('One'), self.site('Two')])

@@ -52,6 +52,23 @@ struct Lapse: Codable {
     var recovered: Bool
 }
 
+/// Through 0.8.0, session records had no idpDomains key. Keep the array format and default only a missing key.
+@propertyWrapper
+struct IdpDomains: Codable {
+    var wrappedValue: [String] = []
+
+    init() {}
+    init(from decoder: Decoder) throws { wrappedValue = try [String](from: decoder) }
+    func encode(to encoder: Encoder) throws { try wrappedValue.encode(to: encoder) }
+}
+
+private extension KeyedDecodingContainer {
+    func decode(_ type: IdpDomains.Type, forKey key: Key) throws -> IdpDomains {
+        guard contains(key) else { return IdpDomains() }
+        return try type.init(from: superDecoder(forKey: key))
+    }
+}
+
 struct Memory: Codable {
     var state = "unknown"  // signedIn, signedOut or unknown
     var strategy: String?
@@ -67,7 +84,7 @@ struct Memory: Codable {
     var reminded = false
     var moved = false      // a render has moved a cookie's expiry, cookie digest or localStorage digest
     var reason: String?    // classified cause of the latest lapse or inconclusive check
-    var idpDomains: [String] = []  // upstream SSO/IdP domains learned from top-level login redirects
+    @IdpDomains var idpDomains: [String]  // upstream SSO/IdP domains learned from top-level login redirects
     var storageHash: String?       // one-way SHA-256 of site localStorage state (never raw values)
 
     /// The idle limit is above the longest gap survived and at most the shortest fatal one; gaps
