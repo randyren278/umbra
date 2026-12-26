@@ -62,12 +62,12 @@ private final class Script: NSObject, WKScriptMessageHandlerWithReply {
     var ran: [String] = []
     init(_ engine: Engine, _ args: Args) { self.engine = engine; self.args = args }
 
-    func step(_ name: String, _ input: [String: Any], _ reply: @escaping Reply) {
+    func step(_ command: Command, _ input: [String: Any], outline: Bool = false, _ reply: @escaping Reply) {
         var values = input
         for key in ["agent", "task", "deadline", "cwd", "sitesFile"] { values[key] = args.values[key] }
         values["_parent"] = args.string("request")
         values["_parentOperation"] = args.operation
-        engine.runtime.run(command: name, args: values, reply: reply)
+        engine.runtime.submit(command, Args(values: values), scriptOutline: outline, reply)
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
@@ -94,7 +94,7 @@ private final class Script: NSObject, WKScriptMessageHandlerWithReply {
                     values["name"] = tab
                 }
             }
-            step(command.name, values) { result in
+            step(command, values) { result in
                 switch result {
                 case .failure(let error): answer(["error": "\(command.name): \(error.message)", "code": Int(error.code)])
                 case .success(let value):
@@ -130,9 +130,12 @@ func scriptCommands() -> [Command] {
                 let page = { (done: @escaping (String?) -> Void) in
                     // A script holds its own scratch tab, not the page it describes.
                     // Reserve that page like any other step, including on the failure path.
-                    guard !script.ran.isEmpty, case .success(let shown) = engine.tab(args),
-                          shown.operation == nil else { return done(nil) }
-                    script.step("observe", ["tab": shown.name, "max": lookBudget]) { result in
+                    guard !script.ran.isEmpty, let observe = lookup("observe"),
+                          case .success(let shown) = engine.tab(args), shown.operation == nil,
+                          let job = engine.runtime.jobs.first(where: { $0.operation == args.operation }) else { return done(nil) }
+                    let budget = min(0.5, job.deadline.timeIntervalSinceNow - 0.1)
+                    guard budget > 0 else { return done(nil) }
+                    script.step(observe, ["tab": shown.name, "max": lookBudget, "timeout": budget], outline: true) { result in
                         guard case .success(let page) = result else { return done(nil) }
                         done(page["text"] as? String)
                     }
