@@ -167,7 +167,10 @@ private func startFrameFill(_ tab: Tab, _ frame: FrameDocument, _ ref: String, _
     focused(0) {
         frame.umbra(tab, "fillStart", ["ref": ref, "clear": true]) { result in
             guard case .success = result else { return done(result) }
-            focused(0) { done(result) }
+            focused(0) {
+                // Selection can dispatch an event that focuses a sibling in this frame.
+                frame.umbra(tab, "fillStart", ["ref": ref, "checkOnly": true], done)
+            }
         }
     }
 }
