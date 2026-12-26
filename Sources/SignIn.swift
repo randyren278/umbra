@@ -693,7 +693,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
     private var tick: Timer?
     private var activityMark = ""              // what the Activity page last showed
     private weak var activityAccounts: NSButton?
-    private weak var addAccountButton: NSButton?
+    private weak var accountControl: NSButton?
     private var nowHolder: NSStackView?
     private var sidebar: Sidebar?
     private var hero: (title: NSTextField, line: NSTextField)?
@@ -1686,10 +1686,10 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         showList()
         let to = place(picked)
         field.glide(to: to.center, size: to.size, calm: to.calm, hush: to.hush, over: 0.7)
-        if focusAccounts, let add = addAccountButton {
+        if focusAccounts, let control = accountControl {
             window.contentView?.layoutSubtreeIfNeeded()
-            window.makeFirstResponder(add)
-            add.scrollToVisible(add.bounds.insetBy(dx: 0, dy: -70))
+            window.makeFirstResponder(control)
+            control.scrollToVisible(control.bounds.insetBy(dx: 0, dy: -70))
         } else if focusReview, let review = activityAccounts, review.window === window {
             window.contentView?.layoutSubtreeIfNeeded()
             window.makeFirstResponder(review)
@@ -1914,7 +1914,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         tally.font = .systemFont(ofSize: 12)
         summary = tally
         let add = Pill("Add Account…", target: self, action: #selector(addAccount(_:)))
-        addAccountButton = add
+        accountControl = sites.isEmpty ? add : nil
         add.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
         add.imagePosition = .imageLeading
         add.imageHugsTitle = true
@@ -2077,6 +2077,7 @@ final class SignInWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUI
         button.widthAnchor.constraint(equalToConstant: 68).isActive = true
 
         let more = NSPopUpButton(frame: .zero, pullsDown: true)
+        if accountControl == nil { accountControl = more }
         more.menu = menu(site, kept: kept)
         more.isBordered = false
         more.imagePosition = .imageOnly
