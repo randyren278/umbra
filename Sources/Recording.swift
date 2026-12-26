@@ -73,6 +73,10 @@ private final class Recording {
 
 private var recordings: [String: Recording] = [:]
 
+func stopRecordingForHandoff(_ tab: Tab) {
+    if let recording = recordings[tab.name], recording.tab === tab { recording.stop("handoff") }
+}
+
 func recordingCommands() -> [Command] {
     [
         Command(name: "record", help: "Explicitly start/stop a bounded PNG frame recording of this tab. Disabled until start; at most 600 frames, 10 minutes and 64 MiB. A JSON manifest records times; no video encoder or background capture service is required.",

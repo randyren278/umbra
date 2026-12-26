@@ -311,7 +311,7 @@ func coreCommands() -> [Command] {
             let text = tab.downloads.map { "\($0["state"] ?? "")\t\($0["path"] ?? $0["error"] ?? "")" }
             reply(.success(["downloads": tab.downloads, "text": text.isEmpty ? "no downloads" : text.joined(separator: "\n")]))
         },
-        Command(name: "handoff", help: "Show the tab to the person so they can do a step Umbra can't (2FA, CAPTCHA, consent); returns when they close the window or --until holds, and hides it again.",
+        Command(name: "handoff", help: "Show this tab for 2FA, CAPTCHA or consent. Taking over stops frame recording on this tab. Umbra refuses agent actions on it during handoff. The tab hides when the person closes it or --until holds.",
                 params: [Param(name: "message", kind: .string, help: "What the person should do", positional: true),
                          Param(name: "until", kind: .string, help: "JavaScript condition that ends the handoff by itself")],
                 timeout: 900) { args, engine, reply in
@@ -319,6 +319,8 @@ func coreCommands() -> [Command] {
             let timeout = args.number("timeout") ?? 900
             let begin = {
                 tab.handoff = { report(tab, reply) }
+                engine.runtime.handoffStarted(tab, parent: args.string("_parentOperation"))
+                guard tab.handoff != nil else { return }
                 tab.reveal(args.string("message") ?? "Finish this step, then close the window")
                 // The runtime closes the handoff at the request deadline.
                 guard let until = args.string("until") else { return }
@@ -330,6 +332,8 @@ func coreCommands() -> [Command] {
             // Nothing to hand off when the condition already holds: no window flashes up.
             guard let until = args.string("until") else { return begin() }
             tab.run("return Boolean(\(until))") { result in
+                guard let operation = args.operation, engine.runtime.isActive(operation) else { return }
+                guard tab.operation == operation else { return reply(.failure(UmbraError(4, "tab closed before handoff"))) }
                 if case .success(let value) = result, (value as? Bool) == true { return report(tab, reply) }
                 begin()
             }

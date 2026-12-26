@@ -3,6 +3,7 @@ import concurrent.futures
 import json
 import socket
 import sys
+import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -150,6 +151,31 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(independent['value'], 42)
         self.assertEqual(slow.result()['result']['value'], ['first', 'last'])
         self.assertEqual(later.result()['result']['value'], ['first', 'last', 'second'])
+
+    def test_api_browser_does_not_navigate_after_interrupted_handoff(self):
+        self.server.page('/review', """<title>Review</title>
+<script>let n = 0; window.check = () => { if (++n === 2) fetch('/visible'); return false }</script>""")
+        self.server.page('/visible', 'ok')
+        self.server.page('/later', 'Unexpected navigation')
+        with tempfile.TemporaryDirectory() as tmp:
+            contract = Path(tmp) / 'api.json'
+            contract.write_text(json.dumps(dict(origin=self.server.base, routes={'read': {'method': 'GET', 'path': '/'}},
+                                                browserPaths=['/review', '/later'])))
+            self.ok('api', name='draft', action='open', contract=str(contract))
+        self.ok('api', name='draft', action='browser', url='/review')
+        handoff = self.pool.submit(self.call, 'handoff', tab='api-draft', request='review', timeout=12,
+                                   until='window.check()')
+        self.server.wait_for('/visible', timeout=5)
+        browser = self.pool.submit(self.call, 'api', name='draft', action='browser', url='/later', request='next')
+        self.wait_for_answer_or_queue(browser, 'next')
+        self.assertTrue(self.ok('cancel', id='review')['wasRunning'])
+        self.assertEqual(handoff.result(timeout=5)['error']['code'], 2)
+        result = browser.result(timeout=5)
+        self.assertFalse(self.server.requests('/later'))
+        self.assertEqual(result['error']['code'], 1)
+        self.assertIn('human control', result['error']['message'])
+        self.ok('api', name='draft', action='browser', url='/later')
+        self.assertEqual(len(self.server.requests('/later')), 1)
 
     def test_parallel_tabs_run_at_the_same_time(self):
         for tab in ('a', 'b'): self.open(tab)
