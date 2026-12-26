@@ -88,6 +88,7 @@ private func kebab(_ name: String) -> String {
 private final class Script: NSObject, WKScriptMessageHandlerWithReply {
     let engine: Engine, args: Args
     var ran: [String] = []
+    var usedPage = false
     init(_ engine: Engine, _ args: Args) { self.engine = engine; self.args = args }
 
     func step(_ command: Command, _ input: [String: Any], outline: Bool = false, _ reply: @escaping Reply) {
@@ -112,9 +113,11 @@ private final class Script: NSObject, WKScriptMessageHandlerWithReply {
             var values = try scriptArguments(command, given)
             try validate(command, values)
             ran.append(command.name)
+            let usesPage = command.usesTab || (command.name == "act" && values["site"] as? String == "here")
+            if usesPage { usedPage = true }
             if let tab = args.string("tab") {
                 // Only act here uses the current page. Saved forms keep their own site tab.
-                if values["tab"] == nil, command.usesTab || (command.name == "act" && values["site"] as? String == "here") {
+                if values["tab"] == nil, usesPage {
                     values["tab"] = tab
                 }
                 if command.name == "tab", values["name"] == nil, let action = values["action"] as? String,
@@ -159,8 +162,8 @@ func scriptCommands() -> [Command] {
                 done = true
                 controller.removeScriptMessageHandler(forName: "umbraScript", contentWorld: scriptWorld)
                 let page = { (done: @escaping (String?) -> Void) in
-                    // These calls ran entirely in scratch tabs, even if the script rewrote the error.
-                    if case .failure = result, script.ran.allSatisfy({ $0 == "read" }) { return done(nil) }
+                    // A read and a status query can both finish without using the selected page.
+                    if case .failure = result, !script.usedPage, script.ran.contains("read") { return done(nil) }
                     // A script holds its own scratch tab, not the page it describes.
                     // Reserve that page like any other step, including on the failure path.
                     guard !script.ran.isEmpty, let observe = lookup("observe"),

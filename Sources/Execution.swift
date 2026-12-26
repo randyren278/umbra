@@ -150,7 +150,7 @@ private final class Execution {
         var details = failureDetails(at: stage)
         if var hint = error.details["hint"] as? String {
             if checkpoint != nil, phase == "pending", stage == "command", error.code == 3, plan[activeIndex].command == "read" {
-                hint += " Resume this workflow from the same checkpoint with --resume --resolve retry."
+                hint = readAccountCheck + ". To retry this read with the same guard, resume this workflow from the same checkpoint with --resume --resolve retry."
             }
             details["hint"] = hint
         }
