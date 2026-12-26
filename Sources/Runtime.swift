@@ -322,6 +322,12 @@ final class Runtime {
         drain()
     }
 
+    private func targetError(_ job: Job) -> UmbraError? {
+        guard let tab = job.tab ?? job.managedTarget else { return nil }
+        guard engine.tabs.contains(where: { $0 === tab }) else { return UmbraError(64, "target tab closed before request started") }
+        return accessError(tab, job.args)
+    }
+
     func drain() {
         guard !draining, finishing == 0 else { return }
         draining = true
@@ -349,15 +355,15 @@ final class Runtime {
             if active >= effectiveActiveLimit && !job.coordinator && !cleanup { continue }
             if blocked.contains(job.lane) { continue }
             blocked.insert(job.lane)
-            if let tab = job.tab ?? job.managedTarget {
-                guard engine.tabs.contains(where: { $0 === tab }) else { finish(job, .failure(UmbraError(64, "target tab closed before request started"))); continue }
-                if let error = accessError(tab, job.args) { finish(job, .failure(error)); continue }
-            }
+            if let error = targetError(job) { finish(job, .failure(error)); continue }
             if let tab = job.tab { job.hold = tab.hold(job.operation) }
             job.started = Date(); if !job.coordinator { active += 1 }
             peakActive = max(peakActive, active)
             let execute = { [weak self, weak job] in
                 guard let self, let job, !job.finished else { return }
+                // A popup can close while wake waits for visibility or a recovery reload.
+                // Don't let open recreate it or navigate a replacement with the same name.
+                if job.tab != nil, let error = self.targetError(job) { return self.finish(job, .failure(error)) }
                 job.command.run(job.args, self.engine, Once("\(job.command.name) replied twice") { [weak self, weak job] result in
                     guard let self, let job else { return }
                     if case .success(let value) = result { Habits.note(job.command.name, job.args, value) }
