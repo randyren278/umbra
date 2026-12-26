@@ -124,6 +124,57 @@ class FrameTests(base.UmbraCase):
         self.assertEqual(self.frame(child, 'eval', script="return document.querySelector('#name').value")['value'], 'Before')
         self.assertExit(self.umbra('frame', child, 'unsupported'), 64)
 
+    def test_frame_body_editor_loses_focus_to_a_parent_field(self):
+        grand = self.frame_id(self.outer.url('/grand'))
+        self.result('eval', """
+const other = document.createElement('input');
+other.value = 'Evening';
+window.events = 0;
+for (const type of ['keydown', 'beforeinput', 'input'])
+  other.addEventListener(type, e => { if (e.isTrusted) window.events++; });
+document.body.append(other);
+return true""")
+        self.frame(grand, 'eval', script="""
+document.body.textContent = 'Draft';
+document.body.contentEditable = 'true';
+document.body.onclick = () => top.document.querySelector('input').focus();
+return true""")
+        result = self.umbra('frame', grand, 'fill', '--args', json.dumps({'target': 'body', 'value': 'Lunch'}))
+        top = self.result('eval', 'return [window.events, document.activeElement.value]')
+        self.assertEqual(top['value'], [0, 'Evening'])
+        self.assertExit(result, 2)
+        self.assertSays(result, 'focus')
+        self.assertEqual(self.frame(grand, 'eval', script='return document.body.innerText.trim()')['value'], 'Draft')
+        self.frame(grand, 'eval', script='document.body.onclick = null; return true')
+        self.frame(grand, 'fill', target='body', value='Lunch')
+        self.assertEqual(self.frame(grand, 'eval', script='return document.body.innerText.trim()')['value'], 'Lunch')
+
+    def test_frame_fill_stops_when_focus_moves_to_a_parent_field(self):
+        grand = self.frame_id(self.outer.url('/grand'))
+        self.result('eval', """
+const other = document.createElement('input');
+other.value = 'evening';
+window.events = 0;
+for (const type of ['keydown', 'beforeinput', 'input'])
+  other.addEventListener(type, e => { if (e.isTrusted) window.events++; });
+document.body.append(other);
+return true""")
+        self.frame(grand, 'eval', script="""
+const field = document.createElement('input');
+field.id = 'morning';
+field.value = 'morning';
+window.focuses = 0;
+field.onfocus = () => { if (++window.focuses === 1) top.document.querySelector('input').focus(); };
+document.body.prepend(field);
+return true""")
+        result = self.umbra('frame', grand, 'fill', '--args', json.dumps({'target': '#morning', 'value': 'noon'}))
+        self.assertExit(result, 2)
+        self.assertSays(result, 'focus')
+        state = self.frame(grand, 'eval', script="return [window.focuses, document.querySelector('#morning').value]")
+        self.assertEqual(state['value'], [1, 'morning'])
+        top = self.result('eval', 'return [window.events, document.activeElement.value]')
+        self.assertEqual(top['value'], [0, 'evening'])
+
     def test_frame_get_of_a_missing_or_malformed_target_fails_like_get(self):
         grand = self.frame_id(self.outer.url('/grand'))
         self.assertEqual(self.frame(grand, 'get', target='#button')['name'], 'Grandchild button')

@@ -249,7 +249,8 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
             guard info["status"] as? String == "ok" else { return done(.failure(UmbraError(2, info["message"] as? String ?? "frame target is not actionable"))) }
             let ref = info["ref"] as? String ?? ""
             if operation == "fill", info["kind"] as? String == "setter" {
-                return frame.umbra(tab, "setValue", ["ref": ref, "value": args.string("value") ?? ""]) { result in done(result.map { $0.merging(["trusted": false, "method": "setter"]) { $1 } }) }
+                guard let value = args.string("value") else { return done(.failure(UmbraError(64, "fill requires args.value"))) }
+                return frame.umbra(tab, "setValue", ["ref": ref, "setter": true, "value": value]) { result in done(result.map { $0.merging(["trusted": false, "method": "setter"]) { $1 } }) }
             }
             if operation == "select" { return frame.umbra(tab, "selectOptions", ["ref": ref, "values": args.strings("values")], done) }
             if ["check", "uncheck"].contains(operation), info["checked"] as? Bool == (operation == "check") { return done(.success(["ref": ref, "checked": operation == "check", "text": "already in requested state"])) }
