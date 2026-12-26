@@ -692,8 +692,11 @@ final class Engine {
 
     @discardableResult
     func open(name: String?, config: WKWebViewConfiguration? = nil, select: Bool = true, nonvisual: Bool = false) -> Tab {
-        counter += 1
-        let named = name ?? (tabs.isEmpty ? "main" : "tab-\(counter)")
+        var named: String
+        repeat {
+            counter += 1
+            named = name ?? (tabs.isEmpty ? "main" : "tab-\(counter)")
+        } while name == nil && tabs.contains(where: { $0.name == named })
         let tab: Tab
         if config == nil, let spare, !spare.web.isLoading {  // a spare still loading its empty page could finish over the first real load
             self.spare = nil
