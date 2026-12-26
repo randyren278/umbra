@@ -30,7 +30,7 @@ let readOnlyTools: Set = ["dom", "snapshot", "text", "markdown", "screenshot", "
 let errorHints: [Int32: String] = [
     1: "Umbra itself failed; the next call starts it again.",
     2: "A script threw, or nothing happened in time: pass a larger timeout, or wait for a specific condition.",
-    3: "Call `sign-in` for the requested site. Wait for the person to confirm access before retrying only the blocked step.",
+    3: "Call `sign-in` with the site's name: the person signs in in Umbra's window and the call returns once they have. Then open the page again.",
     4: "Check the URL, and that the site is up.",
 ]
 
