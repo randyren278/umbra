@@ -99,6 +99,37 @@ class FrameTests(base.UmbraCase):
     def selection(self, frame_id):
         return self.frame(frame_id, 'eval', script="return {values:[...document.querySelector('#choice').selectedOptions].map(o=>o.value),inputs:window.selectInputs||0,changes:window.selectChanges||0}")['value']
 
+    def test_frame_fill_distinguishes_an_attachment_from_an_empty_draft(self):
+        child = self.frame_id(self.inner.url('/child'))
+        for kind, shadow, cancel in [
+                ('text', False, False), ('text', True, False), ('image', False, False),
+                ('image', True, False), ('rule', False, False), ('image', False, True),
+                ('blank', False, False), ('break', False, False)]:
+            with self.subTest(kind=kind, shadow=shadow, cancel=cancel):
+                self.frame(child, 'eval', script="""
+document.body.innerHTML = '<div id=host></div>';
+const host = document.querySelector('#host');
+const root = SHADOW ? host.attachShadow({mode:'open'}) : host;
+const draft = document.createElement('div');
+draft.contentEditable = 'true';
+draft.id = 'draft';
+draft.style.minHeight = '45px';
+draft.innerHTML = {text: 'old', image: '<img width=20 height=20>', rule: '<hr>', blank: '', break: '<br>'}[KIND];
+root.append(draft);
+let keys = 0, edits = 0;
+draft.onkeydown = e => { if (e.key === 'Backspace') keys++; };
+draft.onbeforeinput = e => { if (CANCEL) e.preventDefault(); };
+draft.oninput = e => { if (e.isTrusted) edits++; };
+window.report = () => [draft.innerText.trim(), !!draft.querySelector('img,hr'), keys, edits];
+return true""".replace('SHADOW', json.dumps(shadow)).replace('KIND', json.dumps(kind)).replace('CANCEL', json.dumps(cancel)))
+                value = 'new' if kind == 'text' else ''
+                args = json.dumps({'target': '#draft', 'value': value})
+                result = self.umbra('frame', child, 'fill', '--args', args)
+                state = self.frame(child, 'eval', script='return window.report()')
+                self.assertEqual(state['value'], [value, cancel, int(kind in ('image', 'rule')),
+                                                  int(not cancel and kind in ('text', 'image', 'rule'))])
+                self.assertExit(result, 2 if cancel else 0)
+
     def test_clearing_an_empty_frame_draft_leaves_previous_tags_alone(self):
         child = self.frame_id(self.inner.url('/child'))
         for start in ['', 'East']:

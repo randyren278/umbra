@@ -320,6 +320,30 @@ return true""")
         self.assertExit(result, 2)
         self.assertEqual(self.evaluate('return document.querySelector("#draft").value')['value'], 'West')
 
+    def test_focused_email_can_replace_a_full_selection_at_its_length_limit(self):
+        for method in ('select', 'shortcut', 'other'):
+            with self.subTest(method=method):
+                self.evaluate("""
+document.body.innerHTML = '<input id=mail type=email maxlength=7><p>north@x</p>';
+const field = document.querySelector('#mail');
+field.focus();
+field.value = 'north@x';
+window.edits = 0;
+field.oninput = e => { if (e.isTrusted) window.edits++; };
+if (METHOD === 'select') field.select();
+if (METHOD === 'other') getSelection().selectAllChildren(document.querySelector('p'));
+return true""".replace('METHOD', json.dumps(method)))
+                if method == 'shortcut':
+                    self.assertExit(self.umbra('press', 'Meta+a', '--target', '#mail'), 0)
+                result = self.umbra('type', 'south@y')
+                state = self.evaluate("return [document.querySelector('#mail').value, window.edits]")
+                if method == 'other':
+                    self.assertEqual(state['value'], ['north@x', 0])
+                    self.assertExit(result, 2)
+                else:
+                    self.assertEqual(state['value'], ['south@y', 1])
+                    self.assertExit(result, 0)
+
     def test_focused_email_does_not_truncate_typing(self):
         for limit in (6, 7):
             with self.subTest(limit=limit):
