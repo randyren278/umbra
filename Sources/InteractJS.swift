@@ -268,17 +268,20 @@ function checkedOf(el) {
 const disabledOf = el => (el.matches && el.matches(':disabled')) || !!(el.closest && el.closest('[aria-disabled="true"]'));
 const area = el => { const r = el.getBoundingClientRect(); return r.width * r.height; };
 
+// With nothing focused, activeElement falls back to the document body.
+const fallbackBody = el => el?.localName === 'body' && !el.isContentEditable && !el.hasAttribute('tabindex');
+
 function deepActive() {
   let a = document.activeElement;
   for (;;) {
     if (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
     else if (a && isFrame(a)) {
       const child = docOf(a), active = child && child.activeElement;
-      if (!active || (active === child.body && !active.isContentEditable)) break;
+      if (!active || fallbackBody(active)) break;
       a = active;
     } else break;
   }
-  return a === document.body && !a?.isContentEditable ? null : a;
+  return fallbackBody(a) ? null : a;
 }
 
 function states(el, role, active) {
@@ -1058,7 +1061,11 @@ function fieldError(el, a) {
 function fillStart(a) {
   const el = deref(a.ref), error = fieldError(el, a);
   if (error) return { error };
-  if (a.checkOnly) return {};
+  if (a.checkOnly) {
+    if (a.clear && el.selectionStart != null && (el.selectionStart !== 0 || el.selectionEnd !== el.value.length))
+      return { error: 'the page changed the selection. Check the field before retrying.' };
+    return {};
+  }
   if (a.clear) {
     if (el.isContentEditable) win(el).getSelection().selectAllChildren(el); else el.select();
   } else if (a.end) {
@@ -1068,14 +1075,18 @@ function fillStart(a) {
   const changed = fieldError(el, a);
   if (changed) return { error: changed };
   arm(el, 'input');
-  return { value: current(el) };
+  const value = current(el);
+  // A focused editor can have a selection in the middle, even when its events are hidden.
+  if (typeof a.insert === 'string' && el.selectionStart != null)
+    return { value, expected: value.slice(0, el.selectionStart) + a.insert + value.slice(el.selectionEnd) };
+  return { value };
 }
 
 function fillCheck(a) {
   const el = deref(a.ref), o = obs;
   if (!el || (a.doc && a.doc !== doc)) return { error: 'the field left the page' };
   const seen = o && o.target === el ? o.seen : {};
-  return { value: current(el), input: 'input' in seen || 'beforeinput' in seen, trusted: seen.input === true || seen.beforeinput === true };
+  return { value: current(el), input: 'input' in seen, beforeinput: 'beforeinput' in seen, trusted: seen.input === true };
 }
 
 function setValue(a) {

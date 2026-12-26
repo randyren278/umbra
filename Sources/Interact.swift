@@ -601,7 +601,7 @@ func modifierFlags(_ text: String?) -> Result<NSEvent.ModifierFlags, UmbraError>
 /// the page saw no input from that, and the value setter as a last resort. Replies with the path used.
 func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, clicked: Bool, done: @escaping (Result<[String: Any], UmbraError>) -> Void) {
     let ref = info["ref"] as? String ?? ""
-    var start = ""  // what the field held, which type keeps
+    var start = "", expected = text
     let operation = tab.operation
     func active() -> Bool {
         guard operation == tab.operation else { return false }
@@ -624,25 +624,31 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
         }
     }
     func prepare(end: Bool, _ next: @escaping ([String: Any]) -> Void) {
-        field("fillStart", ["clear": clear, "end": end]) { state in
+        var options: [String: Any] = ["clear": clear, "end": end]
+        if !clear, !end { options["insert"] = text }
+        field("fillStart", options) { state in
             // Selecting text queues select and selectionchange. Let their handlers run
             // before committing text or posting the first fallback key.
             guard clear || end else { return next(state) }
-            field("fillStart", ["checkOnly": true]) { _ in next(state) }
+            field("fillStart", ["checkOnly": true, "clear": clear]) { _ in next(state) }
         }
     }
     func check(_ method: String, retry: Bool, next: @escaping () -> Void) {
         field("fillCheck", [:]) { state in
-            if state["input"] as? Bool == true || state["value"] as? String == (clear ? text : start + text) {
+            if state["input"] as? Bool == true || state["value"] as? String == expected {
                 return done(.success(["method": method, "value": state["value"] ?? "", "trusted": state["trusted"] ?? false]))
             }
             if retry { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { check(method, retry: false, next: next) } }
+            // A cancelled beforeinput is not delivery. Never replay a possibly partial edit.
+            if state["beforeinput"] as? Bool == true || state["value"] as? String != start {
+                return done(.failure(UmbraError(2, "could not confirm input. Check the field before retrying.")))
+            }
             next()
         }
     }
     let direct = info["kind"] as? String == "setter"
     func setter() {
-        field("setValue", ["setter": direct, "value": clear ? text : start + text]) { state in
+        field("setValue", ["setter": direct, "value": expected]) { state in
             guard let value = state["value"] as? String else { return done(.failure(UmbraError(2, "the field left the page"))) }
             done(.success(["method": "setter", "value": value, "trusted": false]))
         }
@@ -677,6 +683,7 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
     }
     prepare(end: clicked) { state in
         start = state["value"] as? String ?? ""
+        if !clear { expected = state["expected"] as? String ?? start + text }
         if text.isEmpty {
             if !clear || start.isEmpty { return done(.success(["method": "none", "value": start])) }
             return keys()
