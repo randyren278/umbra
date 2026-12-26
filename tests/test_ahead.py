@@ -232,8 +232,8 @@ onsubmit="document.querySelector('p').textContent='Payment pending'">
                                     '--timeout', '12', *opener, timeout=15)
             try:
                 self.assertTrue(loading.wait(3), 'popup did not start')
-                # The script also has a temporary runner. Only the page opens a numbered tab.
-                popup, = [t['tab'] for t in self.json('tabs', *opener)['tabs'] if t['tab'].startswith('tab-')]
+                tabs = self.json('tabs', *opener)['tabs']
+                popup, = [t['tab'] for t in tabs if t['tab'].startswith('tab-')]
                 lease = self.json('lease', '--tab', popup, '--seconds', '60', *owner)
                 self.assertEqual(lease['lease']['agent'], 'second')
                 self.assertFalse(submitted.done(), 'act returned while the popup was still loading')
