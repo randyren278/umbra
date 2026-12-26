@@ -130,7 +130,8 @@ func scriptCommands() -> [Command] {
                 let page = { (done: @escaping (String?) -> Void) in
                     // A script holds its own scratch tab, not the page it describes.
                     // Reserve that page like any other step, including on the failure path.
-                    guard !script.ran.isEmpty, case .success(let shown) = engine.tab(args) else { return done(nil) }
+                    guard !script.ran.isEmpty, case .success(let shown) = engine.tab(args),
+                          shown.operation == nil else { return done(nil) }
                     script.step("observe", ["tab": shown.name, "max": lookBudget]) { result in
                         guard case .success(let page) = result else { return done(nil) }
                         done(page["text"] as? String)
