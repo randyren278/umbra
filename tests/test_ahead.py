@@ -160,7 +160,8 @@ class AheadTests(base.UmbraCase):
 <label>Item <input name=item required></label><button>Order</button></form><p role=status></p>""")
         self.server.page('/receipt', '<title>Receipt</title><form aria-label=Order method=post action=/print>'
                          '<label>Item <input name=item required></label><button>Print receipt</button></form>')
-        self.server.page('/print', '<title>Printed</title>')
+        self.server.page('/print', '<title>Printed</title><form aria-label=Order method=post action=/save>'
+                         '<label>Item <input name=item required></label><button>Save</button></form>')
         self.ok('open', self.server.url('/checkout'))
         result = self.json('act', 'here', 'order', '--values', '{"item":"lamp"}', '--submit', '--look')
         self.assertEqual([(r.path, r.body) for r in self.server.log if r.method == 'POST'],
@@ -172,8 +173,10 @@ class AheadTests(base.UmbraCase):
         self.assertNotIn('button "Order"', result['page']['text'])
         self.assertIn('Payment pending', result['messages'])
         self.assertEqual(result['forms'], ['order'])
-        self.ok('act', 'here', 'order', '--tab', popup, '--values', '{"item":"lamp"}', '--submit')
+        printed = self.ok('act', 'here', 'order', '--tab', popup, '--values', '{"item":"lamp"}', '--submit', '--look')
         self.assertEqual(self.posts(), ['/receipt', '/print'])
+        self.assertIn(f'umbra act here NAME --tab {popup} --values', printed)
+        self.assertIn('button "Save"', printed)
 
     def test_a_popup_form_hint_keeps_the_order_status_and_points_at_the_receipt(self):
         self.server.page('/ticket', """<form method=post action=/ticket-result target=_blank
@@ -188,6 +191,21 @@ onsubmit="document.querySelector('p').textContent='Payment pending'">
         self.assertIn('Payment pending', text)
         self.assertIn(f'umbra act here NAME --tab {popup} --values', text)
         self.assertIn('button "Print"', text)
+
+    def test_act_here_reports_a_popup_and_form_status_even_without_look(self):
+        self.server.page('/pay', """<form method=post action=/pending target=_blank
+onsubmit="document.querySelector('p').textContent='Payment pending'">
+<input name=item><button>Order</button></form><p role=status></p>""")
+        self.server.page('/pending', '<title>Processing</title>')
+        self.ok('open', self.server.url('/pay'))
+        result = self.json('act', 'here', 'order', '--values', '{"item":"lamp"}', '--submit')
+        self.assertEqual(self.posts(), ['/pending'])
+        self.assertTrue(result['submitted'])
+        self.assertEqual(result['title'], 'Processing')
+        self.assertIn('Payment pending', result['messages'])
+        self.assertNotIn('page', result)
+        self.assertNotIn('forms', result)
+        self.assertIn(result['newTab'], [t['tab'] for t in self.json('tabs')['tabs'] if t['tab'] != 'main'])
 
     def test_act_here_skips_the_preview_when_another_agent_leases_the_popup(self):
         from concurrent.futures import ThreadPoolExecutor
@@ -228,6 +246,7 @@ onsubmit="document.querySelector('p').textContent='Payment pending'">
         self.assertNotIn('url', result)
         self.assertNotIn('title', result)
         self.assertNotIn('forms', result)
+        self.assertIn('submitted here book', result['text'])
         self.assertIn('preview unavailable', result['text'])
         self.assertNotIn('page', result)
         self.assertNotIn('Print ticket', json.dumps(result))
