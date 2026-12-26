@@ -93,8 +93,13 @@ const kids = n => {
   if (n.localName === 'slot') { const a = n.assignedNodes({ flatten: true }); return a.length ? a : n.childNodes; }
   return n.childNodes;
 };
-const up = n => n.assignedSlot || (n.parentNode && n.parentNode.nodeType === 11 ? n.parentNode.host : n.parentNode)
-  || (n.nodeType === 9 && n.defaultView ? n.defaultView.frameElement : null);
+function up(n) {
+  if (n.nodeType === 9) return n.defaultView?.frameElement || null;
+  // A form can have a field named parentNode or assignedSlot. Follow the actual tree.
+  const parent = Reflect.get(Node.prototype, 'parentNode', n);
+  const slot = n.nodeType === 1 ? Reflect.get(Element.prototype, 'assignedSlot', n) : null;
+  return slot || (parent?.nodeType === 11 ? parent.host : parent);
+}
 
 // MARK: Roles, names, states
 
@@ -814,11 +819,67 @@ const SETTER = /^(date|time|datetime-local|month|week|color|range)$/;
 const fillKind = el => el.localName === 'textarea' || el.isContentEditable || el.localName === 'input' && TEXTY.test(el.type) ? 'text'
   : el.localName === 'input' && SETTER.test(el.type) ? 'setter' : '';
 
-function arm(el, kind) {
+// Keep the hit and its composed ancestors. Hover can wrap an unchanged leaf in a link,
+// retarget a label or turn an existing field into a submit button.
+function clickGuard(hit, el, requested, action) {
+  function state(h) {
+    const path = [], nodes = new Set([requested, el]);
+    let frame = false;
+    for (let n = h; n; n = up(n)) {
+      path.push(n);
+      if (n.nodeType !== 1) continue;
+      nodes.add(n);
+      // deepHit translates frame offsets. It cannot invert a scaled or rotated frame.
+      if (isFrame(n)) frame = true;
+      if (frame) {
+        const s = style(n);
+        if (s.transform !== 'none') {
+          const matrix = new DOMMatrix(s.transform);
+          matrix.m41 = matrix.m42 = 0;  // translations are already in the frame's bounding box
+          if (!matrix.isIdentity) return null;
+        }
+        if (s.perspective !== 'none' || (s.scale && s.scale !== 'none') || (s.rotate && s.rotate !== 'none')
+            || !['1', 'normal', ''].includes(s.zoom)) return null;
+      }
+    }
+    for (const n of nodes) {
+      if (n.localName === 'label') {
+        path.push(n.control);
+        if (n.control) nodes.add(n.control);
+      }
+      if (n.localName === 'a' || n.localName === 'area') path.push(n.href?.baseVal ?? n.href, n.getAttribute('target'), n.getAttribute('download'));
+      if (n.localName === 'input' || n.localName === 'button') {
+        path.push(n.type, n.form, disabledOf(n));
+        if (n.type === 'radio' || n.type === 'checkbox') path.push(n.name, n.value);
+        if (n.type === 'file') path.push(n.multiple, n.accept);
+        if (n.form && /^(submit|image)$/.test(n.type)) {
+          path.push(n.name, n.value, n.formAction, n.formMethod, n.formTarget, n.formEnctype, n.formNoValidate);
+          for (const key of ['action', 'method', 'target', 'enctype', 'noValidate']) {
+            path.push(Reflect.get(HTMLFormElement.prototype, key, n.form));
+          }
+        }
+      }
+    }
+    if (action === 'fill' || action === 'type') path.push(fillKind(el), el.readOnly, el.getAttribute('aria-readonly') === 'true');
+    if (action === 'check' || action === 'uncheck') path.push(roleOf(el), checkedOf(el));
+    return path;
+  }
+  const original = state(hit);
+  return h => {
+    const current = state(h);
+    return original && current && current.length === original.length && current.every((v, i) => v === original[i]);
+  };
+}
+
+function arm(el, kind, sameClick) {
   if (obs) obs.off();
-  const o = { target: el, before: receiptState(el), seen: {}, nav: null, link: '', submit: false, unloading: false, prevented: null, files: null, subs: [], from: location.href };
+  const o = { target: el, sameClick, before: receiptState(el), seen: {},
+    nav: null, link: '', submit: false, unloading: false, prevented: null, files: null, subs: [], from: location.href };
   const on = (t, type, fn, capture = true) => { t.addEventListener(type, fn, capture); o.subs.push(() => t.removeEventListener(type, fn, capture)); };
-  const log = e => { if (!(e.type in o.seen)) o.seen[e.type] = e.isTrusted; };
+  const log = e => {
+    if (!(e.type in o.seen)) o.seen[e.type] = e.isTrusted;
+    if (e.type === 'mousemove' && e.isTrusted) o.moved = true;
+  };
   for (const w of new Set([window, el ? win(el) : window])) {
     for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu', 'mousemove', 'mouseover',
       'keydown', 'keyup', 'beforeinput', 'input', 'change', 'wheel']) on(w, type, log);
@@ -907,7 +968,6 @@ function prepareTarget(a) {
     const inner = el.querySelectorAll('input[type=file]');
     if (inner.length === 1) info.input = ref(inner[0]);
   } else if (act === 'upload') info.input = info.ref;
-  if (info.input) deref(info.input).value = '';  // so choosing the same file again still fires change
   if (act === 'focus') {
     el.focus();
     info.focused = deepActive() === el;
@@ -930,8 +990,9 @@ function prepareTarget(a) {
   }
   if (!p) return fail('hidden', 'is outside the viewport');
   Object.assign(info, { x: p.x, y: p.y, focused: deepActive() === el, draggable: !!(target.closest && target.closest('a[href], img, [draggable=true]')) && target.draggable !== false });
+  let h;
   if (a.hitTest !== false) {
-    let h = deepHit(p.x, p.y);
+    h = deepHit(p.x, p.y);
     // A sticky header or a banner may cover it where it is: try it centred, then at either edge.
     for (const block of ['center', 'start', 'end', 'center']) {
       if (hits(target, el, h)) break;
@@ -950,8 +1011,32 @@ function prepareTarget(a) {
     if (/^(click|check|uncheck|drag)$/.test(act) && sel && !sel.multiple && sel.size <= 1) return fail('error', `is a <select>: choose an option with \`select ${ref(sel)} <option>\` (a click would open a native menu)`);
     if (/^(click|drag)$/.test(act) && h.localName === 'input' && SETTER.test(h.type) && h.type !== 'range') return fail('error', `is a ${h.type} input: set it with \`fill ${ref(h)} <value>\` (a click would open a native picker)`);
   }
-  if (a.arm) arm(el, a.arm);
+  if (a.arm) arm(el, a.arm, h && act !== 'hover' && clickGuard(h, el, f.el, act));
   return Object.assign(info, { status: 'ok' });
+}
+
+// A fresh hit test, never a new lookup: a replacement must not inherit a pending click.
+// The native queue's completion can time out, so require a trusted move as well.
+function clickReady(a) {
+  const el = obs?.target, input = a.input && deref(a.input);
+  function valid() {
+    fresh();
+    if (a.doc !== doc || !el || el !== deref(a.ref) || !obs.moved || disabledOf(el)) return false;
+    if (a.input && (input?.type !== 'file' || !el.contains(input))) return false;
+    const h = deepHit(a.x, a.y);
+    return hits(el, el, h) && obs.sameClick(h) && !picker(h.closest('select') || h);
+  }
+  let ok = valid();
+  if (ok && input?.files.length) {
+    // Reset so choosing the same file fires change. If :invalid moves the target, undo the reset.
+    const saved = new DataTransfer();
+    for (const file of input.files) saved.items.add(file);
+    input.value = '';
+    ok = valid();
+    if (!ok) input.files = saved.files;
+  }
+  if (!ok) { obs?.off(); end(); }
+  return { ok };
 }
 
 function current(el) { return el.isContentEditable ? el.innerText.replace(/\n$/, '') : el.value; }
@@ -1254,6 +1339,6 @@ function watch(a) {
 
 // find(target) → {el, count} or {error, fatal}: the Capture lane resolves --target with it too.
 globalThis.__umbra = { find: t => { fresh(); return find(t); }, where: () => ({ title: document.title, url: location.href, doc }), snapshot, observe, extract, watch, cancelWatch, receipt: a => { const f = a.document && a.document !== doc ? {} : a.target ? find(a.target) : { el: deepActive() }; let el = f.el; if (el?.localName === 'label' && el.control) el = el.control; return { state: receiptState(el), url: location.href, document: doc }; }, prepare, begin, changed, observed, fillStart, fillCheck, setValue, focused, armKeys, keyPrevented, selectOptions, stateOf,
-  scrollState, syntheticDrag, setFiles, filesOf, get };
+  clickReady, scrollState, syntheticDrag, setFiles, filesOf, get };
 })();
 """#
