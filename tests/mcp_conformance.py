@@ -188,6 +188,11 @@ class Page(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path == '/continue-reading':
+            self.send_response(302)
+            self.send_header('Location', BASE.replace('127.0.0.1', 'localhost') + '/page')
+            self.end_headers()
+            return
         body = PAGE.encode()
         self.send_response(200)
         self.send_header('Set-Cookie', f'mcp_seen={CANARY}page; Path=/')
@@ -519,7 +524,9 @@ class Calls(unittest.TestCase):
 
     def test_nested_reads_keep_the_recovery_step(self):
         args = {'url': BASE + '/page', 'cookie': 'missing_read_marker', 'script': 'return "ran"'}
-        script = 'try { await umbra.read(' + json.dumps(args) + ') } catch (e) { return [e.code, e.message] }'
+        args['url'] = BASE + '/continue-reading'
+        read = 'await umbra.read(' + json.dumps(args) + ')'
+        script = 'try { ' + read + ' } catch (e) { return [e.code, e.message] }'
         caught = self.server.call('script', {'body': script})
         self.assertFalse(caught.get('isError'))
         code, message = caught['structuredContent']['value']
@@ -533,6 +540,25 @@ class Calls(unittest.TestCase):
         self.assertIn('Accounts', text(batch))
         self.assertIn('retry this read', text(batch))
         self.assertNotIn('open the page again', text(batch))
+        uncaught = self.server.call('script', {'body': read})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'plan.json'
+            path.write_text(json.dumps({'steps': steps}))
+            workflow = self.server.call('workflow', {'file': str(path), 'checkpoint': str(path.with_suffix('.state'))})
+        for tool, result, status in [('script', uncaught, 2), ('batch', batch, 3), ('workflow', workflow, 3)]:
+            with self.subTest(tool=tool):
+                self.assertIs(result['isError'], True)
+                info = result['structuredContent']
+                self.assertEqual(info['code'], status)
+                self.assertIn('localhost', info['message'])
+                self.assertIn('127.0.0.1', info['message'])
+                self.assertIn('with no sites', info['hint'])
+                self.assertIn('same guard', info['hint'])
+                self.assertEqual(text(result).count('sign-in'), 1)
+                self.assertNotIn('larger timeout', text(result))
+        other = self.server.call('script', {'body': 'try { ' + read + ' } catch {} throw Error("elsewhere")'})
+        self.assertIn('elsewhere', text(other))
+        self.assertNotIn('sign-in', text(other))
 
     def test_argument_mistakes_are_tool_errors(self):
         result = self.server.call('open', {})
