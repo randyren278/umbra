@@ -218,7 +218,13 @@ document.forms[0].addEventListener('submit', event => {
   fetch('/placed', {method: 'POST', body: new URLSearchParams(new FormData(event.target))});
   ticket.document.title = 'Pickup';
   ticket.document.body.textContent = 'Collect Friday';
-  if (BUSY) (BUSY === "popup" ? ticket : window).setTimeout("const end = performance.now() + 3200; while (performance.now() < end) {}", 1300);
+  if (BUSY === "submit") {
+    const end = performance.now() + 4000;
+    while (performance.now() < end) {}
+  } else if (BUSY) {
+    (BUSY === "popup" ? ticket : window).setTimeout(
+      "const end = performance.now() + 3200; while (performance.now() < end) {}", 1300);
+  }
 });
 </script>'''.replace('BUSY', json.dumps(busy)))
         self.ok('open', self.server.url('/order-once'))
@@ -267,9 +273,16 @@ document.forms[0].addEventListener('submit', event => {
         self.assertIn('Collect next week', self.ok('text', '--tab', result['newTab']))
 
     def test_a_busy_order_form_warns_instead_of_losing_a_completed_submission(self):
-        self.order_in_blank_popup(busy='opener')
+        self.check_busy_submission('opener')
+
+    def test_a_submit_handler_busy_after_opening_a_receipt_keeps_its_tab_name(self):
+        self.check_busy_submission('submit')
+
+    def check_busy_submission(self, when):
+        self.order_in_blank_popup(busy=when)
         result = self.json('act', 'here', 'order', '--values', '{"item":"map"}',
                            '--submit', '--look', '--timeout', '3', timeout=6)
+        self.server.wait_for('/placed', timeout=4)
         self.assertEqual(self.posts(), ['/placed'])
         self.assertTrue(result['submitted'])
         self.assertIn('Check the page before submitting again', ' '.join(result['warnings']))
