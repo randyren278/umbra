@@ -419,6 +419,239 @@ for (const type of ['pointerdown', 'mousedown', 'click']) {
         result = self.call('click', star)
         self.assertTrue(any(l.startswith('~') and 'Mady *' in l for l in result['changed']), result['changed'])
 
+    def test_targeted_input_stops_if_focus_moves_or_click_locks_the_field(self):
+        text = [('fill', '#wanted', 'Afternoon'), ('fill', '#wanted', ''), ('type', 'A', '--target', '#wanted')]
+        for mode, reason in [('always', 'focus'), ('once', 'focus'), ('readonly', 'read-only'), ('disabled', 'disabled')]:
+            actions = text + [('press', 'a', '--target', '#wanted')] if mode in ('always', 'once') else text
+            for args in actions:
+                with self.subTest(mode=mode, args=args):
+                    path = '/field-' + mode + '-' + (args[0] if args[-1] else 'clear')
+                    self.srv.page(path, '''<!doctype html><title>Choose a time</title>
+<input id=wanted value=Morning><input id=other value=Evening>
+<script>
+const [field, other] = document.querySelectorAll('input');
+const mode = location.pathname.split('-')[1], events = [];
+let focuses = 0;
+for (const type of ['keydown', 'keypress', 'keyup', 'beforeinput', 'input']) {
+  addEventListener(type, e => { if (e.isTrusted) events.push([type, e.target.id]); }, true);
+}
+field.onfocus = () => {
+  focuses++;
+  if (mode === 'always' || (mode === 'once' && focuses === 1)) other.focus();
+};
+field.onclick = e => {
+  if (!e.isTrusted) return;
+  if (mode === 'readonly') field.readOnly = true;
+  if (mode === 'disabled') { field.disabled = true; other.focus(); }
+};
+window.fieldState = () => ({focuses, events, untouched: field.value === 'Morning' && other.value === 'Evening',
+  changed: mode === 'readonly' ? field.readOnly : mode === 'disabled' ? field.disabled : document.activeElement === other});
+</script>''')
+                    self.assertExit(self.umbra('open', self.srv.url(path)), 0)
+                    result = self.umbra(*args)
+                    state = self.call('eval', 'return window.fieldState()')['value']
+                    self.assertEqual(state, {'focuses': 1, 'events': [], 'untouched': True, 'changed': True})
+                    self.assertExit(result, 2)
+                    self.assertSays(result, reason)
+
+    def test_targeted_press_checks_the_starting_field_but_tab_can_move_focus(self):
+        self.srv.page('/focus-keys', """<!doctype html>
+<input id=first><input id=second><input id=moving>
+<script>
+const [first, second, moving] = document.querySelectorAll('input');
+moving.onfocus = () => queueMicrotask(() => second.focus());
+window.keys = [];
+addEventListener('keydown', e => { if (e.isTrusted) keys.push(e.target.id); }, true);
+</script>""")
+        self.call('open', self.srv.url('/focus-keys'))
+        result = self.umbra('press', 'x', '--target', '#moving')
+        self.assertExit(result, 2)
+        self.assertSays(result, 'focus')
+        self.assertEqual(self.call('eval', 'return [keys, document.activeElement.id]')['value'], [[], 'second'])
+        self.call('press', 'Tab', 'x', '--target', '#first')
+        state = self.call('eval', 'return [keys, first.value, second.value, moving.value]')
+        self.assertEqual(state['value'], [['first', 'second'], '', 'x', ''])
+
+    def test_targeted_edit_does_not_follow_focus_after_keydown(self):
+        self.srv.page('/chord', """<!doctype html>
+<input id=first value=Morning><input id=other value=Evening>
+<script>
+const [first, other] = document.querySelectorAll('input');
+first.onkeydown = e => {
+  if (e.isTrusted && e.metaKey && e.key.toLowerCase() === 'a') {
+    other.focus();
+    other.setSelectionRange(2, 2);
+  }
+};
+</script>""")
+        self.call('open', self.srv.url('/chord'))
+        result = self.umbra('press', 'Meta+a', '--target', '#first')
+        read = 'const f = document.activeElement; return [f.id, f.selectionStart, f.selectionEnd]'
+        self.assertEqual(self.call('eval', read)['value'], ['other', 2, 2])
+        self.assertExit(result, 2)
+        self.assertSays(result, 'focus')
+        self.call('press', 'Meta+a', '--target', '#other')
+        self.assertEqual(self.call('eval', read)['value'], ['other', 0, 7])
+
+    def test_targeted_enter_waits_for_pending_keys_before_checking_focus(self):
+        self.srv.page('/delayed', """<!doctype html>
+<input id=first><input id=other>
+<script>
+window.keys = [];
+const [first, other] = document.querySelectorAll('input');
+first.onfocus = () => setTimeout(() => other.focus(), 30);
+addEventListener('keydown', e => { if (e.isTrusted) keys.push(e.target.id); }, true);
+</script>""")
+        self.assertExit(self.umbra('stop'), 0)
+        self.assertExit(self.umbra('open', self.srv.url('/delayed'), env={'UMBRA_FAULTS': 'drop-input-completion'}), 0)
+        result = self.umbra('press', 'Enter', '--target', '#first')
+        self.assertEqual(self.call('eval', 'return [keys, document.activeElement.id]')['value'], [[], 'other'])
+        self.assertExit(result, 2)
+        self.assertSays(result, 'focus')
+
+    def test_fill_preserves_editable_body_and_respects_disabled_setter(self):
+        self.srv.page('/editor', """<!doctype html>
+<body contenteditable>Draft<script>
+window.inputs = 0;
+document.body.oninput = e => { if (e.isTrusted) window.inputs++; };
+</script>""")
+        self.call('open', self.srv.url('/editor'))
+        self.assertTrue(self.call('fill', 'body', 'Hello')['trusted'])
+        self.assertEqual(self.call('eval', 'return [window.inputs, document.body.innerText.trim()]')['value'], [1, 'Hello'])
+        self.srv.page('/slider', """<!doctype html>
+<input type=range value=30 onfocus="this.disabled = true" oninput="window.changed = true">""")
+        self.call('open', self.srv.url('/slider'))
+        result = self.umbra('fill', 'input', '60')
+        self.assertExit(result, 2)
+        self.assertSays(result, 'disabled')
+        state = self.call('eval', "const el = document.querySelector('input'); return [el.value, el.disabled, !!window.changed]")
+        self.assertEqual(state['value'], ['30', True, False])
+
+    def test_typing_into_a_range_cannot_replace_its_value(self):
+        self.srv.page('/range', """<!doctype html><input type=range value=30 oninput="window.changed = true">""")
+        self.call('open', self.srv.url('/range'))
+        self.call('eval', "document.querySelector('input').focus(); return true")
+        for args in [(), ('--target', 'input')]:
+            with self.subTest(args=args):
+                self.call('type', '', *args)
+                result = self.umbra('type', '5', *args)
+                self.assertExit(result, 64)
+                self.assertSays(result, 'fill')
+                state = self.call('eval', "return [document.querySelector('input').value, !!window.changed]")
+                self.assertEqual(state['value'], ['30', False])
+        self.call('fill', 'input', '60')
+        self.assertEqual(self.call('eval', "return document.querySelector('input').value")['value'], '60')
+
+    def test_type_does_not_append_twice_if_the_editor_hides_its_input_events(self):
+        self.srv.page('/quiet-editor', """<!doctype html><input id=note value=West>
+<script>
+window.keys = 0;
+addEventListener('keydown', e => { if (e.isTrusted) window.keys++; }, true);
+for (const type of ['beforeinput', 'input'])
+  addEventListener(type, e => { if (!window.keys) e.stopImmediatePropagation(); }, true);
+</script>""")
+        self.call('open', self.srv.url('/quiet-editor'))
+        self.call('type', ' End', '--target', '#note')
+        self.assertEqual(self.call('eval', "return [document.querySelector('#note').value, window.keys]")['value'],
+                         ['West End', 0])
+        self.call('eval', "document.querySelector('input').setSelectionRange(1, 1); return true")
+        self.call('type', 'X')
+        self.assertEqual(self.call('eval', "return [document.querySelector('input').value, window.keys]")['value'],
+                         ['WXest End', 0])
+
+    def test_a_cancelled_edit_is_not_an_input_or_an_invitation_to_retry(self):
+        self.srv.page('/declined', """<input value=West><script>
+window.calls = 0;
+document.querySelector('input').onbeforeinput = e => { e.preventDefault(); window.calls++; };
+</script>""")
+        for value in ['East', '']:
+            with self.subTest(value=value):
+                self.call('open', self.srv.url('/declined'))
+                result = self.umbra('fill', 'input', value)
+                self.assertEqual(self.call('eval', "return [window.calls, document.querySelector('input').value]")['value'],
+                                 [1, 'West'])
+                self.assertExit(result, 2)
+                self.assertSays(result, 'input')
+
+    def test_a_mask_collapsing_the_selection_cannot_turn_a_fill_into_an_insert(self):
+        self.srv.page('/mask', """<input value=West><script>
+const field = document.querySelector('input');
+window.keys = 0;
+field.onkeydown = () => window.keys++;
+field.onselect = () => { if (field.selectionEnd > field.selectionStart) field.setSelectionRange(0,0); };
+</script>""")
+        for value in ['East', '']:
+            with self.subTest(value=value):
+                self.call('open', self.srv.url('/mask'))
+                result = self.umbra('fill', 'input', value)
+                self.assertEqual(self.call('eval', "return [window.keys, document.querySelector('input').value]")['value'],
+                                 [0, 'West'])
+                self.assertExit(result, 2)
+                self.assertSays(result, 'selection')
+
+    def test_press_can_target_an_explicitly_focusable_body(self):
+        self.srv.page('/game', """<body tabindex=0><input><script>
+document.querySelector('input').focus();
+document.body.focus();
+window.keys = [];
+document.body.onkeydown = e => { if (e.isTrusted) window.keys.push(e.target.localName); };
+</script>""")
+        self.call('open', self.srv.url('/game'))
+        self.call('press', 'x', '--target', 'body')
+        self.assertEqual(self.call('eval', 'return window.keys')['value'], ['body'])
+
+    def test_fill_stops_if_a_rich_editor_collapses_the_selection(self):
+        self.srv.page('/rich', """<!doctype html><div contenteditable>West</div>
+<script>
+const editor = document.querySelector('div');
+document.onselectionchange = () => {
+  if (!getSelection().isCollapsed) getSelection().collapseToEnd();
+};
+</script>""")
+        for value in ['East', '']:
+            with self.subTest(value=value):
+                self.call('open', self.srv.url('/rich'))
+                result = self.umbra('fill', 'div', value)
+                self.assertEqual(self.call('eval', "return document.querySelector('div').innerText")['value'], 'West')
+                self.assertExit(result, 2)
+                self.assertSays(result, 'selection')
+
+    def test_fill_does_not_send_input_if_selecting_text_moves_focus(self):
+        self.srv.page('/choose-time', """<!doctype html>
+<input id=wanted value=Morning><input id=other value=Evening>
+<script>
+const [first, other] = document.querySelectorAll('input');
+window.wrong = 0;
+for (const type of ['keydown', 'beforeinput', 'input'])
+  other.addEventListener(type, e => { if (e.isTrusted) window.wrong++; });
+first.onselect = () => { if (first.selectionEnd > first.selectionStart) other.focus(); };
+</script>""")
+        self.call('open', self.srv.url('/choose-time'))
+        result = self.umbra('fill', '#wanted', 'Noon')
+        state = self.call('eval', """
+return [document.activeElement.id, window.wrong, ...Array.from(document.querySelectorAll('input'), el => el.value)]""")
+        self.assertEqual(state['value'], ['other', 0, 'Morning', 'Evening'])
+        self.assertExit(result, 2)
+        self.assertSays(result, 'focus')
+
+    def test_a_labeled_field_can_format_its_input_and_move_focus_after_delivery(self):
+        self.srv.page('/format', """<!doctype html>
+<label id=label>Town<input id=town></label><input id=next>
+<script>
+const town = document.querySelector('#town');
+window.inputs = 0;
+town.oninput = e => {
+  if (e.isTrusted) inputs++;
+  town.value = town.value.toUpperCase();
+  document.querySelector('#next').focus();
+};
+</script>""")
+        self.call('open', self.srv.url('/format'))
+        outcome = self.call('fill', '#label', 'Bath')
+        self.assertTrue(outcome['trusted'])
+        self.assertEqual(self.call('eval', 'return [inputs, town.value, document.activeElement.id]')['value'],
+                         [1, 'BATH', 'next'])
+
     def test_nothing_changed_adds_nothing(self):
         result = self.call('hover', 'text=Inbox')
         self.assertNotIn('changed', result)
