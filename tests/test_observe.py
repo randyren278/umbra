@@ -188,6 +188,45 @@ class ObserveTests(base.UmbraCase):
                       "window.lateKeys=0;addEventListener('beforeinput',e=>{if(e.target===field&&!window.lateKeys){"
                       "e.preventDefault();e.stopImmediatePropagation();}},true)")
 
+    def test_type_fallback_stops_if_the_editor_selects_the_draft(self):
+        for event, value, keys in [('beforeinput', 'West', []), ('input', 'WestX', ['X'])]:
+            with self.subTest(event=event):
+                self.evaluate("""
+document.body.innerHTML = '<input id=draft value=West>';
+const t = document.querySelector('#draft');
+t.focus();
+t.setSelectionRange(4, 4);
+window.keysSeen = [];
+t.onkeydown = e => window.keysSeen.push(e.key);
+t.addEventListener('beforeinput', e => {
+    if (!window.keysSeen.length) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (t.dataset.when === 'beforeinput') t.select();
+    }
+}, true);
+t.oninput = () => { if (t.dataset.when === 'input') t.select(); };
+t.dataset.when = '""" + event + """';
+return true""")
+                result = self.umbra('type', 'XY', '--target', '#draft')
+                self.assertExit(result, 2)
+                self.assertSays(result, 'selection')
+                state = self.evaluate('return [document.querySelector("#draft").value,window.keysSeen]')
+                self.assertEqual(state['value'], [value, keys])
+
+    def test_fill_rejects_a_synthetic_input_that_did_not_edit_the_field(self):
+        self.evaluate("""
+document.body.innerHTML = '<input id=draft value=West>';
+const t = document.querySelector('#draft');
+t.onbeforeinput = e => {
+    e.preventDefault();
+    t.dispatchEvent(new Event('input', {bubbles:true}));
+};
+return true""")
+        result = self.umbra('fill', '#draft', 'East')
+        self.assertExit(result, 2)
+        self.assertEqual(self.evaluate('return document.querySelector("#draft").value')['value'], 'West')
+
     def test_fill_fallback_stops_if_the_first_key_moves_focus(self):
         # A different control updating during the intercepted insertion is not delivery.
         self.evaluate("addEventListener('beforeinput', () => document.querySelector('#name')"

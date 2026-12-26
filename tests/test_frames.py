@@ -1,6 +1,7 @@
 """Cross-origin native frame evaluation/input and canvas coordinate input on localhost."""
 import json
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -153,6 +154,25 @@ return true""")
         self.result('type', 'abc')
         state = self.frame(child, 'eval', script="return Array.from(document.querySelectorAll('input'), f => f.value)")
         self.assertEqual(state['value'], ['Wabcest', 'East'])
+
+    def test_scripted_frame_edit_keeps_the_unsaved_tab_during_reclaim(self):
+        child = self.frame_id(self.inner.url('/child'))
+        self.frame(child, 'eval', script="""
+document.body.innerHTML = '<input>';
+const t = document.querySelector('input');
+t.onbeforeinput = e => { e.preventDefault(); t.value = e.data; };
+t.focus();
+return true""")
+        result = self.result('type', 'X')
+        self.assertFalse(result['trusted'])
+        self.assertNotIn('value', result)
+        self.assertEqual(self.frame(child, 'eval', script="return document.querySelector('input').value")['value'], 'X')
+        self.result('open', self.outer.url('/main'), '--new', '--tab', 'clean')
+        time.sleep(5.2)  # critical reclaim starts after five idle seconds
+        self.result('runtime', '--reclaim')
+        self.assertEqual([t['tab'] for t in self.result('tabs')['tabs']], ['main'])
+        self.assertEqual(self.result('frame', child, 'eval', '--args', json.dumps({
+            'script': "return document.querySelector('input').value"}), '--tab', 'main')['value'], 'X')
 
     def test_type_in_a_quiet_embedded_editor_uses_the_selection_once(self):
         child = self.frame_id(self.inner.url('/child'))
