@@ -732,7 +732,7 @@ final class Engine {
     /// command shows it again). After `limit` it closes, as the daemon itself exits when unused: a
     /// tab an agent left behind doesn't keep a web process going for days.
     func rest(after limit: Double) {
-        for tab in tabs where tab.busy == 0 && tab.handoff == nil && tab.activeDownloads == 0 && !tab.dirty && runtime.lease(tab) == nil && !runtime.jobs.contains(where: { $0.tab === tab }) {
+        for tab in tabs where tab.busy == 0 && tab.handoff == nil && tab.activeDownloads == 0 && !tab.dirty && runtime.lease(tab) == nil && !runtime.hasWork(tab) {
             let idle = Date().timeIntervalSince(tab.lastUsed)
             if idle > limit, tab.loading.isEmpty {
                 let wasCurrent = current === tab
@@ -751,7 +751,7 @@ final class Engine {
         guard pressured else { return 0 }
         if critical { dropSpare() }
         var reclaimed = 0
-        for tab in tabs where tab.busy == 0 && tab.handoff == nil && tab.activeDownloads == 0 && !tab.dirty && tab.loading.isEmpty && runtime.lease(tab) == nil && !runtime.jobs.contains(where: { $0.tab === tab }) {
+        for tab in tabs where tab.busy == 0 && tab.handoff == nil && tab.activeDownloads == 0 && !tab.dirty && tab.loading.isEmpty && runtime.lease(tab) == nil && !runtime.hasWork(tab) {
             guard Date().timeIntervalSince(tab.lastUsed) > (critical ? 5 : 30) else { continue }
             if critical {
                 let wasCurrent = current === tab

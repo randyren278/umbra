@@ -149,6 +149,10 @@ final class Runtime {
         jobs.first { job in job.scratchTabs.contains { $0 === tab } }
     }
 
+    func hasWork(_ tab: Tab) -> Bool {
+        jobs.contains { $0.tab === tab } || scratchOwner(tab) != nil
+    }
+
     // A scratch tab belongs to one request until that request closes it. Check new
     // commands before they can take a hold and replace its operation.
     private func admissionError(_ tab: Tab, _ args: Args, replayTab: Tab? = nil) -> UmbraError? {
@@ -161,6 +165,19 @@ final class Runtime {
 
     private func changesAllTabs(_ command: Command, _ args: Args) -> Bool {
         command.name == "block" && args.bool("all") && (args.bool("none") || !args.strings("types").isEmpty)
+    }
+
+    // Both the target of an event subscription and the set of tabs can change in the queue.
+    private func indirectTargetError(_ command: Command, _ args: Args) -> UmbraError? {
+        if command.name == "events", let target = engine.tabs.first(where: { $0.name == args.string("target") }) {
+            return admissionError(target, args)
+        }
+        if changesAllTabs(command, args) {
+            for tab in engine.tabs {
+                if let error = admissionError(tab, args) { return error }
+            }
+        }
+        return nil
     }
 
     // act and api browser manage their own holds. They still target an existing tab
@@ -270,16 +287,7 @@ final class Runtime {
         if !command.usesTab, input.bool("all"), let protected = engine.tabs.first(where: { ownerError($0, input) != nil }) {
             return reply(.failure(UmbraError(64, "tab \(protected.name) is leased; --all requires ownership of every tab")))
         }
-        // An event subscription observes a tab without reserving its command lane.
-        if command.name == "events", let target = engine.tabs.first(where: { $0.name == input.string("target") }),
-           let error = admissionError(target, input) {
-            return reply(.failure(error))
-        }
-        if changesAllTabs(command, input) {
-            for target in engine.tabs {
-                if let error = admissionError(target, input) { return reply(.failure(error)) }
-            }
-        }
+        if let error = indirectTargetError(command, input) { return reply(.failure(error)) }
         let target = tab ?? managedTab(command, input)
         if let replayTab, target !== replayTab {
             return reply(.failure(UmbraError(4, "the replay step would leave its temporary tab")))
@@ -333,7 +341,12 @@ final class Runtime {
     }
 
     private func targetError(_ job: Job) -> UmbraError? {
-        guard let tab = job.tab ?? job.managedTarget else { return nil }
+        if let error = indirectTargetError(job.command, job.args) { return error }
+        guard let tab = job.tab ?? job.managedTarget else {
+            // A saved form can name a tab that did not exist until a read opened a popup.
+            guard let created = managedTab(job.command, job.args) else { return nil }
+            return admissionError(created, job.args)
+        }
         guard engine.tabs.contains(where: { $0 === tab }) else { return UmbraError(64, "target tab closed before request started") }
         return accessError(tab, job.args)
     }
