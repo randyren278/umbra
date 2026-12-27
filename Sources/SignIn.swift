@@ -411,7 +411,7 @@ enum Landing {
         guard [url.path, title].allSatisfy({ $0.firstMatch(of: lost) == nil }) else { return false }
         if title.firstMatch(of: #/\b(log|sign)[- ]?(in|on)\b/#.ignoresCase()) != nil { return true }  // even "Log in or sign up"
         guard [url.path, title].allSatisfy({ $0.firstMatch(of: joining) == nil }) else { return false }
-        return url.path.firstMatch(of: signIn) != nil || LoginPage.isShared(url.host ?? "")
+        return url.path.firstMatch(of: signIn) != nil || url.host.map(LoginPage.isShared) == true
     }
     private static let lost = #/forgot|reset|recover|help|(log|sign)[-_ ]?out/#.ignoresCase()
     private static let joining = #/sign[-_ ]?up|regist|join|create/#.ignoresCase()
