@@ -52,6 +52,8 @@ trap 'rm -rf $work' EXIT
 shard=${UMBRA_SHARD:-0/1}
 index=${shard%/*} count=${shard#*/}
 export UMBRA_SHARD=$shard
+lanes=${UMBRA_LANES:-1}
+unset UMBRA_LANES  # test_runner.py runs copies of this script, and sets its own
 # Seconds each smaller suite takes on a CI runner, to deal them out evenly: the median of five green
 # runs' summaries (Dec 13); install, semantic, update and doctor from the first run that ran them whole.
 # A local run is no guide: test_headroom takes 1 s here and 3 s there, test_keepalive 191 s and 257 s.
@@ -130,7 +132,6 @@ all)
     big=(test_umbra test_daemon)
     selected=(${=UMBRA_SELECT:-})
     (( $#selected )) && suites=(${suites:*selected}) big=(${big:*selected})
-    lanes=${UMBRA_LANES:-1}
     last=()
     (( lanes > 1 )) && last=(${suites:*alone}) suites=(${suites:|alone})
     deal $((count * lanes)) smoke ${suites:#(test_umbra|test_daemon)}
