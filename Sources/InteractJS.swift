@@ -1225,7 +1225,10 @@ function armKeys() {
 }
 
 function selectOptions(a) {
+  fresh();
   const el = deref(a.ref);
+  const changed = { stale: true, error: 'the menu changed. Take a new snapshot before selecting again.' };
+  if (a.doc !== doc || el?.localName !== 'select' || disabledOf(el) || !visible(el)) return changed;
   const opts = [...el.options], chosen = new Set(), missing = [];
   for (const v of a.values) {
     const o = opts.find(o => o.value === v) || opts.find(o => norm(o.label) === norm(v)) || opts.find(o => norm(o.label).toLowerCase() === norm(v).toLowerCase());
@@ -1233,12 +1236,39 @@ function selectOptions(a) {
   }
   if (missing.length) return { error: `no option ${missing.map(quote).join(', ')} in ${describe(el)}; options: ${opts.slice(0, 30).map(o => quote(norm(o.label))).join(', ')}` };
   if (!el.multiple && chosen.size > 1) return { error: `${describe(el)} takes one option, not ${chosen.size}` };
-  const off = [...chosen].find(o => o.disabled);
+  const off = [...chosen].find(disabledOf);
   if (off) return { error: `option ${quote(norm(off.label))} in ${describe(el)} is disabled` };
+  // Focusing a menu can refresh its choices, even on the same DOM nodes.
+  // Expanding a single menu changes its role from combobox to listbox, but not its label.
+  const caption = () => nameOf(el, roleOf(el)) || el.id;
+  const form = el.form, name = el.name, multi = el.multiple, label = caption();
+  // A native popup menu need not give its options layout boxes.
+  const hidden = node => node.hidden || node.getAttribute('aria-hidden') === 'true' ||
+    style(node).display === 'none' || style(node).visibility === 'hidden';
+  const wanted = opts.filter(o => chosen.has(o)).map(o => ({
+    option: o, value: o.value, label: o.label, group: o.parentElement, heading: o.parentElement.label,
+    concealed: hidden(o) || hidden(o.parentElement)
+  }));
+  function sameMenu(selected) {
+    fresh();
+    if (deref(a.ref) !== el || disabledOf(el) || !visible(el) || el.form !== form || el.name !== name ||
+        el.multiple !== multi || caption() !== label) return false;
+    if (selected && el.selectedOptions.length !== wanted.length) return false;
+    // Sorting a multi-select can change DOM order without changing the set.
+    return wanted.every(({option: o, value, label, group, heading, concealed}) =>
+      o.closest('select') === el && (!selected || o.selected) && !disabledOf(o) &&
+      o.value === value && o.label === label && o.parentElement === group && group.label === heading &&
+      (hidden(o) || hidden(group)) === concealed);
+  }
   el.focus();
-  for (const o of opts) o.selected = chosen.has(o);
+  if (!sameMenu(false) || deepActive() !== el) return changed;
+  if (!chosen.size) el.selectedIndex = -1;
+  else for (const o of el.options) o.selected = chosen.has(o);
+  const interrupted = { stale: true, error: 'could not confirm the selection. Check the result in a new snapshot before retrying.' };
   el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+  if (!sameMenu(true)) return interrupted;
   el.dispatchEvent(new Event('change', { bubbles: true }));
+  if (!sameMenu(true)) return interrupted;
   return { selected: [...el.selectedOptions].map(o => norm(o.label)), values: [...el.selectedOptions].map(o => o.value) };
 }
 

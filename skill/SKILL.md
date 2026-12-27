@@ -50,6 +50,7 @@ umbra script --tab shop '
 - When a form opens a tab, `--look` previews it. For a missing preview or pending payment, read `umbra text --tab NAME` using the name after `opened tab` (`newTab` in JSON). Keep using that tab. Don’t submit again unless you’ve confirmed the first attempt failed.
 - After an error, go on from the page it shows; never repeat a step that already sent something.
 - If `open` says `saved for this site`, use that command: it does the errand without browsing. `umbra run` is a dry run until you add `--commit`.
+- If `select` cannot confirm a choice, inspect a new snapshot before retrying or submitting. A page can change the selection while handling it.
 
 ## Sign-in and humans
 

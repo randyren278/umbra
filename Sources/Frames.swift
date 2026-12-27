@@ -366,7 +366,12 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
                 guard let value = args.string("value") else { return done(.failure(UmbraError(64, "fill requires args.value"))) }
                 return frame.umbra(tab, "setValue", ["ref": ref, "setter": true, "value": value]) { result in done(result.map { $0.merging(["trusted": false, "method": "setter"]) { $1 } }) }
             }
-            if operation == "select" { return frame.umbra(tab, "selectOptions", ["ref": ref, "values": args.strings("values")], done) }
+            if operation == "select" {
+                guard !ref.isEmpty, let doc = info["doc"] as? String else {
+                    return done(.failure(UmbraError(2, "could not locate the frame menu. Take a new snapshot before selecting again.")))
+                }
+                return frame.umbra(tab, "selectOptions", ["ref": ref, "doc": doc, "values": args.strings("values")], done)
+            }
             if ["check", "uncheck"].contains(operation), info["checked"] as? Bool == (operation == "check") { return done(.success(["ref": ref, "checked": operation == "check", "text": "already in requested state"])) }
             framePoint(frame, tab, info) { positioned in
                 guard case .success(let position) = positioned else { if case .failure(let error) = positioned { done(.failure(error)) }; return }
