@@ -142,7 +142,7 @@ class ExecutionTests(base.UmbraCase):
                  ('select', {'target': '#size', 'values': ['L'], 'tab': 'work'}, True), ('text', {'tab': 'work'}, False)]
         for command, args, warns in steps:
             with self.subTest(command, warns=warns):
-                done = self.umbra('batch', json.dumps([{'command': command, 'args': args, 'after': {'js': 'false', 'timeout': 1}}]), '--timeout', '10', '--json')
+                done = self.umbra('batch', json.dumps([{'command': command, 'args': args, 'after': {'js': 'false'}}]), '--timeout', '7', '--json')  # a condition waits 5 s
                 self.assertExit(done, 2)
                 error = json.loads(done.err)['error']
                 self.assertEqual(error['failedStep']['stage'], 'postcondition')
