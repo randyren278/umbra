@@ -122,13 +122,14 @@ class RunnerTests(unittest.TestCase):
                 (self.repo / 'tests' / f'{name}.py').unlink()
 
     def test_lanes_overlap_and_a_suite_that_reads_the_machine_overlaps_none(self):
-        # Each of the two waits for the other to start, so both pass only at once; the third needs both ended.
+        # Each of the two waits for the other to start, so both pass only at once; the third needs both ended,
+        # and one lane is free 2 s before the other.
         body = ('import os, time, unittest\nfrom pathlib import Path\nHERE = Path(__file__).parent\n'
                 'class T(unittest.TestCase):\n    def test_t(self):\n')
         meet = body + ('        (HERE / "{0}.started").touch()\n        end = time.monotonic() + 60\n'
                        '        while not (HERE / "{1}.started").exists() and time.monotonic() < end: time.sleep(0.01)\n'
-                       '        self.assertTrue((HERE / "{1}.started").exists())\n        (HERE / "{0}.ended").touch()\nunittest.main()\n')
-        r = self.lanes_run(test_keepalive=meet.format('one', 'two'), test_compile=meet.format('two', 'one'),
+                       '        self.assertTrue((HERE / "{1}.started").exists())\n        time.sleep({2})\n        (HERE / "{0}.ended").touch()\nunittest.main()\n')
+        r = self.lanes_run(test_keepalive=meet.format('one', 'two', 2), test_compile=meet.format('two', 'one', 0),
                            test_headroom=body + '        self.assertEqual(len(list(HERE.glob("*.ended"))), 2)\nunittest.main()\n')
         self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
 
