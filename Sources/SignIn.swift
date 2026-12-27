@@ -405,16 +405,18 @@ enum Landing {
         url.path.firstMatch(of: signIn) != nil || url.path == URL(string: site.login)?.path && url.path.firstMatch(of: steps) != nil
     }
 
-    /// Whether a page that asks only for an email or username is there to sign someone in: its title or path
-    /// says so, or a shared provider serves it. Never sign-up, sign-out, help or password reset.
-    static func asksForUser(_ url: URL, title: String) -> Bool {
-        guard [url.path, title].allSatisfy({ $0.firstMatch(of: lost) == nil }) else { return false }
-        if title.firstMatch(of: #/\b(log|sign)[- ]?(in|on)\b/#.ignoresCase()) != nil { return true }  // even "Log in or sign up"
-        guard [url.path, title].allSatisfy({ $0.firstMatch(of: joining) == nil }) else { return false }
-        return url.path.firstMatch(of: signIn) != nil || url.host.map(LoginPage.isShared) == true
+    /// Whether a redirect ended on a sign-in step, for a page that shows one field, for an email or username:
+    /// a part of its title is "Sign in", "Log in to X" or "Log in or sign up", or its path ends in a sign-in step.
+    static func asksForUser(_ url: URL?, title: String?, from requested: URL?) -> Bool {
+        func page(_ url: URL) -> [String?] { [url.host?.lowercased(), url.path.isEmpty ? "/" : url.path] }
+        guard let url, let title, let requested, page(url) != page(requested),
+              ![url.path, title].contains(where: { $0.firstMatch(of: elsewhere) != nil }) else { return false }
+        return title.split(separator: #/\s+[-|·–—]\s+|:\s/#).contains { $0.wholeMatch(of: signInTitle) != nil }
+            || url.path.firstMatch(of: signInPath) != nil
     }
-    private static let lost = #/forgot|reset|recover|help|(log|sign)[-_ ]?out/#.ignoresCase()
-    private static let joining = #/sign[-_ ]?up|regist|join|create/#.ignoresCase()
+    private static let elsewhere = #/\b(forgot|reset|recover|comment|guest)|(log|sign)[-_ ]?out/#.ignoresCase()
+    private static let signInTitle = #/\s*(log|sign)[- ]?(in( (to|or) .+)?|on)\s*/#.ignoresCase()
+    private static let signInPath = #/(^|/)(log|sign)[-_]?(in|on)(\.[a-z]+)?(/[^/]+)?/?$/#.ignoresCase()
 
     enum Look {
         case signedIn, signedOut

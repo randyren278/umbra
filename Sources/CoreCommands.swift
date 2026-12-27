@@ -62,19 +62,12 @@ func landed(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply
     tab.run(landingJS, in: umbraWorld) { result in
         var parts: [Any]?
         if case .success(let value) = result { parts = value as? [Any] }
-        let title = parts?[0] as? String
-        let landedURL = (parts?[1] as? String).flatMap(URL.init(string:))
-        var info = pageInfo(tab, title: title, url: parts?[1] as? String)
-        let password = parts?[2] as? Bool == true
-        let redirected = landedURL.flatMap { url in requested.map { $0.host != url.host || $0.path != url.path } } == true
+        var info = pageInfo(tab, title: parts?[0] as? String, url: parts?[1] as? String)
+        let wall = parts?[2] as? Bool == true
         let file = args.string("sitesFile").map { URL(fileURLWithPath: $0) } ?? sitesFile
-        let listed = try? readSites(file)
-        let landedSite = landedURL.flatMap { url in listed?.first { LoginPage.lists($0, url) } }
-        let emailWall = !password && redirected && parts.flatMap { $0.count > 3 ? $0[3] as? Bool : nil } == true
-            && landedURL.map { Landing.asksForUser($0, title: title ?? "") } == true  // lint:allow silent-default a page without a title says nothing
-        let wall = password || emailWall
-        // Sent to another site's login: only the asked-for site's own check can say it is signed out.
-        let site = landedSite ?? (wall ? requested.flatMap { url in listed?.first { LoginPage.lists($0, url) && $0.checkable } } : nil)
+        let found = (parts?[1] as? String).flatMap(URL.init(string:)).flatMap { url in (try? readSites(file))?.first { LoginPage.lists($0, url) }.map { (url, $0) } }
+        // One field for an email is weak evidence, so it is only flagged: never a failure, a check or a wait.
+        let asksForUser = parts?.last as? Bool == true && Landing.asksForUser(tab.web.url, title: parts?.first as? String, from: requested)
         let ok = {
             if let until {
                 return tab.wait(until: until, timeout: args.number("timeout") ?? 30) { waited in
@@ -82,18 +75,15 @@ func landed(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply
                     landed(tab, engine, args, reply, again: again, requested: requested)
                 }
             }
-            if wall { info["signInWall"] = true }
-            if wall, let site { info["site"] = site.name; info["loginURL"] = site.login }
+            if wall || asksForUser { info["signInWall"] = true }
+            if wall, let site = found?.1 { info["site"] = site.name; info["loginURL"] = site.login }
             reply(.success(info))
         }
         // Asking for a site's login page, or staying on the one the tab is on, is how an agent signs in: no failure.
-        if let url = landedURL, let site,
-           landedSite == nil ? requested.map({ LoginPage.isLoginPage(site, $0) }) == true
-               : LoginPage.isLoginPage(site, url) && requested.map({ LoginPage.isLoginPage(site, $0) }) != false { return ok() }
-        guard let url = landedURL, let site,
-              emailWall || LoginPage.looksSignedOut(site, url, passwordShown: password, redirected: redirected) else { return ok() }
+        if let (url, site) = found, LoginPage.isLoginPage(site, url), requested.map({ LoginPage.isLoginPage(site, $0) }) ?? true { return ok() }
+        guard let (url, site) = found,LoginPage.looksSignedOut(site, url, passwordShown: wall, redirected: requested.map { $0.host != url.host || $0.path != url.path } ?? false) else { return ok() }
         let out = { (state: Signed) in
-            guard state == .no || state == .unknown && wall && landedSite != nil else { return ok() }
+            guard state == .no || state == .unknown && wall else { return ok() }
             let error = UmbraError(3, "signed out of \(site.name): run `umbra sign-in \(site.name)`", details: ["site": site.name, "loginURL": site.login])
             guard args.bool("sign-in"), let again, let operation = args.operation else { return reply(.failure(error)) }
             SignInWindow.request([site], names: [site.name], file: file, timeout: args.number("timeout") ?? 60,
