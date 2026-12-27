@@ -61,7 +61,7 @@ If the person wants to review stopped reads, point them to **Activity** in Umbra
 
 ## Rules
 
-- A click can take effect after a timeout. Check for a receipt before retrying. `No click sent` applies only to that click, so check other steps separately.
+- A click can take effect after a timeout. Check for a receipt before retrying. `No click sent` covers the whole request. `This step sent no click` covers only that step, so check the others separately.
 - Do the actions the request asks for, then report what happened. Ask first before a consequential action (purchase, post, message, refund, deletion) that is your own idea.
 - Never print or save cookie values or tokens.
 - One tab per task; close it when done (`umbra tab close NAME`).

@@ -37,6 +37,9 @@ func replayArgs(_ values: [String: Any]) -> [String: Any] {
 }
 
 let clickEffectHint = "The click may have taken effect. Check the page before retrying."
+private let actionEffectHint = "The action may have taken effect. Check the page before retrying."
+private let otherEffectHint = "Another step may have taken effect, or still could. Check the page before retrying."
+private let stepUnsent = "This step sent no click."
 
 func isClick(_ command: String, _ args: [String: Any]) -> Bool {
     command == "click" || (command == "frame" && args["operation"] as? String == "click") ||
@@ -51,12 +54,9 @@ final class Runtime {
         var json: [String: Any] { ["agent": agent, "task": task, "expires": expires.timeIntervalSince1970] }
     }
     final class Job {
-        enum Click {
-            case waiting(String?)
-            case sent
-        }
-        var click: Click?
-        var pressedInStep = false
+        var waiting: String?  // the hint for a click that hasn't pressed
+        var sent = false  // this request or a finished step sent the page input
+        var unresolved = false  // a step sent input, then failed
         let id: String
         let operation: String
         let command: Command
@@ -404,56 +404,34 @@ final class Runtime {
 
     // Keep only a known reason, never the page's text or the selector.
     func waitingToClick(_ operation: String?, status: String?) {
-        guard let operation, let job = jobs.first(where: { $0.operation == operation }), job.command.name == "click" else { return }
-        if case .sent = job.click { return }
+        guard let operation, let job = jobs.first(where: { $0.operation == operation }), isClick(job.command.name, job.args.values) else { return }
         let reasons = ["hidden": "not visible", "disabled": "disabled", "missing": "missing",
                        "covered": "covered or unable to receive pointer events"]
-        job.click = .waiting(status.flatMap { reasons[$0] })
+        job.waiting = stepUnsent
+        if let status, let reason = reasons[status] { job.waiting = stepUnsent + " At the last check, the target was \(reason)." }
     }
 
-    // Mark delivery only after constructing a button event. Hover can still fail.
-    func buttonSent(_ operation: String?) {
-        guard let operation, let job = jobs.first(where: { $0.operation == operation }) else { return }
-        guard isClick(job.command.name, job.args.values) else { return }
-        job.click = .sent
-        if let parent = job.args.string("_parentOperation") {
-            jobs.first { $0.operation == parent }?.pressedInStep = true
-        }
+    /// Every command's buttons, keys, text and scripted edits pass here just before the page gets them.
+    func inputSent(_ operation: String?) {
+        guard let operation else { return }
+        jobs.first { $0.operation == operation }?.sent = true
     }
 
-    // An outer deadline can fire before the step's timer, while its reply is still pending.
-    private func pendingClick(_ job: Job) -> Job.Click? {
-        if case .sent = job.click { return .sent }
-        let steps = jobs.filter { $0.args.string("_parentOperation") == job.operation }
-        if steps.isEmpty { return job.click }
-        let states = steps.compactMap(pendingClick)
-        for state in states {
-            if case .sent = state { return .sent }
+    /// What a failed request may have done, judged when it reports: a step knows only about itself.
+    private func recoveryHint(_ job: Job, _ given: String?, interrupt: Bool) -> String? {
+        let steps = jobs.filter { !$0.scriptOutline && $0.args.string("_parentOperation") == job.operation }
+        let click = isClick(job.command.name, job.args.values)
+        var hint = given
+        if hint == nil {
+            if job.sent, click { return clickEffectHint }
+            if interrupt, job.unresolved || steps.contains(where: \.sent) || (job.sent && !job.coordinator) { return actionEffectHint }
+            // An outer deadline can fire before the step's timer, while its reply is still pending.
+            hint = click ? job.waiting : interrupt ? job.waiting ?? (steps.count == 1 ? steps[0].waiting : nil) : nil
         }
-        return steps.count == 1 ? states.first : nil
-    }
-
-    private func clickHint(_ job: Job, interrupt: Bool) -> String? {
-        guard let click = interrupt ? pendingClick(job) : job.click else { return nil }
-        let parent = job.args.string("_parentOperation").flatMap { id in jobs.first { $0.operation == id } }
-        if let parent, parent.deadline <= Date() {
-            // The child expired first. Its parent can no longer start a new step.
-            parent.click = click
-        }
-        switch click {
-        case .sent: return clickEffectHint
-        case .waiting(let obstacle):
-            // A script can press one button while waiting for another in a different tab.
-            let other = parent.map { owner in
-                owner.pressedInStep || jobs.contains { $0 !== job && $0.args.string("_parentOperation") == owner.operation &&
-                    isClick($0.command.name, $0.args.values) }
-            }
-            var hint = other == true || job.pressedInStep
-                ? "Another click may have taken effect. Check the page before retrying."
-                : "No click sent."
-            if let obstacle { hint += " At the last check, the target was \(obstacle)." }
-            return hint
-        }
+        guard let hint, hint.hasPrefix(stepUnsent), job.args.string("_parentOperation") == nil else { return hint }
+        // Steps outlive a script that throws, so one that has sent nothing yet still may.
+        if job.unresolved || steps.contains(where: { $0.sent || !interrupt }) { return otherEffectHint + hint.dropFirst(stepUnsent.count) }
+        return job.sent ? hint : "No click sent." + hint.dropFirst(stepUnsent.count)
     }
 
     func finish(_ job: Job, _ result: Result<[String: Any], UmbraError>, interrupt: Bool = false) {
@@ -463,10 +441,19 @@ final class Runtime {
             answer = .failure(UmbraError(error.code, error.message, details: details.merging(error.details) { _, actual in actual }))
         }
         job.failureDetails = nil
-        if case .failure(let error) = answer, error.code == 2, let hint = clickHint(job, interrupt: interrupt) {
+        if case .failure(let error) = answer, error.code == 2,
+           let hint = recoveryHint(job, error.details["hint"] as? String, interrupt: interrupt) {
             var details = error.details
-            details["hint"] = details["hint"] ?? hint
+            details["hint"] = hint
             answer = .failure(UmbraError(error.code, error.message, details: details))
+        }
+        if let operation = job.args.string("_parentOperation"), let parent = jobs.first(where: { $0.operation == operation }) {
+            if job.sent {
+                parent.sent = true
+                if case .failure = answer { parent.unresolved = true }
+            }
+            // The step expired first. Its parent can no longer start a new one.
+            if parent.deadline <= Date() { parent.waiting = job.waiting }
         }
         if case .success(var value) = answer, !job.scriptOutline, job.started != nil, let tab = job.tab, let why = tab.recovered {
             tab.recovered = nil

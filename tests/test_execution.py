@@ -118,6 +118,20 @@ class ExecutionTests(base.UmbraCase):
         self.assertEqual(self.evaluate('return window.count'), 1)
         self.assertNotIn('may have taken effect', error.get('hint', ''))
 
+    def test_timed_click_after_a_confirmed_one_names_only_the_failed_step(self):
+        self.evaluate("document.body.insertAdjacentHTML('beforeend', '<button id=off disabled>Later</button>')")
+        rows = [{'command': 'click', 'args': {'tab': 'work', 'target': '#b'}},
+                {'command': 'click', 'args': {'tab': 'work', 'target': '#off', 'timeout': 0.6}}]
+        done = self.umbra('batch', json.dumps(rows), '--json')
+        self.assertExit(done, 2)
+        error = json.loads(done.err)['error']
+        self.assertEqual(self.evaluate('return window.count'), 1)
+        self.assertEqual([row['ok'] for row in error['results']], [True])
+        self.assertEqual(error['failedStep']['step'], 2)
+        self.assertIn('disabled', error['hint'])
+        self.assertNotIn('may have taken effect', error['hint'])
+        self.assertNotIn('No click sent', error['hint'])
+
     def test_timed_click_mcp_tells_the_caller_why_it_never_pressed(self):
         self.evaluate("document.querySelector('#b').disabled = true")
         request = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {

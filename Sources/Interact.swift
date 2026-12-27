@@ -59,6 +59,7 @@ extension Tab {
     /// Calls `__umbra.<name>(a)` in umbraWorld, installing the library first if this document lacks it.
     func umbra(_ name: String, _ args: [String: Any] = [:], done: @escaping (Result<[String: Any], UmbraError>) -> Void) {
         let operation = self.operation
+        if scriptedInput.contains(name) { engine.runtime.inputSent(operation) }
         let body = "const u = globalThis.__umbra; return u ? u.\(name)(a) : 'missing'"
         let answer: (Result<Any?, UmbraError>) -> Void = { result in
             guard operation == self.operation else { return }
@@ -94,7 +95,7 @@ extension Tab {
                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                              context: nil, eventNumber: eventNumber, clickCount: clicks, pressure: pressed ? 1 : 0)
         else { return }
-        if [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp].contains(type) { engine.runtime.buttonSent(operation) }
+        if [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp].contains(type) { engine.runtime.inputSent(operation) }
         switch type {
         case .leftMouseDown: web.mouseDown(with: event)
         case .leftMouseUp: web.mouseUp(with: event)
@@ -113,7 +114,7 @@ extension Tab {
         cg.setIntegerValueField(.mouseEventClickState, value: Int64(clicks))
         cg.flags = CGEventFlags(rawValue: UInt64(flags.rawValue))
         guard let event = NSEvent(cgEvent: cg) else { return }
-        engine.runtime.buttonSent(operation)
+        engine.runtime.inputSent(operation)
         if down { web.otherMouseDown(with: event) } else { web.otherMouseUp(with: event) }
     }
 
@@ -124,7 +125,7 @@ extension Tab {
                                            context: nil, characters: key.chars, charactersIgnoringModifiers: key.plain,
                                            isARepeat: false, keyCode: key.code)
         else { return }
-        if down { keySent(); web.keyDown(with: event) } else { web.keyUp(with: event) }
+        if down { engine.runtime.inputSent(operation); keySent(); web.keyDown(with: event) } else { web.keyUp(with: event) }
     }
 
     /// A whole key press: modifiers down, the key, modifiers up, as a keyboard sends them.
@@ -354,6 +355,9 @@ func editCommand(_ key: Key) -> String? {
 }
 
 // MARK: Targets and outcomes
+
+/// Library calls that edit the page, or drop on it, with events of their own.
+let scriptedInput: Set = ["setValue", "selectOptions", "setFiles", "syntheticDrag"]
 
 func targetParam(_ help: String = "Element: a ref from snapshot (e5 or @e5), text=Visible text, or a CSS selector") -> Param {
     Param(name: "target", kind: .string, help: help, required: true, positional: true)
@@ -758,6 +762,7 @@ func enter(_ text: String, _ tab: Tab, _ info: [String: Any], clear: Bool, click
             if !clear || state["empty"] as? Bool == true { return done(.success(["method": "none", "value": start])) }
             return keys()
         }
+        tab.engine.runtime.inputSent(tab.operation)
         tab.web.insertText(text)
         check("insertText", retry: true, next: keys)
     }

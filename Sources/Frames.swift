@@ -61,6 +61,7 @@ private final class FrameDocument {
         }
     }
     func umbra(_ tab: Tab, _ method: String, _ args: [String: Any], _ done: @escaping Reply) {
+        if scriptedInput.contains(method) { tab.engine.runtime.inputSent(tab.operation) }
         let body = "const u=globalThis.__umbra; return u ? u[method](a) : 'missing'"
         var options = args, completed = false
         if method == "watch", let request = tab.operation {
@@ -242,6 +243,7 @@ func typeInFrame(_ tab: Tab, _ child: String, _ text: String, _ done: @escaping 
                 return done(.failure(UmbraError(2, "could not read the frame field. No text sent.")))
             }
             let expected = initial["expected"] as? String ?? value + text
+            tab.engine.runtime.inputSent(tab.operation)
             tab.web.insertText(text)
             tab.afterInput("Key") {
                 frame.umbra(tab, "fillCheck", ["ref": ref, "same": expected == value]) { checked in
@@ -313,6 +315,7 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
         guard let script = args.string("script") else { return reply(.failure(UmbraError(64, "eval requires args.script"))) }
         return frame.run(tab, "return true") { checked in
             guard case .success = checked else { if case .failure(let error) = checked { reply(.failure(error)) }; return }
+            tab.engine.runtime.inputSent(tab.operation)  // a script can press anything
             frame.run(tab, script, world: .page) { result in
                 switch result {
                 case .failure(let error): reply(.failure(error))
@@ -360,6 +363,7 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
         let done = formActionReply(tab, operation, done)
         frame.umbra(tab, "prepare", ["target": target, "action": operation, "arm": "click"]) { prepared in
             guard case .success(let info) = prepared else { return done(prepared) }
+            tab.engine.runtime.waitingToClick(tab.operation, status: info["status"] as? String)
             guard info["status"] as? String == "ok" else { return done(.failure(UmbraError(2, info["message"] as? String ?? "frame target is not actionable"))) }
             let ref = info["ref"] as? String ?? ""
             if operation == "fill", info["kind"] as? String == "setter" {
@@ -397,7 +401,10 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
                                     guard let backspace = parseKey("Backspace") else { return done(.failure(UmbraError(1, "Backspace key is not defined"))) }
                                     tab.press(backspace)
                                 }
-                            } else { tab.web.insertText(value) }
+                            } else {
+                                tab.engine.runtime.inputSent(tab.operation)
+                                tab.web.insertText(value)
+                            }
                             tab.afterInput("Key") { frame.umbra(tab, "fillCheck", ["ref": ref]) { result in
                                 if case .success(let state) = result, state["trusted"] as? Bool != true, state["value"] as? String != value {
                                     return done(.failure(UmbraError(2, "could not confirm input in the frame field. Check it before retrying.")))

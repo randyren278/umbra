@@ -46,7 +46,8 @@ try {
   }
   if (step) {
     const text = message.replace(' ' + step.hint, '');
-    return { error: text.includes(step.error) ? text : text + ': ' + step.error, hint: step.hint, read: step.read };
+    return { error: text.includes(step.error) ? text : text + ': ' + step.error, hint: step.hint,
+      read: step.read || [...messages].some(([original, result]) => result.read && message.includes(original)) };
   }
   throw error;
 }
