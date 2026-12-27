@@ -695,11 +695,17 @@ final class Prints {
 
     func allow(_ tab: Tab) { allowed = true; owner = tab }
 
+    /// True once, for the first to end this print: WebKit or its time.
+    func claim(_ ending: UUID) -> Bool {
+        guard turn == ending, finish != nil else { return false }
+        finish = nil
+        return true
+    }
+
     func begin(_ next: UUID, _ end: @escaping (String?) -> Void) { allowed = false; turn = next; finish = end }
 
     func end() {
         turn = nil
-        finish = nil
         let held = waiting
         waiting = []
         held.forEach { $0() }
