@@ -441,7 +441,7 @@ struct Before {
     let navigations: Int, tabs: Set<UUID>, dialogs: Int, refusedPopups: Int, downloads: Int, url: String, doc: String
     init(_ tab: Tab, _ engine: Engine, _ info: [String: Any] = [:]) {
         navigations = tab.navigations
-        tabs = Set(engine.tabs.map(\.id))
+        tabs = Set(engine.tabsIncludingDownloads.map(\.id))
         dialogs = tab.dialogs.count
         refusedPopups = tab.refusedPopups.count
         downloads = tab.downloads.count
@@ -455,7 +455,6 @@ struct Before {
 func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, deadline: Date, done: @escaping ([String: Any]) -> Void) {
     let operation = tab.operation
     var timer: DispatchSourceTimer?
-    var opened: Tab?
     func clearDeadline() {
         timer?.setEventHandler {}; timer?.cancel(); timer = nil
     }
@@ -467,7 +466,7 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
         clock.setEventHandler { clearDeadline(); fallback() }
         clock.resume()
     }
-    if let operation { engine.runtime.onFinish(operation) { clearDeadline(); opened = nil } }
+    if let operation { engine.runtime.onFinish(operation, clearDeadline) }
     func popup() -> Tab? {
         engine.tabs.first { $0.opener == tab.id && !before.tabs.contains($0.id) }
     }
@@ -475,7 +474,7 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
     let job = engine.runtime.jobs.first { $0.operation == operation }
     let popupDeadline = min(deadline, job.map { $0.deadline - 0.3 } ?? deadline)
     func popupSaving() -> Bool {
-        engine.tabs.contains { !before.tabs.contains($0.id) && $0.awaitingDownload(for: tab, until: popupDeadline) }
+        engine.tabsIncludingDownloads.contains { !before.tabs.contains($0.id) && $0.awaitingDownload(for: tab) }
     }
     func files() -> [[String: Any]] { tab.downloaded(since: before.downloads, excluding: before.tabs) }
     let observed = Race()
@@ -496,19 +495,17 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
         }
         let race = Race()
         let started = Date()
+        var popupID: UUID?
         func finish(_ extra: [String: Any]) {
             guard operation == tab.operation else { return }
             guard race.win() else { return }
             clearDeadline()
             if let name = extra["newTab"] as? String {
-                // A file leaves the opener in place. A closed or failed page still gets its own tab notice.
-                let file = opened?.downloadOnly == true
-                if !file {
-                    seen["title"] = nil
-                    seen["url"] = nil
-                }
-                if file || previewTab(tab, name, args) !== opened {
-                    if !file { seen["newTab"] = name }
+                // A closed or failed popup never inherits the opener's title and address.
+                seen["title"] = nil
+                seen["url"] = nil
+                if previewTab(tab, name, args)?.id != popupID {
+                    seen["newTab"] = name
                     for key in ["downloads", "downloading"] { seen[key] = extra[key] }
                     return done(seen)
                 }
@@ -544,7 +541,7 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
         }
         func page(_ t: Tab, _ extra: [String: Any]) {
             guard operation == tab.operation, !race.won else { return }
-            if t !== tab, t.downloadOnly { return downloads(extra) }
+            if t !== tab, t.downloadOnly { return downloads([:]) }
             if t !== tab, previewTab(tab, t.name, args) !== t { return gone(extra) }
             let read = Race()
             if t !== tab {
@@ -567,7 +564,7 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
         func follow(_ t: Tab, _ extra: [String: Any]) {
             guard operation == tab.operation else { return }
             let deadline = t === tab ? deadline : popupDeadline
-            if t !== tab, t.downloadOnly { return downloads(extra) }
+            if t !== tab, t.downloadOnly { return downloads([:]) }
             // A pop-up starts at about:blank before its own navigation begins.
             if !t.web.isLoading, t !== tab, (t.web.url?.absoluteString ?? "about:blank") == "about:blank",
                Date().timeIntervalSince(started) < 2, Date() < deadline {
@@ -586,9 +583,9 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
         func poll() {
             guard operation == tab.operation else { return }
             if tab.navigations != before.navigations { return follow(tab, ["navigated": true]) }
-            if let child = popup() {
-                opened = child
-                return follow(child, ["newTab": child.name])
+            if let opened = popup() {
+                popupID = opened.id
+                return follow(opened, ["newTab": opened.name])
             }
             if !files().isEmpty || popupSaving() { return downloads([:]) }
             let waiting = seen["navigating"] as? Bool == true || tab.web.isLoading

@@ -14,6 +14,7 @@ from threading import Event
 
 import test_umbra as base
 from server import Server
+from test_daemon import wait_for
 
 TOOL_NAME = re.compile(r'^[a-zA-Z0-9_-]{1,64}$')  # what both Claude Code and Codex accept
 PROPERTY = re.compile(r'^[a-zA-Z0-9_.-]{1,64}$')
@@ -398,22 +399,30 @@ class CommandTests(base.UmbraCase):
 class PopupDownloadTests(base.UmbraCase):
     link = '<a href="/invoice.csv" target=_blank>Download</a>'
 
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = Server()
+        cls.addClassCleanup(cls.srv.close)
+
     def setUp(self):
         super().setUp()
-        self.srv, self.rest = Server(), Event()
-        self.addCleanup(self.srv.close)
+        self.srv.log.clear()
+        self.srv.routes.clear()
+        self.srv.delays.clear()
+        self.rest = Event()
         self.addCleanup(self.umbra, 'stop')
         self.addCleanup(self.rest.set)
         self.body = b'123,456\n' * 8192
         self.path = base.DOWNLOADS / self.profile / 'invoice.csv'
-        self.saved = [{'url': self.srv.url('/invoice.csv'), 'path': str(self.path), 'bytes': len(self.body), 'state': 'complete'}]
         self.delay, self.truncate = 0, False
+        self.saved = [self.attachment('invoice.csv')]
 
-        @self.srv.route('/invoice.csv')
-        def invoice(h):
+    def attachment(self, name):
+        @self.srv.route('/' + name)
+        def send(h):
             h.send_response(200)
             h.send_header('Content-Type', 'text/csv')
-            h.send_header('Content-Disposition', 'attachment; filename=invoice.csv')
+            h.send_header('Content-Disposition', 'attachment; filename=' + name)
             h.send_header('Content-Length', str(len(self.body)))
             h.end_headers()
             h.wfile.write(self.body[:32768])
@@ -421,6 +430,8 @@ class PopupDownloadTests(base.UmbraCase):
             self.rest.wait(self.delay)
             if not self.truncate:
                 h.wfile.write(self.body[32768:])
+
+        return {'url': self.srv.url('/' + name), 'path': str(self.path.with_name(name)), 'bytes': len(self.body), 'state': 'complete'}
 
     def json(self, *args):
         result = self.umbra(*args, '--json')
@@ -431,12 +442,15 @@ class PopupDownloadTests(base.UmbraCase):
         self.srv.page('/shop', '<title>Shop</title>' + control)
         self.json('open', self.srv.url('/shop'))
 
-    def files(self, tab='main'):
+    def files(self, tab='main', count=1):
         end = time.monotonic() + 10
-        while not (files := self.json('downloads', '--tab', tab)['downloads']) and time.monotonic() < end:
+        while len(files := self.json('downloads', '--tab', tab)['downloads']) < count and time.monotonic() < end:
             time.sleep(.05)
         self.assertEqual([r.method for r in self.srv.requests('/invoice.csv')], ['GET'])
         return files
+
+    def wait_tabs(self, *names):
+        self.assertTrue(wait_for(lambda: [t['tab'] for t in self.json('tabs')['tabs']] == list(names), 4), f'expected tabs {names}')
 
     def check_saved(self, click):
         self.assertFalse({'newTab', 'downloading', 'error'} & click.keys())
@@ -445,11 +459,13 @@ class PopupDownloadTests(base.UmbraCase):
         self.assertEqual(click['downloads'], self.saved)
         self.assertEqual(self.files(), self.saved)
         self.assertEqual(self.path.read_bytes(), self.body)
-        self.assertEqual([t['tab'] for t in self.json('tabs')['tabs']], ['main'])
+        self.wait_tabs('main')
 
     def test_blank_link(self):
         self.open(self.link)
-        self.check_saved(self.json('click', 'text=Download'))
+        click = self.json('click', 'text=Download')
+        self.assertEqual([t['tab'] for t in self.json('tabs')['tabs']], ['main', 'tab-2'])
+        self.check_saved(click)
 
     def test_link_text(self):
         self.open(self.link)
@@ -490,7 +506,7 @@ class PopupDownloadTests(base.UmbraCase):
         self.assertFalse({'newTab', 'downloads', 'downloading'} & next_click.keys())
         self.assertEqual(self.files(), self.saved)
         self.assertEqual(self.path.read_bytes(), self.body)
-        self.assertEqual([t['tab'] for t in self.json('tabs')['tabs']], ['main'])
+        self.wait_tabs('main')
 
     def test_failed_transfer(self):
         self.delay, self.truncate = .3, True
@@ -502,12 +518,64 @@ class PopupDownloadTests(base.UmbraCase):
         self.assertTrue(failed['error'])
         self.assertEqual(failed, {'url': self.srv.url('/invoice.csv'), 'state': 'failed', 'error': failed['error']})
         self.assertEqual(self.files(), [failed])
-        self.assertEqual([t['tab'] for t in self.json('tabs')['tabs']], ['main'])
+        self.wait_tabs('main')
 
-    def receipt(self, script=''):
+    def test_closed_popups(self):
+        self.delay = 20
+        copy = self.attachment('copy.csv')
+        self.assertExit(self.umbra('tabs', env={'UMBRA_IDLE': '1'}), 0)
+        pid = self.json('status')['pid']
+        self.srv.page('/preparing', """<title>P</title>Preparing<script>
+            onload = () => { location = '/copy.csv'; setTimeout(() => window.close(), 700) }
+            </script>""")
+        self.open("""<button onclick="window.open('/invoice.csv'); window.open('/preparing')">Download</button>""")
+        self.assertTrue(self.json('click', 'button', '--timeout', '2')['downloading'])
+        self.assertEqual(self.json('tab', 'close', 'tab-2')['closed'], 'tab-2')
+        self.wait_tabs('main')
+        # Leave both transfers unfinished across an idle check, without commands keeping the daemon up.
+        self.assertFalse(wait_for(lambda: not base.alive(pid), 2.1))
+        self.assertEqual(self.json('downloads', '--tab', 'main')['downloads'], [])
+        self.rest.set()
+        self.assertCountEqual(self.files(count=2), [*self.saved, copy])
+        self.assertTrue(wait_for(lambda: not base.alive(pid), 6), 'the idle daemon did not exit')
+
+    def reuse_popup(self, script):
+        self.delay = .8
+        self.open(f"""<button onclick="const w = window.open('/invoice.csv');
+            setTimeout(() => {{ {script} }}, 400)">Download</button>""")
+        click = self.json('click', 'button')
+        self.assertEqual(click['downloads'], self.saved)
+        self.assertNotIn('newTab', click)
+        self.rest.set()
+
+    def test_file_then_page(self):
+        self.srv.delays['/thanks'] = 1.6  # still loading a second after the file finishes
+        self.srv.page('/thanks', '<title>Thanks</title>Thank you')
+        self.reuse_popup("w.location = location.origin + '/thanks'")
+        self.assertTrue(wait_for(lambda: [(t['title'], t['url']) for t in self.json('tabs')['tabs']] ==
+                                 [('Shop', self.srv.url('/shop')), ('Thanks', self.srv.url('/thanks'))], 4))
+
+    def test_second_file_in_popup(self):
+        copy = self.attachment('copy.csv')
+        self.srv.delays['/copy.csv'] = 1
+        self.reuse_popup("w.location = location.origin + '/copy.csv'")
+        self.assertTrue(wait_for(self.path.with_name('copy.csv').exists, 4))
+        time.sleep(1.2)  # let cleanup run before any command claims the pop-up
+        self.assertEqual(self.files('tab-2', count=2), [*self.saved, copy])
+        self.assertEqual(self.path.with_name('copy.csv').read_bytes(), self.body)
+
+    def test_written_during_download(self):
+        self.reuse_popup("w.document.write('<title>Order</title>Order 7'); w.document.close()")
+        time.sleep(1.2)
+        self.assertEqual(self.json('eval', 'return [document.title, document.body.innerText]', '--tab', 'tab-2')['value'], ['Order', 'Order 7'])
+
+    def receipt(self, script='', within=None):
         self.srv.page('/receipt', f'<title>Receipt</title><p>Order</p><script>{script}</script>')
         self.open('<a href="/receipt" target=_blank>Receipt</a>')
+        start = time.monotonic()
         click = self.json('click', 'a')
+        if within is not None:
+            self.assertLess(time.monotonic() - start, within)
         self.assertEqual((click['newTab'], click['title'], click['url']), ('tab-2', 'Receipt', self.srv.url('/receipt')))
         return click
 
@@ -524,10 +592,27 @@ class PopupDownloadTests(base.UmbraCase):
         self.assertEqual(self.json('eval', 'return document.querySelector("p").textContent', '--tab', 'tab-2')['value'], 'Order')
 
     def test_nested_popup(self):
-        click = self.receipt("onload = () => window.open('/invoice.csv')")
+        self.srv.route('/export')(lambda h: (self.rest.wait(3), h.redirect('/invoice.csv')))
+        click = self.receipt("onload = () => window.open('/export')")
+        self.rest.set()
+        self.assertFalse({'downloads', 'downloading', 'error'} & click.keys())
+        self.assertEqual((click['receipt']['downloads'], click['receipt']['complete']), (0, True))
+        self.assertEqual(self.files(), self.saved)
+        self.wait_tabs('main', 'tab-2')
+
+    def test_nested_file_before_receipt(self):
+        # Keep the receipt loading until WebKit has started saving the nested file.
+        self.srv.route('/hold')(lambda h: (wait_for(self.path.exists, 3), h.reply(204)))
+        click = self.receipt("window.open('/invoice.csv'); document.write('<img src=/hold>')")
         self.assertEqual(click['downloads'], self.saved)
         self.assertEqual(self.files(), self.saved)
-        self.assertEqual([t['tab'] for t in self.json('tabs')['tabs']], ['main', 'tab-2'])
+
+    def test_receipt_with_stalled_popup(self):
+        self.srv.route('/ad')(lambda h: h.stall())
+        click = self.receipt("onload = () => window.open('/ad')", within=2)
+        self.assertFalse({'downloads', 'downloading', 'loading', 'error'} & click.keys())
+        self.assertEqual((click['receipt']['urlAfter'], click['receipt']['complete']), (self.srv.url('/receipt'), True))
+        self.assertEqual(self.srv.wait_for('/ad', timeout=2).method, 'GET')
 
     def test_ordinary_popup(self):
         click = self.receipt()

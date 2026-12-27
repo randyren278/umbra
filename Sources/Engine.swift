@@ -148,7 +148,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     private var recovering = false                   // the reload after a crash is under way; commands wait for it
     private var crashes: [Date] = []
     private var restarting = false                   // the web process was killed on purpose: not a crash
-    private var saving: [WKDownload: (url: String, path: URL?, owner: Tab?)] = [:]
+    fileprivate var saving: [WKDownload: (url: String, path: URL?, forOwner: Bool)] = [:]
     private var popupDownloads = 0                   // transfers still running on this tab's behalf
     private var downloadSources: [Int: UUID] = [:]   // which pop-up added each entry to downloads
     private weak var downloadOwner: Tab?
@@ -357,6 +357,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         navigations += 1
+        if navigations > 1 || popupLoad == .download { popupLoad = nil }
         if let url = webView.url, let site = knownSites().first(where: { ($0.keepSignedIn == true || $0.keepSession == true) && $0.owns(url) }) {
             ssoOriginSite = site
             ssoCrossOrigins = []
@@ -463,18 +464,17 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         }
     }
 
-    func awaitingDownload(for owner: Tab, until deadline: Date) -> Bool {
+    func awaitingDownload(for owner: Tab) -> Bool {
         guard downloadOwner === owner else { return false }
-        if downloadOnly || saving.values.contains(where: { $0.owner === owner }) { return true }
-        // A nested pop-up can still be waiting for its first response when the page that opened it finishes.
-        return opener != owner.id && popupLoad == .opening && previewFor == owner.operation && Date() < deadline
+        // The direct pop-up can finish loading just before WebKit hands us its WKDownload.
+        return (opener == owner.id && downloadOnly && downloads.isEmpty) || saving.values.contains { $0.forOwner }
     }
 
     private func startDownload(_ download: WKDownload) {
         let duringAction = previewFor != nil && previewFor == downloadOwner?.operation
         let owner = downloadOnly || duringAction ? downloadOwner : nil
         owner?.popupDownloads += 1
-        saving[download] = ("", nil, owner)
+        saving[download] = ("", nil, owner != nil)
         download.delegate = self
     }
 
@@ -483,7 +483,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         let base = URL(fileURLWithPath: suggestedFilename).lastPathComponent
         var path = downloadsDir.appendingPathComponent(base.isEmpty ? "download" : base)
         var copy = 1
-        while FileManager.default.fileExists(atPath: path.path) || engine.tabs.contains(where: { tab in tab.saving.values.contains { $0.path == path } }) {
+        while FileManager.default.fileExists(atPath: path.path) || engine.tabsIncludingDownloads.contains(where: { tab in tab.saving.values.contains { $0.path == path } }) {
             copy += 1
             let stem = (base as NSString).deletingPathExtension, ext = (base as NSString).pathExtension
             path = downloadsDir.appendingPathComponent("\(stem) \(copy)" + (ext.isEmpty ? "" : ".\(ext)"))
@@ -501,7 +501,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
 
     func downloadDidFinish(_ download: WKDownload) {
         guard let path = saving[download]?.path else { return }
-        let size = (try? FileManager.default.attributesOfItem(atPath: path.path)[.size] as? Int) ?? 0
+        let size = (try? FileManager.default.attributesOfItem(atPath: path.path)[.size] as? Int) ?? 0  // lint:allow silent-default the file can be moved or deleted before WebKit reports completion
         endDownload(download) { $0.completedDownload($1, path, size) }
     }
 
@@ -518,13 +518,27 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     private func endDownload(_ download: WKDownload, _ record: (Tab, String) -> Void) {
         guard let entry = saving.removeValue(forKey: download) else { return }
         record(self, entry.url)
-        if let owner = entry.owner {
+        if entry.forOwner, let owner = downloadOwner {
             owner.popupDownloads -= 1
             owner.downloadSources[owner.downloads.count] = id
             record(owner, entry.url)
         }
-        // Engine.tabs keeps this delegate and its web view alive until WebKit is done.
-        if downloadOnly, saving.isEmpty { engine.close(self) }
+        guard saving.isEmpty else { return }
+        if engine.closedDownloads.remove(self) != nil || !downloadOnly { return }
+        // The opener may reuse the window, even by writing into it without a navigation.
+        let count = downloads.count
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.canCloseDownload(after: count) else { return }
+            self.web.evaluateJavaScript("document.body.childNodes.length === 0 && document.title === ''", in: nil, in: umbraWorld) { [weak self] result in
+                guard case .success(let empty) = result, empty as? Bool == true, let self, self.canCloseDownload(after: count) else { return }
+                self.engine.close(self)
+            }
+        }
+    }
+
+    private func canCloseDownload(after count: Int) -> Bool {
+        downloadOnly && downloads.count == count && activeDownloads == 0 && !web.isLoading && loading.isEmpty
+            && busy == 0 && !engine.runtime.hasWork(self)
     }
 
     func failedDownload(_ url: String, _ message: String) {
@@ -566,7 +580,6 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     }
 
     func webViewDidClose(_ webView: WKWebView) {
-        if downloadOnly { return }  // endDownload closes it after the transfer
         engine.close(self)
     }
 
@@ -791,6 +804,9 @@ final class Engine {
     lazy var runtime = Runtime(self)
     var afterRenewal: (URL, @escaping () -> Void) -> Void = { _, visit in visit() }
     var tabs: [Tab] = []
+    // WKDownload's delegate is weak. Keep closed tabs until their last transfer ends.
+    fileprivate var closedDownloads: Set<Tab> = []
+    var tabsIncludingDownloads: [Tab] { tabs + closedDownloads }
     var current: Tab?
     var size = NSSize(width: 1280, height: 900)
     private var counter = 0
@@ -893,6 +909,7 @@ final class Engine {
         // Closing a subscription or finishing a load can start queued work synchronously.
         // Retire this exact tab and its lease before any of those callbacks run.
         tabs.remove(at: index)
+        if !tab.saving.isEmpty { closedDownloads.insert(tab) }
         runtime.scratchOwner(tab)?.scratchTabs.removeAll { $0 === tab }
         runtime.leases.removeValue(forKey: tab.name)
         if current === tab {
