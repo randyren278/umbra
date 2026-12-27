@@ -324,7 +324,7 @@ extension Tab {
         // `url` names the next page while it loads; the page that prints is the committed one.
         let committed = webView.responds(to: NSSelectorFromString("_committedURL")) ? webView.value(forKey: "_committedURL") as? URL : webView.url
         let url = committed?.absoluteString ?? "about:blank"  // lint:allow silent-default a page written by script can have no address
-        let name = printFilename(webView.title ?? "")  // lint:allow silent-default a page without a title is named download.pdf
+        let title = webView.title ?? ""  // lint:allow silent-default a page that prints as it loads has none yet
         guard !prints.pending else {
             prints.allowed = false
             recordPrint { $0.failedDownload(url, "an earlier print has not ended") }
@@ -335,6 +335,7 @@ extension Tab {
         // Holds the tab until the print or its time ends, so one that closes meanwhile still has it recorded.
         let end = { (error: String?) in
             guard self.prints.turn == turn else { return }
+            let name = printFilename(title.isEmpty ? webView.title ?? "" : title)  // lint:allow silent-default a page without a title is named download.pdf
             self.savePrint(file, as: name, from: url, error: self.mainDocument == document ? error : "page changed before the PDF could be saved")
             completionHandler()
             self.prints.end()

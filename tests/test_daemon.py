@@ -747,25 +747,22 @@ class SessionCommandTests(SessionCase):
         self.srv.page('/loop', '''<title>Ticket.pdf</title><p>Admission</p><script>
             onload = () => {
                 window.print();
-                if (location.hash) { window.finished = true; return; }
-                fetch('/release').then(() => {
-                    for (let i = 0; i < 6; i++) {
-                        history.replaceState({}, '', '#copy' + i);
-                        window.print();
-                    }
-                    location.reload();
-                });
+                if (location.hash) window.finished = true;
             };
+            addEventListener('again', () => {
+                for (let i = 0; i < 6; i++) {
+                    history.replaceState({}, '', '#copy' + i);
+                    window.print();
+                }
+                location.reload();
+            });
         </script>''')
-        self.release.clear()
-        try:
-            url = self.srv.url('/loop')
-            self.open(url)
-            first = wait_for(lambda: self.json('downloads')['downloads'], 15)
-            path = base.DOWNLOADS / self.profile / 'Ticket.pdf'
-            self.assertEqual(first, [{'url': url, 'path': str(path), 'bytes': path.stat().st_size, 'state': 'complete'}])
-        finally:
-            self.release.set()
+        url = self.srv.url('/loop')
+        self.open(url)
+        first = wait_for(lambda: self.json('downloads')['downloads'], 15)
+        path = base.DOWNLOADS / self.profile / 'Ticket.pdf'
+        self.assertEqual(first, [{'url': url, 'path': str(path), 'bytes': path.stat().st_size, 'state': 'complete'}])
+        self.eval('dispatchEvent(new Event("again"))')
         self.json('wait', '--js', 'window.finished && location.hash === "#copy5"')
         self.assertEqual(self.json('downloads')['downloads'], first)
         self.assertEqual(list(path.parent.glob('*.pdf')), [path])
