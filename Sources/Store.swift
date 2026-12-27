@@ -144,6 +144,9 @@ func configuration(dataStore: WKWebsiteDataStore? = nil) -> WKWebViewConfigurati
     // keeps the page's GPU connection and every tile it painted. A day of closed tabs used up the GPU
     // process's IOSurfaces, and video stopped decoding in every tab.
     disable("WebGPUEnabled", in: config.preferences)
+    // No incremental PDF loading: while a PDF is still arriving, WebKit asks for its rest by repeating the
+    // request, and for a form's answer that sent the form a second time.
+    disable("IncrementalPDFLoadingEnabled", in: config.preferences)
     return config
 }
 
