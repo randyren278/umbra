@@ -8,6 +8,7 @@ import Foundation
 struct FormOption: Codable {
     var value: String
     var label: String
+    var unavailable: Bool? = nil     // true for a select's option that was hidden or disabled
 }
 
 struct FormField: Codable {
@@ -108,6 +109,9 @@ const labelOf = e => {
   const by = e.getAttribute('aria-labelledby');
   return text(e.getAttribute('aria-label') || (by && by.split(/\s+/).map(i => document.getElementById(i)?.textContent || '').join(' ')) || e.placeholder || e.title);
 };
+// Options need no layout boxes, so `shown` can't tell; display can.
+const unavailable = o => o.matches(':disabled') || !!o.closest('[aria-disabled="true"]')
+  || [o, o.closest('optgroup')].some(n => n && getComputedStyle(n).display === 'none');
 const submits = f => [...elementsOf.call(f)].filter(e => /^(button|input)$/.test(e.localName) && (e.type === 'submit' || e.type === 'image'));
 const submitOf = f => submits(f).find(shown) || null;
 const submitLabel = b => b ? text(b.innerText || b.value || b.getAttribute('aria-label') || b.alt) : '';
@@ -141,7 +145,7 @@ if (a.op === 'learn') return JSON.stringify({ url: location.href, forms: forms.m
       field.options = els.map(x => ({ value: x.value, label: labelOf(x) }));
     }
     if (e.localName === 'select') {
-      field.options = [...e.options].map(o => ({ value: o.value, label: text(o.label || o.textContent) }));
+      field.options = [...e.options].map(o => ({ value: o.value, label: text(o.label || o.textContent), ...(unavailable(o) && { unavailable: true }) }));
       if (e.multiple) field.multiple = true;
     }
     if (e.hasAttribute('maxlength') && e.maxLength >= 0) field.maxlength = e.maxLength;
@@ -395,10 +399,65 @@ func pageForms(_ tab: Tab, _ done: @escaping ([String: FormAction]) -> Void) {
     }
 }
 
+/// Whether a value says what its option's label does: s Small, xl Extra large, 24 "24 hours", but not 24 Market.
+private func explains(_ option: FormOption) -> Bool {
+    if option.value == option.label { return true }
+    let words = { (text: String) in
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).split { !$0.isLetter && !$0.isNumber }
+    }
+    let numbers = { (words: [Substring]) in Set(words.flatMap { $0.split { !$0.isNumber } }) }
+    let value = words(option.value), label = words(option.label)
+    guard let first = value.first?.first, label.contains(where: { $0.first == first || (first == "x" && $0.hasPrefix("ex")) }),
+          numbers(value).isSubset(of: numbers(label)) else { return false }
+    // The value's letters, in order, among the label's.
+    var rest = label.joined()[...]
+    for character in value.joined() {
+        guard let found = rest.firstIndex(of: character) else { return false }
+        rest = rest[rest.index(after: found)...]
+    }
+    return true
+}
+
+/// Whether an empty-valued option only asks for a choice ("Choose a size", "----") or can't be submitted.
+private func prompts(_ option: FormOption, first: Bool, _ field: FormField) -> Bool {
+    guard option.value.isEmpty else { return false }
+    if !option.label.contains(where: { $0.isLetter || $0.isNumber }) { return true }
+    return first && (field.required || option.label.caseInsensitiveCompare(field.label) == .orderedSame
+        || option.label.range(of: #"^\W*(choose|select|please|pick(?!\W?up))\b"#, options: [.regularExpression, .caseInsensitive]) != nil)
+}
+
+/// What a field's choices take: their values, or "label"→"value" when a select's values alone could mislead.
+private func choices(_ field: FormField) -> [String] {
+    guard let all = field.options else { return [] }
+    let plain = all.map(\.value).filter { !$0.isEmpty }
+    guard field.type == "select" else { return plain }
+    // A value chooses the first option that has it, even one that is hidden or disabled.
+    var taken: Set<String> = []
+    let open = all.enumerated().filter { index, option in
+        taken.insert(option.value).inserted && option.unavailable != true && !prompts(option, first: index == 0, field)
+    }.map(\.element)
+    let labels = Set(open.map { $0.label.lowercased() })
+    let misleading = plain.prefix(8).contains { value in value.contains { "|[]\"→".contains($0) || $0.isNewline } }
+        || open.prefix(8).contains { option in
+            let value = option.value.lowercased(), label = option.label.lowercased()
+            return value.isEmpty || (!label.isEmpty && (!explains(option) || (value != label && labels.contains(value))))
+        }
+    guard misleading else { return plain }
+    let pairs = open.map { option in
+        let label = option.label.count > 48 ? String(option.label.prefix(47)) + "…" : option.label
+        return (label.isEmpty ? "" : literal(label) + "→") + literal(option.value)
+    }
+    // An option that shares an earlier one's value is chosen only by its label: say there is more.
+    let more = all.contains { option in
+        option.unavailable != true && !option.value.isEmpty && !open.contains { $0.value == option.value && $0.label == option.label }
+    }
+    return pairs + (more ? ["…"] : [])
+}
+
 /// An action on one line: its name, then its fields (* required) with what a choice takes.
 func brief(_ name: String, _ form: FormAction) -> String {
     name + "  " + form.fields.map { field in
-        let options = field.options.map { $0.map(\.value).filter { !$0.isEmpty } } ?? []  // lint:allow silent-default a field without choices lists none
+        let options = choices(field)
         return field.name + (field.required ? "*" : "") + (options.isEmpty ? "" : "[" + options.prefix(8).joined(separator: "|") + (options.count > 8 ? "|…" : "") + "]")
     }.joined(separator: " ")
 }

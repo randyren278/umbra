@@ -489,11 +489,13 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        guard engine.tabs.contains(where: { $0 === self }) else { return nil }
         if let error = engine.runtime.admissionError(newTab: true) {
             refusedPopups.append(error.message)  // the action that asked for it reports it (outcome)
             return nil
         }
         let popup = engine.open(name: nil, config: configuration, select: false)
+        if let owner = engine.runtime.scratchOwner(self) { engine.runtime.trackScratch(popup, operation: owner.operation) }
         popup.opener = id
         popup.previewFor = operation
         popup.prints = prints
@@ -778,7 +780,7 @@ final class Engine {
     /// command shows it again). After `limit` it closes, as the daemon itself exits when unused: a
     /// tab an agent left behind doesn't keep a web process going for days.
     func rest(after limit: Double) {
-        for tab in tabs where tab.busy == 0 && tab.handoff == nil && tab.activeDownloads == 0 && !tab.dirty && runtime.lease(tab) == nil && !runtime.jobs.contains(where: { $0.tab === tab }) {
+        for tab in tabs where tab.busy == 0 && tab.handoff == nil && tab.activeDownloads == 0 && !tab.dirty && runtime.lease(tab) == nil && !runtime.hasWork(tab) {
             let idle = Date().timeIntervalSince(tab.lastUsed)
             if idle > limit, tab.loading.isEmpty {
                 let wasCurrent = current === tab
@@ -797,7 +799,7 @@ final class Engine {
         guard pressured else { return 0 }
         if critical { dropSpare() }
         var reclaimed = 0
-        for tab in tabs where tab.busy == 0 && tab.handoff == nil && tab.activeDownloads == 0 && !tab.dirty && tab.loading.isEmpty && runtime.lease(tab) == nil && !runtime.jobs.contains(where: { $0.tab === tab }) {
+        for tab in tabs where tab.busy == 0 && tab.handoff == nil && tab.activeDownloads == 0 && !tab.dirty && tab.loading.isEmpty && runtime.lease(tab) == nil && !runtime.hasWork(tab) {
             guard Date().timeIntervalSince(tab.lastUsed) > (critical ? 5 : 30) else { continue }
             if critical {
                 let wasCurrent = current === tab
@@ -829,12 +831,11 @@ final class Engine {
         // Closing a subscription or finishing a load can start queued work synchronously.
         // Retire this exact tab and its lease before any of those callbacks run.
         tabs.remove(at: index)
+        runtime.scratchOwner(tab)?.scratchTabs.removeAll { $0 === tab }
         runtime.leases.removeValue(forKey: tab.name)
         if current === tab {
             // A script may close the current page while its own scratch tab is still open.
-            current = tabs.last { candidate in
-                !runtime.jobs.contains { job in job.scratchTabs.contains { $0 === candidate } }
-            }
+            current = tabs.last { runtime.scratchOwner($0) == nil }
         }
         closeEvents(tab)
         if tab.handoff != nil { tab.endHandoff() }

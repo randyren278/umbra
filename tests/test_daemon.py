@@ -1504,6 +1504,111 @@ class SessionCommandTests(SessionCase):
         self.assertEqual(result['frames'], 1)
         self.assertEqual(result['reason'], 'handoff')
 
+    def test_a_queued_form_cannot_claim_a_popup_opened_by_a_read(self):
+        self.srv.page('/held-order', '<form action=/placed aria-label=Order><input name=item><button>Order</button></form>')
+        self.srv.page('/placed', 'Placed')
+        self.srv.page('/read-slip', 'Receipt')
+        self.open(self.srv.url('/held-order'), '--tab', 'shop', env={'UMBRA_ACTIVE': '2'})
+        self.json('learn-forms', 'shop')
+        launch, finish = threading.Event(), threading.Event()
+
+        @self.srv.route('/start-read')
+        def start(h):
+            launch.wait(12)
+            h.reply(body='Order')
+
+        @self.srv.route('/finish-read')
+        def end(h):
+            finish.wait(15)
+            h.reply(body='OK')
+
+        previous = len(self.srv.requests('/read-slip'))
+        placed = len(self.srv.requests('/placed'))
+        wait = base.spawn('wait', '--js', 'false', '--tab', 'shop', '--timeout', '22',
+                          '--request', 'hold', profile=self.profile)
+        read = base.spawn('read', self.srv.url('/start-read'), '--timeout', '25', '--request', 'check',
+                          input="window.open('/read-slip'); await fetch('/finish-read'); return 'done'",
+                          profile=self.profile)
+        act = None
+        try:
+            self.srv.wait_for('/start-read', timeout=6)
+            self.assertTrue(wait_for(lambda: self.json('runtime')['active'] == 2, 4))
+            # The first tab is shop, the second is the read. The popup does not exist when act queues.
+            act = base.spawn('act', 'shop', 'order', '--values', '{"item":"apple"}', '--submit', '--tab', 'tab-3',
+                             '--request', 'order', '--timeout', '15', profile=self.profile)
+            self.assertTrue(wait_for(lambda: any(j['request'] == 'order' and j['state'] == 'queued'
+                                                 for j in self.json('tasks')['pending']), 4))
+            launch.set()
+            self.srv.wait_for('/read-slip', count=previous + 1, timeout=6)
+            self.assertIn('tab-3', [t['tab'] for t in self.status()['tabs']])
+            self.json('cancel', 'hold')
+            _, err = act.communicate(timeout=9)
+            self.assertEqual(act.returncode, 1, err)
+            self.assertIn(b'temporary', err)
+            self.assertEqual(len(self.srv.requests('/placed')), placed)
+        finally:
+            launch.set()
+            finish.set()
+            for proc, name in [(wait, 'hold'), (act, 'order')]:
+                if proc is not None and proc.poll() is None:
+                    self.umbra('cancel', name)
+                    proc.communicate(timeout=8)
+            read.communicate(timeout=12)
+        self.assertEqual(read.returncode, 0)
+        self.assertEqual([t['tab'] for t in self.status()['tabs']], ['shop'])
+
+    def test_reclaim_keeps_a_popup_until_its_read_finishes(self):
+        self.assertEqual(self.json('tabs')['tabs'], [])  # Use a running daemon.
+        self.srv.page('/read-copy', 'Receipt')
+        finish = threading.Event()
+
+        @self.srv.route('/checking-copy')
+        def check(h):
+            finish.wait(18)
+            h.reply(body='OK')
+
+        opened, previous = len(self.srv.requests('/a')), len(self.srv.requests('/read-copy'))
+        read = base.spawn('read', self.srv.url('/a'), '--timeout', '60',
+                          input="const copy = window.open('/read-copy'); await fetch('/checking-copy'); return !copy.closed",
+                          profile=self.profile)
+        try:
+            self.srv.wait_for('/a', count=opened + 1)  # Apart, so a stall names the page that was late.
+            self.srv.wait_for('/read-copy', count=previous + 1)
+            time.sleep(5.5)  # Critical reclamation considers clean tabs idle after five seconds.
+            self.json('runtime', '--reclaim')
+            self.assertEqual(len(self.status()['tabs']), 2)
+        finally:
+            finish.set()
+            output, error = read.communicate(timeout=12)
+        self.assertEqual(read.returncode, 0, error)
+        self.assertIn(b'true', output)
+        self.assertEqual(self.status()['tabs'], [])
+
+    def test_only_the_reader_can_use_its_temporary_tab(self):
+        self.open(self.srv.url('/a'), '--tab', 'read-work')
+        self.release.clear()
+        previous = len(self.srv.requests('/release'))
+        read = base.spawn('read', self.srv.url('/release'), '--request', 'article', '--timeout', '8',
+                          profile=self.profile)
+        try:
+            self.srv.wait_for('/release', count=previous + 1, timeout=5)
+            tab, = [t['tab'] for t in self.status()['tabs']
+                    if t['tab'].startswith('read-') and t['tab'] != 'read-work']
+            listen = self.umbra('events', tab)
+            change = self.umbra('block', 'scripts', '--all', '--tab', 'read-work')
+            ordinary = self.umbra('wait', '--tab', 'read-work', '--ms', '2', '--timeout', '2')
+            wait = self.umbra('wait', '--tab', tab, '--ms', '2', '--timeout', '2')
+        finally:
+            self.release.set()
+            output, error = read.communicate(timeout=12)
+        self.assertExit(ordinary, 0)
+        self.assertEqual(read.returncode, 0, error)
+        self.assertIn(b'go', output)
+        for attempt in (listen, change, wait):
+            self.assertExit(attempt, 1)
+            self.assertSays(attempt, 'temporary')
+        self.assertNotIn(tab, [t['tab'] for t in self.status()['tabs']])
+
     def test_handoff_cannot_interrupt_a_temporary_read_tab(self):
         self.open(self.srv.url('/a'))
         self.release.clear()
