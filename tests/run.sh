@@ -9,7 +9,9 @@
 #                                        and test_daemon unless named
 # UMBRA_SHARD=i/N runs share i (from 0) of N, for N machines at once (CI): every Nth test of the two
 # big suites, and whole smaller suites dealt out by their CI time, slowest first. UMBRA_SELECT="SUITE ..."
-# (CI's select job: scripts/affected.py) keeps only those suites, smoke.sh aside; empty runs every suite. Every run writes each
+# (CI's select job: scripts/affected.py) keeps only those suites, smoke.sh aside; empty runs every suite. UMBRA_LANES=L (CI)
+# splits this machine's share into L lanes that run at once, their lines marked `1| `, `2| `...; the suites that
+# read the whole machine (alone, below) run by themselves once the lanes end. Every run writes each
 # whole suite's seconds to tests/.times, and each suite prints every test's seconds (unittest --durations 0).
 set -u
 typeset -F SECONDS
@@ -64,6 +66,8 @@ weights=(test_keepalive:257 test_compile:113 test_runtime:84 test_explore:74 tes
          test_lint:5 test_gate:5 test_update:40 test_install:8 test_prose:4 test_headroom:3 test_release:2
          test_doctor:42 test_golden:1 test_mutate:1 test_safety:1 test_models:0 test_runner:0 test_tla:0)
 weights+=(smoke:60)  # not dealt: share 0 runs it
+# Suites whose checks read the whole machine: its processes (spell checkers, GPU), its free memory, or a process's CPU time.
+alone=(test_speed test_resource_cleanup test_low_memory test_headroom test_process_metrics)
 fast=(test_units test_golden test_gate test_models test_runner test_mutate test_qwen_lane test_prose test_safety test_release test_tla $repo/tests/test_lint.py(N:t:r) smoke mcp_conformance test_surface test_routes test_records
       test_database test_forms test_sdk)
 
@@ -89,7 +93,7 @@ deal() {
 
 # Runs one suite, appending "suite code ran skipped seconds" to $2.
 suite() {
-    local name=$1 out=$2 start=$SECONDS log=$work/$1.log code ran skipped
+    local name=$1 out=$2 start=$SECONDS log=$2-$1.log code ran skipped
     if [[ $name == smoke ]]; then
         print "== smoke.sh ($UMBRA)"
         $repo/tests/smoke.sh 2>&1 | tee $log
@@ -126,12 +130,27 @@ all)
     big=(test_umbra test_daemon)
     selected=(${=UMBRA_SELECT:-})
     (( $#selected )) && suites=(${suites:*selected}) big=(${big:*selected})
-    deal $count smoke ${suites:#(test_umbra|test_daemon)}
-    mine=(${=dealt[index + 1]})
-    (( index == 0 )) && suite smoke $results
-    for s in $big; do suite $s $results; done
-    # A dealt suite runs whole here: under UMBRA_SHARD, test_umbra's loader would keep only its share.
-    for s in ${mine:#smoke}; do UMBRA_SHARD=0/1 suite $s $results; done
+    lanes=${UMBRA_LANES:-1}
+    last=()
+    (( lanes > 1 )) && last=(${suites:*alone}) suites=(${suites:|alone})
+    deal $((count * lanes)) smoke ${suites:#(test_umbra|test_daemon)}
+    # Lane $1 of $lanes: share index * lanes + $1 - 1 of count * lanes. A dealt suite runs whole: under UMBRA_SHARD,
+    # test_umbra's loader would keep only its share.
+    lane() {
+        local share=$((index * lanes + $1 - 1)) s
+        (( share == 0 )) && suite smoke $2
+        for s in $big; do UMBRA_SHARD=$share/$((count * lanes)) suite $s $2; done
+        for s in ${${=dealt[share + 1]}:#smoke}; do UMBRA_SHARD=0/1 suite $s $2; done
+    }
+    if (( lanes == 1 )); then
+        lane 1 $results
+    else
+        for (( i = 1; i <= lanes; i++ )); do lane $i $work/results-$i 2>&1 | sed -l "s/^/$i| /" & done
+        wait
+        for (( i = 1; i <= lanes; i++ )); do cat $work/results-$i >> $results 2>/dev/null; done
+        deal $count '' $last
+        for s in ${=dealt[index + 1]}; do UMBRA_SHARD=0/1 suite $s $results; done
+    fi
     ;;
 esac
 

@@ -87,6 +87,49 @@ class RunnerTests(unittest.TestCase):
             subprocess.run(['zsh', str(self.repo / 'tests' / 'run.sh')], env=env, capture_output=True, text=True, timeout=120)
         self.assertEqual(sorted(ran.read_text().split()), ['0', '1', '2', '3'], 'every test of a dealt suite runs once')
 
+    def lanes_run(self, share='0/1', **bodies):
+        """run.sh in two lanes over test_umbra and test_daemon (4 tests each, split by UMBRA_SHARD) and bodies."""
+        split = ('import os, time, unittest\nclass T(unittest.TestCase):\n'
+                 + ''.join(f'    def test_{n}(self): open(os.environ["RAN"], "a").write(f"{{NAME}}.{n}\\n")\n' for n in range(4))
+                 + 'NAME = os.path.basename(__file__)[:-3]\n'
+                 + 'i, n = map(int, os.environ["UMBRA_SHARD"].split("/"))\n'
+                 + 'tests = sorted(unittest.defaultTestLoader.loadTestsFromTestCase(T), key=lambda t: t.id())[i::n]\n'
+                 + 'raise SystemExit(not unittest.TextTestRunner().run(unittest.TestSuite(tests)).wasSuccessful())\n')
+        (self.repo / 'tests' / 'test_bad.py').unlink(missing_ok=True)
+        for name in ('test_umbra', 'test_daemon'):
+            (self.repo / 'tests' / f'{name}.py').write_text(split)
+        for name, body in bodies.items():
+            (self.repo / 'tests' / f'{name}.py').write_text(body)
+        (self.repo / 'tests' / 'smoke.sh').write_text('#!/bin/sh\necho smoke >> $RAN\n')
+        (self.repo / 'tests' / 'smoke.sh').chmod(0o755)
+        env = dict(os.environ, UMBRA=shutil.which('true'), UMBRA_SHARD=share, UMBRA_LANES='2', RAN=str(self.repo / 'ran'))
+        env.pop('UMBRA_SELECT', None)  # CI's own selection would filter this repo's suites
+        return subprocess.run(['zsh', str(self.repo / 'tests' / 'run.sh')], env=env, capture_output=True, text=True, timeout=120)
+
+    def test_lanes_run_every_test_once_across_the_shares(self):
+        for share in ('0/2', '1/2'):
+            r = self.lanes_run(share)
+            self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
+        self.assertEqual(sorted((self.repo / 'ran').read_text().split()),
+                         ['smoke'] + [f'test_{s}.{n}' for s in ('daemon', 'umbra') for n in range(4)])
+
+    def test_a_failure_in_any_lane_or_after_them_fails_the_run(self):
+        for name in ('test_failing', 'test_speed'):  # dealt to a lane; run alone after the lanes
+            with self.subTest(suite=name):
+                r = self.lanes_run(**{name: BAD})
+                self.assertRegex(r.stdout.split('== summary', 1)[-1], name + r'\.py\s+FAILED')
+                self.assertNotEqual(r.returncode, 0)
+                (self.repo / 'tests' / f'{name}.py').unlink()
+
+    def test_lanes_overlap_and_a_suite_that_reads_the_machine_overlaps_none(self):
+        clock = ('import os, time, unittest\nclass T(unittest.TestCase):\n    def test_t(self):\n        start = time.time(); time.sleep(1.5)\n'
+                 + '        open(os.environ["RAN"], "a").write(f"{os.path.basename(__file__)[:-3]} {start} {time.time()}\\n")\nunittest.main()\n')
+        r = self.lanes_run(test_keepalive=clock, test_compile=clock, test_headroom=clock)
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
+        spans = {n: (float(a), float(b)) for n, a, b in (l.split() for l in (self.repo / 'ran').read_text().splitlines() if l.count(' ') == 2)}
+        self.assertLess(max(spans['test_keepalive'][0], spans['test_compile'][0]), min(spans['test_keepalive'][1], spans['test_compile'][1]))
+        self.assertGreater(spans['test_headroom'][0], max(spans['test_keepalive'][1], spans['test_compile'][1]))
+
 
 class MutationWorkflowTests(unittest.TestCase):
     def test_the_workflow_runs_when_a_gated_file_or_its_tests_change(self):
