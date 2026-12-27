@@ -893,8 +893,9 @@ function arm(el, kind, sameClick) {
     if (e.type === 'keydown' && e.isTrusted) o.keyDown = e;
   };
   for (const w of new Set([window, el ? win(el) : window])) {
+    // Never 'wheel': adding or removing that listener makes WebKit restyle the whole document.
     for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu', 'mousemove', 'mouseover',
-      'keydown', 'keyup', 'beforeinput', 'input', 'change', 'wheel']) on(w, type, log);
+      'keydown', 'keyup', 'beforeinput', 'input', 'change']) on(w, type, log);
     on(w, 'click', e => {
       o.prevented = e.defaultPrevented;
       const t = e.composedPath()[0], a = t && t.closest ? t.closest('a[href], area[href]') : null;
