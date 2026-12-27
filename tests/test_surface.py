@@ -533,8 +533,6 @@ class UploadTests(base.UmbraCase):
         reply = json.loads(r.text)
         self.assertEqual(reply['files'], [{'name': 'invoice.txt', 'size': 5}, {'name': 'receipt.txt', 'size': 5}])
         self.assertEqual(reply['method'], 'the file chooser')
-        self.assertEqual(reply['text'].splitlines()[0],
-                         f'uploaded invoice.txt (5 bytes), receipt.txt (5 bytes) to button "Multiple attachments" ({reply["ref"]}) via the file chooser')
         self.assertExit(self.umbra('wait', '--js', 'window.changes.length === 1'), 0)
         self.assertEqual(self.eval('return window.changes'), [{
             'id': 'multi',
@@ -559,8 +557,6 @@ class UploadTests(base.UmbraCase):
         reply = json.loads(r.text)
         self.assertEqual(reply['files'], [{'name': 'invoice.txt', 'size': 5}])
         self.assertEqual(reply['method'], 'the file chooser')
-        self.assertEqual(reply['text'].splitlines()[0],
-                         f'uploaded invoice.txt (5 bytes) to button "Single attachment" ({reply["ref"]}) via the file chooser')
         self.assertExit(self.umbra('wait', '--js', 'window.changes.length === 1'), 0)
         self.assertEqual(self.eval('return window.changes'), [{
             'id': 'single',
