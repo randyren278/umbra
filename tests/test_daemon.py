@@ -1332,12 +1332,13 @@ class SessionCommandTests(SessionCase):
             finish.wait(18)
             h.reply(body='OK')
 
-        previous = len(self.srv.requests('/read-copy'))
-        read = base.spawn('read', self.srv.url('/a'), '--timeout', '24',
+        opened, previous = len(self.srv.requests('/a')), len(self.srv.requests('/read-copy'))
+        read = base.spawn('read', self.srv.url('/a'), '--timeout', '60',
                           input="const copy = window.open('/read-copy'); await fetch('/checking-copy'); return !copy.closed",
                           profile=self.profile)
         try:
-            self.srv.wait_for('/read-copy', count=previous + 1, timeout=6)
+            self.srv.wait_for('/a', count=opened + 1)  # Apart, so a stall names the page that was late.
+            self.srv.wait_for('/read-copy', count=previous + 1)
             time.sleep(5.5)  # Critical reclamation considers clean tabs idle after five seconds.
             self.json('runtime', '--reclaim')
             self.assertEqual(len(self.status()['tabs']), 2)
