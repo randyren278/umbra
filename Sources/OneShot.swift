@@ -100,7 +100,9 @@ func read(_ url: URL, script: String, cookie: String?, wait: Double, until: Stri
     }
 }
 
-let fetchScript = "const response = await fetch(url, {credentials: 'include'}); return [response.status, await response.text()]"
+/// [status, Link header, X-Total-Count header, body]: a Link can hold a cursor or a token, so it is never printed.
+let fetchScript = "const response = await fetch(url, {credentials: 'include'}); const header = name => response.headers.get(name) || ''; "
+    + "return [response.status, header('link'), header('x-total-count'), await response.text()]"
 
 func fetch(_ url: URL, from page: URL) -> Page {
     Page(page) { web in

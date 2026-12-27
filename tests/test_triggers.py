@@ -176,6 +176,24 @@ class TriggerTests(base.UmbraCase):
         self.assertFalse((self.tmp / 'fired.txt').exists())
         self.assertEqual(self.umbra('changes', 'uni/courses', '--json').text.count('"removed"'), 0, 'no row was ever removed')
 
+    def test_a_trigger_never_removes_rows_sync_read_from_later_pages(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 6)]
+        self.learn()
+
+        def paged(h):
+            page = int(h.req.query.get('page', 1))
+            more = [('Link', f'<?page={page + 1}>; rel="next"')] if page * 2 < len(rows) else []
+            h.reply(200, json.dumps(rows[(page - 1) * 2:page * 2]), 'application/json', more)
+        old = self.srv.routes['/api/courses']
+        self.addCleanup(self.srv.routes.__setitem__, '/api/courses', old)
+        self.srv.route('/api/courses')(paged)
+        self.assertExit(self.umbra('sync', 'uni', 'courses'), 0)
+        self.add('grades', '--route', 'uni/courses', '--run', RECORD)
+        self.assertIn('grades: unchanged', self.trigger('check').text)
+        rows.insert(0, {'id': 9, 'name': 'new'})
+        self.assertIn('grades: fired: rows 1 added', self.trigger('check').text)
+        self.assertEqual(self.umbra('changes', 'uni/courses', '--json').text.count('"removed"'), 0)
+
     def test_a_new_database_never_fires_rows_already_seen(self):
         self.learn()
         self.add('grades', '--route', 'uni/courses', '--run', RECORD)

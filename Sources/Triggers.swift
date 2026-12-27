@@ -160,7 +160,9 @@ private func rowChanges(_ trigger: inout Trigger, _ text: String) throws -> (cha
     let (database, now) = try changeCursor()
     let seen = trigger.database == database ? trigger.cursor : nil
     let fresh = seen == nil
-    try storeRecords(site: site, route: name, params: params, rows: rows, shape: shape)
+    let said = paging(json, shape)
+    try storeRecords(site: site, route: name, params: params, rows: rows, shape: shape,
+                     complete: said.next.isEmpty && !said.earlier && said.missing(rows: rows.count, pages: 1) == nil)
     let (changes, last) = try changesAfter(seen ?? now, site: site, route: name, params: params)
     (trigger.cursor, trigger.database) = (last, database)
     return (changes, fresh)

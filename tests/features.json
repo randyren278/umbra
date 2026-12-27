@@ -75,6 +75,10 @@
     "commands": ["sync", "query", "changes", "tables"],
     "tests": ["test_database"]
   },
+  "complete lists in sync": {
+    "commands": [],
+    "tests": ["test_database", "test_triggers"]
+  },
   "triggers": {
     "commands": ["trigger"],
     "tests": ["test_triggers"]

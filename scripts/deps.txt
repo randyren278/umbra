@@ -45,7 +45,7 @@ Recording: Capture, Engine, Gate, Registry, Runtime, Server
 Records:
 Registry:
 Resources: Capture, CaptureObserve, Engine, Gate, Registry, Runtime
-Routes: Capture, CaptureObserve, Clock, Engine, Gate, Records, Registry, Runtime, Store
+Routes: Capture, CaptureObserve, Clock, CoreCommands, Engine, Gate, Records, Registry, Runtime, Store
 Runtime: Activity, Compile, CoreCommands, Engine, Gate, Habits, Interact, Recording, Registry, Store
 Script: Ahead, CoreCommands, Engine, Execution, OneShot, Registry, Runtime, Server
 Semantic: Capture, Engine, Registry

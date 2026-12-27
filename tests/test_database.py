@@ -276,6 +276,197 @@ class DatabaseTests(base.UmbraCase):
         columns = {t['view']: t['columns'] for t in self.json('tables')['tables']}['canvas_courses']
         self.assertNotIn('a"b', columns, 'json_extract would read it as another path: always null')
 
+    def pages(self, rows, size=100, link=None, body=None, before=None):
+        """Serves rows from /api/courses a page at a time. link(page, last) gives the page's Link header;
+        body(page, last, rows) its JSON; before(h, page) may answer instead, by returning True."""
+        def answer(h):
+            if h.req.cookies.get('sid') != 's1':
+                return h.reply(401, '{"error":"unauthorized"}', 'application/json')
+            page = int(h.req.query.get('page', 1))
+            if before and before(h, page):
+                return
+            found, last = rows[(page - 1) * size:page * size], page * size >= len(rows)
+            sent = link(page, last) if link else None
+            h.reply(200, json.dumps(body(page, last, found) if body else found), 'application/json', [('Link', sent)] if sent else [])
+        old = self.srv.routes['/api/courses']
+        self.addCleanup(self.srv.routes.__setitem__, '/api/courses', old)
+        self.srv.route('/api/courses')(answer)
+
+    def linked(self, page, last):
+        first = '</api/courses?page=1&cursor=hush>; rel="first"'
+        return first if last else f'{first}, <{self.srv.url("/api/courses")}?page={page + 1}&cursor=hush>; rel="next"'
+
+    def sync_courses(self, *more):
+        """One sync of courses: its route's reply and the pages it asked for."""
+        before = len(self.srv.requests('/api/courses'))
+        r = self.umbra('sync', 'canvas', 'courses', *more, '--json')
+        self.assertExit(r, 0)
+        self.assertNotIn('hush', r.text + r.err, "a next URL's query is never printed")
+        asked = [q.query.get('page', '1') for q in self.srv.requests('/api/courses')[before:]]
+        return json.loads(r.out)['routes'][0], asked
+
+    def kinds(self):
+        return [c['kind'] for c in self.json('changes', 'canvas/courses', '--limit', '1000')['changes']]
+
+    def assertCounts(self, found, added=0, changed=0, removed=0, unchanged=0):
+        self.assertEqual({k: found[k] for k in ('added', 'changed', 'removed', 'unchanged')},
+                         {'added': added, 'changed': changed, 'removed': removed, 'unchanged': unchanged})
+
+    def test_sync_reads_every_page_and_removes_only_deleted_rows(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 231)]
+        self.pages(rows, link=self.linked)
+        found, asked = self.sync_courses()
+        self.assertCounts(found, added=230)
+        self.assertEqual((asked, found['calls']), (['1', '2', '3'], 1))
+        self.assertNotIn('incomplete', found)
+        self.assertEqual(self.umbra('sync', 'canvas', 'courses').text, 'canvas_courses: 0 added, 0 changed, 0 removed, 230 unchanged\n')
+        self.assertEqual(self.query('select count(*) as n from canvas_courses')['rows'], [{'n': 230}])
+        sent = [q.t for q in self.srv.requests('/api/courses')][-3:]
+        self.assertGreaterEqual(min(sent[1] - sent[0], sent[2] - sent[1]), 0.2, 'human pace between pages')
+
+        rows.insert(0, {'id': 999, 'name': 'new'})
+        found, _ = self.sync_courses()
+        self.assertCounts(found, added=1, unchanged=230)
+        self.assertNotIn('removed', self.kinds(), 'a row pushed to page two was not removed')
+
+        rows.remove({'id': 150, 'name': 'c150'})
+        found, _ = self.sync_courses()
+        self.assertCounts(found, removed=1, unchanged=230)
+        self.assertEqual([c['key'] for c in self.json('changes', 'canvas/courses', '--limit', '1000')['changes'] if c['kind'] == 'removed'], ['150'])
+
+    def test_sync_follows_a_next_url_in_the_body(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 6)]
+        self.pages(rows, size=2, body=lambda page, last, found: {
+            'data': found, 'meta': {'total': 5}, 'links': {'next': None if last else f'/api/courses?page={page + 1}&cursor=hush'}})
+        found, asked = self.sync_courses()
+        self.assertCounts(found, added=5)
+        self.assertEqual(asked, ['1', '2', '3'])
+        self.assertNotIn('incomplete', found)
+        del rows[3]
+        self.pages(rows, size=2, body=lambda page, last, found: {'data': found, 'next': None if last else f'?page={page + 1}'})
+        found, asked = self.sync_courses()
+        self.assertCounts(found, removed=1, unchanged=4)
+        self.assertEqual(asked, ['1', '2'])
+
+    def test_a_page_that_fails_stores_the_ones_before_it_and_removes_nothing(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 231)]
+        self.pages(rows, link=self.linked)
+        self.sync_courses()
+        rows.insert(0, {'id': 999, 'name': 'new'})
+        for status, why in ((500, 'page 2 answered HTTP 500'), (None, 'page 2 could not be read')):
+            def fail(h, page, status=status):
+                if page == 2:
+                    h.reply(status or 200, '{"error":"later"}' if status else '<p>later</p>', 'application/json')
+                    return True
+            self.pages(rows, link=self.linked, before=fail)
+            found, asked = self.sync_courses()
+            self.assertCounts(found, added=1 if status else 0, unchanged=99 if status else 100)
+            self.assertEqual((asked, found['incomplete']), (['1', '2'], why))
+            self.assertEqual(self.umbra('sync', 'canvas', 'courses').text.splitlines(),
+                             ['canvas_courses: 0 added, 0 changed, 0 removed, 100 unchanged', f'incomplete canvas_courses: {why}; rows not seen were kept'])
+        self.assertEqual(self.query('select count(*) as n from canvas_courses')['rows'], [{'n': 231}])
+
+        def signed_out(h, page):
+            if page == 2:
+                h.reply(401, '{}', 'application/json')
+                return True
+        rows.insert(0, {'id': 1000, 'name': 'newer'})
+        self.pages(rows, link=self.linked, before=signed_out)
+        r = self.umbra('sync', 'canvas', 'courses')
+        self.assertExit(r, 3)
+        self.assertSays(r, 'signed out')
+        self.assertNotIn('hush', r.text + r.err)
+        self.assertEqual(self.query('select count(*) as n from canvas_courses')['rows'], [{'n': 232}], 'page one was stored')
+        self.assertNotIn('removed', self.kinds())
+
+    def test_a_page_that_never_answers_keeps_the_ones_before_it(self):
+        def stall(h, page):
+            if page == 2:
+                h.stall()
+                return True
+        self.pages([{'id': i, 'name': f'c{i}'} for i in range(1, 6)], size=2, link=self.linked, before=stall)
+        found, asked = self.sync_courses('--timeout', '8')
+        self.assertCounts(found, added=2)
+        self.assertEqual((asked, found['incomplete']), (['1', '2'], 'out of time after page 1'))
+
+    def test_a_next_page_that_cannot_be_trusted_is_not_requested(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 7)]
+        self.pages(rows, size=6)
+        self.sync_courses()
+        other = Server()
+        self.addCleanup(other.close)
+        other.page('/robots.txt', 'User-agent: *\n', ctype='text/plain')
+        other.page('/api/courses', '[]', ctype='application/json')
+        elsewhere, many = 'its next page is at another address', 'the site names more than one next page'
+        for sent, why in ((f'<{other.url("/api/courses")}?page=2&cursor=hush>; rel="next"', elsewhere),
+                          ('</api/other?page=2&cursor=hush>; rel=next', elsewhere),
+                          ('<?page=2&cursor=hush>; rel="next", <?page=3&cursor=hush>; rel="next"', many)):
+            self.pages(rows, size=2, link=lambda page, last, sent=sent: sent)
+            found, asked = self.sync_courses()
+            self.assertCounts(found, unchanged=2)
+            self.assertEqual((asked, found['incomplete']), (['1'], why), sent)
+        self.assertEqual(other.requests(), [], 'the other origin was never asked')
+        self.assertEqual(self.srv.requests('/api/other'), [])
+
+        self.pages(rows, size=2, link=self.linked)
+        found, asked = self.sync_courses('--params', '{"page": 2}')
+        self.assertCounts(found, added=2)
+        self.assertEqual((asked, found['incomplete']), (['2'], 'the params given choose the page'))
+        self.assertNotIn('removed', self.kinds())
+
+    def test_a_looping_or_repeated_page_stops(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 7)]
+        self.pages(rows, size=6)
+        self.sync_courses()
+        self.pages(rows, size=2, link=lambda page, last: f'<?page={page % 2 + 1}>; rel="next"')
+        found, asked = self.sync_courses()
+        self.assertCounts(found, unchanged=4)
+        self.assertEqual((asked, found['incomplete']), (['1', '2', '1'], 'page 3 repeats earlier rows'), 'page 1 under another URL')
+        self.pages(rows, size=2, link=lambda page, last: f'<?page={min(page + 1, 2)}>; rel="next"')
+        found, asked = self.sync_courses()
+        self.assertCounts(found, unchanged=4)
+        self.assertEqual((asked, found['incomplete']), (['1', '2'], 'its next page loops back'))
+        self.assertNotIn('removed', self.kinds())
+
+    def test_signs_of_unread_rows_remove_nothing(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 7)]
+        self.pages(rows, size=6)
+        self.sync_courses()
+        no_url = 'the site has more rows but gives no URL for them'
+        for beside, why in (({'total': 6}, 'the site counts 6 rows and gave 2'), ({'meta': {'total_pages': 3}}, 'the site counts 3 pages and gave 1'),
+                            ({'has_more': True}, no_url), ({'next_cursor': 'hush'}, no_url), ({'meta': {'next_page': 2}}, no_url),
+                            ({'links': {'prev': '/api/courses?page=1&cursor=hush', 'next': None}}, "it starts after the list's first page")):
+            self.pages(rows, size=2, body=lambda page, last, found, beside=beside: {'data': found, **beside})
+            found, asked = self.sync_courses()
+            self.assertCounts(found, unchanged=2)
+            self.assertEqual((asked, found['incomplete']), (['1'], why), beside)
+        self.assertNotIn('removed', self.kinds())
+        # The same names on a list that is all there: a real removal still counts.
+        self.pages(rows[:2], body=lambda page, last, found: {'data': found, 'total': 2, 'has_more': False, 'next_cursor': None, 'meta': {'total_pages': 1}})
+        found, asked = self.sync_courses()
+        self.assertCounts(found, removed=4, unchanged=2)
+        self.assertEqual(asked, ['1'])
+        self.assertNotIn('incomplete', found)
+
+    def test_a_long_list_stops_at_the_row_cap(self):
+        self.pages([{'id': i} for i in range(18000)], size=6000, link=self.linked)
+        found, asked = self.sync_courses()
+        self.assertCounts(found, added=12000)
+        self.assertEqual((asked, found['incomplete']), (['1', '2'], 'stopped at 2 pages, 12000 rows'))
+
+    def test_a_single_page_list_answers_as_before(self):
+        reply = self.json('sync', 'canvas', 'courses')
+        self.assertEqual(reply, {'site': 'canvas', 'skipped': [], 'errors': [],
+                                 'routes': [{'route': 'courses', 'view': 'canvas_courses', 'added': 2, 'changed': 0, 'removed': 0, 'unchanged': 0, 'calls': 1}]})
+        self.assertEqual(self.umbra('sync', 'canvas', 'courses').text, 'canvas_courses: 0 added, 0 changed, 0 removed, 2 unchanged\n')
+        del self.courses[0]
+        before = len(self.srv.requests('/api/courses'))
+        self.assertCounts(self.json('sync', 'canvas', 'courses')['routes'][0], removed=1, unchanged=1)
+        self.assertEqual(len(self.srv.requests('/api/courses')) - before, 1)
+        fetched = self.umbra('fetch', self.srv.url('/api/courses'))
+        self.assertExit(fetched, 0)
+        self.assertEqual(fetched.text, json.dumps(self.courses), 'fetch prints the body alone')
+
     def test_mcp_offers_the_database_tools(self):
         self.assertExit(self.umbra('sync', 'canvas', 'courses'), 0)
         mcp = base.spawn('mcp', profile=self.profile, stdin=subprocess.PIPE)

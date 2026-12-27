@@ -147,10 +147,13 @@ private func refreshView(_ db: Database, _ site: String, _ route: String, _ shap
 }
 
 /// Stores one answer's rows for (site, route, params): new rows are added, different ones changed,
-/// rows no longer answered removed; each is logged in `changes`. Daemon-free, so the trigger launch
-/// agent calls it too. Returns only what changed.
+/// rows no longer answered removed; each is logged in `changes`. Rows missing from part of a list are
+/// not removed: when it is not `complete`, or when `pages` is nil (a trigger, which reads one page and
+/// not its headers) and the last sync found more pages. Daemon-free, so the trigger launch agent calls
+/// it too. Returns only what changed.
 @discardableResult
-func storeRecords(site: String, route: String, params: [String: Any], rows: [[String: Any]], shape: RecordShape) throws -> [(kind: String, key: String, row: [String: Any])] {
+func storeRecords(site: String, route: String, params: [String: Any], rows: [[String: Any]], shape: RecordShape,
+                  complete: Bool, pages: Int? = nil) throws -> [(kind: String, key: String, row: [String: Any])] {
     let db = try Database()
     let now = iso8601.string(from: Date()), given = jsonText(normalized(params)), view = viewName(site, route)
     try db.exec("begin immediate")
@@ -176,7 +179,12 @@ func storeRecords(site: String, route: String, params: [String: Any], rows: [[St
                 """, [site, route, given, key, body, hash, now, now])
             changes.append((old?.present == true ? "changed" : "added", key, row))
         }
-        for (key, old) in stored.sorted(by: { $0.key < $1.key }) where old.present && !seen.contains(key) {
+        let paged = "paged " + jsonText([site, route, given])
+        if let pages {
+            if pages > 1 || !complete { try db.rows("insert or ignore into meta values (?, '1')", [paged]) } else { try db.rows("delete from meta where name = ?", [paged]) }
+        }
+        let whole = try complete && (pages != nil || db.rows("select 1 from meta where name = ?", [paged]).isEmpty)
+        for (key, old) in stored.sorted(by: { $0.key < $1.key }) where whole && old.present && !seen.contains(key) {
             try db.rows("update records set removed = ?, updated = ? where site = ? and route = ? and params = ? and key = ?", [now, now, site, route, given, key])
             changes.append(("removed", key, parsed(old.row) as? [String: Any] ?? [:]))
         }
@@ -357,25 +365,26 @@ func databaseCommands() -> [Command] {
                 guard !calls.isEmpty else { return reply(.failure(UmbraError(64, "every route of \(site) needs params: give --params, or a ROUTE with --each"))) }
             }
             var order: [String] = [], counts: [String: [String: Int]] = [:], errors: [[String: Any]] = []
+            var gaps: [String: (reason: String, calls: Int)] = [:]
             func summary() -> [String: Any] {
-                let synced = order.map { name -> [String: Any] in ["route": name, "view": viewName(site, name)].merging(counts[name]!.mapValues { $0 as Any }) { $1 } }
+                let synced = order.map { name -> [String: Any] in
+                    ["route": name, "view": viewName(site, name)].merging(counts[name]!.mapValues { $0 as Any }) { $1 }
+                        .merging(gaps[name].map { ["incomplete": $0.reason] } ?? [:]) { $1 }
+                }
                 var lines = synced.map { "\($0["view"]!): \($0["added"]!) added, \($0["changed"]!) changed, \($0["removed"]!) removed, \($0["unchanged"]!) unchanged"
                     + (($0["calls"] as! Int) > 1 ? " (\($0["calls"]!) calls)" : "") }
+                lines += order.compactMap { name in
+                    gaps[name].map { "incomplete \(viewName(site, name)): \($0.reason)" + ($0.calls > 1 ? " (and \($0.calls - 1) more calls)" : "") + "; rows not seen were kept" }
+                }
                 lines += skipped.map { "skipped \($0["route"]!): needs \(($0["needs"] as! [String]).joined(separator: ", "))" }
                 lines += errors.map { "failed \($0["route"]!) \(jsonText($0["params"]!)): \($0["message"]!)" }
                 return ["site": site, "routes": synced, "skipped": skipped, "errors": errors, "text": lines.joined(separator: "\n")]
             }
-            func store(_ name: String, _ params: [String: Any], _ data: Any) throws -> [String: Int] {
-                // The route as saved now: an earlier call may have found its rows somewhere new.
-                let route = (try? readRoutes())?[site]?[name] ?? routes[name]!
-                var found = routeRows(site, name, route, data)
-                if found == nil, route.records == nil, (data as? [Any])?.isEmpty == true { found = (RecordShape(path: [], key: nil, fields: [:], list: true), []) }
-                // Storing an answer without the rows would mark every stored row removed.
-                guard let (shape, rows) = found else { throw UmbraError(4, "the answer has no rows; skipped") }
-                let changes = try storeRecords(site: site, route: name, params: params, rows: rows, shape: shape)
+            func store(_ name: String, _ params: [String: Any], _ list: RouteList) throws -> [String: Int] {
+                let changes = try storeRecords(site: site, route: name, params: params, rows: list.rows, shape: list.shape, complete: list.gap == nil, pages: list.pages)
                 let added = changes.filter { $0.kind == "added" }.count, changed = changes.filter { $0.kind == "changed" }.count
                 return ["added": added, "changed": changed, "removed": changes.count - added - changed,
-                        "unchanged": Set(recordKeys(rows, shape)).count - added - changed]
+                        "unchanged": Set(recordKeys(list.rows, list.shape)).count - added - changed]
             }
             func step(_ index: Int) {
                 guard args.operation.map(engine.runtime.isActive) ?? true else { return }
@@ -386,15 +395,15 @@ func databaseCommands() -> [Command] {
                     return reply(.success(summary()))
                 }
                 let (name, params) = calls[index]
-                var values = args.values
-                values["each"] = nil
-                values["route"] = name
-                values["params"] = params
-                engine.runtime.nested("call", values, of: args) { result in
+                // The route as saved now: an earlier call may have found its rows somewhere new.
+                let route = (try? readRoutes())?[site]?[name] ?? routes[name]!
+                routeList(site, name, route, params, args, engine) { result in
                     do {
-                        let found = try store(name, params, result.get()["data"] ?? NSNull())
+                        let list = try result.get(), found = try store(name, params, list)
                         if counts[name] == nil { order.append(name) }
                         counts[name, default: ["added": 0, "changed": 0, "removed": 0, "unchanged": 0, "calls": 0]].merge(found.merging(["calls": 1]) { $1 }) { $0 + $1 }
+                        if let gap = list.gap { gaps[name] = (gaps[name]?.reason ?? gap, (gaps[name]?.calls ?? 0) + 1) }
+                        if let error = list.signedOut { throw error }
                     } catch let error as UmbraError where error.code == 3 {
                         return reply(.failure(UmbraError(3, error.message + "; sync stopped, stored rows are kept", details: summary())))
                     } catch {
