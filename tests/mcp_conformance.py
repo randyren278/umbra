@@ -31,6 +31,8 @@ import time
 import unittest
 from pathlib import Path
 
+from server import Local
+
 REPO = Path(__file__).resolve().parent.parent
 UMBRA = os.environ.get('UMBRA') or str(REPO / 'build/Umbra.app/Contents/MacOS/umbra')
 STORES = Path.home() / 'Library/WebKit/com.randyren.umbra/WebsiteDataStore'
@@ -203,7 +205,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-web = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Page)
+web = Local(('127.0.0.1', 0), Page)
 web.daemon_threads = True
 threading.Thread(target=web.serve_forever, daemon=True).start()
 BASE = f'http://127.0.0.1:{web.server_address[1]}'
