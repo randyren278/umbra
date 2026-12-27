@@ -395,12 +395,8 @@ func locate(_ tab: Tab, _ args: [String: Any], until deadline: Date, absent: Dou
             var why = "the page was changing"
             switch result {
             case .success(let info):
-                if args["action"] as? String == "click", let operation,
-                   let job = tab.engine.runtime.jobs.first(where: { $0.operation == operation && $0.command.name == "click" }) {
-                    // Keep the last reason, never the page's text or the selector.
-                    let reason = ["hidden": "not visible", "disabled": "disabled", "missing": "missing",
-                                  "covered": "covered or unable to receive pointer events"]
-                    job.click = .waiting(reason[info["status"] as? String ?? ""])
+                if args["action"] as? String == "click" {
+                    tab.engine.runtime.waitingToClick(operation, status: info["status"] as? String)
                 }
                 switch info["status"] as? String {
                 case "ok":

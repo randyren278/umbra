@@ -187,7 +187,8 @@ func scriptCommands() -> [Command] {
                 case .success(let value):
                     if let step = value as? [String: Any], let reason = step["error"] as? String, let hint = step["hint"] as? String {
                         let report = { (text: String?) in
-                            let message = "script failed: \(reason)" + after + (text.map { "\npage:\n" + $0 } ?? "")
+                            var message = "script failed: \(reason)" + after
+                            if let text { message += "\npage:\n" + text }
                             finish(.failure(UmbraError(2, message, details: ["ran": script.ran, "hint": hint])))
                         }
                         // A protected read used its own temporary tab, so the selected page is unrelated.

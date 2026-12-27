@@ -401,7 +401,16 @@ final class Runtime {
         }
     }
 
-    // A hover is not a press. Mark delivery only after constructing the button event.
+    // Keep only a known reason, never the page's text or the selector.
+    func waitingToClick(_ operation: String?, status: String?) {
+        guard let operation, let job = jobs.first(where: { $0.operation == operation }), job.command.name == "click" else { return }
+        if case .sent = job.click { return }
+        let reasons = ["hidden": "not visible", "disabled": "disabled", "missing": "missing",
+                       "covered": "covered or unable to receive pointer events"]
+        job.click = .waiting(status.flatMap { reasons[$0] })
+    }
+
+    // Mark delivery only after constructing a button event. Hover can still fail.
     func buttonSent(_ operation: String?) {
         guard let operation, let job = jobs.first(where: { $0.operation == operation }) else { return }
         if isClick(job.command.name, job.args.values) { job.click = .sent }
@@ -429,8 +438,10 @@ final class Runtime {
                     owner.click = .sent
                 }
                 details["hint"] = details["hint"] ?? clickEffectHint
-            } else if case .waiting(let obstacle) = job.click, job.command.name == "click" {
-                details["hint"] = details["hint"] ?? ("No click sent." + (obstacle.map { " At the last check, the target was " + $0 + "." } ?? ""))
+            } else if case .waiting(let obstacle) = job.click, details["hint"] == nil {
+                var hint = "No click sent."
+                if let obstacle { hint += " At the last check, the target was \(obstacle)." }
+                details["hint"] = hint
             }
             answer = .failure(UmbraError(error.code, error.message, details: details))
         }
