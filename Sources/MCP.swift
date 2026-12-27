@@ -29,7 +29,7 @@ let readOnlyTools: Set = ["dom", "snapshot", "text", "markdown", "screenshot", "
 
 let errorHints: [Int32: String] = [
     1: "Umbra itself failed; the next call starts it again.",
-    2: "A script threw, or nothing happened in time: pass a larger timeout, or wait for a specific condition.",
+    2: "A script failed or time ran out. Check what changed before retrying.",
     3: "Call `sign-in` with the site's name: the person signs in in Umbra's window and the call returns once they have. Then open the page again.",
     4: "Check the URL, and that the site is up.",
 ]
@@ -92,6 +92,12 @@ func argumentProblem(_ command: Command, _ arguments: [String: Any]) -> UmbraErr
 /// the spec, any client) may show only the structured content. Set from `initialize`.
 var clientShowsText = false
 
+/// Table text is a JSON array, so the CLI and MCP show its warnings separately.
+func tableWarnings(_ value: [String: Any]) -> [String] {
+    guard value["kind"] as? String == "table", let warnings = value["warnings"] as? [String] else { return [] }
+    return warnings
+}
+
 /// A daemon reply as a tools/call result: its text (or JSON), a screenshot as an image, and the
 /// other fields as structured content, minus any copy of the text (html, markdown, fetch's body)
 /// so a big page isn't sent twice. Structured content carries the text too, so it is the whole
@@ -125,6 +131,7 @@ func toolResult(_ result: Result<[String: Any], UmbraError>) -> [String: Any] {
             text = data.map { String(decoding: $0, as: UTF8.self) } ?? ""
         }
         var content: [[String: Any]] = [["type": "text", "text": text]]
+        for warning in tableWarnings(value) { content.append(["type": "text", "text": warning]) }
         if let data = value["data"] as? String, let mime = value["mime"] as? String, mime.hasPrefix("image/") {
             content.append(["type": "image", "data": data, "mimeType": mime])
         }

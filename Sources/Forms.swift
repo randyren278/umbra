@@ -705,6 +705,7 @@ func formCommands() -> [Command] {
                             ? ["enter": form.fields.filter { !["checkbox", "radio", "select", "textarea"].contains($0.type) }.map(\.name)]
                             : ["press": form.submit]
                         mark(target) { sel in
+                            engine.runtime.waitingToPress(operation)
                             var input: [String: Any] = ["target": sel, "_submission": FormSubmission(fields: accepted)]
                             if form.submit.isEmpty { input["keys"] = ["Enter"] }
                             run(form.submit.isEmpty ? "press" : "click", input) { pressed in

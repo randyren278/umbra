@@ -29,6 +29,8 @@ If a field loses focus during `fill`, `type` or `press --target`, check the fiel
 
 Every command has `umbra help <command>`; the main ones: `text`, `markdown --main`, `extract <t> --kind table`, `select`, `check`, `press Enter`, `upload <t> <file>`, `dialog accept`, `frames` then `frame <id> <operation>` for cross-origin frames, `tabs`, `tab new|close <name>`, `downloads` (page downloads land in ~/Downloads/Umbra/), `screenshot`, `eval 'return …'`. For data read again and again: `learn SITE --tab NAME`, then `call SITE ROUTE`.
 
+Before totaling a table, check both `warnings` and `truncated` in the `extract --json` reply.
+
 ## Fewest turns
 
 Each turn costs you seconds, each command milliseconds. Look once, then write the rest of the errand as one script, including pages you haven't seen yet: you know how shops, lists and forms work, and a wrong guess costs one turn, because the error shows the page it stopped on.
@@ -66,6 +68,7 @@ If the person wants to review stopped reads, point them to **Activity** in Umbra
 
 ## Rules
 
+- A click can take effect after a timeout. Check for a receipt before retrying. `This step sent no click` covers only that step of a script, batch or workflow, so check the page before repeating the others.
 - Do the actions the request asks for, then report what happened. Ask first before a consequential action (purchase, post, message, refund, deletion) that is your own idea.
 - Never print or save cookie values or tokens.
 - One tab per task; close it when done (`umbra tab close NAME`).
