@@ -716,6 +716,24 @@ function find(target) {
 // diff finds what CSS alone reveals (a :hover menu), where mutation records would see nothing.
 let track = null;
 const onScreen = el => el.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) && el.getClientRects().length > 0;
+// The outermost visible parts the page marks as loading. Only an author's label names one: a draft could be anywhere else.
+function stillBusy() {
+  const names = [], off = '[aria-busy="true"], [aria-hidden="true"], [inert]';
+  for (const el of scopes(document).flatMap(r => [...r.querySelectorAll('[aria-busy="true"]')]).slice(0, 100)) {
+    if (!visible(el) || style(el).display !== 'contents' && !onScreen(el) || el.matches('[aria-hidden="true"], [inert]')) continue;
+    let n = up(el);
+    while (n && !(n.nodeType === 1 && n.matches(off))) n = up(n);
+    if (n) continue;
+    const by = el.getAttribute('aria-labelledby'), heading = by && el.getRootNode().getElementById(by.trim());
+    const label = el.getAttribute('aria-label') || (heading && heading.matches('h1, h2, h3, h4, h5, h6, legend, caption') && !heading.isContentEditable
+      && !heading.querySelector('[contenteditable]') ? heading.textContent : '');
+    const name = clip(label.replace(/\s+/g, ' ').trim(), 80), id = clip(el.id || '', 40), role = roleOf(el) || el.localName;
+    const text = name ? `${role} ${quote(name)}` : role + (id ? '#' + id : '');
+    if (!names.includes(text)) names.push(text);
+    if (names.length === 3) break;
+  }
+  return names;
+}
 
 function everything(root, out) {
   for (const el of root.querySelectorAll('*')) {
@@ -1381,6 +1399,10 @@ function observe(a) {
     for (const key of Object.keys(meta)) if (meta[key] === old.meta[key]) delete out[key];
   }
   out.snapshot = out.text;
+  if (a._busy) {
+    const busy = stillBusy();
+    if (busy.length) out.busy = busy;
+  }
   return out;
 }
 
