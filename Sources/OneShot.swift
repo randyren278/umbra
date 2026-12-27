@@ -203,11 +203,25 @@ final class Download: NSObject, WKNavigationDelegate, WKDownloadDelegate {
 
     func downloadDidFinish(_ download: WKDownload) {
         guard !done.won else { try? FileManager.default.removeItem(at: part); return }
+        guard !webPage() else {
+            try? FileManager.default.removeItem(at: part)
+            return end(4, "the site sent a web page, not a .\(file.pathExtension) file, so nothing was saved to \(file.path). You may be signed out: open the address to check.")
+        }
         guard rename(part.path, file.path) == 0 else {
             try? FileManager.default.removeItem(at: part)
             return end(4, "could not move the download to \(file.path)")
         }
         end(0, "")
+    }
+
+    /// Whether a login or error page came in place of the file. Not for .xls or .doc: many sites export those as HTML.
+    private func webPage() -> Bool {
+        let types: Set = ["csv", "tsv", "json", "pdf", "zip", "gz", "xlsx", "docx", "pptx", "png", "jpg", "jpeg"]
+        guard types.contains(file.pathExtension.lowercased()), let handle = try? FileHandle(forReadingFrom: part) else { return false }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 1024) else { return false }
+        let text = String(decoding: head, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines.union(["\u{FEFF}"])).lowercased()
+        return ["<!doctype html", "<html", "<head", "<title"].contains { text.hasPrefix($0) }
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
