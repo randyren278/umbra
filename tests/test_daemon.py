@@ -936,6 +936,7 @@ class SessionCommandTests(SessionCase):
 
     def test_scratch_popup_does_not_print(self):
         self.srv.page('/scratch-pop', '<title>Scratch</title>')
+        self.open(self.srv.url('/b'))  # without a daemon, a read opens no popups
         read = self.umbra('read', self.srv.url('/scratch-pop'), input=(
             "const w = open(''); if (!w) return 'refused'; w.document.write('<p>Copy'); w.document.close();"
             "w.print(); w.close(); return 'printed'"))

@@ -321,7 +321,9 @@ extension Tab {
     @objc(_webView:printFrame:pdfFirstPageSize:completionHandler:)
     private func printPage(_ webView: WKWebView, frame: NSObject, pdfFirstPageSize: CGSize, completionHandler: @escaping () -> Void) {
         guard prints.allowed, !prints.denied, !prints.running, handoff == nil else { return completionHandler() }
-        let url = webView.url?.absoluteString ?? "about:blank"  // lint:allow silent-default a page written by script can have no address
+        // `url` names the next page while it loads; the page that prints is the committed one.
+        let committed = webView.responds(to: NSSelectorFromString("_committedURL")) ? webView.value(forKey: "_committedURL") as? URL : webView.url
+        let url = committed?.absoluteString ?? "about:blank"  // lint:allow silent-default a page written by script can have no address
         let name = printFilename(webView.title ?? "")  // lint:allow silent-default a page without a title is named download.pdf
         guard !prints.pending else {
             prints.allowed = false
@@ -333,7 +335,7 @@ extension Tab {
         // Holds the tab until the print or its time ends, so one that closes meanwhile still has it recorded.
         let end = { (error: String?) in
             guard self.prints.turn == turn else { return }
-            self.savePrint(file, as: name, from: url, error: error ?? (self.mainDocument == document ? nil : "page changed before the PDF could be saved"))
+            self.savePrint(file, as: name, from: url, error: self.mainDocument == document ? error : "page changed before the PDF could be saved")
             completionHandler()
             self.prints.end()
         }
