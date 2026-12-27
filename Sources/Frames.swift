@@ -298,7 +298,10 @@ func frameCommands() -> [Command] {
             guard ["click", "move", "down", "up"].contains(action), button == "left", let x = args.number("x"), let y = args.number("y"), x.isFinite, y.isFinite, x >= 0, y >= 0, x < tab.web.bounds.width / tab.web.pageZoom, y < tab.web.bounds.height / tab.web.pageZoom else { return reply(.failure(UmbraError(64, "valid pointer action/button and coordinates inside the viewport are required"))) }
             serial(tab, limit: 5, reply) { done in
                 let point = tab.windowPoint(["x": x, "y": y])
-                if action == "click" { tab.click(["x": x, "y": y], button: button) }
+                if action == "click" {
+                    engine.runtime.waitingToPress(tab.operation)
+                    tab.click(["x": x, "y": y], button: button)
+                }
                 else if action == "move" { tab.mouse(.mouseMoved, point) }
                 else { tab.mouse(action == "down" ? (button == "left" ? .leftMouseDown : button == "right" ? .rightMouseDown : .otherMouseDown) : (button == "left" ? .leftMouseUp : button == "right" ? .rightMouseUp : .otherMouseUp), point) }
                 tab.afterInput("Mouse") { done(.success(["action": action, "x": x, "y": y, "button": button, "text": "pointer \(action) at \(x),\(y)"])) }
@@ -360,6 +363,7 @@ private func frameOperation(_ frame: FrameDocument, _ tab: Tab, _ operation: Str
         let done = formActionReply(tab, operation, done)
         frame.umbra(tab, "prepare", ["target": target, "action": operation, "arm": "click"]) { prepared in
             guard case .success(let info) = prepared else { return done(prepared) }
+            if operation == "click" { tab.engine.runtime.waitingToPress(tab.operation, status: info["status"] as? String) }
             guard info["status"] as? String == "ok" else { return done(.failure(UmbraError(2, info["message"] as? String ?? "frame target is not actionable"))) }
             let ref = info["ref"] as? String ?? ""
             if operation == "fill", info["kind"] as? String == "setter" {
