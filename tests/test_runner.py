@@ -122,13 +122,15 @@ class RunnerTests(unittest.TestCase):
                 (self.repo / 'tests' / f'{name}.py').unlink()
 
     def test_lanes_overlap_and_a_suite_that_reads_the_machine_overlaps_none(self):
-        clock = ('import os, time, unittest\nclass T(unittest.TestCase):\n    def test_t(self):\n        start = time.time(); time.sleep(1.5)\n'
-                 + '        open(os.environ["RAN"], "a").write(f"{os.path.basename(__file__)[:-3]} {start} {time.time()}\\n")\nunittest.main()\n')
-        r = self.lanes_run(test_keepalive=clock, test_compile=clock, test_headroom=clock)
+        # Each of the two waits for the other to start, so both pass only at once; the third needs both ended.
+        body = ('import os, time, unittest\nfrom pathlib import Path\nHERE = Path(__file__).parent\n'
+                'class T(unittest.TestCase):\n    def test_t(self):\n')
+        meet = body + ('        (HERE / "{0}.started").touch()\n        end = time.monotonic() + 60\n'
+                       '        while not (HERE / "{1}.started").exists() and time.monotonic() < end: time.sleep(0.01)\n'
+                       '        self.assertTrue((HERE / "{1}.started").exists())\n        (HERE / "{0}.ended").touch()\nunittest.main()\n')
+        r = self.lanes_run(test_keepalive=meet.format('one', 'two'), test_compile=meet.format('two', 'one'),
+                           test_headroom=body + '        self.assertEqual(len(list(HERE.glob("*.ended"))), 2)\nunittest.main()\n')
         self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
-        spans = {n: (float(a), float(b)) for n, a, b in (l.split() for l in (self.repo / 'ran').read_text().splitlines() if l.count(' ') == 2)}
-        self.assertLess(max(spans['test_keepalive'][0], spans['test_compile'][0]), min(spans['test_keepalive'][1], spans['test_compile'][1]))
-        self.assertGreater(spans['test_headroom'][0], max(spans['test_keepalive'][1], spans['test_compile'][1]))
 
 
 class MutationWorkflowTests(unittest.TestCase):
