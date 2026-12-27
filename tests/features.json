@@ -39,6 +39,10 @@
     "commands": [],
     "tests": ["test_daemon"]
   },
+  "popup downloads": {
+    "commands": [],
+    "tests": ["test_surface"]
+  },
   "accounts": {
     "commands": ["sign-in", "sign-out", "cookies", "handoff"],
     "tests": ["test_umbra", "test_login_page", "test_add_account", "test_signed_out", "test_welcome", "test_request_identity"]
