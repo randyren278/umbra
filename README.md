@@ -29,7 +29,7 @@ umbra markdown --main --tab reading
 umbra tab close reading
 ```
 
-Temporary tabs belong to the requests that opened them. If a repair needs to replay a saved task, it uses its own tab and leaves your selected tab alone.
+Temporary tabs belong to the requests that opened them. A repair replays a saved task in its own tab, closes any popups it opened and leaves your selected tab alone. Canceling a repair while it waits for a reply keeps the saved instructions intact. Check the site before retrying because a request may already have reached it.
 
 For signed-in work, open Umbra and add an account. Umbra keeps those sign-ins in its own store. If `keep-signed-in` is refreshing your session in a hidden page, an agent opening that site waits for the refresh to finish.
 

@@ -428,7 +428,6 @@ final class Runtime {
             job.onCancel = []
             cleanup.forEach { $0() }
         }
-        // A temporary page may have opened a receipt or another popup of its own.
         for tab in job.scratchTabs.reversed() where engine.tabs.contains(where: { $0 === tab }) {
             if interrupt { tab.cancelOperation() }
             engine.close(tab)
