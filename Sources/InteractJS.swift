@@ -975,8 +975,8 @@ function prepareTarget(a) {
   if (act === 'check' || act === 'uncheck') info.checked = checkedOf(el) === true;
   if (act === 'upload' && !(el.localName === 'input' && el.type === 'file')) {
     const inner = el.querySelectorAll('input[type=file]');
-    if (inner.length === 1) info.input = ref(inner[0]);
-  } else if (act === 'upload') info.input = info.ref;
+    if (inner.length === 1) { info.input = ref(inner[0]); info.multiple = !!inner[0].multiple; }
+  } else if (act === 'upload') { info.input = info.ref; info.multiple = !!el.multiple; }
   if (act === 'focus') {
     el.focus();
     info.focused = deepActive() === el;
@@ -1319,6 +1319,7 @@ function syntheticDrag(a) {
 function setFiles(a) {
   const el = deref(a.ref);
   if (!el) return { error: 'the file input left the page' };
+  if (!el.multiple && a.files.length > 1) return { error: `${describe(el)} takes one file, not ${a.files.length}`, single: true };
   const dt = new DataTransfer();
   for (const f of a.files) dt.items.add(new File([Uint8Array.fromBase64(f.data)], f.name, { type: f.type }));
   el.files = dt.files;
