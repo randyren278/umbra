@@ -23,6 +23,10 @@
     "commands": ["click", "fill", "type", "press", "select", "check", "uncheck", "hover", "scroll", "drag", "upload", "dialog", "focus", "pointer"],
     "tests": ["test_surface", "test_frames", "test_observation", "test_events", "test_speed"]
   },
+  "single-file upload": {
+    "commands": [],
+    "tests": ["test_surface", "test_observation"]
+  },
   "capture": {
     "commands": ["screenshot", "pdf"],
     "tests": ["test_capture_cancel", "test_surface"]
