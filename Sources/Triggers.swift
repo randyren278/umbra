@@ -82,8 +82,8 @@ private func literal(_ text: String) -> String {
 }
 
 /// What the trigger watches, now: the page's text, or the route's JSON with its keys sorted, and
-/// whether its list has another page.
-private func content(_ trigger: Trigger) -> Result<(text: String, next: Bool), UmbraError> {
+/// whether its list has another page (nil: a daemon of an older version can't say).
+private func content(_ trigger: Trigger) -> Result<(text: String, next: Bool?), UmbraError> {
     if let url = trigger.url {
         let element = trigger.select.map { "document.querySelector(\(literal($0)))" } ?? "document.body"
         var arguments = ["read", url]
@@ -115,7 +115,7 @@ private func content(_ trigger: Trigger) -> Result<(text: String, next: Bool), U
           let data = try? JSONSerialization.data(withJSONObject: json, options: [.fragmentsAllowed, .sortedKeys, .withoutEscapingSlashes, .prettyPrinted]) else {
         return .failure(UmbraError(4, "\(url.host ?? site) answered with something other than JSON"))
     }
-    return .success((String(decoding: data, as: UTF8.self), fetched.err.contains(nextPageNote)))
+    return .success((String(decoding: data, as: UTF8.self), fetched.err.contains(oldDaemonNote) ? nil : fetched.err.contains(nextPageNote)))
 }
 
 private func digest(_ text: String) -> String { SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined() }
@@ -150,7 +150,7 @@ private func fire(_ name: String, _ trigger: Trigger, _ text: String, _ why: Str
 /// it. The rows go into the same store `sync` and `query` use. nil when the route has no rows (its
 /// text is watched instead); `fresh` when the trigger had no cursor in this database (saved before
 /// row changes, or the database is new), so the changes are only this check's own.
-private func rowChanges(_ trigger: inout Trigger, _ text: String, next: Bool, since began: Date) throws -> (changes: [[String: Any]], fresh: Bool)? {
+private func rowChanges(_ trigger: inout Trigger, _ text: String, next: Bool?, since began: Date) throws -> (changes: [[String: Any]], fresh: Bool)? {
     guard let site = trigger.site, let name = trigger.route, let json = routeJSON(text),
           let route = (try? readRoutes())?[site]?[name] else { return nil }
     guard let (shape, rows) = routeRows(site, name, route, json) else {
@@ -159,12 +159,13 @@ private func rowChanges(_ trigger: inout Trigger, _ text: String, next: Bool, si
     }
     let said = paging(json, shape)
     if said.failed, rows.isEmpty { throw UmbraError(4, "the answer has no rows; skipped") }
+    let paged = next == true || said.earlier || said.goesOn(after: rows.count)
     let params = trigger.params.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
     let (database, now) = try changeCursor()
     let seen = trigger.database == database ? trigger.cursor : nil
     let fresh = seen == nil
     try storeRecords(site: site, route: name, params: params, rows: rows, shape: shape, began: began,
-                     complete: !next && said.next.isEmpty && !said.earlier && said.missing(rows: rows.count, pages: 1) == nil)
+                     complete: next == false && !paged && !said.failed, paged: paged)
     let (changes, last) = try changesAfter(seen ?? now, site: site, route: name, params: params)
     (trigger.cursor, trigger.database) = (last, database)
     return (changes, fresh)

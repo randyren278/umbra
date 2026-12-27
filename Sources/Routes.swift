@@ -127,13 +127,6 @@ func resolve(_ route: Route, _ given: [String: Any]) -> Result<URL, UmbraError> 
     return parts.url.map { .success($0) } ?? .failure(UmbraError(64, "could not make a URL from \(url)"))
 }
 
-/// The JSON in a body, past the prefixes sites put in front of it against JSON hijacking.
-func routeJSON(_ body: String) -> Any? {
-    var text = Substring(body.trimmingCharacters(in: .whitespacesAndNewlines))
-    for prefix in ["while(1);", "for(;;);", ")]}'"] where text.hasPrefix(prefix) { text = text.dropFirst(prefix.count) }
-    return try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])
-}
-
 /// MCP tool name → (site, route): a site has no underscore, so two names never collide.
 func routeTools() -> [String: (site: String, route: String, value: Route)] {
     var tools: [String: (String, String, Route)] = [:]
@@ -231,6 +224,7 @@ struct RouteList {
     var rows: [[String: Any]]
     var pages: [Int]  // the rows of each page read
     var gap: String?
+    var paged = false  // the site said there are other pages, or was asked for one
     var signedOut: UmbraError?  // a later page answered 401 or 403
 }
 
@@ -327,10 +321,13 @@ func routeList(_ site: String, _ name: String, _ saved: Route, _ params: [String
             let stored = list?.rows.count ?? 0  // lint:allow silent-default list is set above
             var said = paging(json, shape, link: link, total: count)
             (said.total, total) = (said.total ?? total, said.total ?? total)
+            if number == 1 { list?.paged = said.earlier || said.goesOn(after: stored) }
             if number == 1, said.earlier { doubt = "it starts after the list's first page" }
             guard !said.next.isEmpty, !said.failed else {
                 let query = queryValues(URLComponents(url: url, resolvingAgainstBaseURL: false))
-                return finish(said.missing(rows: stored, pages: number) ?? (number == 1 ? onePage(query, rows: page.count, ended: said.ended) : nil))
+                let one = number == 1 ? onePage(query, rows: page.count, ended: said.ended) : nil
+                if one != nil { list?.paged = true }
+                return finish(said.missing(rows: stored, pages: number) ?? one)
             }
             switch nextPage(said, after: url, params) {
             case .failure(let error): finish(error.message)

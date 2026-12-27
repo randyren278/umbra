@@ -227,6 +227,28 @@ class TriggerTests(base.UmbraCase):
         self.assertExit(self.umbra('sync', 'uni', 'courses'), 0)
         self.assertIn('grades: fired: rows 4 removed', self.trigger('check').text)
 
+    def test_an_empty_answer_never_makes_deeper_rows_new(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 7)]
+        self.learn()
+        self.serve_pages(rows)
+        self.add('grades', '--route', 'uni/courses', '--run', RECORD)
+        kept = list(rows)
+        for check in (lambda: self.trigger('check'), lambda: self.umbra('sync', 'uni', 'courses')):
+            del rows[:]
+            self.assertExit(check(), 0)
+            rows[:] = kept
+        self.assertExit(self.umbra('sync', 'uni', 'courses'), 0)
+        self.assertIn('grades: unchanged', self.trigger('check').text, 'pages two and three were always there')
+
+    def test_an_error_beside_rows_only_puts_removals_off(self):
+        type(self).courses = {'data': [{'id': 1, 'name': 'a'}, {'id': 2, 'name': 'b'}]}
+        self.learn()
+        self.add('grades', '--route', 'uni/courses', '--run', RECORD)
+        type(self).courses = {'data': [{'id': 1, 'name': 'a'}], 'errors': [{'message': 'the rest failed'}]}
+        self.assertIn('grades: unchanged', self.trigger('check').text)
+        type(self).courses = {'data': [{'id': 1, 'name': 'a'}]}
+        self.assertIn('grades: fired: rows 1 removed', self.trigger('check').text)
+
     def test_rows_first_seen_by_a_deeper_sync_never_fire(self):
         rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 7)]
         self.learn()

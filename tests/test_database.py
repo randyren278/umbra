@@ -440,7 +440,7 @@ class DatabaseTests(base.UmbraCase):
         self.sync_courses()
         no_url = 'the site has more rows but gives no URL for them'
         for beside, why in (({'total': 6}, 'the site counts 6 rows and gave 2'), ({'meta': {'total_pages': 3}}, 'the site counts 3 pages and gave 1'),
-                            ({'has_more': True}, no_url), ({'next_cursor': 'hush'}, no_url), ({'meta': {'next_page': 2}}, no_url),
+                            ({'has_more': True}, no_url), ({'truncated': True}, no_url), ({'hasMoreItems': True}, no_url), ({'next_offset': 2}, no_url), ({'next_cursor': 'hush'}, no_url), ({'meta': {'next_page': 2}}, no_url),
                             ({'response_metadata': {'next_cursor': 'hush'}}, no_url), ({'result_meta': {'cursors': {'next_cursor': 'hush'}}}, no_url),
                             ({'links': {'prev': '/api/courses?page=1&cursor=hush', 'next': None}}, "it starts after the list's first page")):
             self.pages(rows, size=2, body=lambda page, last, found, beside=beside: {'data': found, **beside})
@@ -623,6 +623,8 @@ class DatabaseTests(base.UmbraCase):
         self.assertNotIn(note, self.umbra('fetch', url + '?page=2').err)
         self.pages(rows, size=2, body=lambda page, last, found: {'data': found, 'next_cursor': 'hush'})
         self.assertIn(note, self.umbra('fetch', url).err)
+        self.srv.route('/api/courses')(lambda h: h.reply(200, 'while(1);{"data": [{"id": 1}], "next_cursor": "hush"}', 'application/json'))
+        self.assertIn(note, self.umbra('fetch', url).err, 'past a prefix against JSON hijacking')
 
     def test_a_next_page_that_drops_a_filter_is_not_requested(self):
         rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 7)]

@@ -428,7 +428,7 @@ func coreCommands() -> [Command] {
             sessionFetch(url, from: page, args, engine) { result in
                 reply(result.map { answer in
                     let body = answer["body"] as? String ?? "", next = hasNextPage(body, link: answer["link"] as? String ?? "", total: answer["total"] as? String ?? "")  // lint:allow silent-default sessionFetch always sets them
-                    return ["status": answer["status"] as Any, "body": body, "text": body].merging(next ? ["next": true] : [:]) { $1 }
+                    return ["status": answer["status"] as Any, "body": body, "text": body].merging(next || args.bool("_next") ? ["next": next] : [:]) { $1 }
                 })
             }
         },

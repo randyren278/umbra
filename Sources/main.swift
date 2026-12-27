@@ -253,7 +253,7 @@ case "fetch":
     let timeout = seconds("--timeout", default: 90)
     guard args.count == 1, let url = URL(string: args[0]), url.host != nil,
           let page = URL(string: from ?? "/robots.txt", relativeTo: url)?.absoluteURL else { fail(64, usageLine(lookup("fetch")!)) }
-    var values: [String: Any] = ["url": args[0], "timeout": timeout]
+    var values: [String: Any] = ["url": args[0], "timeout": timeout, "_next": true]  // answer `next` even when false
     values.merge(context) { _, new in new }
     values["from"] = from
     let budget = requestDeadline(values), deadline = budget ?? Date().addingTimeInterval(timeout)
@@ -262,7 +262,8 @@ case "fetch":
         switch call("fetch", values, spawn: !context.isEmpty) {
         case .success(let value):
             FileHandle.standardOutput.write(Data((value["body"] as? String ?? "").utf8))
-            if value["next"] != nil { say(nextPageNote) }
+            // An app update can leave a daemon of the version before it running, which doesn't answer this.
+            if let next = value["next"] as? Bool { if next { say(nextPageNote) } } else { say(oldDaemonNote) }
             let status = value["status"] as? Int ?? 0
             (200..<300).contains(status) ? exit(0) : fail(5, "HTTP \(status)")
         case .failure(let error): fail(error.code, error.message)

@@ -157,13 +157,14 @@ private struct ListState: Codable {
 /// Stores one answer's rows for (site, route, params), read since `began`: new rows are added,
 /// different ones changed, rows no longer answered removed; each is logged in `changes`. A new row on a
 /// page deeper than any read before is logged as found: it may always have been there. `pages` counts
-/// the rows of each page a sync read; nil is a trigger, which reads one page.
+/// the rows of each page a sync read; nil is a trigger, which reads one page. `paged` is what this
+/// answer itself said: an error or a failed read says nothing about pages.
 /// Only a `complete` read, begun after the last one ended, removes rows, and never one stored since it
 /// began: at once from a list always seen on one page, else (a sync only) when the last one missed it too.
 /// Daemon-free, so the trigger launch agent calls it too. Returns only what changed.
 @discardableResult
 func storeRecords(site: String, route: String, params: [String: Any], rows: [[String: Any]], shape: RecordShape,
-                  began: Date, complete: Bool, pages: [Int]? = nil) throws -> [(kind: String, key: String, row: [String: Any])] {
+                  began: Date, complete: Bool, paged: Bool, pages: [Int]? = nil) throws -> [(kind: String, key: String, row: [String: Any])] {
     let db = try Database()
     let now = iso8601.string(from: clock.now), given = jsonText(normalized(params)), view = viewName(site, route)
     try db.exec("begin immediate")
@@ -196,15 +197,16 @@ func storeRecords(site: String, route: String, params: [String: Any], rows: [[St
         }
         let unseen = Set(stored.filter { $0.value.present && !seen.contains($0.key) && $0.value.updated < start }.keys)
         var gone: Set<String> = []
-        if !complete || (pages?.count ?? 1) > 1 { list.paged = true }  // lint:allow silent-default a trigger reads one page
+        if paged { list.paged = true }
         if complete, pages != nil || !list.paged, list.read.map({ $0 < start }) != false {
             // An old store's first answer without rows may be an error: it counts as one read of two.
             let twice = list.paged || !list.missed.isEmpty || (saved == nil && rows.isEmpty)
             gone = twice ? unseen.intersection(list.missed) : unseen
             (list.read, list.missed) = (now, unseen.subtracting(gone))
-            if pages?.count == 1, list.missed.isEmpty { list.paged = false }
+            if !paged, list.missed.isEmpty { list.paged = false }
         }
-        list.reach = complete || (saved != nil && list.reach == nil) ? nil : max(list.reach ?? 1, pages?.count ?? 1)
+        let whole = complete && (paged || (!list.paged && list.missed.isEmpty))  // one bare answer of a paged list is not all of it
+        list.reach = whole || (saved != nil && list.reach == nil) ? nil : max(list.reach ?? 1, pages?.count ?? 1)
         list.missed.subtract(seen)
         try db.rows("insert into meta values (?, ?) on conflict (name) do update set value = excluded.value", [name, String(decoding: JSONEncoder().encode(list), as: UTF8.self)])
         for (key, old) in stored.sorted(by: { $0.key < $1.key }) where gone.contains(key) {
@@ -406,7 +408,7 @@ func databaseCommands() -> [Command] {
             }
             func store(_ name: String, _ params: [String: Any], _ list: RouteList, _ began: Date) throws -> [String: Int] {
                 let changes = try storeRecords(site: site, route: name, params: params, rows: list.rows, shape: list.shape,
-                                               began: began, complete: list.gap == nil, pages: list.pages)
+                                               began: began, complete: list.gap == nil, paged: list.paged, pages: list.pages)
                 let added = changes.filter { ["added", "found"].contains($0.kind) }.count, changed = changes.filter { $0.kind == "changed" }.count
                 return ["added": added, "changed": changed, "removed": changes.count - added - changed,
                         "unchanged": Set(recordKeys(list.rows, list.shape)).count - added - changed]

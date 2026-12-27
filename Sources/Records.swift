@@ -154,6 +154,9 @@ struct Paging {
     var total: Int?             // rows in the whole list
     var pages: Int?             // pages in the whole list
 
+    /// Whether the list has rows after the first `rows`, which one page gave.
+    func goesOn(after rows: Int) -> Bool { !next.isEmpty || more || total.map { $0 > rows } == true || pages.map { $0 > 1 } == true }
+
     /// Why the pages read are not the whole list, when the last of them gives no next URL.
     func missing(rows: Int, pages read: Int) -> String? {
         if failed { return "the site answered with an error or something other than rows" }
@@ -163,10 +166,10 @@ struct Paging {
     }
 }
 
-private let nextNames: Set = ["next", "nexturl", "nextlink", "nextpage", "nextpageurl", "odatanextlink", "nextcursor", "nexttoken", "nextpagetoken",
-                              "nextmarker", "nextpagestart", "continuationtoken"]
+private let nextNames: Set = ["next", "nexturl", "nexthref", "nextlink", "nextpage", "nextpageurl", "odatanextlink", "nextcursor", "nexttoken", "nextpagetoken",
+                              "nextoffset", "nextmarker", "nextpagestart", "continuationtoken"]
 private let earlierNames: Set = ["prev", "previous", "prevpageurl", "haspreviouspage"]
-private let moreNames: Set = ["more", "hasmore", "hasnext", "hasnextpage", "istruncated", "incompleteresults"]
+private let moreNames: Set = ["more", "hasmore", "hasnext", "hasnextpage", "hasmoreitems", "istruncated", "truncated", "incompleteresults"]
 private let totalNames: Set = ["total", "count", "totalcount", "totalresults", "totalitems", "totalelements", "numfound"]
 private let pageCountNames: Set = ["totalpages", "lastpage"]
 private let pagingNames = ["link", "pag", "meta", "cursor"]  // in the name of an object beside the rows: response_metadata, pageInfo
@@ -189,15 +192,21 @@ func onePage(_ query: [String: [String]], rows: Int, ended: Bool) -> String? {
     return full && rows > 0 && !ended ? "the site was asked for one page and does not say it is the last" : nil
 }
 
+/// The JSON in a body, past the prefixes sites put in front of it against JSON hijacking.
+func routeJSON(_ body: String) -> Any? {
+    var text = Substring(body.trimmingCharacters(in: .whitespacesAndNewlines))
+    for prefix in ["while(1);", "for(;;);", ")]}'"] where text.hasPrefix(prefix) { text = text.dropFirst(prefix.count) }
+    return try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])
+}
+
 let nextPageNote = "the site has more of this list on another page"
+let oldDaemonNote = "umbra: the running daemon is an older version that can't say whether this list has more pages; `umbra stop` lets a new one start"
 
 /// Whether an answer says its list has another page. Its address can hold a token, so only this is passed on.
 func hasNextPage(_ body: String, link: String, total: String) -> Bool {
-    let json = (try? JSONSerialization.jsonObject(with: Data(body.utf8))) ?? NSNull()
+    let json = routeJSON(body) ?? NSNull()
     let shape = inferShape(json, route: "") ?? RecordShape(path: [], key: nil, fields: [:])
-    var said = paging(json, shape, link: link, total: total)
-    said.failed = false
-    return !said.next.isEmpty || said.missing(rows: records(json, shape)?.count ?? 0, pages: 1) != nil  // lint:allow silent-default no list has no rows
+    return paging(json, shape, link: link, total: total).goesOn(after: records(json, shape)?.count ?? 0)  // lint:allow silent-default no list has no rows
 }
 
 /// Reads an answer's paging: a Link header, an X-Total-Count header, and the usual names beside its
