@@ -73,8 +73,7 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
                 guard available(), preview.win() else { return unavailable() }
                 var lines = [done, text]
                 if let widgets = page["widgets"] as? [String] {
-                    let named = args.string("tab") != nil || shown !== engine.current ? " --tab \(shown.name)" : ""
-                    lines.append("to see inside a frame from another site: " + widgets.map { "umbra frame \($0) snapshot\(named)" }.joined(separator: " or "))
+                    lines.append("to see inside a frame from another site: " + widgets.map { "umbra frame \($0) snapshot --tab \(shown.name)" }.joined(separator: " or "))
                 }
                 if !forms.isEmpty {
                     var command = "umbra act here NAME"

@@ -569,7 +569,7 @@ const book = time => fetch('/book-' + place + '-' + time.replace(':', ''));
 
     def commands(self, text):
         """The commands the reply names, ready to run."""
-        return [c.split() for c in re.findall(r'umbra (frame f\d+ snapshot(?: --tab \S+)?)', text)]
+        return [c.split() for c in re.findall(r'umbra (frame f\d+ snapshot --tab \S+)', text)]
 
     def book(self, command, slot):
         shown = self.umbra(*command)
@@ -584,7 +584,7 @@ const book = time => fetch('/book-' + place + '-' + time.replace(':', ''));
                 url = self.inner.url('/slots')
                 text = self.look(f'<iframe title="Times" src="{url}"></iframe>', *tab)
                 command, = self.commands(text)
-                self.assertEqual(command[3:], tab)
+                self.assertEqual(command[3:], tab or ['--tab', 'main'])
                 self.assertIn(f'- iframe "Times" [cross-origin] [frame={command[1]}] → {url}\n', text)
                 self.assertNotIn('14:30', text)
                 self.book(command, '14:30')
@@ -615,9 +615,9 @@ const book = time => fetch('/book-' + place + '-' + time.replace(':', ''));
         for body in ('<button>Go</button>', '<iframe title=Own srcdoc="<button>Go</button>"></iframe>'):
             with self.subTest(body=body):
                 text = self.look(body)
-                plain = self.umbra('observe', '--max', '6000', '--json')
+                plain = self.umbra('observe', '--max', '6000')
                 self.assertExit(plain, 0)
-                self.assertTrue(text.rstrip('\n').endswith(json.loads(plain.text)['text'].rstrip('\n')), text)
+                self.assertTrue(text.rstrip('\n').endswith(plain.text.rstrip('\n')), text)
                 self.assertNotIn('frame=', text)
                 self.assertEqual(self.commands(text), [])
 
