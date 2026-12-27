@@ -18,7 +18,7 @@ Session (a daemon keeps tabs alive between commands):
   back           Go back in the tab's history
   forward        Go forward in the tab's history
   reload         Reload the page
-  tabs           List open tabs; * marks the current one
+  tabs           List open tabs
   tab            Make a tab current, open a new one, or close one
   eval           Run JavaScript in the page as the body of an async function; prints what it returns, or the value of a single expression
   wait           Wait until a selector is visible, text appears, the URL matches, a JavaScript condition holds, an element is gone, or the network is idle
@@ -180,7 +180,7 @@ Reload the page.
 $ umbra help tabs
 usage: umbra tabs
 
-List open tabs; * marks the current one.
+List open tabs. An asterisk marks the current tab. Temporary tabs are reserved for active requests. Start a separate task with open URL --new --tab NAME.
 
   --timeout     Seconds before the command gives up
   --agent       Agent owning the task and any tab lease
