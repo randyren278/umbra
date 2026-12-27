@@ -47,6 +47,10 @@
     "commands": ["script"],
     "tests": ["test_ahead"]
   },
+  "widget previews": {
+    "commands": [],
+    "tests": ["test_frames"]
+  },
   "menu hints": {
     "commands": [],
     "tests": ["test_ahead"]
