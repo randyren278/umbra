@@ -6,8 +6,8 @@ let lookParam = Param(name: "look", kind: .boolean, help: "Also return the page 
 let lookBudget = 6000
 
 /// The page's outline as `observe` gives it, or nil when it can't be read. A PDF has no outline: its text, or why there is none.
-func outline(_ engine: Engine, _ tab: String?, _ args: Args, busy: Bool = false, _ done: @escaping ([String: Any]?) -> Void) {
-    if let shown = engine.tabs.first(where: { $0.name == tab }), showsPDF(shown) {
+func outline(_ engine: Engine, _ shown: Tab, _ args: Args, busy: Bool = false, _ done: @escaping ([String: Any]?) -> Void) {
+    if showsPDF(shown) {
         let navigations = shown.navigations
         return readPDF(shown, args, max: lookBudget) { result in
             guard shown.navigations == navigations else { return done(nil) }
@@ -20,8 +20,8 @@ func outline(_ engine: Engine, _ tab: String?, _ args: Args, busy: Bool = false,
             done(page)
         }
     }
-    var values: [String: Any] = ["max": lookBudget]
-    values["tab"] = tab
+    var values: [String: Any] = ["max": lookBudget, "tab": shown.name]
+    values["_frames"] = frameIDs(shown)
     if busy { values["_busy"] = true }
     engine.runtime.nested("observe", values, of: args) { result in
         guard case .success(let page) = result else { return done(nil) }
@@ -85,7 +85,7 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
             guard budget > 0 else { return unavailable() }
             DispatchQueue.main.asyncAfter(deadline: .now() + budget) { unavailable() }
         }
-        outline(engine, shown.name, args, busy: true) { page in
+        outline(engine, shown, args, busy: true) { page in
             guard available(), let page, let text = page["text"] as? String,
                   let done = value["text"] as? String else { return unavailable() }
             pageForms(shown) { forms in
@@ -96,6 +96,9 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
                     value["busy"] = busy
                 }
                 lines.append(text)
+                if let widgets = page["widgets"] as? [String] {
+                    lines.append("to see inside a frame from another site: " + widgets.map { "umbra frame \($0) snapshot --tab \(shown.name)" }.joined(separator: " or "))
+                }
                 if !forms.isEmpty {
                     var command = "umbra act here NAME"
                     if shown.opener != nil { command += " --tab \(shown.name)" }
