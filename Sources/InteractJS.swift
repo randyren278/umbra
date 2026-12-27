@@ -1381,17 +1381,32 @@ function observe(a) {
   return out;
 }
 
+function tableRowWarning(root, rows) {
+  const count = root.getAttribute('aria-rowcount')?.trim();
+  if (!count) return;
+  const n = Number(count);
+  if (count !== '-1' && (!/^\d+$/.test(count) || !Number.isSafeInteger(n) || n <= 0)) return;
+  const tables = 'table, [role~="table" i], [role~="grid" i], [role~="treegrid" i]';
+  if (!root.matches(tables)) return;
+  // ARIA counts header rows before any extraction limit, and nested tables own their rows.
+  let present = 0;
+  for (const row of rows) if (row.closest(tables) === root) present++;
+  if (n === -1) return `The table reports an unknown row count. Check for more rows before totaling (${present} present including headers).`;
+  if (n !== present) return `The table reports ${n} ${n === 1 ? 'row' : 'rows'} but contains ${present} (including headers). Check the count before totaling.`;
+}
+
 function extract(a) {
   fresh();
   const f = find(a.target);
   if (!f.el) return { error: f.error };
   const root = f.el, limit = a.limit ?? 100, textMax = a['text-max'] ?? 1000;
   let kind = a.kind || (root.matches('table') ? 'table' : root.matches('form') ? 'form' : 'list');
-  let data, truncated = false, remaining = 100000, nodes = 0;
+  let data, warning, truncated = false, remaining = 100000, nodes = 0;
   const bounded = raw => { const s = String(raw ?? ''); const n = Math.min(textMax, remaining); const value = n ? clip(s, n) : ''; remaining -= value.length; if (s.length > n) truncated = true; return value; };
   const source = el => { nodes++; return { ref: ref(el), text: bounded(norm(el.innerText ?? el.textContent)) }; };
   if (kind === 'table') {
     const rows = root.matches('tr') ? [root] : [...root.querySelectorAll('tr, [role="row"]')];
+    warning = tableRowWarning(root, rows);
     truncated = rows.length > limit;
     data = [];
     for (const row of rows.slice(0, limit)) {
@@ -1421,7 +1436,9 @@ function extract(a) {
     const error = schemaRules(a.schema) || schemaCheck(data, a.schema);
     if (error) return { error };
   }
-  return { data, kind, source: { ref: ref(root), url: location.href, document: doc }, truncated, text: JSON.stringify(data) };
+  const out = { data, kind, source: { ref: ref(root), url: location.href, document: doc }, truncated, text: JSON.stringify(data) };
+  if (warning) out.warnings = [warning];
+  return out;
 }
 
 // A deliberately explicit JSON Schema subset; unsupported constraints fail rather than silently pass.

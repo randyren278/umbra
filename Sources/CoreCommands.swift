@@ -125,7 +125,6 @@ func scratch(_ engine: Engine, _ kind: String, _ args: Args, _ reply: @escaping 
     guard engine.runtime.trackScratch(tab, operation: args.operation) else {
         engine.close(tab); reply(.failure(UmbraError(2, "request is no longer active"))); return nil
     }
-    if engine.current === tab { engine.current = nil }  // never the tab a session command lands on
     let hold = tab.hold(nil)  // closed here, never for being idle
     let race = Race()
     let finish: Reply = { result in
@@ -205,7 +204,7 @@ func coreCommands() -> [Command] {
                 switch engine.tab(args, create: true) { case .success(let found): tab = found; case .failure(let error): return reply(.failure(error)) }
             }
             guard !args.bool("nonvisual") || tab.nonvisual else { return reply(.failure(UmbraError(64, "nonvisual is chosen when a tab is created; use a new tab"))) }
-            engine.current = tab
+            if engine.runtime.scratchOwner(tab) == nil { engine.current = tab }
             tab.status = nil
             let reply = offering(looking(tab, engine, args, reply))
             let again = { (done: @escaping (Result<Void, UmbraError>) -> Void) in tab.load(url, done: done) }
@@ -232,7 +231,7 @@ func coreCommands() -> [Command] {
             guard let tab = pick(args, engine, reply) else { return }
             tab.go({ $0.reload() }, done: settle(tab, engine, args, reply))
         },
-        Command(name: "tabs", help: "List open tabs; * marks the current one.", usesTab: false) { _, engine, reply in
+        Command(name: "tabs", help: "List open tabs. An asterisk marks the current tab. Temporary tabs are reserved for active requests. Start a separate task with open URL --new --tab NAME.", usesTab: false) { _, engine, reply in
             let list = engine.tabs.map { tab -> [String: Any] in tab.summary.merging(["current": tab === engine.current]) { $1 } }
             let text = engine.tabs.map { ($0 === engine.current ? "* " : "  ") + "\($0.name)\t\($0.web.title ?? "")\t\($0.web.url?.absoluteString ?? "about:blank")" }
             reply(.success(["tabs": list, "text": text.isEmpty ? "no tabs" : text.joined(separator: "\n")]))

@@ -99,6 +99,91 @@ class ObserveTests(base.UmbraCase):
         self.assertIn('Name', self.result('get', cell)['name'])
         self.assertEqual(result['source']['url'], self.srv.url('/page'))
 
+    def test_table_rowcount_cli_and_mcp(self):
+        self.evaluate("""
+const table = document.querySelector('#table');
+table.innerHTML = '<thead><tr><th>Charge</th></tr></thead><tbody>' +
+    [1,2,3,4,5,6].map(n => '<tr><td>' + n + '</td></tr>').join('') + '</tbody>';
+""")
+        ordinary = self.result('extract', '#table')
+        self.assertNotIn('warnings', ordinary)
+        self.assertFalse(ordinary['truncated'])
+        self.assertEqual([r['cells'][0]['text'] for r in ordinary['data']], ['Charge', '1', '2', '3', '4', '5', '6'])
+        self.evaluate("document.querySelector('#table').setAttribute('aria-rowcount', '13')")
+        warning = 'The table reports 13 rows but contains 7 (including headers). Check the count before totaling.'
+        plain = self.umbra('extract', '#table')
+        self.assertExit(plain, 0)
+        self.assertEqual(plain.err, warning + '\n')
+        self.assertEqual(json.loads(plain.text), ordinary['data'])
+        raw = self.umbra('extract', '#table', '--json')
+        self.assertExit(raw, 0)
+        self.assertEqual(raw.err, warning + '\n')
+        reply = json.loads(raw.text)
+        self.assertEqual(reply, {**ordinary, 'request': reply['request'], 'warnings': [warning]})
+
+        request = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                   'params': {'name': 'extract', 'arguments': {'target': '#table'}}}
+        mcp = self.umbra('mcp', input=json.dumps(request) + '\n')
+        self.assertExit(mcp, 0)
+        result = json.loads(mcp.text)['result']
+        self.assertEqual(result['structuredContent']['warnings'], [warning])
+        self.assertEqual(result['content'], [{'type': 'text', 'text': plain.text.rstrip('\n')},
+                                             {'type': 'text', 'text': warning}])
+
+    def test_table_rowcount_before_limit(self):
+        for count, warning in [
+                ('2', None),
+                ('1', 'The table reports 1 row but contains 2 (including headers). Check the count before totaling.'),
+                (' -1 ', 'The table reports an unknown row count. Check for more rows before totaling (2 present including headers).')]:
+            with self.subTest(count=count):
+                self.evaluate(f"document.querySelector('#table').setAttribute('aria-rowcount', '{count}')")
+                result = self.result('extract', '#table', '--kind', 'table', '--limit', '1')
+                self.assertTrue(result['truncated'])
+                self.assertEqual([[c['text'] for c in r['cells']] for r in result['data']], [['Name', 'Time']])
+                if warning:
+                    self.assertEqual(result['warnings'], [warning])
+                else:
+                    self.assertNotIn('warnings', result)
+
+    def test_table_rowcount_ignores_invalid_counts(self):
+        for count in ('', '  ', '0', '-2', '3.5', '3e2', '4x', '9007199254740992'):
+            with self.subTest(count=count):
+                self.evaluate(f"document.querySelector('#table').setAttribute('aria-rowcount', '{count}')")
+                result = self.umbra('extract', '#table', '--json')
+                self.assertExit(result, 0)
+                self.assertEqual(result.err, '')
+                self.assertNotIn('warnings', json.loads(result.text))
+
+    def test_table_rowcount_uses_own_rows(self):
+        self.evaluate("""
+document.querySelector('#table td').innerHTML = '<table id=inner aria-rowcount=8><tr><td>Detail</td></tr></table>' +
+    '<div role=grid><div role=row></div></div>';
+""")
+        ordinary = self.result('extract', '#table')
+        self.assertNotIn('warnings', ordinary)
+        self.evaluate("document.querySelector('#table').setAttribute('aria-rowcount', '2')")
+        self.assertNotIn('warnings', self.result('extract', '#table'))
+        self.evaluate("document.querySelector('#table').setAttribute('aria-rowcount', '4')")
+        result = self.result('extract', '#table')
+        self.assertEqual(result['data'], ordinary['data'])
+        self.assertEqual(result['warnings'], ['The table reports 4 rows but contains 2 (including headers). Check the count before totaling.'])
+        self.assertEqual(self.result('extract', '#inner')['warnings'],
+                         ['The table reports 8 rows but contains 1 (including headers). Check the count before totaling.'])
+
+    def test_table_rowcount_explicit_grids(self):
+        for role in ('table', 'grid', 'treegrid'):
+            with self.subTest(role=role):
+                self.evaluate(f"""
+document.querySelector('#deep').innerHTML = '<div id=grid role={role} aria-rowcount=" 3 ">' +
+    '<div role=row><span role=columnheader>Charge</span></div><div role=row><span role=cell>5</span></div></div>';
+""")
+                inferred = self.result('extract', '#grid')
+                self.assertEqual(inferred['kind'], 'list')
+                self.assertNotIn('warnings', inferred)
+                result = self.result('extract', '#grid', '--kind', 'table')
+                self.assertEqual([r['cells'][0]['text'] for r in result['data']], ['Charge', '5'])
+                self.assertEqual(result['warnings'], ['The table reports 3 rows but contains 2 (including headers). Check the count before totaling.'])
+
     def test_form_types_and_password_redaction(self):
         result = self.result('extract', '#form')
         fields = {f['name']: f for f in result['data']}

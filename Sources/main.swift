@@ -138,6 +138,7 @@ func daemonIsAbsent() -> Bool {
 func show(_ result: Result<[String: Any], UmbraError>) -> Never {
     switch result {
     case .success(let value):
+        for warning in tableWarnings(value) { say(warning) }
         if json || value["text"] == nil {
             var copy = value
             copy["text"] = nil
