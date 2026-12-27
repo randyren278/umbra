@@ -632,7 +632,7 @@ document.forms[0].addEventListener('submit', event => {{ event.preventDefault();
                 finally:
                     release.set()
                 self.ok('wait', '--text', 'Price: $125')
-                self.assertEqual(self.ok('text', '#price').strip(), 'Price: $125')
+                self.assertEqual(self.ok('text', '--target', '#price').strip(), 'Price: $125')
                 self.assertEqual([r.path for r in self.server.log if r.path == route], [route])
 
         # Outermost only, at most 3, id/tag fallback, and reply is not delayed waiting for busy to clear.
