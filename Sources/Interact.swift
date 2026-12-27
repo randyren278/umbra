@@ -503,21 +503,21 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
             seen.merge(extra) { $1 }
             done(seen)
         }
-        // A download link, or a navigation that left the same document in place (an attachment):
-        // wait up to 3 s for the download to finish or fail.
+        // Wait up to 3 s for a link or attachment. A print has no link or navigation event,
+        // but once WebKit requests it we can wait for the PDF until the action deadline.
         func downloads(_ extra: [String: Any]) {
             guard operation == tab.operation else { return }
             let stayed = extra["navigated"] as? Bool == true && extra["doc"] as? String == before.doc
-            guard stayed || seen["download"] as? Bool == true || tab.downloads.count > before.downloads else { return finish(extra) }
+            guard stayed || seen["download"] as? Bool == true || tab.printing || tab.downloads.count > before.downloads else { return finish(extra) }
             var extra = extra
             if stayed { extra["navigated"] = nil }
             let waited = Date()
             func check() {
                 guard operation == tab.operation else { return }
-                if tab.downloads.count > before.downloads {
+                if !tab.printing, tab.downloads.count > before.downloads {
                     return finish(extra.merging(["downloads": Array(tab.downloads.dropFirst(before.downloads))]) { $1 })
                 }
-                if Date().timeIntervalSince(waited) > 3 || Date() > deadline { return finish(extra.merging(["downloading": true]) { $1 }) }
+                if (!tab.printing && Date().timeIntervalSince(waited) > 3) || Date() > deadline { return finish(extra.merging(["downloading": true]) { $1 }) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: check)
             }
             check()

@@ -264,6 +264,63 @@ let screenshotCommand: Command = Command(
 
 // MARK: PDF
 
+private func pagePDF(_ web: WKWebView, _ done: @escaping (Result<Data, Error>) -> Void) {
+    web.createPDF(configuration: WKPDFConfiguration(), completionHandler: done)
+}
+
+private func pdfPages(_ data: Data) -> Int {
+    guard let provider = CGDataProvider(data: data as CFData), let document = CGPDFDocument(provider) else { return 0 }
+    return document.numberOfPages
+}
+
+private func printFilename(_ title: String?) -> String {
+    let trimmed = (title ?? "download").trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+    // Leave room for the extension and the copy number even with a long title.
+    let name = String(decoding: trimmed.utf8.prefix(220), as: UTF8.self)
+        .components(separatedBy: .controlCharacters.union(CharacterSet(charactersIn: "/:\\"))).joined(separator: "-")
+    if name.isEmpty { return "download.pdf" }
+    return name.lowercased().hasSuffix(".pdf") ? name : name + ".pdf"
+}
+
+extension Tab {
+    @objc(_webView:printFrame:pdfFirstPageSize:completionHandler:)
+    private func printPage(_ webView: WKWebView, frame: NSObject, pdfFirstPageSize: CGSize, completionHandler: @escaping () -> Void) {
+        printPage(webView, frame: frame)
+        // The script is waiting in window.print(). Queue the snapshot first, then let WebKit resume.
+        completionHandler()
+    }
+
+    @objc(_webView:printFrame:)
+    private func printPage(_ webView: WKWebView, frame: NSObject) {
+        guard printAllowed, !printing, handoff == nil else { return }
+        printAllowed = false
+        let url = webView.url?.absoluteString ?? "about:blank"
+        // Both selectors pass a _WKFrameHandle. createPDF can only capture the main document.
+        let main = NSSelectorFromString("_mainFrame")
+        guard webView.responds(to: main), frame.isEqual(webView.perform(main)?.takeUnretainedValue()) else {
+            return failedDownload(url, "the requested frame could not be saved as a PDF")
+        }
+        let document = mainDocument, started = navigations, filename = printFilename(webView.title)
+        printing = true
+        pagePDF(webView) { [weak self] result in
+            guard let self else { return }
+            defer { self.printing = false }
+            guard self.engine.tabs.contains(where: { $0 === self }), self.handoff == nil else { return }
+            guard self.mainDocument == document, self.navigations == started else {
+                return self.failedDownload(url, "page changed before the PDF could be saved")
+            }
+            guard case .success(let data) = result else {
+                return self.failedDownload(url, "the page could not be saved as a PDF")
+            }
+            guard data.count <= 64 * 1024 * 1024 else { return self.failedDownload(url, "PDF exceeds 64 MiB") }
+            guard pdfPages(data) > 0 else { return self.failedDownload(url, "the PDF has no pages") }
+            let path = self.downloadPath(filename)
+            if let error = save(data, to: path) { return self.failedDownload(url, error.message) }
+            self.completedDownload(url, path, data.count)
+        }
+    }
+}
+
 let pdfCommand: Command = Command(
     name: "pdf",
     help: "Save the whole page (not just the viewport) as a PDF file, as WebKit renders it on screen: one tall page, selectable text and working links. Returns the path, page count and size in bytes.",
@@ -275,14 +332,14 @@ let pdfCommand: Command = Command(
     let operation = tab.operation
     var cancelled = false
     if let operation { engine.runtime.onCancel(operation) { cancelled = true } }
-    tab.web.createPDF(configuration: WKPDFConfiguration()) { result in
+    pagePDF(tab.web) { result in
         if fault("slow-pdf") { Thread.sleep(forTimeInterval: faultSeconds("slow-pdf")) }  // a tall page's PDF, holding main past the deadline
         guard !cancelled, operation.map({ tab.operation == $0 && engine.runtime.isActive($0) }) ?? true else { return }
         switch result {
         case .failure(let error): reply(.failure(UmbraError(1, "PDF failed: \(error.localizedDescription)")))
         case .success(let data):
             if let error = save(data, to: file) { return reply(.failure(error)) }
-            let pages = CGDataProvider(data: data as CFData).flatMap { CGPDFDocument($0) }?.numberOfPages ?? 0
+            let pages = pdfPages(data)
             reply(.success(["path": file.path, "pages": pages, "bytes": data.count,
                             "text": "\(file.path) · \(pages) page\(pages == 1 ? "" : "s") · \(byteSize(data.count))"]))
         }

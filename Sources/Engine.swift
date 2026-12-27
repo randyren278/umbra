@@ -129,6 +129,9 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     var nextDialog: (accept: Bool, text: String?)?   // the answer for the next one (default: accept)
     var uploads: [URL] = []                          // what the next file chooser receives
     var downloads: [[String: Any]] = []
+    var printAllowed = true
+    var printing = false
+    private(set) var mainDocument = 0
     var handoff: (() -> Void)?
     private var browser: BrowserView?
     private var hiddenSize: NSSize?
@@ -139,7 +142,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     var lastUsed = Date()                            // when a command on it last finished (Engine.rest)
     var operation: String?
     var dirty = false
-    var activeDownloads: Int { saving.count }
+    var activeDownloads: Int { saving.count + (printing ? 1 : 0) }
     fileprivate(set) var busy = 0                    // holds on it: commands still running (see hold)
     private var watchdog = 0                         // the live load watch; older timers and late answers stand down
     var recovered: String?                           // what the next command reports: the web process crashed and the page reloaded
@@ -355,6 +358,10 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         }
     }
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        mainDocument += 1
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         dirty = false
         if let originSite = ssoOriginSite, let url = webView.url, originSite.owns(url), !ssoCrossOrigins.isEmpty {
@@ -434,17 +441,22 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
 
     // MARK: Downloads started by the page
 
-    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
-                  completionHandler: @escaping (URL?) -> Void) {
+    func downloadPath(_ suggestedFilename: String) -> URL {
         try? FileManager.default.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
         let base = URL(fileURLWithPath: suggestedFilename).lastPathComponent
         var path = downloadsDir.appendingPathComponent(base.isEmpty ? "download" : base)
         var copy = 1
-        while FileManager.default.fileExists(atPath: path.path) {
+        while FileManager.default.fileExists(atPath: path.path) || engine.tabs.contains(where: { tab in tab.saving.values.contains { $0.path == path } }) {
             copy += 1
             let stem = (base as NSString).deletingPathExtension, ext = (base as NSString).pathExtension
             path = downloadsDir.appendingPathComponent("\(stem) \(copy)" + (ext.isEmpty ? "" : ".\(ext)"))
         }
+        return path
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
+                  completionHandler: @escaping (URL?) -> Void) {
+        let path = downloadPath(suggestedFilename)
         saving[ObjectIdentifier(download)] = (response.url?.absoluteString ?? "", path)
         completionHandler(path)
     }
@@ -452,13 +464,22 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     func downloadDidFinish(_ download: WKDownload) {
         guard let entry = saving.removeValue(forKey: ObjectIdentifier(download)) else { return }
         let size = (try? FileManager.default.attributesOfItem(atPath: entry.path.path)[.size] as? Int) ?? 0
-        downloads.append(["url": entry.url, "path": entry.path.path, "bytes": size, "state": "complete"])
+        completedDownload(entry.url, entry.path, size)
+    }
+
+    func completedDownload(_ url: String, _ path: URL, _ size: Int) {
+        downloads.append(["url": url, "path": path.path, "bytes": size, "state": "complete"])
         emitEvent(self, "download", ["state": "complete", "bytes": size])
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
-        let entry = saving.removeValue(forKey: ObjectIdentifier(download))
-        downloads.append(["url": entry?.url ?? "", "state": "failed", "error": error.localizedDescription])
+        // WebKit can fail before asking for a destination.
+        guard let entry = saving.removeValue(forKey: ObjectIdentifier(download)) else { return failedDownload("", error.localizedDescription) }
+        failedDownload(entry.url, error.localizedDescription)
+    }
+
+    func failedDownload(_ url: String, _ message: String) {
+        downloads.append(["url": url, "state": "failed", "error": message])
         emitEvent(self, "download", ["state": "failed"])
     }
 

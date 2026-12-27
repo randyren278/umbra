@@ -717,6 +717,111 @@ class SessionCommandTests(SessionCase):
         self.assertEqual(path.read_bytes(), REPORT)
         self.assertEqual(done[0]['bytes'], len(REPORT))
 
+    def pdf_text(self, path):
+        self.assertEqual(path.read_bytes()[:4], b'%PDF')
+        return subprocess.run(['xcrun', 'swift', '-', str(path)], input=(
+            'import Foundation\nimport PDFKit\n'
+            'let file = URL(fileURLWithPath: CommandLine.arguments[1])\n'
+            'print(PDFDocument(url: file)?.string ?? "")\n'
+        ), capture_output=True, text=True, check=True, timeout=120).stdout
+
+    def test_print_button_downloads_pdf(self):
+        self.srv.page('/receipt', '<title>Store receipt</title><p>Receipt 735291</p>'
+                      '<button onclick="window.print()">Print</button>')
+        url = self.srv.url('/receipt')
+        before = len(self.srv.requests())
+        self.open(url)
+        expected = []
+        for name in ['Store receipt.pdf', 'Store receipt 2.pdf']:
+            click = self.json('click', 'button')
+            self.assertEqual((click['receipt']['downloads'], click['receipt']['complete']), (1, True))
+            path = base.DOWNLOADS / self.profile / name
+            entry = {'url': url, 'path': str(path), 'bytes': path.stat().st_size, 'state': 'complete'}
+            self.assertEqual(click['downloads'], [entry])
+            expected.append(entry)
+            self.assertEqual(self.json('downloads')['downloads'], expected)
+        self.assertIn('735291', self.pdf_text(Path(expected[0]['path'])))
+        self.assertEqual([(r.method, r.path) for r in self.srv.requests()[before:]], [('GET', '/receipt')])
+
+    def test_print_loop_on_load_saves_once(self):
+        self.srv.page('/loop', '''<title>Ticket.pdf</title><p>Admission</p><script>
+            onload = () => {
+                window.print();
+                if (location.hash) { window.finished = true; return; }
+                fetch('/release').then(() => {
+                    for (let i = 0; i < 6; i++) {
+                        history.replaceState({}, '', '#copy' + i);
+                        window.print();
+                    }
+                    location.reload();
+                });
+            };
+        </script>''')
+        self.release.clear()
+        try:
+            url = self.srv.url('/loop')
+            self.open(url)
+            first = wait_for(lambda: self.json('downloads')['downloads'], 15)
+            path = base.DOWNLOADS / self.profile / 'Ticket.pdf'
+            self.assertEqual(first, [{'url': url, 'path': str(path), 'bytes': path.stat().st_size, 'state': 'complete'}])
+        finally:
+            self.release.set()
+        self.json('wait', '--js', 'window.finished && location.hash === "#copy5"')
+        self.assertEqual(self.json('downloads')['downloads'], first)
+        self.assertEqual(list(path.parent.glob('*.pdf')), [path])
+
+    def test_click_without_print(self):
+        self.open(self.srv.url('/review'))
+        click = self.json('click', '#send')
+        self.assertEqual((click['element'], click['trusted']), ('button "Send"', True))
+        self.assertEqual((click['receipt']['downloads'], click['receipt']['complete']), (0, True))
+        self.assertNotIn('downloads', click)
+        self.assertNotIn('downloading', click)
+        self.assertEqual(self.eval('return window.sent'), '1')
+        self.assertEqual(self.json('downloads')['downloads'], [])
+        self.assertEqual(self.umbra('downloads').text, 'no downloads\n')
+
+    def test_print_then_navigate(self):
+        self.srv.page('/leave', '<title>Receipt</title><p>Receipt 583142</p>'
+                      '''<button onclick="window.print(); location.replace('/next')">Print</button>''')
+        self.srv.page('/next', '<title>Next</title><p>Receipt 991234</p>')
+        url = self.srv.url('/leave')
+        self.open(url)
+        click = self.json('click', 'button')
+        self.assertNotIn('recovered', click)
+        self.json('wait', '--url', '/next')
+        self.assertEqual(self.eval('return document.title'), 'Next')
+        files = self.json('downloads')['downloads']
+        self.assertEqual(len(files), 1)
+        self.assertEqual(click['downloads'], files)
+        path = base.DOWNLOADS / self.profile / 'Receipt.pdf'
+        if files[0]['state'] == 'failed':
+            self.assertEqual(files, [{'url': url, 'state': 'failed', 'error': 'page changed before the PDF could be saved'}])
+            self.assertEqual(list(path.parent.glob('*.pdf')), [])
+        else:
+            self.assertEqual(files, [{'url': url, 'path': str(path), 'bytes': path.stat().st_size, 'state': 'complete'}])
+            text = self.pdf_text(path)
+            self.assertIn('583142', text)
+            self.assertNotIn('991234', text)
+
+    def test_iframe_print_never_saves_parent(self):
+        self.srv.page('/frame-print', '<title>Parent</title><iframe srcdoc="<p>Ticket</p>"></iframe>'
+                      '<button onclick="frames[0].print()">Print ticket</button>')
+        url = self.srv.url('/frame-print')
+        self.open(url)
+        failed = [{'url': url, 'state': 'failed', 'error': 'the requested frame could not be saved as a PDF'}]
+        self.assertEqual(self.json('click', 'button')['downloads'], failed)
+        self.assertEqual(self.json('downloads')['downloads'], failed)
+        self.assertEqual(list((base.DOWNLOADS / self.profile).glob('*.pdf')), [])
+
+    def test_scratch_read_does_not_print(self):
+        self.open(self.srv.url('/b'))
+        read = self.umbra('read', self.srv.url('/review'), input='window.print(); return window.sent')
+        self.assertExit(read, 0)
+        self.assertEqual(read.text, '0\n')
+        self.assertEqual(self.json('downloads')['downloads'], [])
+        self.assertEqual(list((base.DOWNLOADS / self.profile).glob('*.pdf')), [])
+
     def test_a_target_blank_link_opens_a_tab(self):
         self.open(self.srv.url('/a'))
         self.eval('document.getElementById("blank").click()')

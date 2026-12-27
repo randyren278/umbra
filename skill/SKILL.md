@@ -26,6 +26,8 @@ If a field loses focus during `fill`, `type` or `press --target`, check the fiel
 
 Every command has `umbra help <command>`; the main ones: `text`, `markdown --main`, `extract <t> --kind table`, `select`, `check`, `press Enter`, `upload <t> <file>`, `dialog accept`, `frames` then `frame <id> <operation>` for cross-origin frames, `tabs`, `tab new|close <name>`, `downloads` (page downloads land in ~/Downloads/Umbra/), `screenshot`, `eval 'return …'`. For data read again and again: `learn SITE --tab NAME`, then `call SITE ROUTE`.
 
+When a page calls `window.print()`, look for the PDF in the click reply or `umbra downloads`.
+
 ## Fewest turns
 
 Each turn costs you seconds, each command milliseconds. Look once, then write the rest of the errand as one script, including pages you haven't seen yet: you know how shops, lists and forms work, and a wrong guess costs one turn, because the error shows the page it stopped on.

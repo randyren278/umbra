@@ -31,6 +31,10 @@
     "commands": ["read", "fetch", "download", "downloads"],
     "tests": ["test_umbra", "test_daemon", "test_transport_pressure", "test_resource_cleanup"]
   },
+  "page print downloads": {
+    "commands": [],
+    "tests": ["test_daemon"]
+  },
   "accounts": {
     "commands": ["sign-in", "sign-out", "cookies", "handoff"],
     "tests": ["test_umbra", "test_login_page", "test_add_account", "test_signed_out", "test_welcome", "test_request_identity"]
