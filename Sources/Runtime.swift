@@ -145,8 +145,8 @@ final class Runtime {
         return nil
     }
 
-    func scratchOwner(_ tab: Tab) -> String? {
-        jobs.first { job in job.scratchTabs.contains { $0 === tab } }?.operation
+    func scratchOwner(_ tab: Tab) -> Job? {
+        jobs.first { job in job.scratchTabs.contains { $0 === tab } }
     }
 
     // A scratch tab belongs to one request until that request closes it. Check new

@@ -472,7 +472,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
             return nil
         }
         let popup = engine.open(name: nil, config: configuration, select: false)
-        if let owner = engine.runtime.scratchOwner(self) { engine.runtime.trackScratch(popup, operation: owner) }
+        if let owner = engine.runtime.scratchOwner(self) { engine.runtime.trackScratch(popup, operation: owner.operation) }
         popup.opener = id
         popup.previewFor = operation
         for key in ["apiSession", "apiAgent", "apiTask"] { popup.extras[key] = extras[key] }
@@ -783,6 +783,7 @@ final class Engine {
         // Closing a subscription or finishing a load can start queued work synchronously.
         // Retire this exact tab and its lease before any of those callbacks run.
         tabs.remove(at: index)
+        runtime.scratchOwner(tab)?.scratchTabs.removeAll { $0 === tab }
         runtime.leases.removeValue(forKey: tab.name)
         if current === tab {
             // A script may close the current page while its own scratch tab is still open.
