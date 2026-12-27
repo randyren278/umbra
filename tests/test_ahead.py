@@ -414,6 +414,19 @@ document.forms[0].addEventListener('submit', event => {
     def test_a_submit_handler_busy_after_opening_a_receipt_keeps_its_tab_name(self):
         self.check_busy_submission('submit')
 
+    def test_a_busy_order_form_is_reported_with_time_to_spare(self):
+        # Three tries, so a slow machine can miss one. Umbra used to answer 0.1 s before its limit on every try.
+        for _ in range(3):
+            self.order_in_blank_popup(busy='opener')
+            start = time.monotonic()
+            done = self.umbra('act', 'here', 'order', '--values', '{"item":"map"}',
+                              '--submit', '--look', '--timeout', '3', '--json', timeout=6)
+            taken = time.monotonic() - start
+            if done.code == 0 and taken < 2.85:
+                return
+            self.ok('stop')
+        self.fail(f'exit {done.code} after {taken:.2f} s of 3')
+
     def check_busy_submission(self, when):
         self.order_in_blank_popup(busy=when)
         result = self.json('act', 'here', 'order', '--values', '{"item":"map"}',
