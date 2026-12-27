@@ -1268,6 +1268,13 @@ func interactCommands() -> [Command] {
             let (act, total) = deadlines(args)
             locate(tab, ["target": args.string("target") ?? "", "action": "upload", "arm": "upload"], until: act, absent: args.number("_absent")) { located in
                 guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
+                let finished = Race(), respond = reply
+                let reply: Reply = { result in
+                    guard finished.win() else { return }
+                    tab.uploads = []
+                    tab.onUploadRejected = nil
+                    respond(result)
+                }
                 let done = { (got: [[String: Any]], method: String) in
                     let names = got.map { "\($0["name"] ?? "") (\($0["size"] ?? 0) bytes)" }.joined(separator: ", ")
                     reply(.success(["files": got, "method": method, "ref": info["ref"] ?? "",
@@ -1284,18 +1291,33 @@ func interactCommands() -> [Command] {
                         payload.append(["name": file.lastPathComponent, "type": type, "data": data.base64EncodedString()])
                     }
                     tab.umbra("setFiles", ["ref": input, "files": payload]) { result in
-                        guard case .success(let set) = result, set["error"] == nil else { return reply(.failure(UmbraError(2, "could not set the files"))) }
+                        guard case .success(let set) = result else { return reply(.failure(UmbraError(2, "could not set the files"))) }
+                        if let error = set["error"] as? String { return reply(.failure(UmbraError(set["single"] as? Bool == true ? 64 : 2, error))) }
                         done(set["files"] as? [[String: Any]] ?? [], "a DataTransfer (the input is hidden; events are untrusted)")
                     }
+                }
+                if files.count > 1, info["multiple"] as? Bool == false {
+                    return reply(.failure(UmbraError(64, "\(label(info)) takes one file, not \(files.count)")))
                 }
                 if info["hidden"] as? Bool == true { return direct() }
                 tab.clickTarget(info, reply, beforeDown: {
                     tab.uploads = files
-                    if let operation = tab.operation { engine.runtime.onFinish(operation) { tab.uploads = [] } }
+                    tab.onUploadRejected = { count in
+                        reply(.failure(UmbraError(64, "\(label(info)) takes one file, not \(count)")))
+                    }
+                    if let operation = tab.operation {
+                        engine.runtime.onFinish(operation) {
+                            tab.uploads = []
+                            tab.onUploadRejected = nil
+                        }
+                    }
                 }) {
+                    guard !finished.won else { return }
                     var polls = 0
                     func watch() {
+                        guard !finished.won else { return }
                         tab.umbra("filesOf", ["ref": info["input"] ?? ""]) { result in
+                            guard !finished.won else { return }
                             var state: [String: Any] = [:]  // a poll the page can't answer counts as no files yet; the deadline below ends the loop
                             if case .success(let answer) = result { state = answer }
                             let seen = state["seen"] as? [[String: Any]], got = seen ?? state["files"] as? [[String: Any]] ?? []
@@ -1305,6 +1327,7 @@ func interactCommands() -> [Command] {
                             if polls > 60 || Date() > total {
                                 let opened = tab.uploads.isEmpty
                                 tab.uploads = []
+                                tab.onUploadRejected = nil
                                 return opened ? reply(.failure(UmbraError(2, "the file chooser opened but the page received no files"))) : direct()
                             }
                             let operation = tab.operation
