@@ -36,6 +36,8 @@ func replayArgs(_ values: [String: Any]) -> [String: Any] {
     return args
 }
 
+let pressEffectHint = "The action may have taken effect. Check the page before retrying."
+
 final class Runtime {
     struct Lease {
         let agent: String
@@ -44,6 +46,9 @@ final class Runtime {
         var json: [String: Any] { ["agent": agent, "task": task, "expires": expires.timeIntervalSince1970] }
     }
     final class Job {
+        var obstacle: String?  // set once a click or submit looks for its target
+        var pressed = false
+        var stepHint: String?  // from a step that ran out of time with this request
         let id: String
         let operation: String
         let command: Command
@@ -415,6 +420,34 @@ final class Runtime {
         }
     }
 
+    // Keep only a known reason, never the page's text or the selector.
+    func waitingToPress(_ operation: String?, status: String? = nil) {
+        guard let operation, let job = jobs.first(where: { $0.operation == operation }) else { return }
+        let reasons = ["hidden": "not visible", "disabled": "disabled", "missing": "missing",
+                       "covered": "covered or unable to receive pointer events"]
+        job.obstacle = ""
+        if let status, let reason = reasons[status] { job.obstacle = " At the last check, the target was \(reason)." }
+    }
+
+    /// Only the press a click or act was waiting for counts, not the clicks and keys that fill a form.
+    func pressSent(_ operation: String?) {
+        guard let operation, let job = jobs.first(where: { $0.operation == operation }), job.obstacle != nil else { return }
+        job.pressed = true
+    }
+
+    private func pressHint(_ job: Job, interrupt: Bool) -> String? {
+        if job.pressed { return pressEffectHint }
+        if let obstacle = job.obstacle, ["click", "frame"].contains(job.command.name) {
+            guard job.args.string("_parentOperation") != nil else { return "No click sent." + obstacle }
+            return "This step sent no click." + obstacle + " Earlier or parallel steps may have taken effect, so check the page before repeating them."
+        }
+        guard interrupt else { return nil }
+        // An outer deadline can fire just before the step's timer or just after it.
+        let steps = jobs.filter { $0.args.string("_parentOperation") == job.operation }
+        let hints = (steps.map { pressHint($0, interrupt: true) } + [job.stepHint]).compactMap { $0 }
+        return hints.contains(pressEffectHint) ? pressEffectHint : hints.first
+    }
+
     func finish(_ job: Job, _ result: Result<[String: Any], UmbraError>, interrupt: Bool = false) {
         guard !job.finished else { return }
         var answer = result
@@ -422,6 +455,13 @@ final class Runtime {
             answer = .failure(UmbraError(error.code, error.message, details: details.merging(error.details) { _, actual in actual }))
         }
         job.failureDetails = nil
+        if case .failure(let error) = answer, error.code == 2, let hint = pressHint(job, interrupt: interrupt) {
+            var details = error.details
+            details["hint"] = details["hint"] ?? hint
+            answer = .failure(UmbraError(error.code, error.message, details: details))
+            if let id = job.args.string("_parentOperation"), let parent = jobs.first(where: { $0.operation == id }),
+               parent.deadline <= Date(), parent.stepHint != pressEffectHint { parent.stepHint = hint }
+        }
         if case .success(var value) = answer, !job.scriptOutline, job.started != nil, let tab = job.tab, let why = tab.recovered {
             tab.recovered = nil
             value["recovered"] = why

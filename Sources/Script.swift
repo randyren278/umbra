@@ -15,7 +15,7 @@ const call = async (name, args) => {
   const answer = JSON.parse(await webkit.messageHandlers.umbraScript.postMessage(JSON.stringify([name, args])));
   if ('error' in answer) {
     const error = Object.assign(new Error([answer.error, answer.hint].filter(Boolean).join(' ')), { code: answer.code });
-    if (answer.hint) {
+    if (answer.hint || answer.read) {
       recovery.set(error, answer);
       messages.set(error.message, answer);
     }
@@ -33,20 +33,18 @@ try {
 } catch (error) {
   // Only an escaping command error carries its recovery step. The script may have caught an earlier one.
   // A wrapper can add context with Error.cause. Don't invoke getters or follow a cycle forever.
-  let cause = error, step;
-  for (let i = 0; i < 8 && cause instanceof Error; i++) {
-    step = recovery.get(cause);
-    if (step) break;
+  const steps = [];
+  for (let i = 0, cause = error; i < 8 && cause instanceof Error; i++) {
+    if (recovery.has(cause)) steps.push(recovery.get(cause));
     cause = Object.getOwnPropertyDescriptor(cause, 'cause')?.value;
   }
   // Some callers wrap the complete message instead of passing the original error.
   const message = messages.size ? String(error) : '';
-  if (!step) for (const [original, result] of messages) {
-    if (message.includes(original)) { step = result; break; }
-  }
+  for (const [original, result] of messages) if (message.includes(original)) steps.push(result);
+  const step = steps.find(x => x.hint) ?? steps[0];
   if (step) {
-    const text = message.replace(' ' + step.hint, '');
-    return { error: text.includes(step.error) ? text : text + ': ' + step.error, hint: step.hint };
+    const text = step.hint ? message.replace(' ' + step.hint, '') : message;
+    return { error: text.includes(step.error) ? text : text + ': ' + step.error, hint: step.hint ?? null, read: steps.some(x => x.read) };
   }
   throw error;
 }
@@ -130,6 +128,7 @@ private final class Script: NSObject, WKScriptMessageHandlerWithReply {
                 case .failure(let error):
                     var failure: [String: Any] = ["error": "\(command.name): \(error.message)", "code": Int(error.code)]
                     failure["hint"] = error.details["hint"]
+                    failure["read"] = command.name == "read"
                     answer(failure)
                 case .success(let value):
                     answer(["value": command.name == "eval" ? value["value"] ?? NSNull() : textual.contains(command.name) ? value["text"] ?? value : value])
@@ -184,9 +183,16 @@ func scriptCommands() -> [Command] {
                         finish(.failure(UmbraError(error.code, ([error.message + after] + [text].compactMap { $0 }.map { "page:\n" + $0 }).joined(separator: "\n"), details: ["ran": script.ran])))
                     }
                 case .success(let value):
-                    if let step = value as? [String: Any], let reason = step["error"] as? String, let hint = step["hint"] as? String {
-                        // A protected read used its own scratch tab. The selected page belongs to another task.
-                        return finish(.failure(UmbraError(2, "script failed: \(reason)" + after, details: ["ran": script.ran, "hint": hint])))
+                    if let step = value as? [String: Any], let reason = step["error"] as? String {
+                        let report = { (text: String?) in
+                            var message = "script failed: \(reason)" + after
+                            if let text { message += "\npage:\n" + text }
+                            var details: [String: Any] = ["ran": script.ran]
+                            details["hint"] = step["hint"] as? String
+                            finish(.failure(UmbraError(2, message, details: details)))
+                        }
+                        if step["read"] as? Bool == true || (!script.usedPage && script.ran.contains("read")) { return report(nil) }
+                        return page(report)
                     }
                     guard let got = (value as? String).flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) }) as? [String: Any],
                           let log = got["log"] as? [String], let returned = got["value"] else { return finish(.failure(UmbraError(1, "the script's answer is not JSON"))) }

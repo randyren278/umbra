@@ -308,8 +308,8 @@ private final class PrintEnd: NSObject {
     @objc func ran(_ operation: NSPrintOperation, success: Bool, context: UnsafeMutableRawPointer?) {
         DispatchQueue.main.asyncAfter(deadline: .now() + faultSeconds("late-print")) { [prints, file] in
             prints.pending = false
-            prints.finish?(success ? nil : "the page could not be saved as a PDF")
-            try? FileManager.default.removeItem(at: file)
+            guard let finish = prints.finish else { return _ = try? FileManager.default.removeItem(at: file) }
+            finish(success ? nil : "the page could not be saved as a PDF")
         }
         if let context { Unmanaged<PrintEnd>.fromOpaque(context).release() }
     }
@@ -333,12 +333,19 @@ extension Tab {
         let document = mainDocument, turn = UUID()
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-print-\(UUID().uuidString).pdf")
         // Holds the tab until the print or its time ends, so one that closes meanwhile still has it recorded.
+        let ended = Race()
         let end = { (error: String?) in
-            guard self.prints.turn == turn else { return }
-            let name = printFilename(title.isEmpty ? webView.title ?? "" : title)  // lint:allow silent-default a page without a title is named download.pdf
-            self.savePrint(file, as: name, from: url, error: self.mainDocument == document ? error : "page changed before the PDF could be saved")
+            guard self.prints.turn == turn, ended.win() else { return }
+            let error = self.mainDocument == document ? error : "page changed before the PDF could be saved"
+            let save = {
+                let now = self.mainDocument == document ? webView.title ?? "" : ""  // lint:allow silent-default a page without a title is named download.pdf
+                self.savePrint(file, as: printFilename(title.isEmpty ? now : title), from: url, error: error)
+                self.prints.end()
+            }
+            guard title.isEmpty, error == nil else { save(); return completionHandler() }
+            // WebKit sends the title of a page that prints as it loads only after its script goes on.
             completionHandler()
-            self.prints.end()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: save)
         }
         prints.begin(turn, end)
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { end("the PDF took too long") }
@@ -356,9 +363,9 @@ extension Tab {
             // AppKit needs a window to run without blocking; this one is never shown.
             let host = NSWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: true)
             host.isReleasedWhenClosed = false
-            let ended = PrintEnd(self.prints, file)
+            let report = PrintEnd(self.prints, file)
             self.prints.pending = true
-            operation.runModal(for: host, delegate: ended, didRun: #selector(PrintEnd.ran), contextInfo: Unmanaged.passRetained(ended).toOpaque())
+            operation.runModal(for: host, delegate: report, didRun: #selector(PrintEnd.ran), contextInfo: Unmanaged.passRetained(report).toOpaque())
         }
         if fault("slow-print") { DispatchQueue.main.asyncAfter(deadline: .now() + faultSeconds("slow-print"), execute: start) } else { start() }
     }
@@ -370,6 +377,7 @@ extension Tab {
     }
 
     private func savePrint(_ file: URL, as name: String, from url: String, error: String?) {
+        defer { try? FileManager.default.removeItem(at: file) }
         let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0  // lint:allow silent-default no file has no pages, reported below
         var error = error
         if error == nil, size > 64 * 1024 * 1024 { error = "PDF exceeds 64 MiB" }
