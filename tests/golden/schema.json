@@ -1014,7 +1014,7 @@
   },
   {
    "aliases": [],
-   "description": "Choose options in a <select> by value or visible label (several for a multi-select), then fire input and change. A custom (ARIA) combobox or listbox is not a <select>: click it, then click the option.",
+   "description": "Choose options in a <select> by value or visible label (several for a multi-select), then fire input and change. If the requested option changes, take a new snapshot before retrying. A custom (ARIA) combobox or listbox is not a <select>: click it, then click the option.",
    "inputSchema": {
     "properties": {
      "agent": {

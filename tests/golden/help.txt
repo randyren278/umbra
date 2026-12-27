@@ -421,7 +421,7 @@ Press keys or chords as trusted keyboard input, in order, on the focused element
 $ umbra help select
 usage: umbra select <target> <values …> [--receipt]
 
-Choose options in a <select> by value or visible label (several for a multi-select), then fire input and change. A custom (ARIA) combobox or listbox is not a <select>: click it, then click the option.
+Choose options in a <select> by value or visible label (several for a multi-select), then fire input and change. If the requested option changes, take a new snapshot before retrying. A custom (ARIA) combobox or listbox is not a <select>: click it, then click the option.
 
   target        The <select>: a ref, text=Label, or a CSS selector
   values        Option values or labels
