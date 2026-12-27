@@ -365,6 +365,11 @@ private func spawnDaemon() -> Int32 {
 func call(_ command: String, _ args: [String: Any], spawn: Bool = true) -> Result<[String: Any], UmbraError> {
     let requestUntil = requestDeadline(args) ?? .distantFuture
     func elapsed(_ phase: String = "before daemon connection") -> Result<[String: Any], UmbraError> { .failure(UmbraError(2, "request deadline elapsed \(phase)")) }
+    // The daemon has the request, and what it did is unknown.
+    func unanswered() -> Result<[String: Any], UmbraError> {
+        let input: Set = ["click", "fill", "type", "press", "select", "check", "uncheck", "drag", "upload", "frame", "pointer", "act", "batch", "workflow", "script", "run"]
+        return .failure(UmbraError(2, "request deadline elapsed while waiting for daemon reply", details: input.contains(command) ? ["hint": pressEffectHint] : [:]))
+    }
     guard Date() < requestUntil else { return elapsed() }
     var connection = daemonConnection(until: requestUntil)
     if connection.fd == nil, connection.retryable, spawn, Date() < requestUntil {
@@ -392,7 +397,7 @@ func call(_ command: String, _ args: [String: Any], spawn: Bool = true) -> Resul
     while true {  // a reply can be megabytes (screenshots): look for the newline in new bytes only
         if requestUntil != .distantFuture {
             let remaining = replyDeadline.delivery.timeIntervalSinceNow
-            guard remaining > 0 else { return elapsed("while waiting for daemon reply") }
+            guard remaining > 0 else { return unanswered() }
             var ready = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
             let count = poll(&ready, 1, Int32(min(ceil(remaining * 1000), Double(Int32.max))))
             if count == 0 || count < 0 && errno == EINTR { continue }
@@ -404,7 +409,7 @@ func call(_ command: String, _ args: [String: Any], spawn: Bool = true) -> Resul
         if chunk[..<count].contains(10) { break }
     }
     switch replyDeadline.decode(buffer, receivedAt: Date()) {
-    case .elapsed: return elapsed("while waiting for daemon reply")
+    case .elapsed: return unanswered()
     case .unreadable: return .failure(UmbraError(1, "unreadable reply from Umbra's daemon"))
     case .success(let result): return .success(result)
     case .failure(let error):

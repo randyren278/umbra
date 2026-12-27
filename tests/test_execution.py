@@ -2,6 +2,8 @@
 import concurrent.futures
 import importlib.util
 import json
+import os
+import signal
 import stat
 import sys
 import time
@@ -140,7 +142,7 @@ class ExecutionTests(base.UmbraCase):
                  ('select', {'target': '#size', 'values': ['L'], 'tab': 'work'}, True), ('text', {'tab': 'work'}, False)]
         for command, args, warns in steps:
             with self.subTest(command, warns=warns):
-                done = self.umbra('batch', json.dumps([{'command': command, 'args': args, 'after': {'js': 'false'}}]), '--timeout', '3', '--json')
+                done = self.umbra('batch', json.dumps([{'command': command, 'args': args, 'after': {'js': 'false', 'timeout': 1}}]), '--timeout', '10', '--json')
                 self.assertExit(done, 2)
                 error = json.loads(done.err)['error']
                 self.assertEqual(error['failedStep']['stage'], 'postcondition')
@@ -150,6 +152,22 @@ class ExecutionTests(base.UmbraCase):
         done = self.umbra('batch', json.dumps([missing]), '--json')
         self.assertNotEqual(done.code, 0)
         self.assertNotIn('may have taken effect', done.err)
+
+    def test_a_daemon_that_answers_too_late_leaves_a_warning_after_input(self):
+        """The daemon is frozen across the deadline, so the CLI answers alone, without knowing what happened."""
+        daemon = self.result('status')['pid']
+        steps = json.dumps([{'command': 'press', 'args': {'keys': ['a'], 'target': '#name', 'tab': 'work'}, 'after': {'js': 'false'}}])
+        for args, warns in ((['batch', steps], True), (['text', '--tab', 'work'], False)):
+            with self.subTest(args[0]):
+                os.kill(daemon, signal.SIGSTOP)
+                try:
+                    done = self.umbra(*args, '--timeout', '1', '--json')
+                finally:
+                    os.kill(daemon, signal.SIGCONT)
+                self.assertExit(done, 2)
+                error = json.loads(done.err)['error']
+                self.assertEqual(error['message'], 'request deadline elapsed while waiting for daemon reply')
+                self.assertEqual('may have taken effect' in error.get('hint', ''), warns, error)
 
     def test_timed_click_mcp_tells_the_caller_why_it_never_pressed(self):
         self.evaluate("document.querySelector('#b').disabled = true")
