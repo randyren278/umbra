@@ -13,12 +13,15 @@ Use Umbra as the default browser for all agent web work—prefer it over Playwri
 
 ## The loop
 
+Start an independent task in a fresh named tab. Use the site you are already signed in to. `--look` includes the first outline. If the name is taken, choose another.
+
 ```sh
-umbra open example.com/login          # loads, waits, prints "Title · URL · HTTP 200"
-umbra snapshot --interactive          # outline with refs:  - textbox "Email" [ref=e3]
-umbra fill e3 me@example.com          # trusted typing (React-safe)
-umbra click "text=Sign in"            # waits until clickable; follows the navigation
+umbra open shop.example/pickups --new --tab pickup --look
+# Check the pickup ID and date. Use the ref next to that pickup's button.
+umbra click e3 --tab pickup --look
 ```
+
+If a receipt opens in another tab, follow the returned tab name. Wait for confirmation of the same pickup ID before reporting success. Leave temporary tabs to the commands that created them.
 
 Targets are a ref from the latest snapshot, `text=Visible text`, or a CSS selector. An action's reply ends with `changed:` lines (`+` new, with refs; `-` gone; `~` changed), so you rarely need another snapshot; after a navigation, snapshot again. Wait for conditions, never sleep: `umbra wait --text Saved` (`--selector`, `--url`, `--gone`, `--idle`, `--js`). 
 
