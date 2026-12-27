@@ -94,6 +94,7 @@ extension Tab {
                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                              context: nil, eventNumber: eventNumber, clickCount: clicks, pressure: pressed ? 1 : 0)
         else { return }
+        if [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp].contains(type) { engine.runtime.buttonSent(operation) }
         switch type {
         case .leftMouseDown: web.mouseDown(with: event)
         case .leftMouseUp: web.mouseUp(with: event)
@@ -112,6 +113,7 @@ extension Tab {
         cg.setIntegerValueField(.mouseEventClickState, value: Int64(clicks))
         cg.flags = CGEventFlags(rawValue: UInt64(flags.rawValue))
         guard let event = NSEvent(cgEvent: cg) else { return }
+        engine.runtime.buttonSent(operation)
         if down { web.otherMouseDown(with: event) } else { web.otherMouseUp(with: event) }
     }
 
@@ -393,6 +395,13 @@ func locate(_ tab: Tab, _ args: [String: Any], until deadline: Date, absent: Dou
             var why = "the page was changing"
             switch result {
             case .success(let info):
+                if args["action"] as? String == "click", let operation,
+                   let job = tab.engine.runtime.jobs.first(where: { $0.operation == operation && $0.command.name == "click" }) {
+                    // Keep the last reason, never the page's text or the selector.
+                    let reason = ["hidden": "not visible", "disabled": "disabled", "missing": "missing",
+                                  "covered": "covered or unable to receive pointer events"]
+                    job.click = .waiting(reason[info["status"] as? String ?? ""])
+                }
                 switch info["status"] as? String {
                 case "ok":
                     if info["healed"] as? Bool == true { tab.extras["healed"] = [info["healedFrom"] as? String ?? "", info["ref"] as? String ?? ""] }
@@ -909,6 +918,7 @@ func interactCommands() -> [Command] {
         Command(name: "click", help: """
             Click an element with a trusted native mouse click. First waits (up to --timeout, default 10 s) until it is \
             visible, enabled, scrolled into view and not covered; if something covers it, the error names the cover's ref. \
+            If the click may have taken effect, check the page before retrying. \
             When the click starts a navigation, waits for the new page and reports its title and URL; a link that opens a \
             new tab reports that tab's name, and a pop-up Umbra refuses (tab limit or low memory) is reported with why. A dialog the click raises is answered as `dialog` set up (accept by default) \
             and reported. A <select> or a date input can't be clicked: use select or fill.

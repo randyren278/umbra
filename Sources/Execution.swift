@@ -142,6 +142,10 @@ private final class Execution {
                                     "failedStep": ["step": step, "command": plan[max(0, step - 1)].command,
                                                    "stage": stage ?? self.stage, "dispatched": dispatched, "phase": phase]]
         if let checkpoint { details["checkpoint"] = checkpoint.path }
+        let current = plan[max(0, step - 1)]
+        if (stage ?? self.stage) == "postcondition", dispatched, isClick(current.command, current.args) {
+            details["hint"] = clickEffectHint
+        }
         return details
     }
 

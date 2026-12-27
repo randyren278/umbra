@@ -46,7 +46,7 @@ try {
   }
   if (step) {
     const text = message.replace(' ' + step.hint, '');
-    return { error: text.includes(step.error) ? text : text + ': ' + step.error, hint: step.hint };
+    return { error: text.includes(step.error) ? text : text + ': ' + step.error, hint: step.hint, read: step.read };
   }
   throw error;
 }
@@ -130,6 +130,7 @@ private final class Script: NSObject, WKScriptMessageHandlerWithReply {
                 case .failure(let error):
                     var failure: [String: Any] = ["error": "\(command.name): \(error.message)", "code": Int(error.code)]
                     failure["hint"] = error.details["hint"]
+                    failure["read"] = command.name == "read"
                     answer(failure)
                 case .success(let value):
                     answer(["value": command.name == "eval" ? value["value"] ?? NSNull() : textual.contains(command.name) ? value["text"] ?? value : value])
@@ -185,8 +186,13 @@ func scriptCommands() -> [Command] {
                     }
                 case .success(let value):
                     if let step = value as? [String: Any], let reason = step["error"] as? String, let hint = step["hint"] as? String {
-                        // A protected read used its own scratch tab. The selected page belongs to another task.
-                        return finish(.failure(UmbraError(2, "script failed: \(reason)" + after, details: ["ran": script.ran, "hint": hint])))
+                        let report = { (text: String?) in
+                            let message = "script failed: \(reason)" + after + (text.map { "\npage:\n" + $0 } ?? "")
+                            finish(.failure(UmbraError(2, message, details: ["ran": script.ran, "hint": hint])))
+                        }
+                        // A protected read used its own temporary tab, so the selected page is unrelated.
+                        if step["read"] as? Bool == true { return report(nil) }
+                        return page(report)
                     }
                     guard let got = (value as? String).flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) }) as? [String: Any],
                           let log = got["log"] as? [String], let returned = got["value"] else { return finish(.failure(UmbraError(1, "the script's answer is not JSON"))) }

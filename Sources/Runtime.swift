@@ -36,6 +36,13 @@ func replayArgs(_ values: [String: Any]) -> [String: Any] {
     return args
 }
 
+let clickEffectHint = "The click may have taken effect. Check the page before retrying."
+
+func isClick(_ command: String, _ args: [String: Any]) -> Bool {
+    command == "click" || (command == "frame" && args["operation"] as? String == "click") ||
+        (command == "pointer" && args["action"] as? String == "click")
+}
+
 final class Runtime {
     struct Lease {
         let agent: String
@@ -44,6 +51,11 @@ final class Runtime {
         var json: [String: Any] { ["agent": agent, "task": task, "expires": expires.timeIntervalSince1970] }
     }
     final class Job {
+        enum Click {
+            case waiting(String?)
+            case sent
+        }
+        var click: Click?
         let id: String
         let operation: String
         let command: Command
@@ -389,6 +401,18 @@ final class Runtime {
         }
     }
 
+    // A hover is not a press. Mark delivery only after constructing the button event.
+    func buttonSent(_ operation: String?) {
+        guard let operation, let job = jobs.first(where: { $0.operation == operation }) else { return }
+        if isClick(job.command.name, job.args.values) { job.click = .sent }
+    }
+
+    // An outer deadline can fire before the step's timer, while its reply is still pending.
+    private func sentClick(_ job: Job, includingSteps: Bool = true) -> Bool {
+        if case .sent = job.click { return true }
+        return includingSteps && jobs.contains { $0.args.string("_parentOperation") == job.operation && sentClick($0) }
+    }
+
     func finish(_ job: Job, _ result: Result<[String: Any], UmbraError>, interrupt: Bool = false) {
         guard !job.finished else { return }
         var answer = result
@@ -396,6 +420,20 @@ final class Runtime {
             answer = .failure(UmbraError(error.code, error.message, details: details.merging(error.details) { _, actual in actual }))
         }
         job.failureDetails = nil
+        if case .failure(let error) = answer, error.code == 2 {
+            var details = error.details
+            if sentClick(job, includingSteps: interrupt) {
+                // When the step times out first, an expired parent can no longer start another step.
+                if let parent = job.args.string("_parentOperation"),
+                   let owner = jobs.first(where: { $0.operation == parent }), owner.deadline <= Date() {
+                    owner.click = .sent
+                }
+                details["hint"] = details["hint"] ?? clickEffectHint
+            } else if case .waiting(let obstacle) = job.click, job.command.name == "click" {
+                details["hint"] = details["hint"] ?? ("No click sent." + (obstacle.map { " At the last check, the target was " + $0 + "." } ?? ""))
+            }
+            answer = .failure(UmbraError(error.code, error.message, details: details))
+        }
         if case .success(var value) = answer, !job.scriptOutline, job.started != nil, let tab = job.tab, let why = tab.recovered {
             tab.recovered = nil
             value["recovered"] = why
