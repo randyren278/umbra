@@ -712,8 +712,28 @@ function find(target) {
 
 // Which elements are on screen, before an action and after it, and what the DOM did in between. The
 // diff finds what CSS alone reveals (a :hover menu), where mutation records would see nothing.
-let track = null;
+let track = null, busyBefore = null;
 const onScreen = el => el.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) && el.getClientRects().length > 0;
+const busyElements = () => scopes(document).flatMap(r => [...r.querySelectorAll('[aria-busy="true"]')])
+  .filter(el => visible(el) && (style(el).display === 'contents' || onScreen(el)) && !el.closest('[aria-hidden="true"], [inert]'));
+
+function pendingBusy() {
+  const before = busyBefore;
+  busyBefore = null;
+  if (!before) return [];
+  const live = new Set(busyElements().filter(el => !before.has(el)));
+  const names = [];
+  for (const el of live) {
+    let nested = false;
+    for (let n = up(el); n && !nested; n = up(n)) nested = live.has(n);
+    if (nested) continue;
+    const role = roleOf(el), name = nameOf(el, role, false), id = el.getAttribute('id');
+    const label = role && name ? `${role} ${quote(name)}` : name ? quote(name) : (role || el.localName) + (id ? '#' + id : '');
+    if (label && !names.includes(label)) names.push(label);
+    if (names.length >= 3) break;
+  }
+  return names;
+}
 
 function everything(root, out) {
   for (const el of root.querySelectorAll('*')) {
@@ -739,6 +759,7 @@ function end() {
 function begin() {
   end();
   fresh();
+  busyBefore = new WeakSet(busyElements());
   window.dispatchEvent(new Event('TIMER_BEGIN'));
   const t = track = { at: performance.now(), last: 0, before: new Set(), recs: [], mo: null };
   for (const el of everything(document, [])) if (onScreen(el)) t.before.add(el);
@@ -1378,6 +1399,10 @@ function observe(a) {
     for (const key of Object.keys(meta)) if (meta[key] === old.meta[key]) delete out[key];
   }
   out.snapshot = out.text;
+  if (a._busy) {
+    const busy = pendingBusy();
+    if (busy.length) out.busy = busy;
+  }
   return out;
 }
 
