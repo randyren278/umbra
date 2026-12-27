@@ -191,7 +191,6 @@ func scriptCommands() -> [Command] {
                             if let text { message += "\npage:\n" + text }
                             finish(.failure(UmbraError(2, message, details: ["ran": script.ran, "hint": hint])))
                         }
-                        // A protected read used its own temporary tab, so the selected page is unrelated.
                         if step["read"] as? Bool == true { return report(nil) }
                         return page(report)
                     }
