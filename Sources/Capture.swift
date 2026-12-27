@@ -289,6 +289,108 @@ let pdfCommand: Command = Command(
     }
 }
 
+// MARK: Pages that print
+
+private func printFilename(_ title: String) -> String {
+    let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+    // Leave room for the extension and the copy number even with a long title.
+    let name = String(decoding: trimmed.utf8.prefix(220), as: UTF8.self)
+        .components(separatedBy: .controlCharacters.union(CharacterSet(charactersIn: "/:\\"))).joined(separator: "-")
+    if name.isEmpty { return "download.pdf" }
+    return name.lowercased().hasSuffix(".pdf") ? name : name + ".pdf"
+}
+
+/// AppKit reports the end of a print on the thread that ran it, or never: so this holds no tab.
+private final class PrintEnd: NSObject {
+    let prints: Prints, file: URL
+    init(_ prints: Prints, _ file: URL) { self.prints = prints; self.file = file }
+
+    @objc func ran(_ operation: NSPrintOperation, success: Bool, context: UnsafeMutableRawPointer?) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + faultSeconds("late-print")) { [prints, file] in
+            prints.pending = false
+            guard let finish = prints.finish else { return _ = try? FileManager.default.removeItem(at: file) }
+            finish(success ? nil : "the page could not be saved as a PDF")
+        }
+        if let context { Unmanaged<PrintEnd>.fromOpaque(context).release() }
+    }
+}
+
+extension Tab {
+    /// Saves what the page prints. The script waits in window.print() until `completionHandler`, so the page
+    /// can't change or close meanwhile. createPDF can't run while it waits; WebKit's print operation can.
+    @objc(_webView:printFrame:pdfFirstPageSize:completionHandler:)
+    private func printPage(_ webView: WKWebView, frame: NSObject, pdfFirstPageSize: CGSize, completionHandler: @escaping () -> Void) {
+        guard prints.allowed, !prints.denied, !prints.running, handoff == nil else { return completionHandler() }
+        // `url` names the next page while it loads; the page that prints is the committed one.
+        let committed = webView.responds(to: NSSelectorFromString("_committedURL")) ? webView.value(forKey: "_committedURL") as? URL : webView.url
+        let url = committed?.absoluteString ?? "about:blank"  // lint:allow silent-default a page written by script can have no address
+        let title = webView.title ?? ""  // lint:allow silent-default a page that prints as it loads has none yet
+        guard !prints.pending else {
+            prints.allowed = false
+            recordPrint { $0.failedDownload(url, "an earlier print has not ended") }
+            return completionHandler()
+        }
+        let document = mainDocument, turn = UUID()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-print-\(UUID().uuidString).pdf")
+        // Holds the tab until the print or its time ends, so one that closes meanwhile still has it recorded.
+        let end = { (error: String?) in
+            guard self.prints.claim(turn) else { return }
+            let error = self.mainDocument == document ? error : "page changed before the PDF could be saved"
+            let save = {
+                let now = self.mainDocument == document ? webView.title ?? "" : ""  // lint:allow silent-default a page without a title is named download.pdf
+                self.savePrint(file, as: printFilename(title.isEmpty ? now : title), from: url, error: error)
+                self.prints.end()
+            }
+            guard title.isEmpty, error == nil else { save(); return completionHandler() }
+            // WebKit sends the title of a page that prints as it loads only after its script goes on.
+            completionHandler()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: save)
+        }
+        prints.begin(turn, end)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { end("the PDF took too long") }
+        let start = {
+            let make = NSSelectorFromString("_printOperationWithPrintInfo:forFrame:")
+            let info = NSPrintInfo(dictionary: [.jobDisposition: NSPrintInfo.JobDisposition.save, .jobSavingURL: file])
+            guard self.prints.turn == turn else { return }
+            guard webView.responds(to: make), let operation = webView.perform(make, with: info, with: frame)?.takeUnretainedValue() as? NSPrintOperation else {
+                return end("the page could not be saved as a PDF")
+            }
+            operation.showsPrintPanel = false
+            operation.showsProgressPanel = false
+            operation.canSpawnSeparateThread = true
+            operation.view?.frame = NSRect(origin: .zero, size: info.paperSize)
+            // AppKit needs a window to run without blocking; this one is never shown.
+            let host = NSWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: true)
+            host.isReleasedWhenClosed = false
+            let report = PrintEnd(self.prints, file)
+            self.prints.pending = true
+            operation.runModal(for: host, delegate: report, didRun: #selector(PrintEnd.ran), contextInfo: Unmanaged.passRetained(report).toOpaque())
+        }
+        if fault("slow-print") { DispatchQueue.main.asyncAfter(deadline: .now() + faultSeconds("slow-print"), execute: start) } else { start() }
+    }
+
+    /// Lists a print on this tab and on the one whose action allowed it, whose click may be waiting for it.
+    private func recordPrint(_ record: (Tab) -> Void) {
+        record(self)
+        if let owner = prints.owner, owner !== self { record(owner) }
+    }
+
+    private func savePrint(_ file: URL, as name: String, from url: String, error: String?) {
+        defer { try? FileManager.default.removeItem(at: file) }
+        let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0  // lint:allow silent-default no file has no pages, reported below
+        var error = error
+        if error == nil, size > 64 * 1024 * 1024 { error = "PDF exceeds 64 MiB" }
+        if error == nil, CGPDFDocument(file as CFURL).map({ $0.numberOfPages == 0 }) != false { error = "the page could not be saved as a PDF" }
+        let path = downloadPath(name)
+        if error == nil {
+            do { try FileManager.default.moveItem(at: file, to: path) } catch let failure { error = failure.localizedDescription }
+        }
+        recordPrint { tab in
+            if let error { tab.failedDownload(url, error) } else { tab.completedDownload(url, path, size) }
+        }
+    }
+}
+
 // MARK: Viewport
 
 /// Safari on iPhone. Since iOS 26 Safari reports iOS 18.6 whatever the real version.
