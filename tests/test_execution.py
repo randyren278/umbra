@@ -2,6 +2,8 @@
 import concurrent.futures
 import importlib.util
 import json
+import os
+import signal
 import stat
 import sys
 import time
@@ -96,6 +98,90 @@ class ExecutionTests(base.UmbraCase):
                                               'stage': stage, 'dispatched': stage != 'precondition',
                                               'phase': 'ready' if stage == 'precondition' else 'pending'})
         self.assertEqual(self.evaluate('return typeof window.skipped'), 'undefined')
+
+    def test_timed_click_postcondition_warns_without_losing_receipts(self):
+        rows = self.failure_steps('postcondition')
+        done = self.umbra('batch', json.dumps(rows), '--timeout', '1.5', '--json')
+        self.assertExit(done, 2)
+        error = json.loads(done.err)['error']
+        self.check_failure(error, 'postcondition')
+        self.assertEqual(self.evaluate('return window.count'), 1)
+        self.assertIn('may have taken effect', error['hint'])
+
+    def test_timed_click_does_not_warn_for_an_unrelated_wait(self):
+        rows = self.failure_steps('postcondition')
+        rows[1].pop('after')
+        rows[2] = {'command': 'wait', 'args': {'tab': 'work', 'text': 'Complete'}}
+        done = self.umbra('batch', json.dumps(rows), '--timeout', '1.5', '--json')
+        self.assertExit(done, 2)
+        error = json.loads(done.err)['error']
+        self.assertEqual(error['failedStep']['step'], 3)
+        self.assertEqual(len(error['results']), 2)
+        self.assertEqual(self.evaluate('return window.count'), 1)
+        self.assertNotIn('may have taken effect', error.get('hint', ''))
+
+    def test_timed_click_after_a_confirmed_one_names_only_the_failed_step(self):
+        self.evaluate("document.body.insertAdjacentHTML('beforeend', '<button id=off disabled>Later</button>')")
+        rows = [{'command': 'click', 'args': {'tab': 'work', 'target': '#b'}},
+                {'command': 'click', 'args': {'tab': 'work', 'target': '#off', 'timeout': 0.6}}]
+        done = self.umbra('batch', json.dumps(rows), '--json')
+        self.assertExit(done, 2)
+        error = json.loads(done.err)['error']
+        self.assertEqual(self.evaluate('return window.count'), 1)
+        self.assertEqual([row['ok'] for row in error['results']], [True])
+        self.assertEqual(error['failedStep']['step'], 2)
+        self.assertIn('disabled', error['hint'])
+        self.assertIn('This step sent no click', error['hint'])
+        self.assertNotIn('No click sent', error['hint'])
+
+    def test_batch_postcondition_after_input_warns(self):
+        self.evaluate("""document.body.insertAdjacentHTML('beforeend', `<form aria-label=Order onsubmit="window.orders=(window.orders||0)+1; return false">
+<label>Item <input name=item></label><button>Order</button></form><select id=size><option>S</option><option>L</option></select>`)""")
+        order = {'site': 'here', 'action': 'order', 'values': '{"item":"map"}', 'tab': 'work'}
+        steps = [('act', {**order, 'submit': True}, True), ('act', order, False), ('press', {'keys': ['a'], 'target': '#name', 'tab': 'work'}, True),
+                 ('select', {'target': '#size', 'values': ['L'], 'tab': 'work'}, True), ('text', {'tab': 'work'}, False)]
+        for command, args, warns in steps:
+            with self.subTest(command, warns=warns):
+                done = self.umbra('batch', json.dumps([{'command': command, 'args': args, 'after': {'js': 'false'}}]), '--timeout', '7', '--json')  # a condition waits 5 s
+                self.assertExit(done, 2)
+                error = json.loads(done.err)['error']
+                self.assertEqual(error['failedStep']['stage'], 'postcondition')
+                self.assertEqual('may have taken effect' in error.get('hint', ''), warns, error)
+        self.assertEqual(self.evaluate('return window.orders'), 1)
+        missing = {'command': 'select', 'args': {'target': '#size', 'values': ['XL'], 'tab': 'work'}, 'after': {'js': 'false'}}
+        done = self.umbra('batch', json.dumps([missing]), '--json')
+        self.assertNotEqual(done.code, 0)
+        self.assertNotIn('may have taken effect', done.err)
+
+    def test_a_daemon_that_answers_too_late_leaves_a_warning_after_input(self):
+        """The daemon is frozen across the deadline, so the CLI answers alone, without knowing what happened."""
+        daemon = self.result('status')['pid']
+        steps = json.dumps([{'command': 'press', 'args': {'keys': ['a'], 'target': '#name', 'tab': 'work'}, 'after': {'js': 'false'}}])
+        for args, warns in ((['batch', steps], True), (['text', '--tab', 'work'], False)):
+            with self.subTest(args[0]):
+                os.kill(daemon, signal.SIGSTOP)
+                try:
+                    done = self.umbra(*args, '--timeout', '1', '--json')
+                finally:
+                    os.kill(daemon, signal.SIGCONT)
+                self.assertExit(done, 2)
+                error = json.loads(done.err)['error']
+                self.assertEqual(error['message'], 'request deadline elapsed while waiting for daemon reply')
+                self.assertEqual('may have taken effect' in error.get('hint', ''), warns, error)
+
+    def test_timed_click_mcp_tells_the_caller_why_it_never_pressed(self):
+        self.evaluate("document.querySelector('#b').disabled = true")
+        request = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {
+            'name': 'click', 'arguments': {'tab': 'work', 'target': '#b', 'timeout': 0.6}}}
+        done = self.umbra('mcp', input=json.dumps(request) + '\n')
+        self.assertExit(done, 0)
+        result = json.loads(done.text)['result']
+        self.assertTrue(result['isError'])
+        self.assertIn('No click sent', result['structuredContent']['hint'])
+        text = '\n'.join(piece['text'] for piece in result['content'] if piece['type'] == 'text')
+        self.assertIn('disabled', text)
+        self.assertNotIn('nothing happened', text)
+        self.assertNotIn('larger timeout', text)
 
     def test_batch_missing_target_fails_fast_and_hands_back_the_page(self):
         started = time.monotonic()
