@@ -95,6 +95,10 @@
     "commands": ["learn-forms", "forms", "act"],
     "tests": ["test_forms"]
   },
+  "choice changes before submit": {
+    "commands": [],
+    "tests": ["test_forms"]
+  },
   "site data as SQL": {
     "commands": ["sync", "query", "changes", "tables"],
     "tests": ["test_database"]
