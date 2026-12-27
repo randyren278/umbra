@@ -5,8 +5,18 @@ import Foundation
 let lookParam = Param(name: "look", kind: .boolean, help: "Also return the page afterwards: its outline with text and refs, and its forms as `act here` actions")
 let lookBudget = 6000
 
-/// The page's outline as `observe` gives it, or nil when it can't be read.
+/// The page's outline as `observe` gives it, or nil when it can't be read. A PDF has no outline: its text, or why there is none.
 func outline(_ engine: Engine, _ tab: String?, _ args: Args, _ done: @escaping ([String: Any]?) -> Void) {
+    if let shown = engine.tabs.first(where: { $0.name == tab }), showsPDF(shown) {
+        return readPDF(shown, args, max: lookBudget) { result in
+            var page: [String: Any] = ["url": shown.web.url?.absoluteString as Any? ?? NSNull(), "title": shown.web.title as Any? ?? NSNull()]
+            switch result {
+            case .success(let read): page["text"] = read["text"]
+            case .failure(let error): page["text"] = error.message
+            }
+            done(page)
+        }
+    }
     var values: [String: Any] = ["max": lookBudget]
     values["tab"] = tab
     engine.runtime.nested("observe", values, of: args) { result in

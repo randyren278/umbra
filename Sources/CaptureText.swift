@@ -1,4 +1,5 @@
-// The page as text: innerText, markdown (whole page or just the main content), HTML and links.
+// The page as text: innerText, markdown (whole page or just the main content), HTML and links, and the text of a PDF.
+import PDFKit
 import WebKit
 
 let targetParam = Param(name: "target", kind: .string, help: "One element: an e<N> ref from `snapshot`, text=…, or a CSS selector (default: the whole page)")
@@ -195,11 +196,104 @@ func readout(_ tab: Tab, _ args: Args, _ body: String, _ values: [String: Any], 
     }
 }
 
+// MARK: A tab showing a PDF
+
+/// The largest PDF read, one job's memory estimate (UMBRA_JOB_MB), and the most text returned from one.
+private let pdfByteLimit = 128 << 20
+private let pdfTextLimit = 2_000_000
+
+/// Whether the tab's own document is a PDF, as WebKit names its type; one inside a frame doesn't count.
+func showsPDF(_ tab: Tab) -> Bool {
+    let selector = NSSelectorFromString("_MIMEType")
+    guard tab.web.responds(to: selector), let type = tab.web.perform(selector)?.takeUnretainedValue() as? String else { return false }
+    return ["application/pdf", "text/pdf"].contains(type.lowercased())
+}
+
+private func offMain<T>(_ work: @escaping () -> T, then: @escaping (T) -> Void) {
+    DispatchQueue.global(qos: .userInitiated).async {  // lint:allow background-hop a large PDF takes seconds to parse
+        let value = autoreleasepool(invoking: work)
+        DispatchQueue.main.async { then(value) }
+    }
+}
+
+/// The text of the PDF the tab shows, page by page, from the bytes WebKit already holds: nothing is requested
+/// again. Between pages it checks that the request is still wanted and the tab still shows the document, and
+/// drops the bytes when not.
+func readPDF(_ tab: Tab, _ args: Args, markdown: Bool = false, max: Int = pdfTextLimit, _ reply: @escaping Reply) {
+    let operation = tab.operation, runtime = tab.engine.runtime
+    let active = { tab.operation == operation && args.operation.map { runtime.isActive($0) } != false }
+    let fail = { (why: String) in reply(.failure(UmbraError(4, why))) }
+    let saving = "`umbra download <url> <file>`", moved = "the tab left the PDF while it was being read"
+    guard showsPDF(tab), let url = tab.web.url else { return fail(moved) }
+    guard !tab.web.isLoading else {  // half a PDF would pass for a damaged one
+        return DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { if active() { readPDF(tab, args, markdown: markdown, max: max, reply) } }
+    }
+    let large = "this PDF is larger than \(byteSize(pdfByteLimit)), too large to read here; save it with \(saving)"
+    if let promised = tab.promised, promised.url == url, promised.bytes > pdfByteLimit { return fail(large) }
+    let selector = NSSelectorFromString("_getMainResourceDataWithCompletionHandler:")
+    guard tab.web.responds(to: selector) else { return fail("this version of WebKit can't hand over the PDF; save it with \(saving)") }
+
+    let navigations = tab.navigations
+    var sections: [String] = [], size = 0, empty = 0
+
+    func finish(_ count: Int, cut page: Int? = nil) {
+        guard !sections.isEmpty else {
+            return fail("this PDF has no text layer, so it is probably a scan; look at it with `umbra screenshot`, or save it with \(saving)")
+        }
+        var text = sections.joined(separator: "\n\n")
+        if let page {
+            text += "\n… cut at \(max) characters, on page \(page) of \(count); `umbra text` reads up to \(pdfTextLimit), \(saving) saves it all"
+        } else if empty > 0 {
+            text += "\n\n(pages with no text layer: \(empty); see them with `umbra screenshot`)"
+        }
+        reply(.success(["value": text, "chars": text.count, "url": url.absoluteString, "pages": count, "truncated": page != nil, "text": text]))
+    }
+    func read(_ document: PDFDocument, _ count: Int, from index: Int) {
+        guard active() else { return }
+        guard tab.navigations == navigations else { return fail(moved) }
+        guard index < count else { return finish(count) }
+        let gap = sections.isEmpty ? 0 : 2, room = Swift.max(0, max - size - gap)
+        offMain({ () -> (text: String, cut: Bool)? in
+            guard let text = document.page(at: index)?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+            let page = (markdown ? "## Page \(index + 1) of \(count)\n\n" : "[Page \(index + 1) of \(count)]\n") + text
+            return (String(page.prefix(room)), page.count > room)
+        }) { page in
+            guard let page else { empty += 1; return read(document, count, from: index + 1) }
+            sections.append(page.text)
+            size += gap + page.text.count
+            if page.cut {
+                guard active() else { return }
+                return finish(count, cut: index + 1)
+            }
+            read(document, count, from: index + 1)
+        }
+    }
+
+    typealias Fetch = @convention(c) (AnyObject, Selector, @escaping @convention(block) (NSData?, NSError?) -> Void) -> Void
+    unsafeBitCast(tab.web.method(for: selector), to: Fetch.self)(tab.web, selector) { data, _ in
+        guard active() else { return }
+        guard tab.navigations == navigations else { return fail(moved) }
+        guard let data, data.length > 0 else { return fail("WebKit no longer has this PDF's data; save it with \(saving)") }
+        guard data.length <= pdfByteLimit else { return fail(large) }
+        offMain({ () -> (document: PDFDocument, count: Int, locked: Bool)? in
+            PDFDocument(data: data as Data).map { ($0, $0.pageCount, $0.isLocked) }
+        }) { opened in
+            guard active() else { return }
+            guard let opened, opened.locked || opened.count > 0 else {
+                return fail("this PDF is damaged or incomplete; save it with \(saving) to check the file")
+            }
+            guard !opened.locked else { return fail("this PDF is password-protected; save it with \(saving) and open it with its password") }
+            read(opened.document, opened.count, from: 0)
+        }
+    }
+}
+
 let readingCommands: [Command] = [
     Command(name: "text",
             help: "The visible text of the page, or of one element with --target, as the browser lays it out (innerText): hidden elements are left out and blocks are separated by line breaks. The cheapest way to read a page.",
             params: [targetParam]) { args, engine, reply in
         guard let tab = pick(args, engine, reply) else { return }
+        if args.string("target") == nil, showsPDF(tab) { return readPDF(tab, args, reply) }
         readout(tab, args, "return (el || document.body || document.documentElement).innerText", [:], reply)
     },
     Command(name: "markdown",
@@ -207,6 +301,7 @@ let readingCommands: [Command] = [
             params: [targetParam, Param(name: "main", kind: .boolean, help: "Only the main content, without navigation and page chrome")],
             timeout: 60) { args, engine, reply in
         guard let tab = pick(args, engine, reply) else { return }
+        if args.string("target") == nil, showsPDF(tab) { return readPDF(tab, args, markdown: true, reply) }
         readout(tab, args, markdownJS, ["main": args.bool("main")], reply)
     },
     Command(name: "html",

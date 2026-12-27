@@ -120,6 +120,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     var extras: [String: Any] = [:]                  // lanes keep per-tab state here
     var allowNavigation: ((URL) -> Bool)?            // a command that must not leave the page vetoes main-frame navigations, redirects included
     var status: Int?                                 // the last main-frame HTTP status
+    var promised: (url: URL?, bytes: Int64)?         // the size the shown main-frame response announced (-1: none)
     var loading: [(Result<Void, UmbraError>) -> Void] = []
     private let persistent: Bool
     private var loadingURL: URL?                     // also covers the gap before WebKit reports the destination
@@ -400,7 +401,9 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         if navigationResponse.isForMainFrame { status = http?.statusCode }
         // As in Safari, an attachment downloads even when WebKit could show it (a CSV export).
         let attachment = http?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased().hasPrefix("attachment") == true
-        decisionHandler(navigationResponse.canShowMIMEType && !attachment ? .allow : .download)
+        let shown = navigationResponse.canShowMIMEType && !attachment
+        if navigationResponse.isForMainFrame && shown { promised = (navigationResponse.response.url, navigationResponse.response.expectedContentLength) }
+        decisionHandler(shown ? .allow : .download)
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
