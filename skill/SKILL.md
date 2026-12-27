@@ -49,7 +49,7 @@ umbra script --tab shop '
 
 - `script --tab shop` keeps page commands, `umbra.act("here", …)` and unnamed `umbra.tab("close")` or `umbra.tab("select")` on `shop`. An explicit tab in a step takes precedence. `umbra.tab("new")` still creates a fresh tab.
 - Quote the script with single quotes and use double quotes inside. Every command is there: `umbra.open(url)`, `umbra.click(target)`, `umbra.fill(target, value)`, `umbra.select(target, "Option")`, `umbra.wait({text: "Saved"})`. Targets are refs, `text=…` or plain CSS, not Playwright selectors. Use loops for several pages or products.
-- Two or more steps left: a script, not one command per turn. Only one left: add `--look` to that `open`, `click`, `press` or `act`, which saves a separate `snapshot` or `text`: `umbra act here search --values '{"q": "lamp"}' --submit --look`.
+- Two or more steps left: a script, not one command per turn. Only one left: add `--look` to that `open`, `click`, `press` or `act`, which saves a separate `snapshot` or `text`: `umbra act here search --values '{"q": "lamp"}' --submit --look`. If `--look` reports `still updating:` (`busy` in JSON), read again before acting without repeating the action.
 - In a form listing, `counter["Market"→"24"]` means: send `24` to choose Market.
 - When a form opens a tab, `--look` previews it. For a missing preview or pending payment, read `umbra text --tab NAME` using the name after `opened tab` (`newTab` in JSON). Keep using that tab. Don’t submit again unless you’ve confirmed the first attempt failed.
 - After an error, go on from the page it shows; never repeat a step that already sent something.
