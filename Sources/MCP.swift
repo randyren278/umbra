@@ -94,8 +94,8 @@ var clientShowsText = false
 
 /// Table text is a JSON array, so the CLI and MCP show its warnings separately.
 func tableWarnings(_ value: [String: Any]) -> [String] {
-    guard value["kind"] as? String == "table" else { return [] }
-    return value["warnings"] as? [String] ?? []
+    guard value["kind"] as? String == "table", let warnings = value["warnings"] as? [String] else { return [] }
+    return warnings
 }
 
 /// A daemon reply as a tools/call result: its text (or JSON), a screenshot as an image, and the
