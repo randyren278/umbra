@@ -18,8 +18,10 @@ func observationOptions(_ args: Args) -> Result<[String: Any], UmbraError> {
         out[key] = n
     }
     out["_redact"] = args.bool("_redact")
+    if args.bool("_busy") { out["_busy"] = true }
     out["scope"] = args.string("scope")
     out["since"] = args.string("since")
+    out["_frames"] = args.values["_frames"]
     return .success(out)
 }
 
