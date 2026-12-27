@@ -13,6 +13,7 @@ import time
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest.mock import patch
 
 import test_umbra as base
 from server import CANARY, Server
@@ -349,6 +350,170 @@ class HealTests(CompileCase):
         self.shop.get('/__evolve?to=1', 'POST')
         self.shop.get('/__reset', 'POST')
         return RERUN[name]
+
+    def test_only_the_owner_can_interrupt_a_repair_step(self):
+        values, _ = self.recorded_then_redeployed('p1')
+        # Pause after open. The replay must leave the caller's selected tab alone.
+        programs = json.loads(self.programs_file().read_text())
+        programs['shop']['p1']['replay'].insert(1, {'command': 'wait', 'args': {'ms': 15000}})
+        self.programs_file().write_text(json.dumps(programs))
+        self.ok('tab', 'new', 'draft')
+        self.ok('tab', 'new', 'other')
+        self.ok('tab', 'select', 'draft')
+
+        def current():
+            return [t['tab'] for t in self.data('tabs')['tabs'] if t['current']]
+
+        owner = ('--agent', 'reader', '--task', 'repair')
+        run = base.spawn('run', 'shop', 'p1', '--params', json.dumps(values), '--commit',
+                         '--request', 'repair-order', *owner, '--timeout', '18', profile=self.profile)
+        try:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                steps = [j for j in self.data('tasks')['pending']
+                         if j['command'] == 'wait' and (j['tab'] or '').startswith('heal-')]
+                if steps:
+                    break
+                time.sleep(0.05)
+            step, = steps
+            during = current()
+            listen = self.umbra('events', step['tab'])
+            cancel = self.umbra('cancel', step['request'])
+        finally:
+            stop = self.umbra('cancel', 'repair-order', *owner)
+            run.communicate(timeout=21)
+        self.assertEqual((step['agent'], step['task']), ('reader', 'repair'))
+        self.assertEqual(during, ['draft'])
+        self.assertEqual(current(), ['draft'])
+        self.assertExit(listen, 1)
+        self.assertSays(listen, 'temporary')
+        self.assertExit(cancel, 64)
+        self.assertExit(stop, 0)
+        self.assertEqual(run.returncode, 2)
+        self.assertNotIn(step['request'], [job['request'] for job in self.data('tasks')['pending']])
+        self.assertFalse(any(t['tab'].startswith(('run-', 'heal-')) for t in self.data('tabs')['tabs']))
+        self.assertFalse(self.writes())
+
+    def test_a_repair_can_run_with_one_active_slot(self):
+        values, expected = self.recorded_then_redeployed('p1')
+        with patch.dict(os.environ, {'UMBRA_ACTIVE': '1'}):
+            healed = self.data('run', 'shop', 'p1', '--params', json.dumps(values), '--commit', '--timeout', '12')
+        self.assertTrue(healed['healed'])
+        self.assertEqual(self.shop.get('/__ledger'), [expected])
+        self.assertFalse(any(t['tab'].startswith(('run-', 'heal-')) for t in self.data('tabs')['tabs']))
+
+    def repair_wait(self, cancel):
+        from threading import Event
+
+        values, _ = self.recorded_then_redeployed('p1')
+        server = Server()
+        self.addCleanup(server.close)
+        release = Event()
+        server.page('/basket', '<title>Basket</title>')
+        server.page('/done', '{"saved":true}', ctype='application/json')
+
+        @server.route('/hold')
+        def hold(h):
+            release.wait(10)
+            h.reply(200, '{"done":true}', 'application/json')
+
+        script = """
+        await (await fetch('/done', {method:'POST', body:'first'})).json();
+        fetch('/hold', {method:'POST', body:'second'}).catch(() => {});
+        return true;
+        """
+        programs = json.loads(self.programs_file().read_text())
+        programs['shop']['p1']['replay'] = [
+            {'command': 'open', 'args': {'url': server.url('/basket')}},
+            {'command': 'eval', 'args': {'script': script}},
+        ]
+        self.programs_file().write_text(json.dumps(programs))
+        before = self.programs_file().read_bytes()
+        owner = ('--agent', 'reader', '--task', 'repair')
+        run = base.spawn('run', 'shop', 'p1', '--params', json.dumps(values), '--commit',
+                         '--request', 'repair-order', *owner, '--timeout', '28', profile=self.profile)
+        try:
+            server.wait_for('/hold', timeout=8)
+            deadline = time.monotonic() + 6
+            while time.monotonic() < deadline:
+                tasks = self.data('tasks')
+                if any(j['command'] == 'eval' and (j['tab'] or '').startswith('heal-')
+                       and j['state'] == 'completed' and 'errorCode' not in j for j in tasks['history']):
+                    break
+                time.sleep(.05)
+            else:
+                self.fail('repair did not start waiting for the response')
+            self.assertTrue(any(j['request'] == 'repair-order' for j in tasks['pending']))
+            if cancel:
+                self.ok('cancel', 'repair-order', *owner)
+        finally:
+            release.set()
+            run.communicate(timeout=31)
+        self.assertEqual(run.returncode, 2 if cancel else 0)
+        if cancel:
+            # Wait through the 15 second window for compiling an unanswered write.
+            until = time.monotonic() + 16
+            while time.monotonic() < until and self.programs_file().read_bytes() == before:
+                time.sleep(.1)
+        changed = self.programs_file().read_bytes() != before
+        self.assertEqual(len(server.requests('/done')), 1)
+        self.assertEqual(len(server.requests('/hold')), 1)
+        self.assertEqual(changed, not cancel)
+
+    def test_a_cancelled_repair_cannot_replace_the_saved_program(self):
+        self.repair_wait(True)
+
+    def test_a_completed_repair_saves_the_updated_program(self):
+        self.repair_wait(False)
+
+    def test_a_repair_cannot_parametrize_a_tab_command(self):
+        self.recorded_then_redeployed('p1')
+        # A recorded field value of "select" can also stand for the tab action.
+        programs = json.loads(self.programs_file().read_text())
+        programs['shop']['p1']['replay'].insert(1, {
+            'command': 'tab', 'args': {'action': {'param': 'display_name'}, 'name': 'draft'}})
+        self.programs_file().write_text(json.dumps(programs))
+        self.ok('tab', 'new', 'draft')
+        self.ok('eval', 'window.saved = 42')
+        values = {'display_name': 'close'}
+        result = self.data('run', 'shop', 'p1', '--params', json.dumps(values), '--commit')
+        self.assertTrue(result['healed'])
+        self.assertEqual(self.shop.get('/__ledger'), [{'kind': 'p1', **values}])
+        self.assertEqual(self.data('eval', 'return window.saved', '--tab', 'draft')['value'], 42)
+
+    def test_a_repair_cleans_up_its_receipt_popup(self):
+        values, expected = self.recorded_then_redeployed('p1')
+        receipts = Server()
+        self.addCleanup(receipts.close)
+        receipts.page('/preview', '<title>Preview</title>')
+        programs = json.loads(self.programs_file().read_text())
+        script = f"""
+        const preview = document.createElement('button');
+        preview.id = 'preview';
+        preview.onclick = () => window.open('{receipts.url("/preview")}');
+        document.body.prepend(preview);
+        """
+        programs['shop']['p1']['replay'][1:1] = [
+            {'command': 'eval', 'args': {'script': script}},
+            {'command': 'click', 'args': {'target': '#preview'}}]
+        self.programs_file().write_text(json.dumps(programs))
+        self.ok('tab', 'new', 'draft')
+        result = self.data('run', 'shop', 'p1', '--params', json.dumps(values), '--commit')
+        self.assertTrue(result['healed'])
+        self.assertEqual(self.shop.get('/__ledger'), [expected])
+        self.assertEqual(len(receipts.requests('/preview')), 1)
+        self.assertEqual([t['tab'] for t in self.data('tabs')['tabs']], ['draft'])
+
+    def test_a_repair_does_not_need_the_tab_that_recorded_it(self):
+        values, expected = self.recorded_then_redeployed('p1')
+        # Older recordings can contain a tab selection by name.
+        programs = json.loads(self.programs_file().read_text())
+        programs['shop']['p1']['replay'].insert(0, {'command': 'tab', 'args': {'action': 'select', 'name': 'w'}})
+        self.programs_file().write_text(json.dumps(programs))
+        self.assertNotIn('w', [t['tab'] for t in self.data('tabs')['tabs']])
+        result = self.data('run', 'shop', 'p1', '--params', json.dumps(values), '--commit')
+        self.assertTrue(result['healed'])
+        self.assertEqual(self.shop.get('/__ledger'), [expected])
 
     def test_heals_after_a_redeploy(self):
         values, expected = self.recorded_then_redeployed('p1')
