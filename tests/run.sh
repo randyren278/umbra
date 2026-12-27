@@ -136,13 +136,16 @@ all)
     (( lanes > 1 )) && last=(${suites:*alone}) suites=(${suites:|alone})
     deal $((count * lanes)) smoke ${suites:#(test_umbra|test_daemon)}
     # Lane $1 of $lanes: share index * lanes + $1 - 1 of count * lanes. A dealt suite runs whole: under UMBRA_SHARD,
-    # test_umbra's loader would keep only its share.
+    # test_umbra's loader would keep only its share. The two big suites open the most windows, so lane 1 runs its
+    # share of them first and lane 2 last: two shares of one at once slowed each other past their time limits.
     lane() {
         local share=$((index * lanes + $1 - 1)) s
         (( share == 0 )) && suite smoke $2
-        for s in $big; do UMBRA_SHARD=$share/$((count * lanes)) suite $s $2; done
+        (( $1 % 2 )) && big_share $share $2
         for s in ${${=dealt[share + 1]}:#smoke}; do UMBRA_SHARD=0/1 suite $s $2; done
+        (( $1 % 2 )) || big_share $share $2
     }
+    big_share() { local s; for s in $big; do UMBRA_SHARD=$1/$((count * lanes)) suite $s $2; done }
     if (( lanes == 1 )); then
         lane 1 $results
     else
