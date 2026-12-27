@@ -655,6 +655,7 @@ class DatabaseTests(base.UmbraCase):
 
     def test_a_single_page_list_answers_as_before(self):
         reply = self.json('sync', 'canvas', 'courses')
+        reply.pop('request')
         self.assertEqual(reply, {'site': 'canvas', 'skipped': [], 'errors': [],
                                  'routes': [{'route': 'courses', 'view': 'canvas_courses', 'added': 2, 'changed': 0, 'removed': 0, 'unchanged': 0, 'calls': 1}]})
         self.assertEqual(self.umbra('sync', 'canvas', 'courses').text, 'canvas_courses: 0 added, 0 changed, 0 removed, 2 unchanged\n')
