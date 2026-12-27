@@ -21,11 +21,15 @@ A fresh install puts Umbra in `~/Applications` and links `umbra` in `~/.local/bi
 
 ## Start browsing
 
+Give each task a fresh tab name. `--new` protects a draft if that name is already in use. `--look` returns the page outline with the first reply.
+
 ```sh
-umbra open https://example.com
-umbra snapshot --interactive
-umbra markdown --main
+umbra open https://example.com --new --tab reading --look
+umbra markdown --main --tab reading
+umbra tab close reading
 ```
+
+Temporary tabs belong to the requests that opened them. A repair replays a saved task in its own tab, closes any popups it opened and leaves your selected tab alone. Canceling a repair while it waits for a reply keeps the saved instructions intact. Check the site before retrying because a request may already have reached it.
 
 For signed-in work, open Umbra and add an account. Umbra keeps those sign-ins in its own store. If `keep-signed-in` is refreshing your session in a hidden page, an agent opening that site waits for the refresh to finish.
 

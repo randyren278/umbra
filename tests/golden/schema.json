@@ -216,7 +216,7 @@
   },
   {
    "aliases": [],
-   "description": "List open tabs; * marks the current one.",
+   "description": "List open tabs. An asterisk marks the current tab. Temporary tabs are reserved for active requests. Start a separate task with open URL --new --tab NAME.",
    "inputSchema": {
     "properties": {
      "agent": {
