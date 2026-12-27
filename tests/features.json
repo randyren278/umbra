@@ -19,6 +19,10 @@
     "commands": [],
     "tests": ["test_surface"]
   },
+  "extract row count warnings": {
+    "commands": [],
+    "tests": ["test_observe"]
+  },
   "native input": {
     "commands": ["click", "fill", "type", "press", "select", "check", "uncheck", "hover", "scroll", "drag", "upload", "dialog", "focus", "pointer"],
     "tests": ["test_surface", "test_frames", "test_observation", "test_events", "test_speed"]
