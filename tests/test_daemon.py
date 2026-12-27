@@ -1292,7 +1292,7 @@ class SessionCommandTests(SessionCase):
         wait = base.spawn('wait', '--js', 'false', '--tab', 'shop', '--timeout', '22',
                           '--request', 'hold', profile=self.profile)
         read = base.spawn('read', self.srv.url('/start-read'), '--timeout', '25', '--request', 'check',
-                          '--script', "window.open('/read-slip'); await fetch('/finish-read'); return 'done'",
+                          input="window.open('/read-slip'); await fetch('/finish-read'); return 'done'",
                           profile=self.profile)
         act = None
         try:
@@ -1323,6 +1323,7 @@ class SessionCommandTests(SessionCase):
         self.assertEqual([t['tab'] for t in self.status()['tabs']], ['shop'])
 
     def test_reclaim_keeps_a_popup_until_its_read_finishes(self):
+        self.assertEqual(self.json('tabs')['tabs'], [])  # Use a running daemon.
         self.srv.page('/read-copy', 'Receipt')
         finish = threading.Event()
 
@@ -1333,7 +1334,7 @@ class SessionCommandTests(SessionCase):
 
         previous = len(self.srv.requests('/read-copy'))
         read = base.spawn('read', self.srv.url('/a'), '--timeout', '24',
-                          '--script', "const copy = window.open('/read-copy'); await fetch('/checking-copy'); return !copy.closed",
+                          input="const copy = window.open('/read-copy'); await fetch('/checking-copy'); return !copy.closed",
                           profile=self.profile)
         try:
             self.srv.wait_for('/read-copy', count=previous + 1, timeout=6)
