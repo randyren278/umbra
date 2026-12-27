@@ -324,14 +324,13 @@ func routeList(_ site: String, _ name: String, _ saved: Route, _ params: [String
                 list?.pages.append(fresh.count)
             }
             seen.formUnion(ids)
-            let stored = list?.rows.count ?? 0, said = paging(json, shape, link: link, total: count)  // lint:allow silent-default list is set above
-            total = said.total ?? total
+            let stored = list?.rows.count ?? 0  // lint:allow silent-default list is set above
+            var said = paging(json, shape, link: link, total: count)
+            (said.total, total) = (said.total ?? total, said.total ?? total)
             if number == 1, said.earlier { doubt = "it starts after the list's first page" }
             guard !said.next.isEmpty, !said.failed else {
-                var last = said
-                last.total = total
-                let query = queryValues(URLComponents(url: url, resolvingAgainstBaseURL: false)).flatMap { name, values in values.map { (name, $0) } }
-                return finish(last.missing(rows: stored, pages: number) ?? (number == 1 ? onePage(query, rows: page.count, ended: said.ended) : nil))
+                let query = queryValues(URLComponents(url: url, resolvingAgainstBaseURL: false))
+                return finish(said.missing(rows: stored, pages: number) ?? (number == 1 ? onePage(query, rows: page.count, ended: said.ended) : nil))
             }
             switch nextPage(said, after: url, params) {
             case .failure(let error): finish(error.message)

@@ -15,7 +15,7 @@ Compile: Capture, CompileCapture, CompileJS, CompileRunJS, CoreCommands, Engine,
 CompileCapture:
 CompileJS:
 CompileRunJS:
-CoreCommands: Ahead, Capture, Engine, Gate, LoginPage, OneShot, Registry, Runtime, Server, SignIn, Store
+CoreCommands: Ahead, Capture, Engine, Gate, LoginPage, OneShot, Records, Registry, Runtime, Server, SignIn, Store
 DaemonReply:
 Database: Clock, Engine, Records, Registry, Routes, Runtime, Store
 Doctor: Clock, Gate, KeepSignedIn, Problems, Registry, Sessions, Store, Update
@@ -38,7 +38,7 @@ Logo: Store
 MCP: Compile, OneShot, Registry, Routes, Server, Store, Update
 Notify: Clock, Gate, Sessions, Store
 Observe: Engine, Interact, Registry, Runtime
-OneShot: Faults, Gate, Store
+OneShot: Faults, Gate, Records, Store
 Problems: SignIn, Store, Update
 ProcessMetrics: Engine, Registry
 Recording: Capture, Engine, Gate, Registry, Runtime, Server
@@ -56,7 +56,7 @@ Store: Clock, Registry
 Triggers: Clock, Database, KeepSignedIn, Records, Registry, Routes, Store
 Update: Registry, Store
 Welcome: Clock, Home, Server, SignIn, Store, Update
-main: API, Capture, Compile, CoreCommands, Database, Doctor, Events, Execution, Explore, Forms, Frames, Habits, Inspector, Interact, KeepSignedIn, MCP, Observe, OneShot, ProcessMetrics, Recording, Registry, Resources, Routes, Runtime, Script, Semantic, Server, SignIn, Store, Triggers, Update
+main: API, Capture, Compile, CoreCommands, Database, Doctor, Events, Execution, Explore, Forms, Frames, Habits, Inspector, Interact, KeepSignedIn, MCP, Observe, OneShot, ProcessMetrics, Recording, Records, Registry, Resources, Routes, Runtime, Script, Semantic, Server, SignIn, Store, Triggers, Update
 
 # Allowed for now: the back-edges from the core into the lanes. Delete each once its edge is gone.
 Engine -> Interact

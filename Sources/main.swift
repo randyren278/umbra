@@ -262,6 +262,7 @@ case "fetch":
         switch call("fetch", values, spawn: !context.isEmpty) {
         case .success(let value):
             FileHandle.standardOutput.write(Data((value["body"] as? String ?? "").utf8))
+            if value["next"] != nil { say(nextPageNote) }
             let status = value["status"] as? Int ?? 0
             (200..<300).contains(status) ? exit(0) : fail(5, "HTTP \(status)")
         case .failure(let error): fail(error.code, error.message)

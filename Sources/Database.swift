@@ -146,10 +146,10 @@ private func refreshView(_ db: Database, _ site: String, _ route: String, _ shap
     try db.exec("drop view if exists \(quoted(view)); " + create)
 }
 
-/// What the syncs of one (site, route, params) learned about its list, kept in `meta`.
+/// What the reads of one (site, route, params) learned about its list, kept in `meta`.
 private struct ListState: Codable {
     var reach: Int?               // the most pages read so far; nil once the whole list was read
-    var rows: Int?                // the rows of a list whose last sync read all of it from one page
+    var paged = false             // it had more than one page, and no whole read since fit one and missed nothing
     var read: String?             // when the last read of the whole list ended
     var missed: Set<String> = []  // stored rows that read didn't see
 }
@@ -157,11 +157,9 @@ private struct ListState: Codable {
 /// Stores one answer's rows for (site, route, params), read since `began`: new rows are added,
 /// different ones changed, rows no longer answered removed; each is logged in `changes`. A new row on a
 /// page deeper than any read before is logged as found: it may always have been there. `pages` counts
-/// the rows of each page a sync read; nil is a trigger, which reads one page and not its headers.
-/// A row is removed only when the list is `complete` without it and nothing stored it since `began`, and
-/// - a sync read the list from one page, and so did the last one; or
-/// - a sync read it from more, and the read of the whole list before this one, over by then, missed it too; or
-/// - a trigger got fewer rows than the one page the last sync read, so this can't be a full first page.
+/// the rows of each page a sync read; nil is a trigger, which reads one page.
+/// Only a `complete` read, begun after the last one ended, removes rows, and never one stored since it
+/// began: at once from a list always seen on one page, else (a sync only) when the last one missed it too.
 /// Daemon-free, so the trigger launch agent calls it too. Returns only what changed.
 @discardableResult
 func storeRecords(site: String, route: String, params: [String: Any], rows: [[String: Any]], shape: RecordShape,
@@ -198,22 +196,17 @@ func storeRecords(site: String, route: String, params: [String: Any], rows: [[St
         }
         let unseen = Set(stored.filter { $0.value.present && !seen.contains($0.key) && $0.value.updated < start }.keys)
         var gone: Set<String> = []
-        if let pages {
-            let single = complete && pages.count == 1
-            if single, saved == nil || list.rows != nil { gone = unseen }
-            if complete, list.read.map({ $0 < start }) != false {
-                gone.formUnion(unseen.intersection(list.missed))
-                (list.read, list.missed) = (now, unseen.subtracting(gone))
-            }
-            list.rows = single ? rows.count : nil
-            list.reach = complete || (saved != nil && list.reach == nil) ? nil : max(list.reach ?? 1, pages.count)
-        } else if complete, let one = list.rows, rows.count < one {
-            gone = unseen
+        if !complete || (pages?.count ?? 1) > 1 { list.paged = true }  // lint:allow silent-default a trigger reads one page
+        if complete, pages != nil || !list.paged, list.read.map({ $0 < start }) != false {
+            // An old store's first answer without rows may be an error: it counts as one read of two.
+            let twice = list.paged || !list.missed.isEmpty || (saved == nil && rows.isEmpty)
+            gone = twice ? unseen.intersection(list.missed) : unseen
+            (list.read, list.missed) = (now, unseen.subtracting(gone))
+            if pages?.count == 1, list.missed.isEmpty { list.paged = false }
         }
-        list.missed.subtract(seen.union(gone))
-        if pages != nil || saved != nil {
-            try db.rows("insert into meta values (?, ?) on conflict (name) do update set value = excluded.value", [name, String(decoding: JSONEncoder().encode(list), as: UTF8.self)])
-        }
+        list.reach = complete || (saved != nil && list.reach == nil) ? nil : max(list.reach ?? 1, pages?.count ?? 1)
+        list.missed.subtract(seen)
+        try db.rows("insert into meta values (?, ?) on conflict (name) do update set value = excluded.value", [name, String(decoding: JSONEncoder().encode(list), as: UTF8.self)])
         for (key, old) in stored.sorted(by: { $0.key < $1.key }) where gone.contains(key) {
             try db.rows("update records set removed = ?, updated = ? where site = ? and route = ? and params = ? and key = ?", [now, now, site, route, given, key])
             changes.append(("removed", key, parsed(old.row) as? [String: Any] ?? [:]))

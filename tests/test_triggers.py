@@ -189,28 +189,43 @@ class TriggerTests(base.UmbraCase):
     def removed(self):
         return self.umbra('changes', 'uni/courses', '--json').text.count('"removed"')
 
-    def test_a_trigger_alone_never_removes_a_row_pushed_to_page_two(self):
+    def test_a_trigger_never_removes_rows_when_the_answer_has_a_next_page(self):
         rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 6)]
         self.learn()
         self.serve_pages(rows)
         self.add('grades', '--route', 'uni/courses', '--run', RECORD)
-        rows.insert(0, {'id': 9, 'name': 'new'})
-        out = self.trigger('check').text
-        self.assertIn('grades: fired: rows 1 added', out)
-        self.assertNotIn('removed', out)
+        for new in (8, 9):
+            rows.insert(0, {'id': new, 'name': 'new'})
+            out = self.trigger('check').text
+            self.assertIn('grades: fired: rows 1 added', out)
+            self.assertNotIn('removed', out)
+            self.umbra('stop')  # the next check fetches without a daemon
         self.assertEqual(self.removed(), 0)
 
-    def test_a_trigger_removes_rows_only_from_a_list_known_to_be_one_page(self):
+    def test_a_trigger_alone_removes_rows_of_a_one_page_list(self):
         rows = [{'id': 1, 'name': 'a'}, {'id': 2, 'name': 'b'}]
+        self.learn()
+        self.serve_pages(rows)
+        self.add('grades', '--route', 'uni/courses', '--run', RECORD)
+        rows[1] = {'id': 9, 'name': 'new'}
+        self.assertIn('grades: fired: rows 1 added, 1 removed', self.trigger('check').text, 'one for one')
+        self.umbra('stop')
+        del rows[0]
+        self.assertIn('grades: fired: rows 1 removed', self.trigger('check').text)
+
+    def test_a_trigger_never_removes_rows_of_a_list_on_record_as_paged(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 6)]
         self.learn()
         self.serve_pages(rows)
         self.assertExit(self.umbra('sync', 'uni', 'courses'), 0)
         self.add('grades', '--route', 'uni/courses', '--run', RECORD)
-        rows.insert(0, {'id': 9, 'name': 'new'})  # grows past the page since that sync
-        self.assertNotIn('removed', self.trigger('check').text)
+        del rows[1:]  # one row and no next page: a short answer looks the same
+        for _ in range(3):
+            self.assertIn('grades: unchanged', self.trigger('check').text)
         self.assertEqual(self.removed(), 0)
-        del rows[1:]
-        self.assertIn('grades: fired: rows 2 removed', self.trigger('check').text, 'fewer rows than one page is known to hold')
+        self.assertExit(self.umbra('sync', 'uni', 'courses'), 0)
+        self.assertExit(self.umbra('sync', 'uni', 'courses'), 0)
+        self.assertIn('grades: fired: rows 4 removed', self.trigger('check').text)
 
     def test_rows_first_seen_by_a_deeper_sync_never_fire(self):
         rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 7)]

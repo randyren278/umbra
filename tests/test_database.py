@@ -3,9 +3,11 @@ session, `query` reads them read-only, `changes` says what moved, `tables` lists
 
     python3 tests/test_database.py [-v] [DatabaseTests.test_name ...]
 """
+import contextlib
 import copy
 import json
 import re
+import sqlite3
 import subprocess
 import unittest
 
@@ -541,29 +543,86 @@ class DatabaseTests(base.UmbraCase):
         self.assertCounts(found, unchanged=5)
         self.assertEqual((asked, found['incomplete']), (['1', '2', '3'], 'rows moved between pages while they were read'))
 
-    def test_a_sync_never_removes_a_row_another_one_stored_meanwhile(self):
+    def overlapped(self, rows, when, reply, before=None):
+        """A sync during which, before `when`(page) is answered with reply(), another one runs: both routes' replies."""
+        inner = []
+
+        def overlap(h, page):
+            if when(page) and not inner:
+                inner.append(None)
+                inner[0] = self.umbra('sync', 'canvas', 'courses', '--json')
+                h.reply(200, json.dumps(reply()), 'application/json')
+                return True
+            return before(h, page) if before and inner == [None] else None
+        self.pages(rows, size=2, link=self.linked, before=overlap)
+        outer = self.umbra('sync', 'canvas', 'courses', '--json')
+        for r in (outer, inner[0]):
+            self.assertExit(r, 0)
+        return [json.loads(r.out)['routes'][0] for r in (outer, inner[0])]
+
+    def test_a_read_begun_before_a_row_was_stored_never_counts_against_it(self):
         old = [{'id': i, 'name': f'c{i}'} for i in range(1, 5)]
-        rows, inner = list(old), []
+        rows = list(old)
         self.pages(rows, size=2, link=self.linked)
         self.sync_courses()
 
-        def overlap(h, page):
-            if page == 2 and not inner:
-                inner.append(None)
+        def fail(h, page):  # so the inner sync stores the new row without a read of the whole list
+            if page == 1:
                 rows.insert(0, {'id': 999, 'name': 'new'})
-                inner[0] = self.umbra('sync', 'canvas', 'courses', '--json')
-                h.reply(200, json.dumps(old[2:]), 'application/json')  # the outer sync's cursor: the list as it was
+            else:
+                h.reply(500, '{}', 'application/json')
                 return True
-        self.pages(rows, size=2, link=self.linked, before=overlap)
-        r = self.umbra('sync', 'canvas', 'courses', '--json')
-        self.assertExit(r, 0)
-        self.assertExit(inner[0], 0)
-        self.assertCounts(json.loads(inner[0].out)['routes'][0], added=1, unchanged=4)
-        self.assertCounts(json.loads(r.out)['routes'][0], unchanged=4)
+        outer, inner = self.overlapped(rows, lambda page: page == 2, lambda: old[2:], fail)
+        self.assertCounts(inner, added=1, unchanged=1)
+        self.assertEqual(inner['incomplete'], 'page 2 answered HTTP 500')
+        self.assertCounts(outer, unchanged=4)
+        self.assertNotIn('incomplete', outer)
         del rows[0]
         self.assertCounts(self.sync_courses()[0], unchanged=4)
-        self.assertNotIn('removed', self.kinds(), 'the read that began before the row was stored does not count')
         self.assertCounts(self.sync_courses()[0], removed=1, unchanged=4)
+
+    def test_two_overlapping_reads_count_as_one(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 5)]
+        self.pages(rows, size=2, link=self.linked)
+        self.sync_courses()
+        del rows[:]
+        for found in self.overlapped(rows, lambda page: page == 1, lambda: []):
+            self.assertCounts(found)
+        self.assertCounts(self.sync_courses()[0], removed=4)
+
+    def test_a_paged_list_answered_as_one_page_needs_two_reads_too(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 7)]
+        self.pages(rows, size=2, link=self.linked)
+        self.sync_courses()
+        self.pages(rows, size=2)
+        self.assertCounts(self.sync_courses()[0], unchanged=2)
+        self.pages([])
+        self.assertCounts(self.sync_courses()[0], removed=4)
+        self.assertEqual([r['id'] for r in self.query('select id from canvas_courses order by id')['rows']], [1, 2])
+        self.assertCounts(self.sync_courses()[0], removed=2)
+
+    def test_an_old_store_answered_with_no_rows_is_kept_until_a_second_read(self):
+        rows = [{'id': 1}, {'id': 2}]
+        self.pages(rows)
+        self.sync_courses()
+        with contextlib.closing(sqlite3.connect(base.LOCKS / f'records-{self.profile}.sqlite')) as db, db:
+            self.assertEqual(db.execute("delete from meta where name like 'list %'").rowcount, 1)
+        del rows[:]
+        self.assertCounts(self.sync_courses()[0])
+        self.assertCounts(self.sync_courses()[0], removed=2)
+
+    def test_fetch_says_a_next_page_exists_without_its_address(self):
+        rows = [{'id': i} for i in range(1, 5)]
+        self.pages(rows, size=2, link=self.linked)
+        url, note = self.srv.url('/api/courses'), 'more of this list on another page'
+        r = self.umbra('fetch', url)
+        self.assertExit(r, 0)
+        self.assertEqual(r.text, json.dumps(rows[:2]))
+        self.assertIn(note, r.err)
+        self.assertNotIn('hush', r.err)
+        self.assertNotIn(note, self.umbra('fetch', url + '?page=2').err)
+        self.pages(rows, size=2, body=lambda page, last, found: {'data': found, 'next_cursor': 'hush'})
+        self.assertIn(note, self.umbra('fetch', url).err)
 
     def test_a_next_page_that_drops_a_filter_is_not_requested(self):
         rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 7)]

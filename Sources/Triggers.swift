@@ -81,8 +81,9 @@ private func literal(_ text: String) -> String {
     String(decoding: canonical(text), as: UTF8.self)
 }
 
-/// What the trigger watches, now: the page's text, or the route's JSON with its keys sorted.
-func content(_ trigger: Trigger) -> Result<String, UmbraError> {
+/// What the trigger watches, now: the page's text, or the route's JSON with its keys sorted, and
+/// whether its list has another page.
+private func content(_ trigger: Trigger) -> Result<(text: String, next: Bool), UmbraError> {
     if let url = trigger.url {
         let element = trigger.select.map { "document.querySelector(\(literal($0)))" } ?? "document.body"
         var arguments = ["read", url]
@@ -94,7 +95,7 @@ func content(_ trigger: Trigger) -> Result<String, UmbraError> {
         if let select = trigger.select { arguments += ["--until", "document.querySelector(\(literal(select)))"] }
         let read = umbraRun(arguments, input: "const e = \(element); return e ? e.innerText : ''")
         guard read.code == 0 else { return .failure(UmbraError(read.code, read.err)) }
-        return .success(read.out.hasSuffix("\n") ? String(read.out.dropLast()) : read.out)  // read prints a newline after it
+        return .success((read.out.hasSuffix("\n") ? String(read.out.dropLast()) : read.out, false))  // read prints a newline after it
     }
     guard let site = trigger.site, let name = trigger.route, let route = (try? readRoutes())?[site]?[name] else {
         return .failure(UmbraError(64, "no route \(trigger.route ?? "") for \(trigger.site ?? "") any more; `umbra routes` lists them"))
@@ -114,7 +115,7 @@ func content(_ trigger: Trigger) -> Result<String, UmbraError> {
           let data = try? JSONSerialization.data(withJSONObject: json, options: [.fragmentsAllowed, .sortedKeys, .withoutEscapingSlashes, .prettyPrinted]) else {
         return .failure(UmbraError(4, "\(url.host ?? site) answered with something other than JSON"))
     }
-    return .success(String(decoding: data, as: UTF8.self))
+    return .success((String(decoding: data, as: UTF8.self), fetched.err.contains(nextPageNote)))
 }
 
 private func digest(_ text: String) -> String { SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined() }
@@ -149,20 +150,21 @@ private func fire(_ name: String, _ trigger: Trigger, _ text: String, _ why: Str
 /// it. The rows go into the same store `sync` and `query` use. nil when the route has no rows (its
 /// text is watched instead); `fresh` when the trigger had no cursor in this database (saved before
 /// row changes, or the database is new), so the changes are only this check's own.
-private func rowChanges(_ trigger: inout Trigger, _ text: String, since began: Date) throws -> (changes: [[String: Any]], fresh: Bool)? {
+private func rowChanges(_ trigger: inout Trigger, _ text: String, next: Bool, since began: Date) throws -> (changes: [[String: Any]], fresh: Bool)? {
     guard let site = trigger.site, let name = trigger.route, let json = routeJSON(text),
           let route = (try? readRoutes())?[site]?[name] else { return nil }
     guard let (shape, rows) = routeRows(site, name, route, json) else {
         if route.records == nil { return nil }
         throw UmbraError(4, "the answer has no rows; skipped")  // storing it would mark every row removed
     }
+    let said = paging(json, shape)
+    if said.failed, rows.isEmpty { throw UmbraError(4, "the answer has no rows; skipped") }
     let params = trigger.params.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
     let (database, now) = try changeCursor()
     let seen = trigger.database == database ? trigger.cursor : nil
     let fresh = seen == nil
-    let said = paging(json, shape)
     try storeRecords(site: site, route: name, params: params, rows: rows, shape: shape, began: began,
-                     complete: said.next.isEmpty && !said.earlier && said.missing(rows: rows.count, pages: 1) == nil)
+                     complete: !next && said.next.isEmpty && !said.earlier && said.missing(rows: rows.count, pages: 1) == nil)
     let (changes, last) = try changesAfter(seen ?? now, site: site, route: name, params: params)
     (trigger.cursor, trigger.database) = (last, database)
     return (changes, fresh)
@@ -177,12 +179,12 @@ func check(_ name: String, _ trigger: inout Trigger, at now: String = ISO8601Dat
     case .failure(let error):
         trigger.error = error.message
         return ("couldn't check (\(error.message))", error.code == 3 ? 3 : 4)
-    case .success(let text):
+    case .success(let (text, next)):
         trigger.error = nil
         if trigger.contains == nil {
             let first = trigger.cursor == nil && trigger.hash == nil
             do {
-                if let (changes, fresh) = try rowChanges(&trigger, text, since: began) {
+                if let (changes, fresh) = try rowChanges(&trigger, text, next: next, since: began) {
                     let hash = digest(text), before = trigger.hash
                     trigger.hash = hash
                     // Without a cursor of its own, only an answer that differs from the last one fires.
@@ -266,7 +268,7 @@ private func agentCommand(_ agent: String, _ path: String) -> String? {
         : "\(quoted) exec --ignore-user-config --sandbox read-only --skip-git-repo-check " + codexLocked + " -- \"$UMBRA_TRIGGER_PROMPT\""
 }
 
-let triggerHelp = "Run a command, or wake Claude Code or Codex, when a signed-in page or a learned route changes. add NAME --url URL [--select CSS] | --route SITE/ROUTE [--params JSON], then --run 'shell command' or --wake claude|codex --prompt TEXT (the agent runs locked down: no shell, no MCP servers, no user settings; its answer goes to the triggers log); A route whose answer has rows fires on rows added, changed or removed (stored as `sync` stores them), not on its text; it reads the first page, so removed rows need a `sync` to tell; --contains TEXT fires when TEXT appears in the page or JSON instead. Adding reads it once (what is there now never fires) and installs a launch agent that checks every five minutes; remove NAME (the agent goes with the last one); list; check [NAME] checks now. A fired command gets UMBRA_TRIGGER, UMBRA_TRIGGER_SOURCE, UMBRA_TRIGGER_FILE (the new content; for a route of rows, the rows added, changed or removed as JSON lines) and UMBRA_TRIGGER_PROMPT (the prompt, why it fired and that content), runs in the folder it was added from with that PATH, and logs to the triggers log."
+let triggerHelp = "Run a command, or wake Claude Code or Codex, when a signed-in page or a learned route changes. add NAME --url URL [--select CSS] | --route SITE/ROUTE [--params JSON], then --run 'shell command' or --wake claude|codex --prompt TEXT (the agent runs locked down: no shell, no MCP servers, no user settings; its answer goes to the triggers log); A route whose answer has rows fires on rows added, changed or removed (stored as `sync` stores them), not on its text; it reads the first page, so on a list of several pages only `sync` finds removed rows; --contains TEXT fires when TEXT appears in the page or JSON instead. Adding reads it once (what is there now never fires) and installs a launch agent that checks every five minutes; remove NAME (the agent goes with the last one); list; check [NAME] checks now. A fired command gets UMBRA_TRIGGER, UMBRA_TRIGGER_SOURCE, UMBRA_TRIGGER_FILE (the new content; for a route of rows, the rows added, changed or removed as JSON lines) and UMBRA_TRIGGER_PROMPT (the prompt, why it fired and that content), runs in the folder it was added from with that PATH, and logs to the triggers log."
 
 func triggerCommands() -> [Command] {
     [Command(name: "trigger", help: triggerHelp,
