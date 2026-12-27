@@ -55,6 +55,10 @@
     "commands": ["script"],
     "tests": ["test_ahead"]
   },
+  "widget previews": {
+    "commands": [],
+    "tests": ["test_frames"]
+  },
   "still-loading previews": {
     "commands": [],
     "tests": ["test_ahead"]
