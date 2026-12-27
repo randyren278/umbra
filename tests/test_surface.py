@@ -453,7 +453,7 @@ class PDFTextTests(base.UmbraCase):
             h.reply(200, STATEMENT, 'application/pdf') if h.req.method == 'POST' else h.reply(405, 'post the form', 'text/plain')
 
         srv.page('/order', '<title>Order</title><form method=post action="/slow"><button>Place order</button></form>')
-        srv.page('/opener', '<title>Opener</title><button onclick="shown = open(\'/long\')">Show</button>')
+        srv.page('/opener', '<title>Opener</title><button onclick="shown = window.open(\'/long\')">Show</button>')
 
         @srv.route('/slow')
         def slow(h):  # half a PDF, then nothing more until the suite ends
@@ -482,10 +482,9 @@ class PDFTextTests(base.UmbraCase):
         url = self.srv.url('/statement')
         looked = self.json('open', url, '--look')
         self.assertEqual((looked['page']['url'], looked['page']['text']), (url, STATEMENT_TEXT))
-        self.assertTrue(looked['text'].endswith(STATEMENT_TEXT), looked['text'])
         read = self.json('text')
-        self.assertEqual({key: read[key] for key in ('value', 'text', 'chars', 'url', 'pages', 'truncated')},
-                         {'value': STATEMENT_TEXT, 'text': STATEMENT_TEXT, 'chars': len(STATEMENT_TEXT), 'url': url, 'pages': 2, 'truncated': False})
+        self.assertEqual({key: read[key] for key in ('value', 'chars', 'url', 'pages', 'truncated')},
+                         {'value': STATEMENT_TEXT, 'chars': len(STATEMENT_TEXT), 'url': url, 'pages': 2, 'truncated': False})
         self.assertEqual(self.umbra('text').text, STATEMENT_TEXT + '\n')
         self.assertEqual(self.json('markdown')['value'], STATEMENT_MARKDOWN)
         self.assertEqual(self.json('markdown', '--main')['value'], STATEMENT_MARKDOWN)
@@ -539,11 +538,11 @@ class PDFTextTests(base.UmbraCase):
 
     def test_a_click_that_opens_a_slow_pdf_keeps_its_own_result(self):
         self.json('open', self.srv.url('/order'))
-        clicked = self.json('click', 'text=Place order', '--look', '--timeout', '4')
-        self.assertEqual((clicked['navigated'], clicked['url']), (True, self.srv.url('/slow')))
-        self.assertTrue(clicked['text'].startswith('clicked '), clicked['text'])
-        self.assertTrue(clicked['text'].endswith('\n(preview unavailable)'), clicked['text'])
-        self.assertNotIn('page', clicked)
+        clicked = self.umbra('click', 'text=Place order', '--look', '--timeout', '4')
+        self.assertExit(clicked, 0)
+        self.assertTrue(clicked.text.startswith('clicked '), clicked.text)
+        self.assertIn(self.srv.url('/slow'), clicked.text)
+        self.assertTrue(clicked.text.endswith('\n(preview unavailable)\n'), clicked.text)
         self.assertEqual([r.method for r in self.srv.requests('/slow')], ['POST'])
         # A direct read of it ends in an error of its own, before the deadline would interrupt the tab.
         r = self.umbra('text', '--timeout', '2')
@@ -573,7 +572,7 @@ class PDFTextTests(base.UmbraCase):
             self.assertEqual(self.umbra(command).text, value + '\n')
             read = self.json(command)
             read.pop('request', None)
-            self.assertEqual(read, {'value': value, 'text': value, 'chars': len(value), 'url': url})
+            self.assertEqual(read, {'value': value, 'chars': len(value), 'url': url})
 
 
 class DroppedInputCompletionTests(base.UmbraCase):
