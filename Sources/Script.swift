@@ -15,7 +15,7 @@ const call = async (name, args) => {
   const answer = JSON.parse(await webkit.messageHandlers.umbraScript.postMessage(JSON.stringify([name, args])));
   if ('error' in answer) {
     const error = Object.assign(new Error([answer.error, answer.hint].filter(Boolean).join(' ')), { code: answer.code });
-    if (answer.hint) {
+    if (answer.hint || answer.read) {
       recovery.set(error, answer);
       messages.set(error.message, answer);
     }
@@ -33,21 +33,18 @@ try {
 } catch (error) {
   // Only an escaping command error carries its recovery step. The script may have caught an earlier one.
   // A wrapper can add context with Error.cause. Don't invoke getters or follow a cycle forever.
-  let cause = error, step;
-  for (let i = 0; i < 8 && cause instanceof Error; i++) {
-    step = recovery.get(cause);
-    if (step) break;
+  const steps = [];
+  for (let i = 0, cause = error; i < 8 && cause instanceof Error; i++) {
+    if (recovery.has(cause)) steps.push(recovery.get(cause));
     cause = Object.getOwnPropertyDescriptor(cause, 'cause')?.value;
   }
   // Some callers wrap the complete message instead of passing the original error.
   const message = messages.size ? String(error) : '';
-  if (!step) for (const [original, result] of messages) {
-    if (message.includes(original)) { step = result; break; }
-  }
+  for (const [original, result] of messages) if (message.includes(original)) steps.push(result);
+  const step = steps.find(x => x.hint) ?? steps[0];
   if (step) {
-    const text = message.replace(' ' + step.hint, '');
-    return { error: text.includes(step.error) ? text : text + ': ' + step.error, hint: step.hint,
-      read: step.read || [...messages].some(([original, result]) => result.read && message.includes(original)) };
+    const text = step.hint ? message.replace(' ' + step.hint, '') : message;
+    return { error: text.includes(step.error) ? text : text + ': ' + step.error, hint: step.hint ?? null, read: steps.some(x => x.read) };
   }
   throw error;
 }
@@ -186,11 +183,13 @@ func scriptCommands() -> [Command] {
                         finish(.failure(UmbraError(error.code, ([error.message + after] + [text].compactMap { $0 }.map { "page:\n" + $0 }).joined(separator: "\n"), details: ["ran": script.ran])))
                     }
                 case .success(let value):
-                    if let step = value as? [String: Any], let reason = step["error"] as? String, let hint = step["hint"] as? String {
+                    if let step = value as? [String: Any], let reason = step["error"] as? String {
                         let report = { (text: String?) in
                             var message = "script failed: \(reason)" + after
                             if let text { message += "\npage:\n" + text }
-                            finish(.failure(UmbraError(2, message, details: ["ran": script.ran, "hint": hint])))
+                            var details: [String: Any] = ["ran": script.ran]
+                            details["hint"] = step["hint"] as? String
+                            finish(.failure(UmbraError(2, message, details: details)))
                         }
                         if step["read"] as? Bool == true { return report(nil) }
                         return page(report)

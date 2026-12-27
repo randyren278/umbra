@@ -271,6 +271,18 @@ class RunTests(CompileCase):
                           for r in srv.requests() if r.path != '/robots.txt'],
                          [('GET', '/api/order', None), ('POST', '/api/claim', {'order_id': 8242, 'sku': 'AW-02'})])
 
+        # A click that never pressed must not deny the order the same script sent.
+        srv.page('/off', '<button disabled>Later</button>')
+        self.ok('open', srv.url('/off'), '--tab', 'w')
+        srv.log.clear()
+        body = """await umbra.run('shop', 'claim', {commit: true});
+await umbra.click('text=Later', {tab: 'w', timeout: .5})"""
+        error = json.loads(self.data('script', body, code=2).err)['error']
+        self.assertEqual(len(srv.requests('/api/claim')), 1)
+        self.assertNotIn('No click sent', error['hint'] + error['message'])
+        self.assertIn('This step sent no click', error['hint'])
+        self.assertIn('check the page before repeating', error['hint'])
+
     def test_missing_param(self):
         self.record('p5')
         r = self.data('run', 'shop', 'p5', '--params', '{}', code=64)

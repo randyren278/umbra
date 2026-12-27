@@ -129,8 +129,27 @@ class ExecutionTests(base.UmbraCase):
         self.assertEqual([row['ok'] for row in error['results']], [True])
         self.assertEqual(error['failedStep']['step'], 2)
         self.assertIn('disabled', error['hint'])
-        self.assertNotIn('may have taken effect', error['hint'])
+        self.assertIn('This step sent no click', error['hint'])
         self.assertNotIn('No click sent', error['hint'])
+
+    def test_batch_postcondition_after_input_warns(self):
+        self.evaluate("""document.body.insertAdjacentHTML('beforeend', `<form aria-label=Order onsubmit="window.orders=(window.orders||0)+1; return false">
+<label>Item <input name=item></label><button>Order</button></form><select id=size><option>S</option><option>L</option></select>`)""")
+        order = {'site': 'here', 'action': 'order', 'values': '{"item":"map"}', 'tab': 'work'}
+        steps = [('act', {**order, 'submit': True}, True), ('act', order, False), ('press', {'keys': ['a'], 'target': '#name', 'tab': 'work'}, True),
+                 ('select', {'target': '#size', 'values': ['L'], 'tab': 'work'}, True), ('text', {'tab': 'work'}, False)]
+        for command, args, warns in steps:
+            with self.subTest(command, warns=warns):
+                done = self.umbra('batch', json.dumps([{'command': command, 'args': args, 'after': {'js': 'false'}}]), '--timeout', '3', '--json')
+                self.assertExit(done, 2)
+                error = json.loads(done.err)['error']
+                self.assertEqual(error['failedStep']['stage'], 'postcondition')
+                self.assertEqual('may have taken effect' in error.get('hint', ''), warns, error)
+        self.assertEqual(self.evaluate('return window.orders'), 1)
+        missing = {'command': 'select', 'args': {'target': '#size', 'values': ['XL'], 'tab': 'work'}, 'after': {'js': 'false'}}
+        done = self.umbra('batch', json.dumps([missing]), '--json')
+        self.assertNotEqual(done.code, 0)
+        self.assertNotIn('may have taken effect', done.err)
 
     def test_timed_click_mcp_tells_the_caller_why_it_never_pressed(self):
         self.evaluate("document.querySelector('#b').disabled = true")

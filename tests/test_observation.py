@@ -214,7 +214,7 @@ class ObservationTests(base.UmbraCase):
         result = self.umbra('script', 'await umbra.click("#pay", {timeout: 0.6})', '--timeout', '4', '--json')
         self.assertExit(result, 2)
         error = json.loads(result.err)['error']
-        self.assertIn('No click sent', error['hint'])
+        self.assertIn('This step sent no click', error['hint'])
         self.assertIn('disabled', error['hint'])
         self.assertIn('Review purchase', error['message'])
         self.assertEqual(error['ran'], ['click'])
@@ -225,7 +225,7 @@ class ObservationTests(base.UmbraCase):
         result = self.umbra('script', 'await umbra.click("#pay", {timeout: 10})', '--timeout', '1', '--json')
         self.assertExit(result, 2)
         error = json.loads(result.err)['error']
-        self.assertIn('No click sent', error['hint'])
+        self.assertIn('This step sent no click', error['hint'])
         self.assertIn('disabled', error['hint'])
 
     def test_timed_click_on_one_tab_cannot_clear_a_pending_press_on_another(self):
@@ -279,6 +279,7 @@ document.querySelector("button").onclick = e => { if (e.isTrusted) fetch("/paral
 
     def open_shop(self):
         """A Pay button, an Enter field and a menu that each reach the server, and a button that never enables."""
+        self.srv.log.clear()  # shared by the class
         for path in ('/paid', '/entered', '/chosen'):
             self.srv.page(path, 'ok')
         self.srv.page('/shop', '''<h1>Shop</h1><button id=pay onclick="fetch('/paid')">Pay</button>
@@ -301,7 +302,8 @@ document.querySelector("button").onclick = e => { if (e.isTrusted) fetch("/paral
                 self.srv.wait_for('/paid', count=count)
                 self.assertEqual(len(self.srv.requests('/paid')), count)
                 self.assertNotIn('No click sent', error['hint'] + error['message'])
-                self.assertNotIn('may have taken effect', error['hint'])
+                self.assertIn('This step sent no click', error['hint'])
+                self.assertIn('check the page before repeating', error['hint'])
                 self.assertIn('disabled', error['hint'])
         self.assertIn('click', error['message'])
         done = self.call('script', blocked + "await umbra.click('#pay'); return late.message")
@@ -317,9 +319,10 @@ document.querySelector("button").onclick = e => { if (e.isTrusted) fetch("/paral
                 self.srv.wait_for(path)
                 self.assertEqual(len(self.srv.requests(path)), 1)
                 self.assertNotIn('No click sent', error['hint'] + error['message'])
-                self.assertNotIn('may have taken effect', error['hint'])
+                self.assertIn('check the page before repeating', error['hint'])
 
     def test_timed_click_does_not_deny_a_submitted_form(self):
+        self.srv.log.clear()  # shared by the class
         self.srv.page('/order', 'ok')
         self.srv.page('/form', '''<form aria-label=Order onsubmit="fetch('/order', {method: 'POST'}); return false">
 <label>Item <input name=item></label><button>Order</button></form><button id=off disabled>Later</button>''')
@@ -340,6 +343,7 @@ await umbra.click('#off', {timeout: .5})""")
             release.wait(7)
             h.reply(body='go')
 
+        self.srv.log.clear()  # shared by the class
         self.srv.page('/order', 'ok')
         self.srv.page('/off', '<button id=off disabled>Later</button>')
         self.srv.page('/form', '''<form aria-label=Order onsubmit="fetch('/order', {method: 'POST'}); return false">
@@ -399,14 +403,21 @@ document.querySelector('button').onmousedown = () => {
         self.assertExit(result, 2)
         self.assertSays(result, 'No click sent', 'disabled')
 
-    def test_timed_click_joined_with_a_protected_read_keeps_the_page_out(self):
+    def test_script_error_quoting_a_failed_read_keeps_the_page_out(self):
         self.open_shop()
-        error = self.failed_script("""const notes = [];
+        reads = {'guard': "{cookie: 'absent'}", 'throw': "{script: 'throw Error(1)'}"}
+        for name, options in reads.items():
+            with self.subTest(name):
+                error = self.failed_script("""const notes = [];
 try { await umbra.click('#off', {timeout: .5}) } catch (error) { notes.push(error.message) }
-try { await umbra.read(%s, {cookie: 'absent'}) } catch (error) { notes.push(error.message) }
-throw new Error(notes.join('; '))""" % json.dumps(self.srv.url('/shop')))
+try { await umbra.read(%s, %s) } catch (error) { notes.push(error.message) }
+throw new Error(notes.join('; '))""" % (json.dumps(self.srv.url('/shop')), options))
+                self.assertIn('This step sent no click', error['hint'])
+                self.assertIn('read: ', error['message'])
+                self.assertNotIn('page:', error['message'])
+        error = self.failed_script("await umbra.text('#pay'); await umbra.read(%s, %s)" % (json.dumps(self.srv.url('/shop')), reads['throw']))
+        self.assertIn('read: ', error['message'])
         self.assertNotIn('page:', error['message'])
-        self.assertNotIn('Shop', error['message'])
 
     def test_click_stops_when_mouseover_exposes_another_button(self):
         self.srv.page('/swap', '''<!doctype html><title>Confirm</title>

@@ -52,6 +52,17 @@ private func steps(_ value: Any) throws -> [Step] {
     }
 }
 
+/// Whether a step that succeeded gave the page input, so its missed postcondition may only be late.
+private func changesPage(_ step: Step) -> Bool {
+    let input: Set = ["click", "fill", "type", "press", "select", "check", "uncheck", "drag", "upload"]
+    switch step.command {
+    case "act": return step.args["submit"] as? Bool == true
+    case "frame": return input.contains(step.args["operation"] as? String ?? "")  // lint:allow silent-default validate requires it
+    case "pointer": return step.args["action"] as? String != "move"
+    default: return input.contains(step.command)
+    }
+}
+
 private func parseJSON(_ text: String) throws -> Any {
     guard text.utf8.count <= definitionLimit, let data = text.data(using: .utf8) else { throw UmbraError(64, "definition exceeds 256 KiB") }
     do { return try JSONSerialization.jsonObject(with: data) }
@@ -143,9 +154,7 @@ private final class Execution {
                                                    "stage": stage ?? self.stage, "dispatched": dispatched, "phase": phase]]
         if let checkpoint { details["checkpoint"] = checkpoint.path }
         let current = plan[max(0, step - 1)]
-        if (stage ?? self.stage) == "postcondition", dispatched, isClick(current.command, current.args) {
-            details["hint"] = clickEffectHint
-        }
+        if (stage ?? self.stage) == "postcondition", changesPage(current) { details["hint"] = pressEffectHint }
         return details
     }
 

@@ -251,7 +251,6 @@ func coreCommands() -> [Command] {
                 params: [Param(name: "script", kind: .string, help: "JavaScript (use `return`); `-` or omitted reads stdin on the CLI", positional: true)],
                 timeout: 60) { args, engine, reply in
             guard let tab = pick(args, engine, reply) else { return }
-            engine.runtime.inputSent(args.operation)  // a script can press anything
             tab.run(returning(args.string("script") ?? "return document.title")) { result in
                 switch result {
                 case .success(let value): reply(.success(["value": rendered(value) == nil ? NSNull() : value.map(jsonSafe) ?? NSNull(), "text": rendered(value) ?? ""]))  // lint:allow silent-default nothing returned prints nothing
