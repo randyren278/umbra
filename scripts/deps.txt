@@ -9,7 +9,7 @@ Ahead: CaptureText, Compile, Engine, Forms, Gate, Interact, Registry, Routes, Ru
 BrowserView: Server
 Capture: CaptureObserve, CaptureText, Engine, Faults, Registry, Runtime, Store
 CaptureObserve: Capture, Engine, Events, Registry, Runtime
-CaptureText: Capture, Engine, Registry, Runtime
+CaptureText: Capture, Engine, Gate, Registry, Runtime
 Clock: Gate
 Compile: Capture, CompileCapture, CompileJS, CompileRunJS, CoreCommands, Engine, Registry, Runtime, SignIn, Store
 CompileCapture:

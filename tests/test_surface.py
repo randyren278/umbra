@@ -452,6 +452,19 @@ class PDFTextTests(base.UmbraCase):
         def report(h):
             h.reply(200, STATEMENT, 'application/pdf') if h.req.method == 'POST' else h.reply(405, 'post the form', 'text/plain')
 
+        srv.page('/order', '<title>Order</title><form method=post action="/slow"><button>Place order</button></form>')
+        srv.page('/opener', '<title>Opener</title><button onclick="shown = open(\'/long\')">Show</button>')
+
+        @srv.route('/slow')
+        def slow(h):  # half a PDF, then nothing more until the suite ends
+            h.send_response(200)
+            h.send_header('Content-Type', 'application/pdf')
+            h.send_header('Content-Length', str(len(STATEMENT)))
+            h.end_headers()
+            h.wfile.write(STATEMENT[:len(STATEMENT) // 2])
+            h.wfile.flush()
+            srv.closing.wait(60)
+
     @classmethod
     def tearDownClass(cls):
         cls.srv.close()
@@ -523,6 +536,34 @@ class PDFTextTests(base.UmbraCase):
         self.assertSays(stopped, 'cancelled')
         self.json('open', self.srv.url('/control'))
         self.assertEqual(self.json('text')['value'], 'Balance\n\nDue 41.50')
+
+    def test_a_click_that_opens_a_slow_pdf_keeps_its_own_result(self):
+        self.json('open', self.srv.url('/order'))
+        clicked = self.json('click', 'text=Place order', '--look', '--timeout', '4')
+        self.assertEqual((clicked['navigated'], clicked['url']), (True, self.srv.url('/slow')))
+        self.assertTrue(clicked['text'].startswith('clicked '), clicked['text'])
+        self.assertTrue(clicked['text'].endswith('\n(preview unavailable)'), clicked['text'])
+        self.assertNotIn('page', clicked)
+        self.assertEqual([r.method for r in self.srv.requests('/slow')], ['POST'])
+        # A direct read of it ends in an error of its own, before the deadline would interrupt the tab.
+        r = self.umbra('text', '--timeout', '2')
+        self.assertExit(r, 2)
+        self.assertSays(r, 'this PDF is still loading')
+        self.assertEqual([r.method for r in self.srv.requests('/slow')], ['POST'])
+
+    def test_a_pdf_the_tab_leaves_while_it_is_read_is_not_returned(self):
+        self.json('open', self.srv.url('/opener'), '--tab', 'opener')
+        popup = self.json('click', 'text=Show', '--tab', 'opener')['newTab']
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            reading = pool.submit(self.umbra, 'text', '--tab', popup, '--request', 'left-read')
+            until = time.monotonic() + 20
+            while not any(job['request'] == 'left-read' and job['state'] == 'running' for job in self.json('tasks')['pending']):
+                self.assertFalse(reading.done(), 'the read ended before the tab could leave')
+                self.assertLess(time.monotonic(), until, 'the read never started')
+            self.json('eval', 'shown.location = "/control"; return 1', '--tab', 'opener')
+            left = reading.result()
+        self.assertExit(left, 4)
+        self.assertSays(left, 'the tab left the PDF while it was being read')
 
     def test_an_html_page_reads_as_before(self):
         url = self.srv.url('/control')

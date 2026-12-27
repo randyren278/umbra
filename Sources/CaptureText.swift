@@ -225,7 +225,10 @@ func readPDF(_ tab: Tab, _ args: Args, markdown: Bool = false, max: Int = pdfTex
     let fail = { (why: String) in reply(.failure(UmbraError(4, why))) }
     let saving = "`umbra download <url> <file>`", moved = "the tab left the PDF while it was being read"
     guard showsPDF(tab), let url = tab.web.url else { return fail(moved) }
+    // Out of time, answer just before the deadline does: it would interrupt the tab.
+    let left = (runtime.jobs.first { $0.operation == args.operation }?.deadline.timeIntervalSinceNow ?? 30) - 0.2
     guard !tab.web.isLoading else {  // half a PDF would pass for a damaged one
+        guard left > 0 else { return reply(.failure(UmbraError(2, "this PDF is still loading; read it again later with a longer --timeout"))) }
         return DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { if active() { readPDF(tab, args, markdown: markdown, max: max, reply) } }
     }
     let large = "this PDF is larger than \(byteSize(pdfByteLimit)), too large to read here; save it with \(saving)"
@@ -234,6 +237,11 @@ func readPDF(_ tab: Tab, _ args: Args, markdown: Bool = false, max: Int = pdfTex
     guard tab.web.responds(to: selector) else { return fail("this version of WebKit can't hand over the PDF; save it with \(saving)") }
 
     let navigations = tab.navigations
+    func showing() -> Bool {
+        guard active() else { return false }
+        guard tab.navigations == navigations else { fail(moved); return false }
+        return true
+    }
     var sections: [String] = [], size = 0, empty = 0
 
     func finish(_ count: Int, cut page: Int? = nil) {
@@ -249,8 +257,7 @@ func readPDF(_ tab: Tab, _ args: Args, markdown: Bool = false, max: Int = pdfTex
         reply(.success(["value": text, "chars": text.count, "url": url.absoluteString, "pages": count, "truncated": page != nil, "text": text]))
     }
     func read(_ document: PDFDocument, _ count: Int, from index: Int) {
-        guard active() else { return }
-        guard tab.navigations == navigations else { return fail(moved) }
+        guard showing() else { return }
         guard index < count else { return finish(count) }
         let gap = sections.isEmpty ? 0 : 2, room = Swift.max(0, max - size - gap)
         offMain({ () -> (text: String, cut: Bool)? in
@@ -262,17 +269,20 @@ func readPDF(_ tab: Tab, _ args: Args, markdown: Bool = false, max: Int = pdfTex
             sections.append(page.text)
             size += gap + page.text.count
             if page.cut {
-                guard active() else { return }
+                guard showing() else { return }
                 return finish(count, cut: index + 1)
             }
             read(document, count, from: index + 1)
         }
     }
 
+    let answered = Race()
+    DispatchQueue.main.asyncAfter(deadline: .now() + min(10, Swift.max(0, left))) {
+        if answered.win(), active() { reply(.failure(UmbraError(2, "WebKit did not hand over the PDF before the deadline; save it with \(saving)"))) }
+    }
     typealias Fetch = @convention(c) (AnyObject, Selector, @escaping @convention(block) (NSData?, NSError?) -> Void) -> Void
     unsafeBitCast(tab.web.method(for: selector), to: Fetch.self)(tab.web, selector) { data, _ in
-        guard active() else { return }
-        guard tab.navigations == navigations else { return fail(moved) }
+        guard answered.win(), showing() else { return }
         guard let data, data.length > 0 else { return fail("WebKit no longer has this PDF's data; save it with \(saving)") }
         guard data.length <= pdfByteLimit else { return fail(large) }
         offMain({ () -> (document: PDFDocument, count: Int, locked: Bool)? in

@@ -8,7 +8,10 @@ let lookBudget = 6000
 /// The page's outline as `observe` gives it, or nil when it can't be read. A PDF has no outline: its text, or why there is none.
 func outline(_ engine: Engine, _ tab: String?, _ args: Args, _ done: @escaping ([String: Any]?) -> Void) {
     if let shown = engine.tabs.first(where: { $0.name == tab }), showsPDF(shown) {
+        let navigations = shown.navigations
         return readPDF(shown, args, max: lookBudget) { result in
+            guard shown.navigations == navigations else { return done(nil) }
+            if case .failure(let error) = result, error.code == 2 { return done(nil) }  // out of time
             var page: [String: Any] = ["url": shown.web.url?.absoluteString as Any? ?? NSNull(), "title": shown.web.title as Any? ?? NSNull()]
             switch result {
             case .success(let read): page["text"] = read["text"]
@@ -37,9 +40,9 @@ func previewTab(_ opener: Tab, _ popup: String?, _ args: Args) -> Tab? {
 }
 
 /// Optional receipt reads leave time to report a completed submission.
-func previewBudget(_ engine: Engine, _ args: Args) -> TimeInterval {
+func previewBudget(_ engine: Engine, _ args: Args, most: TimeInterval = 0.5) -> TimeInterval {
     let deadline = engine.runtime.jobs.first { $0.operation == args.operation }?.deadline
-    return max(0, min(0.5, (deadline?.timeIntervalSinceNow ?? 1) - 0.1))
+    return max(0, min(most, (deadline?.timeIntervalSinceNow ?? 1) - 0.1))
 }
 
 /// With --look, a successful reply also carries the page and its forms. Any failure to read them leaves the reply alone.
@@ -50,9 +53,13 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
         let opened = value["newTab"] as? String
         if opened != nil, value["url"] == nil { return reply(result) }
         let preview = Race()
+        var pdf = false
         func unavailable() {
             guard preview.win() else { return }
-            guard let opened else { return reply(result) }
+            guard let opened else {
+                if pdf, let text = value["text"] as? String { value["text"] = text + "\n(preview unavailable)" }
+                return reply(.success(value))
+            }
             value["title"] = nil
             value["url"] = nil
             let detail = notices ?? actionNotices(value)
@@ -68,11 +75,12 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
         func available() -> Bool {
             !preview.won && previewTab(tab, opened, args) === shown
         }
-        if opened != nil {
-            // A command taking the popup can interrupt a read without calling back.
+        pdf = showsPDF(shown)
+        if opened != nil || pdf {
+            // A command taking the popup can interrupt a read without calling back, and a PDF can be slow to arrive.
             // Don't lose the result of a completed action waiting for an optional preview.
             guard available() else { return unavailable() }
-            let budget = previewBudget(engine, args)
+            let budget = previewBudget(engine, args, most: opened == nil ? 3 : 0.5)
             guard budget > 0 else { return unavailable() }
             DispatchQueue.main.asyncAfter(deadline: .now() + budget) { unavailable() }
         }
