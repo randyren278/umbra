@@ -125,7 +125,6 @@ func scratch(_ engine: Engine, _ kind: String, _ args: Args, _ reply: @escaping 
     guard engine.runtime.trackScratch(tab, operation: args.operation) else {
         engine.close(tab); reply(.failure(UmbraError(2, "request is no longer active"))); return nil
     }
-    if engine.current === tab { engine.current = nil }  // never the tab a session command lands on
     let hold = tab.hold(nil)  // closed here, never for being idle
     let race = Race()
     let finish: Reply = { result in
@@ -188,7 +187,7 @@ func coreCommands() -> [Command] {
                 switch engine.tab(args, create: true) { case .success(let found): tab = found; case .failure(let error): return reply(.failure(error)) }
             }
             guard !args.bool("nonvisual") || tab.nonvisual else { return reply(.failure(UmbraError(64, "nonvisual is chosen when a tab is created; use a new tab"))) }
-            if !engine.runtime.isTemporary(tab) { engine.current = tab }
+            if engine.runtime.scratchOwner(tab) == nil { engine.current = tab }
             tab.status = nil
             let reply = offering(looking(tab, engine, args, reply))
             let again = { (done: @escaping (Result<Void, UmbraError>) -> Void) in tab.load(url, done: done) }

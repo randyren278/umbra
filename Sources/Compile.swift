@@ -383,10 +383,9 @@ func heal(_ engine: Engine, _ site: String, _ name: String, _ replay: [[String: 
           _ reason: String, _ args: Args, _ reply: @escaping Reply) {
     guard let parent = engine.runtime.jobs.first(where: { $0.operation == args.operation && !$0.finished }),
           let (tab, finish) = scratch(engine, "heal", args, reply) else { return }
-    // The recording may select its original tab by name. Every step already targets this one.
-    let steps = replay.filter { step in
-        step["command"] as? String != "tab" || (step["args"] as? [String: Any])?["action"] as? String != "select"
-    }
+    // Every step already targets this tab. An old tab selection may even have
+    // captured a parameter in place of its action.
+    let steps = replay.filter { $0["command"] as? String != "tab" }
     startRecording(tab, site) { _ in
         replaySteps(parent, tab, steps, params) { stopped in
             if let stopped {

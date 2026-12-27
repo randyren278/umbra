@@ -466,11 +466,13 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        guard engine.tabs.contains(where: { $0 === self }) else { return nil }
         if let error = engine.runtime.admissionError(newTab: true) {
             refusedPopups.append(error.message)  // the action that asked for it reports it (outcome)
             return nil
         }
         let popup = engine.open(name: nil, config: configuration, select: false)
+        if let owner = engine.runtime.scratchOwner(self) { engine.runtime.trackScratch(popup, operation: owner) }
         popup.opener = id
         popup.previewFor = operation
         for key in ["apiSession", "apiAgent", "apiTask"] { popup.extras[key] = extras[key] }
@@ -784,9 +786,7 @@ final class Engine {
         runtime.leases.removeValue(forKey: tab.name)
         if current === tab {
             // A script may close the current page while its own scratch tab is still open.
-            current = tabs.last { candidate in
-                !runtime.jobs.contains { job in job.scratchTabs.contains { $0 === candidate } }
-            }
+            current = tabs.last { runtime.scratchOwner($0) == nil }
         }
         closeEvents(tab)
         if tab.handoff != nil { tab.endHandoff() }

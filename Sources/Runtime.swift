@@ -145,15 +145,15 @@ final class Runtime {
         return nil
     }
 
-    func isTemporary(_ tab: Tab) -> Bool {
-        jobs.contains { job in job.scratchTabs.contains { $0 === tab } }
+    func scratchOwner(_ tab: Tab) -> String? {
+        jobs.first { job in job.scratchTabs.contains { $0 === tab } }?.operation
     }
 
     // A scratch tab belongs to one request until that request closes it. Check new
     // commands before they can take a hold and replace its operation.
     private func admissionError(_ tab: Tab, _ args: Args, replayTab: Tab? = nil) -> UmbraError? {
         if let error = accessError(tab, args) { return error }
-        if tab !== replayTab, isTemporary(tab) {
+        if tab !== replayTab, scratchOwner(tab) != nil {
             return UmbraError(1, "this tab is temporary. Open a named tab instead.")
         }
         return nil
@@ -281,6 +281,9 @@ final class Runtime {
             }
         }
         let target = tab ?? managedTab(command, input)
+        if let replayTab, target !== replayTab {
+            return reply(.failure(UmbraError(4, "the replay step would leave its temporary tab")))
+        }
         if let target {
             if let error = admissionError(target, input, replayTab: replayTab) { return reply(.failure(error)) }
             if command.name == "handoff", jobs.contains(where: { $0.command.name == "act" && $0.operation == target.operation }) {
@@ -424,10 +427,13 @@ final class Runtime {
             let cleanup = job.onCancel
             job.onCancel = []
             cleanup.forEach { $0() }
-            for tab in job.scratchTabs where engine.tabs.contains(where: { $0 === tab }) {
-                tab.cancelOperation()
-                engine.close(tab)
-            }
+        }
+        // A temporary page may have opened a receipt or another popup of its own.
+        for tab in job.scratchTabs.reversed() where engine.tabs.contains(where: { $0 === tab }) {
+            if interrupt { tab.cancelOperation() }
+            engine.close(tab)
+        }
+        if interrupt {
             for child in Array(jobs) where child.args.string("_parent") == job.id && child.args.string("_parentOperation") == job.operation {
                 finish(child, .failure(UmbraError(2, "parent request interrupted")), interrupt: true)
             }
@@ -499,6 +505,7 @@ final class Runtime {
         guard let operation, let job = jobs.first(where: { $0.operation == operation && !$0.finished }) else { return false }
         tab.operation = operation
         job.scratchTabs.append(tab)
+        if engine.current === tab { engine.current = nil }
         return true
     }
 
