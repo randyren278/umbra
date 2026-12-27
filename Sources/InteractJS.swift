@@ -1024,6 +1024,33 @@ function prepareTarget(a) {
   return Object.assign(info, { status: 'ok' });
 }
 
+// Check what act set. A page may rebuild a field, so one of the same name and type in the form stands in
+// for one that left. Only a menu's accepted labels can accompany the field name in an error.
+function changedField(a, form) {
+  // Tidying keeps these: case, spaces and punctuation, 25 as 25.00, 6/1 as 06/01.
+  const letters = s => s.normalize().toLowerCase().replace(/[.,]0{1,2}(?!\d)/g, '').replace(/(?<![\d.,])0+(?=\d)/g, '').replace(/[^\p{L}\p{Nd}]/gu, '');
+  const kept = x => {
+    const el = deref(x.ref) || [...form?.elements || []].find(e => (e.name || e.id) === x.field && (x.option == null || e.value === x.option));
+    if (!el || !el.form || (form !== undefined && el.form !== form) || (el.name || el.id) !== x.field ||
+        (el.localName === 'input' ? el.type : el.localName) !== x.type || el.matches(':disabled')) return false;
+    if (x.type === 'checkbox' || x.type === 'radio') return el.checked === x.checked && (x.option == null || el.value === x.option);
+    if (x.type === 'select') {
+      // A menu may be rebuilt or reordered. Compare the chosen (value, label) pairs as a set.
+      const options = [...el.selectedOptions];
+      if (options.some(disabledOf) || options.length !== x.values?.length || options.length !== x.selected?.length) return false;
+      const chosen = x.values.map((v, i) => JSON.stringify([v, x.selected[i]])).sort();
+      return options.map(o => JSON.stringify([o.value, norm(o.label)])).sort().every((v, i) => v === chosen[i]);
+    }
+    if (el.value === x.value) return true;
+    return !!el.value && typeof x.value === 'string' && (el.localName === 'textarea' || /^(text|search|email|tel|url)$/.test(el.type))
+      && (letters(el.value) === letters(x.value) || el.type === 'tel' && letters(x.value).length > 6 && letters(el.value).endsWith(letters(x.value)));
+  };
+  const field = a.accepted.find(x => !kept(x));
+  if (!field) return {};
+  const choice = field.selected?.length ? ' to ' + field.selected.map(quote).join(', ') : '';
+  return { changedField: `The page changed ${field.field} after it was set${choice}, so nothing was submitted.` };
+}
+
 // A fresh hit test, never a new lookup: a replacement must not inherit a pending click.
 // The native queue's completion can time out, so require a trusted move as well.
 function clickReady(a) {
@@ -1043,6 +1070,10 @@ function clickReady(a) {
     input.value = '';
     ok = valid();
     if (!ok) input.files = saved.files;
+  }
+  if (a.accepted) {
+    const change = changedField(a, el?.form);
+    if (change.changedField) { obs?.off(); end(); return change; }
   }
   if (!ok) { obs?.off(); end(); }
   return { ok };
@@ -1205,9 +1236,13 @@ function setValue(a) {
 const picker = el => !!el && (el.localName === 'select' && !el.multiple && el.size <= 1
   || el.localName === 'input' && SETTER.test(el.type) && el.type !== 'range');
 
-function focused() {
+function focused(a) {
   fresh();
   const el = deepActive();
+  if (a?.accepted) {
+    const change = changedField(a, el?.form);
+    if (change.changedField) { obs?.off(); end(); return change; }
+  }
   if (el && isFrame(el) && !docOf(el)) {
     return { ref: ref(el), desc: describe(el), child: globalThis.__umbraFrame?.focusedChild() || '', url: location.href, doc };
   }
@@ -1501,6 +1536,6 @@ function watch(a) {
 
 // find(target) → {el, count} or {error, fatal}: the Capture lane resolves --target with it too.
 globalThis.__umbra = { find: t => { fresh(); return find(t); }, where: () => ({ title: document.title, url: location.href, doc }), snapshot, observe, extract, watch, cancelWatch, receipt: a => { const f = a.document && a.document !== doc ? {} : a.target ? find(a.target) : { el: deepActive() }; let el = f.el; if (el?.localName === 'label' && el.control) el = el.control; return { state: receiptState(el), url: location.href, document: doc }; }, prepare, begin, changed, observed, fillStart, fillCheck, setValue, focused, armKeys, keyPrevented, selectOptions, stateOf,
-  clickReady, scrollState, syntheticDrag, setFiles, filesOf, get };
+  clickReady, changedField, scrollState, syntheticDrag, setFiles, filesOf, get };
 })();
 """#

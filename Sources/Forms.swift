@@ -134,6 +134,8 @@ const heading = f => {
   for (const h of document.querySelectorAll(HEAD)) if (h.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING && text(h.textContent)) best = text(h.textContent);
   return best;
 };
+// Let the last edit's blur handlers run before locating the button, while navigation is still blocked.
+if (a.press && document.activeElement?.hasAttribute('data-umbra-act')) document.activeElement.blur();
 const forms = [...document.forms];
 
 if (a.op === 'learn') return JSON.stringify({ url: location.href, forms: forms.map((f, index) => {
@@ -605,6 +607,7 @@ func formCommands() -> [Command] {
             if let operation { engine.runtime.onCancel(operation) { [weak tab] in tab?.allowNavigation = nil } }
             let token = UUID().uuidString.lowercased()
             var marks = 0
+            var accepted: [[String: Any]] = []
             // Each command gets its control from the form found again just before it, so a page that
             // changed in between can't turn one control's address into another's.
             func mark(_ target: [String: Any], _ done: @escaping (String) -> Void) {
@@ -613,7 +616,15 @@ func formCommands() -> [Command] {
                     guard case .success(let json) = result else { if case .failure(let e) = result { finish(.failure(e)) }; return }
                     let got = object(json)
                     if let sel = got["sel"] as? String { return done(sel) }
-                    finish(.failure(lost(got, form, site: site, name: name, page: tab.web.url.map(bare) ?? url.absoluteString)))
+                    let error = lost(got, form, site: site, name: name, page: tab.web.url.map(bare) ?? url.absoluteString)
+                    // A removed field can prevent finding the form even before the final check.
+                    guard got["missing"] as? Bool == true, !accepted.isEmpty else { return finish(.failure(error)) }
+                    tab.umbra("changedField", ["accepted": accepted]) { result in
+                        if case .success(let state) = result, let message = state["changedField"] as? String {
+                            return finish(.failure(UmbraError(4, message)))
+                        }
+                        finish(.failure(error))
+                    }
                 }
             }
             tab.status = nil
@@ -643,6 +654,14 @@ func formCommands() -> [Command] {
                         mark(step.control) { sel in
                             run(step.command, step.args.merging(["target": sel]) { $1 }) { result in
                                 if case .failure(let error) = result { return finish(.failure(UmbraError(error.code, "\(step.field): \(error.message)", details: error.details))) }
+                                // Keep each native command's own read-back, before a later step can change it.
+                                if args.bool("submit"), case .success(let state) = result {
+                                    var field: [String: Any] = ["field": step.field]
+                                    field["type"] = (live[step.field] as? [String: Any])?["type"]
+                                    field["option"] = step.control["value"]
+                                    for key in ["ref", "value", "checked", "selected", "values"] { field[key] = state[key] }
+                                    accepted.append(field)
+                                }
                                 fill(index + 1, then: then)
                             }
                         }
@@ -682,8 +701,9 @@ func formCommands() -> [Command] {
                             ? ["enter": form.fields.filter { !["checkbox", "radio", "select", "textarea"].contains($0.type) }.map(\.name)]
                             : ["press": form.submit]
                         mark(target) { sel in
-                            tab.allowNavigation = nil
-                            run(form.submit.isEmpty ? "press" : "click", form.submit.isEmpty ? ["target": sel, "keys": ["Enter"]] : ["target": sel]) { pressed in
+                            var input: [String: Any] = ["target": sel, "_submission": FormSubmission(fields: accepted)]
+                            if form.submit.isEmpty { input["keys"] = ["Enter"] }
+                            run(form.submit.isEmpty ? "press" : "click", input) { pressed in
                                 guard case .success(let value) = pressed else { return finish(pressed) }
                                 let navigated = value["navigated"] as? Bool == true || value["newTab"] != nil
                                 let status = Race()

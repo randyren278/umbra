@@ -52,6 +52,7 @@ umbra script --tab shop '
 - After an error, go on from the page it shows; never repeat a step that already sent something.
 - If `open` says `saved for this site`, use that command: it does the errand without browsing. `umbra run` is a dry run until you add `--commit`.
 - If `select` cannot confirm a choice, inspect a new snapshot before retrying or submitting. A page can change the selection while handling it.
+- If `act --submit` reports a changed field, inspect the form before retrying because one choice can reset another.
 
 ## Sign-in and humans
 
