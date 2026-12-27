@@ -333,9 +333,10 @@ extension Tab {
         let document = mainDocument, turn = UUID()
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-print-\(UUID().uuidString).pdf")
         // Holds the tab until the print or its time ends, so one that closes meanwhile still has it recorded.
-        let ended = Race()
+        var ended = false
         let end = { (error: String?) in
-            guard self.prints.turn == turn, ended.win() else { return }
+            guard self.prints.turn == turn, !ended else { return }
+            ended = true
             let error = self.mainDocument == document ? error : "page changed before the PDF could be saved"
             let save = {
                 let now = self.mainDocument == document ? webView.title ?? "" : ""  // lint:allow silent-default a page without a title is named download.pdf
