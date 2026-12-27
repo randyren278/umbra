@@ -97,6 +97,41 @@ class ExecutionTests(base.UmbraCase):
                                               'phase': 'ready' if stage == 'precondition' else 'pending'})
         self.assertEqual(self.evaluate('return typeof window.skipped'), 'undefined')
 
+    def test_timed_click_postcondition_warns_without_losing_receipts(self):
+        rows = self.failure_steps('postcondition')
+        done = self.umbra('batch', json.dumps(rows), '--timeout', '1.5', '--json')
+        self.assertExit(done, 2)
+        error = json.loads(done.err)['error']
+        self.check_failure(error, 'postcondition')
+        self.assertEqual(self.evaluate('return window.count'), 1)
+        self.assertIn('may have taken effect', error['hint'])
+
+    def test_timed_click_does_not_warn_for_an_unrelated_wait(self):
+        rows = self.failure_steps('postcondition')
+        rows[1].pop('after')
+        rows[2] = {'command': 'wait', 'args': {'tab': 'work', 'text': 'Complete'}}
+        done = self.umbra('batch', json.dumps(rows), '--timeout', '1.5', '--json')
+        self.assertExit(done, 2)
+        error = json.loads(done.err)['error']
+        self.assertEqual(error['failedStep']['step'], 3)
+        self.assertEqual(len(error['results']), 2)
+        self.assertEqual(self.evaluate('return window.count'), 1)
+        self.assertNotIn('may have taken effect', error.get('hint', ''))
+
+    def test_timed_click_mcp_tells_the_caller_why_it_never_pressed(self):
+        self.evaluate("document.querySelector('#b').disabled = true")
+        request = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {
+            'name': 'click', 'arguments': {'tab': 'work', 'target': '#b', 'timeout': 0.6}}}
+        done = self.umbra('mcp', input=json.dumps(request) + '\n')
+        self.assertExit(done, 0)
+        result = json.loads(done.text)['result']
+        self.assertTrue(result['isError'])
+        self.assertIn('No click sent', result['structuredContent']['hint'])
+        text = '\n'.join(piece['text'] for piece in result['content'] if piece['type'] == 'text')
+        self.assertIn('disabled', text)
+        self.assertNotIn('nothing happened', text)
+        self.assertNotIn('larger timeout', text)
+
     def test_batch_missing_target_fails_fast_and_hands_back_the_page(self):
         started = time.monotonic()
         done = self.umbra('batch', json.dumps([{'command': 'fill', 'args': {'tab': 'work', 'target': '#name', 'value': 'Ada'}},

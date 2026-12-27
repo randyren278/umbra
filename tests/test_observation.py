@@ -138,6 +138,98 @@ class ObservationTests(base.UmbraCase):
         self.assertNotIn('Clemence', self.snapshot())
         self.assertIn('Mady', self.snapshot())
 
+    def test_timed_click_on_disabled_button_sends_no_press(self):
+        self.srv.page("/disabled-click", """
+            <button id="commit" disabled>Commit</button>
+            <script>
+            window.inputs = [];
+            for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click'])
+                document.addEventListener(type, e => inputs.push(e.type), true);
+            </script>
+        """)
+        self.srv.page("/disabled-settled", "ok")
+        self.call("open", self.srv.url("/disabled-click"))
+        result = self.umbra("click", "#commit", "--timeout", ".4", timeout=3)
+        self.assertExit(result, 2)
+        self.assertGreaterEqual(result.elapsed, .4 - .1)
+
+        # Give a stray retry another full click budget after the reply.
+        self.call("eval", "setTimeout(() => fetch('/disabled-settled'), 400); return true")
+        self.srv.wait_for("/disabled-settled", timeout=3)
+        self.assertEqual(self.call("eval", "return window.inputs")["value"], [])
+        self.assertSays(result, "disabled", "No click sent")
+        self.assertNotIn("may have taken effect", result.err)
+
+    def test_timed_click_after_trusted_press_warns_before_one_late_effect(self):
+        from threading import Event
+
+        release = Event()
+
+        @self.srv.route("/hold-press")
+        def hold_press(h):
+            h.reply(200, "go" if release.wait(5) else "expired")
+
+        self.srv.page("/late-commit", "ok")
+        self.srv.page("/held-click", """
+            <button id="commit">Commit</button>
+            <script>
+            const button = document.getElementById('commit');
+            window.presses = 0;
+            window.commits = 0;
+            button.onmousedown = e => {
+                if (!e.isTrusted) return;
+                window.presses++;
+                const hold = new XMLHttpRequest();
+                hold.open('GET', '/hold-press', false);
+                hold.send();
+                window.released = hold.responseText === 'go';
+            };
+            button.onclick = e => {
+                if (!e.isTrusted) return;
+                window.commits++;
+                fetch('/late-commit');
+            };
+            </script>
+        """)
+        self.call("open", self.srv.url("/held-click"))
+        try:
+            result = self.umbra("click", "#commit", "--timeout", "1", timeout=4)
+            self.assertExit(result, 2)
+            self.assertGreaterEqual(result.elapsed, 1 - .1)
+            self.assertEqual(len(self.srv.requests("/hold-press")), 1)
+            self.assertEqual(len(self.srv.requests("/late-commit")), 0)
+        finally:
+            release.set()
+
+        self.srv.wait_for("/late-commit", timeout=3)
+        state = self.call("eval", "return [window.presses, window.released, window.commits]")
+        self.assertEqual(state["value"], [1, True, 1])
+        self.assertEqual(len(self.srv.requests("/late-commit")), 1)
+        self.assertSays(result, "may have taken effect", "before retrying")
+        self.assertNotIn("No click sent", result.err)
+
+    def test_timed_click_keeps_the_scripts_page_and_recovery_advice(self):
+        self.srv.page('/pending', '<h1>Review purchase</h1><button id="pay" disabled>Pay</button>')
+        self.call('open', self.srv.url('/pending'))
+        result = self.umbra('script', 'await umbra.click("#pay", {timeout: 0.6})', '--timeout', '4', '--json')
+        self.assertExit(result, 2)
+        error = json.loads(result.err)['error']
+        self.assertIn('No click sent', error['hint'])
+        self.assertIn('disabled', error['hint'])
+        self.assertIn('Review purchase', error['message'])
+        self.assertEqual(error['ran'], ['click'])
+
+    def test_timed_click_interrupted_after_first_of_two_presses(self):
+        self.srv.page('/once', '''<button id="pay" onclick="window.receipts++; this.remove()">Pay</button>
+<script>window.receipts = 0</script>''')
+        self.call('open', self.srv.url('/once'))
+        result = self.umbra('click', '#pay', '--count', '2', '--json')
+        self.assertExit(result, 2)
+        self.assertEqual(self.call('eval', 'return window.receipts')['value'], 1)
+        error = json.loads(result.err)['error']
+        self.assertIn('1 of 2 clicks sent', error['message'])
+        self.assertIn('before retrying', error['hint'])
+
     def test_click_stops_when_mouseover_exposes_another_button(self):
         self.srv.page('/swap', '''<!doctype html><title>Confirm</title>
 <style>button { position: fixed; left: 80px; top: 230px; width: 180px; height: 64px } #front { z-index: 2 }</style>
