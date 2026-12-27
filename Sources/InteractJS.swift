@@ -590,7 +590,9 @@ function frame(el, depth, cx, ia) {
   const doc = docOf(el), name = nameOf(el, 'iframe');
   let src = redactions ? '' : el.src || '';
   try { const u = new URL(src); if (u.origin === location.origin) src = u.pathname + u.search; } catch {}
-  if (!ia) push(cx, depth, `- iframe${name ? ' ' + quote(name) : ''}${doc ? '' : ' [cross-origin]'}${src && src !== 'about:blank' ? ' → ' + clip(src, 120) : ''}${doc && doc.body ? ':' : ''}`);
+  // --look names the first few widgets from other sites, so the next command can read one.
+  const id = !ia && !doc && cx.widgets.length < 3 && cx.frames?.[globalThis.__umbraFrame?.widget(el)];
+  if (!ia && push(cx, depth, `- iframe${name ? ' ' + quote(name) : ''}${doc ? '' : ' [cross-origin]'}${id ? ` [frame=${id}]` : ''}${src && src !== 'about:blank' ? ' → ' + clip(src, 120) : ''}${doc && doc.body ? ':' : ''}`) && id) cx.widgets.push(id);
   if (doc && doc.body) visit(doc.body, ia ? depth : depth + 1, cx, ia, false, '', false);
 }
 
@@ -631,7 +633,7 @@ function outline(a, lookup) {
     const modal = [...document.querySelectorAll('dialog, [aria-modal="true"]')].reverse().find(d => (d.localName !== 'dialog' || d.matches(':modal')) && visible(d));
     if (modal) { root = modal; note = `- note: a modal dialog is open, so only it is shown (--scope body shows the page behind it)\n`; }
   }
-  const cx = { lines: [], size: 0, max: Math.max(1, Math.min(100000, a.max ?? 25000)), depth: Math.max(0, Math.min(100, a.depth ?? 100)), depthLimited: false, full: false, refs: 0, active: deepActive(), boxes: !!a.boxes };
+  const cx = { lines: [], size: 0, max: Math.max(1, Math.min(100000, a.max ?? 25000)), depth: Math.max(0, Math.min(100, a.depth ?? 100)), depthLimited: false, full: false, refs: 0, active: deepActive(), boxes: !!a.boxes, frames: a._frames, widgets: [] };
   // Only a complete page can establish uniqueness. A partial view can hide a second match.
   cx.lookup = lookup;
   if (!a.scope && !note && !a._redact) cx.seen = new Map();
@@ -643,7 +645,7 @@ function outline(a, lookup) {
   let text = note + (cx.lines.join('\n') || (a.interactive ? '(nothing interactive is visible)' : '(nothing visible)'));
   if (cx.full) text += `\n… cut at ${cx.max} characters; narrow it with --scope <css>${a.interactive ? '' : ' or --interactive'}, or raise --max`;
   return a._redact ? { text: clean(text), refs: cx.refs, truncated: cx.full || cx.depthLimited, depthLimited: cx.depthLimited, redacted: true }
-    : { text, refs: cx.refs, url: location.href, title: document.title, truncated: cx.full || cx.depthLimited, depthLimited: cx.depthLimited, doc };
+    : { text, refs: cx.refs, url: location.href, title: document.title, truncated: cx.full || cx.depthLimited, depthLimited: cx.depthLimited, doc, ...(cx.widgets.length && { widgets: cx.widgets }) };
 }
 
 // MARK: Targets
