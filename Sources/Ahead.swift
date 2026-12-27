@@ -6,9 +6,10 @@ let lookParam = Param(name: "look", kind: .boolean, help: "Also return the page 
 let lookBudget = 6000
 
 /// The page's outline as `observe` gives it, or nil when it can't be read.
-func outline(_ engine: Engine, _ tab: String?, _ args: Args, _ done: @escaping ([String: Any]?) -> Void) {
+func outline(_ engine: Engine, _ tab: String?, _ args: Args, busy: Bool = false, _ done: @escaping ([String: Any]?) -> Void) {
     var values: [String: Any] = ["max": lookBudget]
     values["tab"] = tab
+    if busy { values["_busy"] = true }
     engine.runtime.nested("observe", values, of: args) { result in
         guard case .success(let page) = result else { return done(nil) }
         done(page)
@@ -66,12 +67,17 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
             guard budget > 0 else { return unavailable() }
             DispatchQueue.main.asyncAfter(deadline: .now() + budget) { unavailable() }
         }
-        outline(engine, shown.name, args) { page in
+        outline(engine, shown.name, args, busy: true) { page in
             guard available(), let page, let text = page["text"] as? String,
                   let done = value["text"] as? String else { return unavailable() }
             pageForms(shown) { forms in
                 guard available(), preview.win() else { return unavailable() }
-                var lines = [done, text]
+                var lines = [done]
+                if let busy = page["busy"] as? [String], !busy.isEmpty {
+                    lines.append("still updating: \(busy.joined(separator: ", ")); read again before acting on it, without repeating the action")
+                    value["busy"] = busy
+                }
+                lines.append(text)
                 if !forms.isEmpty {
                     var command = "umbra act here NAME"
                     if shown.opener != nil { command += " --tab \(shown.name)" }
