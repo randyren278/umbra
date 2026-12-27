@@ -29,6 +29,7 @@ If a field loses focus during `fill`, `type` or `press --target`, check the fiel
 
 Every command has `umbra help <command>`; the main ones: `text`, `markdown --main`, `extract <t> --kind table`, `select`, `check`, `press Enter`, `upload <t> <file>`, `dialog accept`, `frames` then `frame <id> <operation>` for cross-origin frames, `tabs`, `tab new|close <name>`, `downloads` (page downloads land in ~/Downloads/Umbra/), `screenshot`, `eval 'return …'`. When a tab shows a PDF, `text`, `markdown` and `--look` return its text by page. For data read again and again: `learn SITE --tab NAME`, then `call SITE ROUTE`.
 
+When a page calls `window.print()`, look for the PDF in the click reply or `umbra downloads`.
 Before totaling a table, check both `warnings` and `truncated` in the `extract --json` reply.
 
 ## Fewest turns

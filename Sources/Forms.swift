@@ -683,6 +683,7 @@ func formCommands() -> [Command] {
                             : ["press": form.submit]
                         mark(target) { sel in
                             tab.allowNavigation = nil
+                            tab.prints.allow(tab)
                             engine.runtime.waitingToPress(operation)
                             run(form.submit.isEmpty ? "press" : "click", form.submit.isEmpty ? ["target": sel, "keys": ["Enter"]] : ["target": sel]) { pressed in
                                 guard case .success(let value) = pressed else { return finish(pressed) }
