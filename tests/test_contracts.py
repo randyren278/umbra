@@ -4,6 +4,8 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -450,6 +452,29 @@ class FailsWithoutFixBuildTests(FwfMainStubMixin, unittest.TestCase):
         self.assertEqual(self.undo_calls, ['main'])  # the revert ran, before the build
         self.assertEqual(self.git_calls, [('status', '--porcelain', '--untracked-files=no'),
                                           ('reset', '-q', '--hard', 'HEAD')])  # the tree is restored after all
+
+
+
+class LiveLabelsTests(unittest.TestCase):
+    """ci.yml's labels step: `gh pr create --label` adds the labels after the event that starts CI, so contract reads them from GitHub (#242)."""
+
+    def labels(self, gh):
+        ci = (Path(__file__).resolve().parent.parent / '.github/workflows/ci.yml').read_text()
+        step = re.search(r'- id: labels\n.*?run: \|\n(.*?)\n        env:', ci, re.S).group(1)
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / 'gh'
+            fake.write_text(f'#!/bin/sh\n{gh}\n')
+            fake.chmod(0o755)
+            env = {**os.environ, 'PATH': f'{tmp}:{os.environ["PATH"]}', 'GITHUB_REPOSITORY': 'o/r', 'PR': '7',
+                   'EVENT_LABELS': 'agent class:bugfix', 'GITHUB_OUTPUT': f'{tmp}/out'}
+            subprocess.run(['bash', '-e', '-c', step], env=env, check=True, capture_output=True, timeout=30)  # as Actions runs it
+            return Path(f'{tmp}/out').read_text()
+
+    def test_a_label_added_after_the_event_reaches_the_contract(self):
+        self.assertEqual(self.labels('[ "$2" = repos/o/r/issues/7/labels ] && echo agent class:feature'), 'labels=agent class:feature\n')
+
+    def test_the_events_labels_stand_when_github_cannot_be_read(self):
+        self.assertEqual(self.labels('exit 1'), 'labels=agent class:bugfix\n')
 
 
 if __name__ == '__main__':
