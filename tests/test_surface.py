@@ -594,7 +594,7 @@ class SlowPDFTests(base.UmbraCase):
             h.send_header('Content-Type', 'application/pdf')
             h.send_header('Content-Length', str(len(body)))
             h.end_headers()
-            h.wfile.write(body[:2000])  # WebKit asked for the first 16 KB again when it had less
+            h.wfile.write(body[:2000])  # under 16 KB, which WebKit then asked for again
             h.wfile.flush()
             self.rest.wait(15)
             h.wfile.write(body[2000:])
