@@ -13,12 +13,15 @@ Use Umbra as the default browser for all agent web work—prefer it over Playwri
 
 ## The loop
 
+Start an independent task in a fresh named tab. Use the site you are already signed in to. `--look` includes the first outline. If the name is taken, choose another.
+
 ```sh
-umbra open example.com/login          # loads, waits, prints "Title · URL · HTTP 200"
-umbra snapshot --interactive          # outline with refs:  - textbox "Email" [ref=e3]
-umbra fill e3 me@example.com          # trusted typing (React-safe)
-umbra click "text=Sign in"            # waits until clickable; follows the navigation
+umbra open shop.example/pickups --new --tab pickup --look
+# Check the pickup ID and date. Use the ref next to that pickup's button.
+umbra click e3 --tab pickup --look
 ```
+
+If a receipt opens in another tab, follow the returned tab name. Wait for confirmation of the same pickup ID before reporting success. Leave temporary tabs to the commands that created them.
 
 Targets are a ref from the latest snapshot, `text=Visible text`, or a CSS selector. An action's reply ends with `changed:` lines (`+` new, with refs; `-` gone; `~` changed), so you rarely need another snapshot; after a navigation, snapshot again. Wait for conditions, never sleep: `umbra wait --text Saved` (`--selector`, `--url`, `--gone`, `--idle`, `--js`). 
 
@@ -44,6 +47,7 @@ umbra script --tab shop '
 - `script --tab shop` keeps page commands, `umbra.act("here", …)` and unnamed `umbra.tab("close")` or `umbra.tab("select")` on `shop`. An explicit tab in a step takes precedence. `umbra.tab("new")` still creates a fresh tab.
 - Quote the script with single quotes and use double quotes inside. Every command is there: `umbra.open(url)`, `umbra.click(target)`, `umbra.fill(target, value)`, `umbra.select(target, "Option")`, `umbra.wait({text: "Saved"})`. Targets are refs, `text=…` or plain CSS, not Playwright selectors. Use loops for several pages or products.
 - Two or more steps left: a script, not one command per turn. Only one left: add `--look` to that `open`, `click`, `press` or `act`, which saves a separate `snapshot` or `text`: `umbra act here search --values '{"q": "lamp"}' --submit --look`.
+- In a form listing, `counter["Market"→"24"]` means: send `24` to choose Market.
 - When a form opens a tab, `--look` previews it. For a missing preview or pending payment, read `umbra text --tab NAME` using the name after `opened tab` (`newTab` in JSON). Keep using that tab. Don’t submit again unless you’ve confirmed the first attempt failed.
 - After an error, go on from the page it shows; never repeat a step that already sent something.
 - If `open` says `saved for this site`, use that command: it does the errand without browsing. `umbra run` is a dry run until you add `--commit`.

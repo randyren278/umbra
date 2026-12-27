@@ -545,6 +545,87 @@ document.forms[0].addEventListener('submit', event => {
         other = self.server.url('/item').replace('127.0.0.1', 'localhost')
         self.assertNotIn('saved for this site', self.ok('open', other))
 
+    # menu hints
+
+    def hint(self, options, required=''):
+        """What --look prints after the name of a form's only field, a menu labelled Counter."""
+        self.server.page('/menu', '<!doctype html><title>Menu</title><form method=post action=/order aria-label=Order>'
+                         f'<label>Counter <select name=counter {required}>{options}</select></label><button>Order</button></form>')
+        [line] = [x for x in self.ok('open', self.server.url('/menu'), '--look').splitlines() if x.startswith('  order  counter')]
+        return line.removeprefix('  order  counter')
+
+    def test_look_pairs_labels_with_values_that_could_mislead(self):
+        for why, options, expected in (
+                ('codes', '<option value="">Choose</option><option value=24>Market</option><option value=25>Depot</option>', '["Market"→"24"|"Depot"→"25"]'),
+                ('the same codes swapped', '<option value="">Choose</option><option value=25>Market</option><option value=24>Depot</option>', '["Market"→"25"|"Depot"→"24"]'),
+                ('letters', '<option value=a>Market</option><option value=b>Depot</option>', '["Market"→"a"|"Depot"→"b"]'),
+                ("another option's label", '<option value=market>Depot</option><option value=kiosk>Market</option>', '["Depot"→"market"|"Market"→"kiosk"]'),
+                ("a short form that is another option's label", '<option value=east>East Hall</option><option value=eas>East</option>', '["East Hall"→"east"|"East"→"eas"]'),
+                ('a number the label contradicts', '<option value=1>10 pieces</option><option value=10>1 piece</option>', '["10 pieces"→"1"|"1 piece"→"10"]'),
+                ('a separator', '<option value="a|b">A|B</option><option value=c>C</option>', '["A|B"→"a|b"|"C"→"c"]'),
+                ('a bracket', '<option value="a]">A]</option>', '["A]"→"a]"]'),
+                ('a line break', '<option value="a&#10;b">A B</option>', r'["A B"→"a\nb"]'),
+                ('quotes and a backslash', '<option value=24>The "Old" \\ Market</option>', r'["The \"Old\" \\ Market"→"24"]'),
+                ('an empty real choice', '<option value="">Market</option><option value=depot>Depot</option>', '["Market"→""|"Depot"→"depot"]'),
+                ('an empty real choice that starts like a prompt', '<option value="">Pick up in store</option><option value=depot>Depot</option>', '["Pick up in store"→""|"Depot"→"depot"]'),
+                ('an empty real choice, last', '<option value=depot>Depot</option><option value="">Market</option>', '["Depot"→"depot"|"Market"→""]'),
+                ('an option without a label', '<option value=24>Market</option><option value=25></option>', '["Market"→"24"|"25"]')):
+            with self.subTest(why):
+                self.assertEqual(self.hint(options), expected)
+        self.assertEqual(self.hint('<option value=24>Market</option>', 'required'), '*["Market"→"24"]')
+
+    def test_look_keeps_ordinary_choices_as_plain_values(self):
+        for options, expected in (
+                ('<option value=market>Market</option><option value=depot>Depot</option>', '[market|depot]'),
+                ('<option>Market</option><option>New Depot</option>', '[Market|New Depot]'),
+                ('<option value=s>Small</option><option value=l>Large</option><option value=xl>Extra large</option>', '[s|l|xl]'),
+                ('<option value=1>1</option><option value=2>2 items</option><option value=10>10</option>', '[1|2|10]'),
+                ('<option value=sao_paulo>São Paulo</option><option value=UK>United Kingdom</option>', '[sao_paulo|UK]'),
+                ('<option value="">-- Select a counter --</option><option value=market>Market</option>', '[market]'),
+                ('<option value="">Counter</option><option value=market>Market</option><option value="">────</option>', '[market]'),
+                ('<option value="">Choose</option>', ''),
+                ('<option value=24></option><option value=25></option>', '[24|25]'),
+                ('<option value=market>Market</option><option value=market>Depot</option>', '[market|market]'),
+                ('<option value=market>Market</option><option value=0 disabled>Closed</option><option value=9 hidden>Depot</option>', '[market|0|9]'),
+                (''.join(f'<option>c{i}</option>' for i in range(9)), '[c0|c1|c2|c3|c4|c5|c6|c7|…]')):
+            with self.subTest(expected):
+                self.assertEqual(self.hint(options), expected)
+        # A required menu's empty first option can't be submitted, whatever it says.
+        self.assertEqual(self.hint('<option value="">Any</option><option value=market>Market</option>', 'required'), '*[market]')
+
+    def test_look_never_pairs_a_label_with_a_value_that_does_not_choose_it(self):
+        for why, options, expected in (
+                ('a value chooses its first option', '<option value=24>Market</option><option value=24>Depot</option><option value=25>Kiosk</option>', '["Market"→"24"|"Kiosk"→"25"|…]'),
+                ('even a disabled one', '<option value=24 disabled>Closed</option><option value=24>Market</option><option value=25>Depot</option>', '["Depot"→"25"|…]'),
+                ('disabled and hidden options', '<option value=24>Market</option><option value=25 disabled>Depot</option><option value=26 hidden>Kiosk</option>'
+                 '<option value=27 style="display:none">Annex</option><optgroup label=Closed disabled><option value=28>Hall</option></optgroup>', '["Market"→"24"]')):
+            with self.subTest(why):
+                self.assertEqual(self.hint(options), expected)
+
+    def test_look_caps_long_labels_and_long_lists_of_pairs(self):
+        self.assertEqual(self.hint(f'<option value=24>{"M" * 48}</option><option value=25>{"D" * 49}</option>'),
+                         f'["{"M" * 48}"→"24"|"{"D" * 47}…"→"25"]')
+        self.assertEqual(self.hint(''.join(f'<option value={i}>Hall {chr(65 + i)}</option>' for i in range(9))),
+                         '[' + '|'.join(f'"Hall {chr(65 + i)}"→"{i}"' for i in range(8)) + '|…]')
+
+    def test_a_paired_value_orders_what_its_label_says(self):
+        self.assertEqual(self.hint('<option value=market>Depot</option><option value=kiosk>Market</option>'), '["Depot"→"market"|"Market"→"kiosk"]')
+        self.ok('act', 'here', 'order', '--values', '{"counter": "kiosk"}', '--submit')
+        self.assertEqual([r.body for r in self.server.log if r.method == 'POST'], [b'counter=kiosk'])
+
+    def test_saved_forms_pair_labels_and_list_plain_values_without_them(self):
+        self.hint('<option value=24>Market</option><option value=25 disabled>Depot</option>')
+        self.ok('learn-forms', 'shop')
+        self.assertIn('  umbra act shop order  counter["Market"→"24"]', self.ok('open', self.server.url('/item')).splitlines())
+        saved = base.LOCKS / f'forms-{self.profile}.json'
+        forms = json.loads(saved.read_text())
+        options = forms['shop']['order']['fields'][0]['options']
+        self.assertEqual(options, [{'value': '24', 'label': 'Market'}, {'value': '25', 'label': 'Depot', 'unavailable': True}])
+        for option in options:
+            option['label'] = ''
+        saved.write_text(json.dumps(forms))
+        self.assertIn('  umbra act shop order  counter[24|25]', self.ok('open', self.server.url('/item')).splitlines())
+
 
 if __name__ == '__main__':
     unittest.main()

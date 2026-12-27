@@ -51,6 +51,10 @@
     "commands": ["script"],
     "tests": ["test_ahead"]
   },
+  "menu hints": {
+    "commands": [],
+    "tests": ["test_ahead"]
+  },
   "batches and diagnostics": {
     "commands": ["batch", "workflow", "record", "inspector", "diagnose"],
     "tests": ["test_execution", "test_failure_bundle"]
