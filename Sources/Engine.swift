@@ -128,6 +128,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     var refusedPopups: [String] = []                 // why each pop-up the page asked for was not opened
     var nextDialog: (accept: Bool, text: String?)?   // the answer for the next one (default: accept)
     var uploads: [URL] = []                          // what the next file chooser receives
+    var onUploadRejected: ((Int) -> Void)?           // called when a single-file chooser refuses multiple files
     var downloads: [[String: Any]] = []
     var handoff: (() -> Void)?
     private var browser: BrowserView?
@@ -207,6 +208,8 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
 
     func cancelOperation() {
         operation = nil
+        uploads = []
+        onUploadRejected = nil
         watchdog += 1
         web.stopLoading()
         if handoff != nil { handoff = nil; endHandoff() }
@@ -521,9 +524,15 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         if let browser, !unseen, uploads.isEmpty { return browser.chooseFiles(parameters, done: completionHandler) }
-        let files = parameters.allowsMultipleSelection ? uploads : Array(uploads.prefix(1))
+        let pending = uploads, reject = onUploadRejected
         uploads = []
-        completionHandler(files.isEmpty ? nil : files)
+        onUploadRejected = nil
+        if !parameters.allowsMultipleSelection && pending.count > 1 {
+            completionHandler(nil)
+            reject?(pending.count)
+            return
+        }
+        completionHandler(pending.isEmpty ? nil : pending)
     }
 
     // MARK: Scripts
@@ -793,6 +802,8 @@ final class Engine {
         if tab.handoff != nil { tab.endHandoff() }
         FormState.shared.tabs.removeObject(forKey: tab.web)
         tab.operation = nil
+        tab.uploads = []
+        tab.onUploadRejected = nil
         tab.web.stopLoading()
         tab.finishLoading(.failure(UmbraError(4, "the tab closed")))
         tab.detachWindow()
