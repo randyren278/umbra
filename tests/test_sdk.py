@@ -15,6 +15,8 @@ import threading
 import time
 import unittest
 
+from server import Local
+
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('umbra_sdk', ROOT / 'sdk/python/umbra.py')
 sdk = importlib.util.module_from_spec(spec)
@@ -702,7 +704,7 @@ class SDKLiveTests(unittest.TestCase):
                 self.send_response(200); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
             def log_message(self, *_):
                 pass
-        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Page)
+        server = Local(('127.0.0.1', 0), Page)
         thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
         process = None
         with tempfile.TemporaryDirectory(prefix='umbra-sdk-live-', dir='/tmp') as directory:
