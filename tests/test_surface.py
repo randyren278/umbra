@@ -9,6 +9,7 @@ import re
 import subprocess
 import unittest
 from pathlib import Path
+from threading import Event
 
 import test_umbra as base
 from server import Server
@@ -391,6 +392,40 @@ class CommandTests(base.UmbraCase):
         self.assertEqual(posted.method, 'POST')
         self.assertIn(b'filename="notes.txt"', posted.body)
         self.assertIn(b'umbra upload check\n', posted.body)
+
+
+class SlowPDFTests(base.UmbraCase):
+    """A form answered with a PDF that arrives slowly. WebKit's incremental loading sent the form again for the rest."""
+    def setUp(self):
+        super().setUp()
+        self.srv, self.rest = Server(), Event()
+        self.addCleanup(self.srv.close)
+        self.addCleanup(self.umbra, 'stop')
+        self.addCleanup(self.rest.set)
+        body = b'%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n' \
+               b'3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\n%' + b'x' * 40000 + b'\ntrailer<</Root 1 0 R>>\n%%EOF\n'
+        self.srv.page('/order', '<title>Order</title><form method=post action="/receipt"><button>Place order</button></form>')
+
+        @self.srv.route('/receipt')
+        def receipt(h):
+            h.send_response(200)
+            h.send_header('Content-Type', 'application/pdf')
+            h.send_header('Content-Length', str(len(body)))
+            h.end_headers()
+            h.wfile.write(body[:2000])  # under 16 KB, which WebKit then asked for again
+            h.wfile.flush()
+            self.rest.wait(15)
+            h.wfile.write(body[2000:])
+
+    def test_a_form_answered_with_a_slow_pdf_is_sent_once(self):
+        self.assertExit(self.umbra('open', self.srv.url('/order')), 0)
+        clicked = self.umbra('click', 'text=Place order', '--timeout', '3')
+        self.assertExit(clicked, 0)
+        self.assertIn('(still loading)', clicked.text)
+        self.assertEqual([(r.method, r.headers.get('Range')) for r in self.srv.requests('/receipt')], [('POST', None)])
+        self.rest.set()
+        self.assertExit(self.umbra('wait', '--js', 'document.readyState === "complete"', '--timeout', '10'), 0)
+        self.assertEqual([r.method for r in self.srv.requests('/receipt')], ['POST'])
 
 
 class DroppedInputCompletionTests(base.UmbraCase):

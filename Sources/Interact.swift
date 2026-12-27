@@ -94,6 +94,7 @@ extension Tab {
                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                              context: nil, eventNumber: eventNumber, clickCount: clicks, pressure: pressed ? 1 : 0)
         else { return }
+        if pressed { engine.runtime.pressSent(operation) }
         switch type {
         case .leftMouseDown: web.mouseDown(with: event)
         case .leftMouseUp: web.mouseUp(with: event)
@@ -112,6 +113,7 @@ extension Tab {
         cg.setIntegerValueField(.mouseEventClickState, value: Int64(clicks))
         cg.flags = CGEventFlags(rawValue: UInt64(flags.rawValue))
         guard let event = NSEvent(cgEvent: cg) else { return }
+        engine.runtime.pressSent(operation)
         if down { web.otherMouseDown(with: event) } else { web.otherMouseUp(with: event) }
     }
 
@@ -122,7 +124,7 @@ extension Tab {
                                            context: nil, characters: key.chars, charactersIgnoringModifiers: key.plain,
                                            isARepeat: false, keyCode: key.code)
         else { return }
-        if down { keySent(); web.keyDown(with: event) } else { web.keyUp(with: event) }
+        if down { engine.runtime.pressSent(operation); keySent(); web.keyDown(with: event) } else { web.keyUp(with: event) }
     }
 
     /// A whole key press: modifiers down, the key, modifiers up, as a keyboard sends them.
@@ -393,6 +395,9 @@ func locate(_ tab: Tab, _ args: [String: Any], until deadline: Date, absent: Dou
             var why = "the page was changing"
             switch result {
             case .success(let info):
+                if args["action"] as? String == "click" {
+                    tab.engine.runtime.waitingToPress(operation, status: info["status"] as? String)
+                }
                 switch info["status"] as? String {
                 case "ok":
                     if info["healed"] as? Bool == true { tab.extras["healed"] = [info["healedFrom"] as? String ?? "", info["ref"] as? String ?? ""] }
@@ -909,6 +914,7 @@ func interactCommands() -> [Command] {
         Command(name: "click", help: """
             Click an element with a trusted native mouse click. First waits (up to --timeout, default 10 s) until it is \
             visible, enabled, scrolled into view and not covered; if something covers it, the error names the cover's ref. \
+            If the click may have taken effect, check the page before retrying. \
             When the click starts a navigation, waits for the new page and reports its title and URL; a link that opens a \
             new tab reports that tab's name, and a pop-up Umbra refuses (tab limit or low memory) is reported with why. A dialog the click raises is answered as `dialog` set up (accept by default) \
             and reported. A <select> or a date input can't be clicked: use select or fill.
