@@ -55,6 +55,9 @@ let listenJS = """
     })();
     """
 
+/// Only act's nested click or Enter carries these choices.
+struct FormSubmission { let choices: [[String: Any]] }
+
 extension Tab {
     /// Calls `__umbra.<name>(a)` in umbraWorld, installing the library first if this document lacks it.
     func umbra(_ name: String, _ args: [String: Any] = [:], done: @escaping (Result<[String: Any], UmbraError>) -> Void) {
@@ -226,6 +229,17 @@ extension Tab {
             : button == "middle" ? (.otherMouseDown, .otherMouseUp) : (.leftMouseDown, .leftMouseUp)
         mouse(down, point, clicks: click, flags: flags)
         mouse(up, point, clicks: click, flags: flags)
+    }
+
+    /// Check act's choices in the last hit or focus check, after hover and focus handlers have run.
+    func beforePress(_ method: String, _ input: [String: Any], _ args: Args, _ reply: @escaping Reply, _ ready: @escaping Reply) {
+        guard let submission = args.values["_submission"] as? FormSubmission else { return umbra(method, input, done: ready) }
+        umbra(method, input.merging(["choices": submission.choices]) { $1 }) { result in
+            guard case .success(let state) = result else { return reply(result) }
+            if let message = state["changedField"] as? String { return reply(.failure(UmbraError(4, message))) }
+            self.allowNavigation = nil
+            ready(result)
+        }
     }
 
     /// Hover or the first click can uncover a different control. Check the original point after
@@ -939,7 +953,8 @@ func interactCommands() -> [Command] {
             locate(tab, ["target": args.string("target") ?? "", "action": "click", "arm": button == "right" ? "right" : "click"], until: act, absent: args.number("_absent")) { located in
                 guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
                 let before = Before(tab, engine, info)
-                tab.clickTarget(info, reply, button: button, count: count, flags: flags) {
+                tab.clickTarget(info, reply, button: button, count: count, flags: flags,
+                                recheck: { tab.beforePress("clickReady", info, args, reply, $0) }) {
                     aftermath(tab, engine, before, args, deadline: total) { fields in
                         let verb = count == 3 ? "triple-clicked" : count == 2 ? "double-clicked" : button == "left" ? "clicked" : "\(button)-clicked"
                         var fields = fields
@@ -1023,7 +1038,7 @@ func interactCommands() -> [Command] {
                 // A handler may move focus while WebKit catches up. Verify just before the first
                 // key. Later keys can deliberately go elsewhere, e.g. Tab followed by a letter.
                 func focused(_ send: @escaping ([String: Any]) -> Void) {
-                    tab.umbra("focused") { result in
+                    tab.beforePress("focused", [:], args, reply) { result in
                         guard case .success(let now) = result else { return reply(result) }
                         if target != nil && rest.startIndex == keys.startIndex {
                             guard info["focused"] as? Bool == true, let ref = info["ref"] as? String,
