@@ -4,6 +4,7 @@ html, links, network, upload), and a guard that every command in `umbra schema` 
 
     python3 tests/test_surface.py [-v] [SurfaceTests.test_name ...]
 """
+import concurrent.futures
 import json
 import re
 import subprocess
@@ -627,6 +628,186 @@ class PopupDownloadTests(base.UmbraCase):
         click = self.json('click', 'a', '--timeout', '3')
         self.assertEqual((click['newTab'], click['loading']), ('tab-2', True))
         self.assertFalse({'downloads', 'downloading', 'error'} & click.keys())
+
+
+def pdf_file(pages):
+    """A PDF with one page for each list of text lines; an empty list draws a shape and no text, as a scan does."""
+    kids = ' '.join(f'{4 + 2 * i} 0 R' for i in range(len(pages)))
+    objects = ['<< /Type /Catalog /Pages 2 0 R >>', f'<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>',
+               '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
+    for i, lines in enumerate(pages):
+        draw = 'BT /F1 12 Tf 14 TL 72 720 Td ' + ' '.join(f'({line}) Tj T*' for line in lines) + ' ET' if lines else '72 72 200 200 re f'
+        objects += [f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {5 + 2 * i} 0 R /Resources << /Font << /F1 3 0 R >> >> >>',
+                    f'<< /Length {len(draw)} >>\nstream\n{draw}\nendstream']
+    out, offsets = '%PDF-1.4\n', []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f'{number} 0 obj\n{body}\nendobj\n'
+    rows = ''.join(f'{offset:010} 00000 n \n' for offset in offsets)
+    return (out + f'xref\n0 {len(offsets) + 1}\n0000000000 65535 f \n{rows}trailer\n<< /Size {len(offsets) + 1} /Root 1 0 R >>\n'
+            f'startxref\n{len(out)}\n%%EOF\n').encode()
+
+
+STATEMENT = pdf_file([['Statement for June', 'Balance due: 41.50'], ['Payment history', 'Paid 20.00 on 3 June']])
+STATEMENT_TEXT = '[Page 1 of 2]\nStatement for June\nBalance due: 41.50\n\n[Page 2 of 2]\nPayment history\nPaid 20.00 on 3 June'
+STATEMENT_MARKDOWN = '## Page 1 of 2\n\nStatement for June\nBalance due: 41.50\n\n## Page 2 of 2\n\nPayment history\nPaid 20.00 on 3 June'
+# No password opens it: its password hashes are zeros.
+LOCKED = STATEMENT.replace(b'/Root 1 0 R', b'/Root 1 0 R /ID [<00> <00>] /Encrypt << /Filter /Standard /V 1 /R 2 /P -4 /O <'
+                           + b'00' * 32 + b'> /U <' + b'00' * 32 + b'> >>')
+LONG = [[f'Row {row} of sheet {sheet}' for row in range(40)] for sheet in range(3000)]
+UNREADABLE = {
+    '/scan': 'this PDF has no text layer, so it is probably a scan; look at it with `umbra screenshot`, or save it with `umbra download <url> <file>`',
+    '/locked': 'this PDF is password-protected; save it with `umbra download <url> <file>` and open it with its password',
+    '/damaged': 'this PDF is damaged or incomplete; save it with `umbra download <url> <file>` to check the file',
+}
+
+
+class PDFTextTests(base.UmbraCase):
+    """A tab showing a PDF reads as text, from the bytes the tab already has."""
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = srv = Server()
+        srv.page('/login', '<title>Signed in</title><form method=post action="/report"><button>Report</button></form>',
+                 headers=[('Set-Cookie', 'member=yes; Path=/')])
+        srv.page('/control', '<!doctype html><title>Control</title><h1>Balance</h1><p>Due <b>41.50</b></p>')
+        srv.page('/mixed', pdf_file([['Cover letter'], [], ['Signature page']]), ctype='application/pdf')
+        srv.page('/long', pdf_file(LONG), ctype='application/pdf')
+        for path, body in {'/scan': pdf_file([[], []]), '/locked': LOCKED, '/damaged': b'%PDF-1.4\nnothing follows'}.items():
+            srv.page(path, body, ctype='application/pdf')
+
+        @srv.route('/statement')
+        def statement(h):
+            if h.req.cookies.get('member') != 'yes':
+                return h.reply(403, 'sign in first', 'text/plain')
+            if len(srv.requests('/statement')) > 1:
+                return h.reply(410, 'this link worked once', 'text/plain')
+            h.reply(200, STATEMENT, 'application/pdf')
+
+        @srv.route('/report')
+        def report(h):
+            h.reply(200, STATEMENT, 'application/pdf') if h.req.method == 'POST' else h.reply(405, 'post the form', 'text/plain')
+
+        srv.page('/order', '<title>Order</title><form method=post action="/slow"><button>Place order</button></form>')
+        srv.page('/opener', '<title>Opener</title><button onclick="shown = window.open(\'/long\')">Show</button>')
+
+        @srv.route('/slow')
+        def slow(h):  # half a PDF, then nothing more until the suite ends
+            h.send_response(200)
+            h.send_header('Content-Type', 'application/pdf')
+            h.send_header('Content-Length', str(len(STATEMENT)))
+            h.end_headers()
+            h.wfile.write(STATEMENT[:len(STATEMENT) // 2])
+            h.wfile.flush()
+            srv.closing.wait(60)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.close()
+
+    def tearDown(self):
+        self.umbra('stop')
+
+    def json(self, *args):
+        r = self.umbra(*args, '--json')
+        self.assertExit(r, 0)
+        return json.loads(r.text)
+
+    def test_a_signed_in_one_time_pdf_reads_as_text_with_one_request(self):
+        self.json('open', self.srv.url('/login'))
+        url = self.srv.url('/statement')
+        looked = self.json('open', url, '--look')
+        self.assertEqual((looked['page']['url'], looked['page']['text']), (url, STATEMENT_TEXT))
+        read = self.json('text')
+        self.assertEqual({key: read[key] for key in ('value', 'chars', 'url', 'pages', 'truncated')},
+                         {'value': STATEMENT_TEXT, 'chars': len(STATEMENT_TEXT), 'url': url, 'pages': 2, 'truncated': False})
+        self.assertEqual(self.umbra('text').text, STATEMENT_TEXT + '\n')
+        self.assertEqual(self.json('markdown')['value'], STATEMENT_MARKDOWN)
+        self.assertEqual(self.json('markdown', '--main')['value'], STATEMENT_MARKDOWN)
+        self.assertEqual([r.method for r in self.srv.requests('/statement')], ['GET'])
+
+    def test_a_pdf_made_by_a_form_post_is_not_posted_again(self):
+        self.json('open', self.srv.url('/login'))
+        self.json('click', 'text=Report')
+        self.srv.wait_for('/report')
+        self.json('wait', '--url', '/report')
+        self.assertEqual(self.json('text')['value'], STATEMENT_TEXT)
+        self.assertEqual([r.method for r in self.srv.requests('/report')], ['POST'])
+
+    def test_a_pdf_without_readable_text_says_what_to_do_next(self):
+        for path, line in UNREADABLE.items():
+            with self.subTest(path):
+                self.assertEqual(self.json('open', self.srv.url(path), '--look')['page']['text'], line)
+                for command in ('text', 'markdown'):
+                    r = self.umbra(command)
+                    self.assertExit(r, 4)
+                    self.assertSays(r, line)
+                self.assertEqual(len(self.srv.requests(path)), 1)
+
+    def test_pages_without_text_are_counted_beside_the_pages_with_it(self):
+        self.json('open', self.srv.url('/mixed'))
+        self.assertEqual(self.json('text')['value'], '[Page 1 of 3]\nCover letter\n\n[Page 3 of 3]\nSignature page\n\n'
+                         '(pages with no text layer: 1; see them with `umbra screenshot`)')
+
+    def test_look_keeps_its_budget_and_says_where_a_long_pdf_was_cut(self):
+        whole = '\n\n'.join('\n'.join([f'[Page {n} of {len(LONG)}]', *lines]) for n, lines in enumerate(LONG, 1))
+        page = whole[:6000].count('[Page ')
+        self.assertEqual(self.json('open', self.srv.url('/long'), '--look')['page']['text'], whole[:6000]
+                         + f'\n… cut at 6000 characters, on page {page} of {len(LONG)}; `umbra text` reads up to 2000000, `umbra download <url> <file>` saves it all')
+
+    def test_a_long_pdf_can_be_cancelled_and_keeps_its_deadline(self):
+        self.json('open', self.srv.url('/long'))
+        late = self.umbra('text', '--timeout', '.3')
+        self.assertExit(late, 2)
+        self.assertSays(late, 'deadline')
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            reading = pool.submit(self.umbra, 'text', '--request', 'long-read')
+            until = time.monotonic() + 20
+            while self.umbra('cancel', 'long-read').code != 0:
+                self.assertFalse(reading.done(), 'the read ended before it could be cancelled')
+                self.assertLess(time.monotonic(), until, 'the read never started')
+            stopped = reading.result()
+        self.assertExit(stopped, 2)
+        self.assertSays(stopped, 'cancelled')
+        self.json('open', self.srv.url('/control'))
+        self.assertEqual(self.json('text')['value'], 'Balance\n\nDue 41.50')
+
+    def test_a_click_that_opens_a_slow_pdf_keeps_its_own_result(self):
+        self.json('open', self.srv.url('/order'))
+        clicked = self.umbra('click', 'text=Place order', '--look', '--timeout', '4')
+        self.assertExit(clicked, 0)
+        self.assertTrue(clicked.text.startswith('clicked '), clicked.text)
+        self.assertIn(self.srv.url('/slow'), clicked.text)
+        self.assertTrue(clicked.text.endswith('\n(preview unavailable)\n'), clicked.text)
+        self.assertEqual([r.method for r in self.srv.requests('/slow')], ['POST'])
+        # A direct read of it ends in an error of its own, before the deadline would interrupt the tab.
+        r = self.umbra('text', '--timeout', '2')
+        self.assertExit(r, 2)
+        self.assertSays(r, 'this PDF is still loading')
+        self.assertEqual([r.method for r in self.srv.requests('/slow')], ['POST'])
+
+    def test_a_pdf_the_tab_leaves_while_it_is_read_is_not_returned(self):
+        self.json('open', self.srv.url('/opener'), '--tab', 'opener')
+        popup = self.json('click', 'text=Show', '--tab', 'opener')['newTab']
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            reading = pool.submit(self.umbra, 'text', '--tab', popup, '--request', 'left-read')
+            until = time.monotonic() + 20
+            while not any(job['request'] == 'left-read' and job['state'] == 'running' for job in self.json('tasks')['pending']):
+                self.assertFalse(reading.done(), 'the read ended before the tab could leave')
+                self.assertLess(time.monotonic(), until, 'the read never started')
+            self.json('eval', 'shown.location = "/control"; return 1', '--tab', 'opener')
+            left = reading.result()
+        self.assertExit(left, 4)
+        self.assertSays(left, 'the tab left the PDF while it was being read')
+
+    def test_an_html_page_reads_as_before(self):
+        url = self.srv.url('/control')
+        looked = self.json('open', url, '--look')
+        self.assertEqual(looked['page'], {'url': url, 'title': 'Control', 'text': '- heading "Balance" [level=1]\n- paragraph: Due 41.50'})
+        for command, value in {'text': 'Balance\n\nDue 41.50', 'markdown': '# Balance\n\nDue **41.50**'}.items():
+            self.assertEqual(self.umbra(command).text, value + '\n')
+            read = self.json(command)
+            read.pop('request', None)
+            self.assertEqual(read, {'value': value, 'chars': len(value), 'url': url})
 
 
 class SlowPDFTests(base.UmbraCase):
