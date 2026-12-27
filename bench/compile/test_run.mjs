@@ -61,7 +61,6 @@ const tests = {
     assert.deepEqual(JSON.parse(sent.at(-1).body), { product_id: 'k11d9s' });
   },
   'an option param fails before the write for a label no option has': async () => {
-    sent.length = 0;
     const out = await optionRun('Fibre cable');
     assert.equal(out.ok, false);
     assert.match(out.error, /no option labelled Fibre cable in select name=product/, out.error);

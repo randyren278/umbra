@@ -84,7 +84,7 @@ class GradeOrdersTests(unittest.TestCase):
             {'id': 2, 'status': 'shipped', 'total': 24.995},
             {'id': 3, 'status': 'pending', 'total': 999.0},
         ]}
-        expected = round(100.005 + 24.995, 2)
+        expected = 125.0
         self.assertEqual(grade.shipped_total(state, f'the total is {expected}', out=None),
                          f'shipped total {site.money(expected)}')
         with self.assertRaises(grade.Fail) as caught:

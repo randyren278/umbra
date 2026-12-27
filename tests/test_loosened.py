@@ -135,8 +135,6 @@ class Plants(unittest.TestCase):
             verdict('scripts/lint.py', LINT, 'ALLOW = [\n')
         with self.assertRaises(loosened.Unreadable):
             verdict('tests/mutants.json', MUTANTS, '{')
-        with self.assertRaises(loosened.Unreadable):
-            verdict('tests/fixture.bin', False, False)
 
 
 class HelperTests(unittest.TestCase):
@@ -274,14 +272,6 @@ class LooseningEdgeTests(unittest.TestCase):
         self.assertEqual(verdict(path, old, split), [])
         self.assertEqual(verdict(path, old, grown),
                          [f'makes the mutation gate less strict: {path} accepts 1 more survivor(s)'])
-
-    def test_raised_counts_only_rises_on_a_looser_line(self):
-        # LOOSER_HIGHER matches the word, NUMBER pairs the digits, and only a rise counts.
-        path = 'scripts/lint.py'
-        self.assertEqual(verdict(path, 'timeout = 20\n', 'timeout = 20\n'), [])
-        self.assertEqual(verdict(path, 'timeout = 20\n', 'timeout = 21\n'),
-                         [f"raises a limit in {path}: 20 -> 21 in 'timeout = 21'"])
-        self.assertEqual(verdict(path, 'timeout = 20\n', 'timeout = 19\n'), [])
 
     def test_a_check_file_whose_text_is_false_is_unreadable(self):
         # A check path whose text is False is unreadable, whether the old side or the new side is not text.

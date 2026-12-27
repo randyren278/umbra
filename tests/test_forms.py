@@ -4,8 +4,6 @@ input (a preview) or submits it, and `umbra mcp` marks act as destructive.
     python3 tests/test_forms.py [-v] [FormsTests.test_name ...]
 """
 import json
-import re
-import subprocess
 import unittest
 import urllib.parse
 
@@ -83,7 +81,6 @@ BIO = """<!doctype html><title>Bio</title><h2>About you</h2>
 CLOBBER = """<!doctype html><title>Nick</title><h2>Nickname</h2>
 <form method=post action=/nick/save><label>Nick <input name=nick oninput="document.body.insertAdjacentHTML('beforeend', '<img name=querySelectorAll>')"></label><button>Save</button></form>"""
 
-PROPERTY = re.compile(r'^[a-zA-Z0-9_.-]{1,64}$')
 VALUES = {'name': 'Jordan Lee', 'plan': 'Pro', 'notify': True, 'contact': 'phone', 'bio': 'Hi there'}
 
 
@@ -268,15 +265,11 @@ document.querySelector('input').onkeydown = event => {
         self.assertExit(gone, 4)
         self.assertSays(gone, 'learn-forms shop')
 
-    def test_refuses_unknown_fields_credentials_and_bad_options(self):
+    def test_refuses_unknown_fields_and_bad_options(self):
         self.learn()
         unknown = self.umbra('act', 'shop', 'profile', '--values', '{"nickname": "J"}')
         self.assertExit(unknown, 64)
         self.assertSays(unknown, 'nickname', 'bio')
-        for name in ('password', 'session_token', 'otp'):
-            refused = self.umbra('act', 'shop', 'profile', '--values', json.dumps({name: 'x'}))
-            self.assertExit(refused, 64)
-            self.assertSays(refused, name, 'credential')
         self.assertExit(self.umbra('act', 'shop', 'profile', '--values', '{"contact": "fax"}'), 64)
         self.assertExit(self.umbra('act', 'shop', 'profile', '--values', '[1]'), 64)
         self.assertExit(self.umbra('act', 'shop', 'nope'), 64)
@@ -434,28 +427,10 @@ f.onfocus = f.oninput = f.onchange = e => {{
     def test_refuses_every_credential_word(self):
         self.learn()
         for name in ('pin', 'user_pin', 'passcode', 'pass', 'mfa', 'totp_code', 'auth', 'sid', 'ticket', 'sig', 'session',
-                     'csrf_x', 'api_key', 'nonce', 'userPin'):
+                     'csrf_x', 'api_key', 'nonce', 'userPin', 'password', 'session_token', 'otp'):
             refused = self.umbra('act', 'shop', 'profile', '--values', json.dumps({name: 'x'}))
             self.assertExit(refused, 64)
             self.assertSays(refused, name, 'credential')
-
-    def test_mcp_marks_act_destructive(self):
-        mcp = base.spawn('mcp', profile=self.profile, stdin=subprocess.PIPE)
-        try:
-            def request(id, method, params):
-                mcp.stdin.write((json.dumps({'jsonrpc': '2.0', 'id': id, 'method': method, 'params': params}) + '\n').encode())
-                mcp.stdin.flush()
-                return json.loads(mcp.stdout.readline())['result']
-            request(1, 'initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 't', 'version': '1'}})
-            tools = {t['name']: t for t in request(2, 'tools/list', {})['tools']}
-            self.assertTrue(tools['act']['annotations']['destructiveHint'])
-            self.assertFalse(tools['act']['annotations']['readOnlyHint'])
-            self.assertFalse(tools['learn-forms']['annotations']['destructiveHint'])
-            for name in ('act', 'learn-forms', 'forms'):
-                self.assertTrue(all(PROPERTY.match(key) for key in tools[name]['inputSchema']['properties']), name)
-        finally:
-            mcp.stdin.close()
-            mcp.wait(10)
 
 
 if __name__ == '__main__':

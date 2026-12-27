@@ -70,12 +70,15 @@ class LintStripTests(unittest.TestCase):
         spans = []
         self.stripped(src, 'let r = #" "#\n', spans)
         self.assertEqual(spans, [])
+        self.stripped('let r = #"a"b"#\n', 'let r = #"   "#\n')  # a quote inside is content
 
     def test_regex_literal_contents_blank_delimiters_kept(self):
         self.stripped('let r = #/a b/#\n', 'let r = #/   /#\n')
+        self.stripped('let r = #/a\\(b/#\n', 'let r = #/    /#\n')  # raw: \( starts nothing
 
     def test_a_string_left_open_ends_at_its_line(self):
         self.stripped('let s = "abc\nlet t = 1\n', 'let s = "   \nlet t = 1\n')
+        self.stripped('let s = "abc', 'let s = "   ')  # open at the end of the source
 
     def test_nested_parens_inside_interpolation_stay_code(self):
         self.stripped('f("a\\(g("b"))c")\n', 'f("   g(" ")  ")\n')

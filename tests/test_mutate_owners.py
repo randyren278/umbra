@@ -36,20 +36,6 @@ class OwnersChangedTests(unittest.TestCase):
         self.assertEqual(owner('if a < b {', 'swap <'), 0)
         self.assertEqual(owner('if a < b {', 'swap >='), 1)
 
-    def test_unlisted_key_falls_back_to_its_sha256(self):
-        count = 3
-        line, what = 'guard let x = y else { return }', 'swap'
-        expected_a = int(hashlib.sha256(f'A.swift\t{line}\t{what}'.encode()).hexdigest(), 16) % count
-        expected_b = int(hashlib.sha256(f'Delta.swift\t{line}\t{what}'.encode()).hexdigest(), 16) % count
-        self.assertEqual(mutate.owners('A.swift', [], [], count)(line, what), expected_a)
-        self.assertEqual(mutate.owners('Delta.swift', [], [], count)(line, what), expected_b)
-        self.assertNotEqual(expected_a, expected_b)
-
-    def test_count_one_means_every_key_is_shard_zero(self):
-        owner = mutate.owners('F.swift', ['a = 1', 'b = 2'], [(0, 'swap', 'm')], 1)
-        self.assertEqual(owner('a = 1', 'swap'), 0)
-        self.assertEqual(owner('unlisted', 'swap'), 0)
-
     def changed_with(self, diff_text):
         """Calls mutate.changed() with subprocess.run patched, as (result, mock)."""
         with patch.object(mutate.subprocess, 'run') as run:

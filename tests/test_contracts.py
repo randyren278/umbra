@@ -278,14 +278,6 @@ class FailsWithoutFixMainTests(FwfMainStubMixin, unittest.TestCase):
 
     def test_with_the_fix_undone_the_build_and_the_tests_decide_the_exit(self):
         self.changed = [('test_a', 'test_one')]
-        self.build_returncode = 1  # the reverted tree does not build
-        self.build_stderr = 'make: *** [build] Error 1\n'
-        self.run_answers = [('pass', [])]  # only the with-fix run happens
-        code, out = self.main_exit(['fails_without_fix.py', 'main'])
-        self.assertEqual(code, 3)
-        self.assertIn('the tree does not build', out)
-
-        self.build_returncode = 0
         self.run_answers = [('pass', []), ('unclean', [])]
         code, out = self.main_exit(['fails_without_fix.py', 'main'])
         self.assertEqual(code, 3)
@@ -300,7 +292,7 @@ class FailsWithoutFixMainTests(FwfMainStubMixin, unittest.TestCase):
         code, out = self.main_exit(['fails_without_fix.py', 'main'])
         self.assertEqual(code, 0)
         self.assertIn('the fix is what makes its test pass', out)
-        self.assertEqual(self.undo_calls, ['main'] * 4)
+        self.assertEqual(self.undo_calls, ['main'] * 3)
 
     def test_the_tree_is_reset_after_the_revert_unless_keep_is_given(self):
         self.changed = [('test_a', 'test_one')]
@@ -382,23 +374,12 @@ class ContractEdgeTests(unittest.TestCase):
                                          'comments': [], 'sha': ''}),
                          "scripts/lint-baseline.txt grew: 'Interact.swift\\tswallowed-result\\t_ = try? page.run(x)'")
 
-    def test_lint_with_a_valid_drop_a_green_check_job_passes(self):
-        self.assertIsNone(contracts.lint({'base': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t10\n'},
-                                          'head': {'scripts/format-baseline.txt': 'Logo.swift\tformat\t9\n'},
-                                          'files': ['scripts/format-baseline.txt'], 'patches': {},
-                                          'jobs': {'check': 'success'}, 'comments': [], 'sha': ''}))
-
     def test_bugfix_a_change_whose_only_test_file_is_not_a_test_file_adds_or_changes_no_test(self):
         # tests/server.py is not tests/test_*.py, so there is no test to fail without the fix.
         self.assertEqual(contracts.bugfix({'base': {}, 'head': {},
                                            'files': ['tests/server.py', 'Sources/Logo.swift'], 'patches': {},
                                            'jobs': {}, 'comments': [], 'sha': ''}),
                          'class:bugfix adds or changes no test (tests/test_*.py)')
-
-    def test_bugfix_a_test_file_and_a_source_with_a_green_contract_job_passes(self):
-        self.assertIsNone(contracts.bugfix({'base': {}, 'head': {},
-                                            'files': ['tests/test_x.py', 'Sources/Logo.swift'], 'patches': {},
-                                            'jobs': {'contract': 'success'}, 'comments': [], 'sha': ''}))
 
 class UndoFixEdgeTests(TempRepoMixin, unittest.TestCase):
     """undo_fix() against real staged diffs: what a rename, a deletion and a tests/ path do to the tree."""

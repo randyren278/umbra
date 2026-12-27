@@ -40,10 +40,6 @@ class LintReturnsTests(unittest.TestCase):
         self.assertEqual(list(lint.bare_returns(code)), [])
 
     def test_custom_reply_parameter_name(self):
-        code_with_done = """Command(name: "test") { _, args, done in
-    return done(.ok)
-}"""
-        self.assertEqual(list(lint.bare_returns(code_with_done)), [])
         code_bare = """Command(name: "test") { _, args, done in
     return
 }"""

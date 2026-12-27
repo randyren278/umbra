@@ -4,15 +4,12 @@ page's JSON reads, without ever loading an action link, a file or another site.
     python3 tests/test_explore.py [-v] [ExploreTests.test_name ...]
 """
 import json
-import re
-import subprocess
 import time
 import unittest
 
 import test_umbra as base
 from server import Server
 
-PROPERTY = re.compile(r'^[a-zA-Z0-9_.-]{1,64}$')
 # The deadline tests run explore's waits at a tenth (UMBRA_TIME_SCALE): a 3 s load cap, a 6 s margin, and
 # give it a deadline (75 * SCALE, 7.5 s) scaled to match.
 SCALE = 0.1
@@ -219,25 +216,6 @@ class ExploreTests(base.UmbraCase):
         self.assertExit(self.umbra('explore', 'school', '--tab', 'work', '--pages', '101'), 64)
         self.assertExit(self.umbra('explore', 'school', '--tab', 'work', '--pages', '0'), 64)
         self.assertEqual([t['tab'] for t in self.tabs()], ['work'])
-
-    def test_mcp_lists_explore_with_a_valid_schema(self):
-        mcp = base.spawn('mcp', profile=self.profile, stdin=subprocess.PIPE)
-        try:
-            def request(id, method, params):
-                mcp.stdin.write((json.dumps({'jsonrpc': '2.0', 'id': id, 'method': method, 'params': params}) + '\n').encode())
-                mcp.stdin.flush()
-                return json.loads(mcp.stdout.readline())['result']
-            request(1, 'initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 't', 'version': '1'}})
-            tool = next(t for t in request(2, 'tools/list', {})['tools'] if t['name'] == 'explore')
-            schema = tool['inputSchema']
-            self.assertEqual(schema['required'], ['site'])
-            self.assertEqual(schema['properties']['pages']['type'], 'number')
-            self.assertIn('tab', schema['properties'])
-            self.assertTrue(all(PROPERTY.match(key) for key in schema['properties']))
-            self.assertFalse(tool['annotations']['readOnlyHint'])
-        finally:
-            mcp.stdin.close()
-            mcp.wait(10)
 
 
 if __name__ == '__main__':

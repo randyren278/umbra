@@ -99,10 +99,6 @@ class BenchStatsTests(unittest.TestCase):
         self.assertEqual(bench.ms(10), '10')
         self.assertEqual(bench.ms(123.6), '124')
 
-    def test_summary_not_built(self):
-        cell = {'na': 'not built'}
-        self.assertEqual(bench.summary(cell), 'n/a (not built)')
-
     def test_summary_error(self):
         cell = {'error': 'x'}
         self.assertEqual(bench.summary(cell), 'failed: x')

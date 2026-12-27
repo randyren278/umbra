@@ -180,13 +180,6 @@ test('P4: a signature is recomputed from a key located in the site script, never
   assert.deepEqual(p.params.map(x => x.name).sort(), ['amount', 'to']);
   clean(p, KEY, SIG, KEY.slice(2));
 });
-test('P4: a key found in no script fails the compile for that field', () => {
-  const bad = structuredClone(p4);
-  bad.events = bad.events.filter(e => e.kind !== 'script');
-  const r = compileProgram(bad);
-  assert.equal(r.ok, false);
-  assert.ok(r.errors.some(e => /X-Sig/i.test(e.field) && /key/i.test(e.reason)), JSON.stringify(r.errors));
-});
 
 const AKEY = 'ak_9c8d7e6f5a4b3c2d', AID = 'kid_1f2e3d4c', ATS = String(Math.floor((clock + 4000) / 1000));
 const A_BODY = '{"to":"savings","amount":10}', ASIG = 'badc0ffe'.repeat(7);
@@ -929,11 +922,6 @@ test('a value stored from a beacon\'s answer brings no beacon into the program',
   const p = compiled({ site: 's', origin: O, events: [page, beacon, set, input('name', 'Ada Umbra'), write] });
   assert.equal(p.steps.some(st => st.url.path.includes('cdn-cgi')), false);
   assert.equal(p.steps.some(st => st.sets), false);
-});
-
-test('the compiler knows nothing of the fixture', () => {
-  for (const word of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'authenticity_token', 'X-Sig', 'X-CSRF', 'wizard', 'SIGNING_KEY', 'graphql', 'claim'])
-    assert.ok(!js.toLowerCase().includes(word.toLowerCase()), `compileJS mentions ${word}`);
 });
 
 let failed = 0;

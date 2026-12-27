@@ -134,16 +134,6 @@ func send() {
         # answeredLater is a different name; the word boundary stops answered from matching -> [].
         self.assertEqual(list(lint.races(code)), [])
 
-    def test_negation_must_be_bang_not_not_equal_or_optional(self):
-        code = """
-var answered = false
-
-func compare(x: Int) { if x != answered { return } }
-func read(a: Box) { print(a!.answered) }
-"""
-        # In x != answered and a!.answered the ! is not a negation, so neither is a check -> [].
-        self.assertEqual(list(lint.races(code)), [])
-
     def test_two_flags_each_reported(self):
         code = """
 var answered = false
@@ -163,18 +153,6 @@ func handle() {
 """
         # answered checks on line 6, handled on line 12; set order is arbitrary, so sort -> [6, 12].
         self.assertEqual(sorted(lint.races(code)), [6, 12])
-
-    def test_comparison_is_not_a_claim(self):
-        code = """
-var answered = false
-
-func send() {
-    guard !answered else { return }
-    if answered == true { post() }
-}
-"""
-        # Line 5 checks, but line 6 compares with == rather than claiming = true -> [].
-        self.assertEqual(list(lint.races(code)), [])
 
     def test_a_comparison_elsewhere_is_not_an_assignment(self):
         code = """

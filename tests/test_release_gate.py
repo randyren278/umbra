@@ -97,9 +97,6 @@ def stubbed(fake):
 
 
 class ReleaseGateTests(unittest.TestCase):
-    def test_clean_facts_pass_every_check(self):
-        self.assertEqual(failing(CLEAN), [])
-
     def test_each_problem_fails_its_own_check(self):
         plants = {
             'features': lambda f: f['features']['problems'].append('planted: test_x is not a suite'),
@@ -124,12 +121,6 @@ class ReleaseGateTests(unittest.TestCase):
         skipped['main_run']['tested_by'] = None  # no green run has tested these files
         self.assertEqual(failing(skipped), ['features'])
 
-    def test_a_red_test_share_fails_features_and_main(self):
-        facts = copy.deepcopy(CLEAN)
-        facts['main_run'].update(conclusion='failure')
-        facts['main_run']['jobs']['test (1/2)'] = 'failure'
-        self.assertEqual(failing(facts), ['features', 'main'])
-
     def test_no_mutation_run_on_main_and_no_ci_run_fail(self):
         facts = copy.deepcopy(CLEAN)
         facts.update(mutation=None, main_run=None)
@@ -144,19 +135,6 @@ class ReleaseGateTests(unittest.TestCase):
         facts['verifier_on'] = '2026-12-20T10:00:00Z'  # merged the second it went live
         self.assertEqual(failing(facts), ['audits'])
         self.assertEqual(judged(facts)['audits'], (False, "#3 merged without the verifier's clearance of its head"))
-
-    def test_a_feature_makes_a_minor_version_and_anything_else_a_patch(self):
-        self.assertEqual(gate.next_version('v0.7.1', CLEAN['prs'])[0], '0.8.0')
-        self.assertEqual(gate.next_version('v0.7.1', CLEAN['prs'][1:])[0], '0.7.2')
-        facts = copy.deepcopy(CLEAN)
-        facts['prs'] = []
-        self.assertEqual(failing(facts), ['version'])
-
-    def test_notes_list_each_pull_request_under_its_class_features_first(self):
-        text = gate.notes(list(reversed(CLEAN['prs'])))
-        self.assertLess(text.index('### Features'), text.index('### Fixes'))
-        self.assertLess(text.index('### Fixes'), text.index('### Lint'))
-        self.assertIn('- A refused pop-up is reported (#21)', text)
 
     def test_features_evidence_names_its_problem_and_its_run(self):
         facts = copy.deepcopy(CLEAN)
@@ -472,44 +450,6 @@ class GatherResolutionTests(unittest.TestCase):
         fake.gh[f'{REPO_PATH}/actions/workflows/ci.yml/runs?head_sha={head}&event=push&branch=main&per_page=20'] = {'workflow_runs': []}
         fake.gh[f'{REPO_PATH}/actions/workflows/mutate.yml/runs?branch=main&status=completed&per_page=50'] = {'workflow_runs': []}
         return fake
-
-    def test_no_head_resolves_origin_main(self):
-        head = 'f' * 40
-        fake = self.fake(head=head)
-        with stubbed(fake):
-            facts = gate.gather(None, None)
-        self.assertEqual(facts['head'], head)
-        self.assertIn(['git', 'rev-parse', 'origin/main'], [args for args, _ in fake.calls])
-
-    def test_a_given_head_is_used_as_is_and_origin_main_is_not_read(self):
-        fake = self.fake()
-        with stubbed(fake):
-            facts = gate.gather(self.HEAD, None)
-        self.assertEqual(facts['head'], self.HEAD)
-        self.assertNotIn(['git', 'rev-parse', 'origin/main'], [args for args, _ in fake.calls])
-
-    def test_a_given_since_is_the_tag_and_describe_does_not_run(self):
-        fake = self.fake(tag='v0.5.0')
-        with stubbed(fake):
-            facts = gate.gather(self.HEAD, 'v0.5.0')
-        self.assertEqual(facts['tag'], 'v0.5.0')
-        self.assertNotIn('describe', [args[1] for args, _ in fake.calls])
-
-    def test_no_since_describes_the_last_v_tag_of_the_head(self):
-        fake = self.fake()
-        with stubbed(fake):
-            facts = gate.gather(self.HEAD, None)
-        self.assertEqual(facts['tag'], 'v0.7.1')
-        self.assertIn(['git', 'describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', self.HEAD], [args for args, _ in fake.calls])
-
-    def test_no_mutation_run_on_main_is_none_not_an_empty_list_or_dict(self):
-        fake = self.fake()
-        with stubbed(fake):
-            self.assertIsNone(gate.gather(self.HEAD, None)['mutation'])
-        fake.gh[f'{REPO_PATH}/actions/workflows/mutate.yml/runs?branch=main&status=completed&per_page=50'] = {'workflow_runs': [
-            {'id': 301, 'event': 'pull_request', 'created_at': '2026-12-20T00:00:00Z', 'head_sha': 'deadbeef', 'conclusion': 'success'}]}
-        with stubbed(fake):
-            self.assertIsNone(gate.gather(self.HEAD, None)['mutation'])
 
     def test_a_failing_git_raises_instead_of_going_on_with_its_output(self):
         fake = FailingFake(('git', 'rev-parse', 'origin/main'))

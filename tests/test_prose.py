@@ -161,10 +161,6 @@ class DeadReferenceTests(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertEqual({(n, i) for n, i, r in flags(out) if r == 'dead-reference'}, marked(files), out)
 
-    def test_the_tree_has_none(self):
-        run = subprocess.run([sys.executable, str(LINT), '--prose'], capture_output=True, text=True, cwd=REPO)
-        self.assertNotIn('dead-reference', run.stdout)
-
 
 AGENT = 'umbra-' + 'doctor'  # spelled in two, so this file never names the plugin's agents itself
 

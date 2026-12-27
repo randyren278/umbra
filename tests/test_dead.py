@@ -116,48 +116,15 @@ class DeadTests(unittest.TestCase):
                 'def _private():\n'
                 '    pass\n\n\n'
                 'def main():\n'
-                '    pass\n')
+                '    pass\n\n\n'
+                'def used_here():\n'
+                '    pass\n\n\n'
+                'used_here()\n')
+            (root / 'c.swift').write_text('func unusedFunc() {}\n')
             (root / 'b.py').write_text('from a import used_helper\n\nused_helper()\n')
             (root / 'notes.txt').write_text('def txt_helper():\n    pass\n\nmentioned in prose\n')
-            found = list(dead.dead(root, ['a.py', 'b.py', 'notes.txt']))
-        self.assertEqual(found, [('a.py', 1, 'unused_helper')])
-
-
-class MainTests(unittest.TestCase):
-    def test_main_reports_the_dead_line_fails_and_a_clean_tree_passes(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
-            (root / 'a.py').write_text('def unused_helper():\n    pass\n')
-            subprocess.run(['git', 'add', 'a.py'], cwd=root, check=True)
-            out, err = io.StringIO(), io.StringIO()
-            old_root = dead.ROOT
-            dead.ROOT = root
-            try:
-                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                    code = dead.main()
-            finally:
-                dead.ROOT = old_root
-        self.assertEqual(code, 1)
-        self.assertEqual(out.getvalue(), 'a.py:1: dead: unused_helper is defined but never used; delete it\n')
-        self.assertTrue(err.getvalue().startswith('dead: 1 files, 1 problems ('))
-
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
-            (root / 'a.py').write_text('def helper():\n    pass\n\n\nhelper()\n')
-            subprocess.run(['git', 'add', 'a.py'], cwd=root, check=True)
-            out, err = io.StringIO(), io.StringIO()
-            old_root = dead.ROOT
-            dead.ROOT = root
-            try:
-                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                    code = dead.main()
-            finally:
-                dead.ROOT = old_root
-        self.assertEqual(code, 0)
-        self.assertEqual(out.getvalue(), '')
-        self.assertTrue(err.getvalue().startswith('dead: 1 files, 0 problems ('))
+            found = list(dead.dead(root, ['a.py', 'b.py', 'c.swift', 'notes.txt']))
+        self.assertEqual(found, [('a.py', 1, 'unused_helper'), ('c.swift', 1, 'unusedFunc')])
 
 
 def _git_init(root):

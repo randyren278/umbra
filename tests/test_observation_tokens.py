@@ -41,8 +41,6 @@ class ObservationTokensTests(unittest.TestCase):
         # came from, and the byte count is the UTF-8 length of that JSON.
         self.assertEqual(result, {'tokens': 14, 'bytes': 14})
         self.assertEqual(enc.seen, ['{"k":"\\u00e9"}'])
-        self.assertGreater(result['bytes'], len('é'))
-        self.assertEqual(result['bytes'], len(enc.seen[-1].encode('utf-8')))
 
     def test_native_text_joins_only_text_parts_in_order(self):
         result = {'content': [

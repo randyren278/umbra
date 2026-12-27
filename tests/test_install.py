@@ -23,7 +23,6 @@ from server import Server
 BUILD = Path(base.UMBRA).resolve().parent.parent.parent
 INSTALL = Path(os.environ.get('UMBRA_INSTALL_SCRIPT') or base.REPO / 'install.sh')  # another version, to compare
 NEW, OLD = '9.9.9', '0.3.9'
-HELDOUT = os.environ.get('UMBRA_INSTALL_HELDOUT') == '1'
 
 
 def marked(app, version):
@@ -208,10 +207,7 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(alive, [])
         base.stop_daemons([other])
 
-    # Held out: run once at the end (UMBRA_INSTALL_HELDOUT=1)
-
-    @unittest.skipUnless(HELDOUT, 'held out')
-    def test_heldout_the_reported_friend(self):
+    def test_the_reported_friend(self):
         app = self.put_old(self.system)
         self.link_bin(app)
         checkout = self.clone()
@@ -224,16 +220,14 @@ class InstallTests(unittest.TestCase):
         for agent in ['.claude', '.codex']:
             self.assertEqual(os.path.realpath(self.home / agent / 'skills/umbra'), str((app / 'Contents/Resources/skill').resolve()))
 
-    @unittest.skipUnless(HELDOUT, 'held out')
-    def test_heldout_an_app_found_only_through_its_running_daemon(self):
+    def test_an_app_found_only_through_its_running_daemon(self):
         app = self.put_old(self.home / 'Desktop')
         self.start_daemon(app, self.profile)
         proc = self.install()
         self.assertInstalled(app, proc)
         self.assertEqual(self.apps(), ['home/Desktop/Umbra.app'])
 
-    @unittest.skipUnless(HELDOUT, 'held out')
-    def test_heldout_a_copied_skill_folder_is_kept_aside_and_linked(self):
+    def test_a_copied_skill_folder_is_kept_aside_and_linked(self):
         folder = self.home / '.claude/skills/umbra'
         folder.mkdir(parents=True)
         (folder / 'SKILL.md').write_text('---\nname: umbra\n---\nold copy\n')

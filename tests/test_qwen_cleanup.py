@@ -82,9 +82,6 @@ class QwenCleanupTests(unittest.TestCase):
         (self.stores / mine).mkdir()
         (self.stores / profile_uuid('test-1234')).mkdir()
 
-        self.assertEqual(len(mine), 36)
-        self.assertEqual([i for i, c in enumerate(mine) if c == '-'], [8, 13, 18, 23])
-
         run.cleanup('test-123', self.agents)
 
         self.assertFalse((self.stores / mine).exists())

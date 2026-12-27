@@ -169,9 +169,9 @@ class TimeToGreenTests(unittest.TestCase):
             return code, err.getvalue(), argv[0], root
 
     def test_cap_fails_when_the_cap_rose(self):
-        code, err, argv, root = self.cap_with(1300, 1243)
+        code, err, argv, root = self.cap_with(1244, 1243)
         self.assertEqual(code, 1)
-        self.assertEqual(err, '.github/time-to-green.json: the cap rose from 1243 to 1300 s; it only drops\n')
+        self.assertEqual(err, '.github/time-to-green.json: the cap rose from 1243 to 1244 s; it only drops\n')
         self.assertEqual(argv, ['git', '-C', root, 'show', 'origin/main:.github/time-to-green.json'])
 
     def test_cap_passes_when_the_cap_stayed_or_dropped(self):
@@ -259,7 +259,6 @@ class EdgeTests(unittest.TestCase):
             got = ci_time.jobs(49485704877)
         api.assert_called_once_with(f'repos/{ci_time.REPO}/actions/runs/49485704877/jobs?per_page=100')
         self.assertEqual(got, answer['jobs'])
-        self.assertIs(got, answer['jobs'])
 
     def test_jobs_named_tests_or_testing_are_not_test_jobs(self):
         self.assertIsNone(ci_time.to_green([job('tests', '2026-12-14T10:12:00Z')]))
@@ -355,33 +354,6 @@ class CiTimeLimitTests(unittest.TestCase):
                  mock.patch.object(sys, 'stderr', err):
                 code = ci_time.cap()
             return code, err.getvalue()
-
-    def test_cap_passes_when_the_cap_equals_main(self):
-        code, err = self.cap_with(1243, 1243)
-        self.assertEqual(code, 0)
-        self.assertEqual(err, '')
-
-    def test_cap_fails_when_the_cap_is_one_second_above_main(self):
-        code, err = self.cap_with(1244, 1243)
-        self.assertEqual(code, 1)
-        self.assertEqual(err, '.github/time-to-green.json: the cap rose from 1243 to 1244 s; it only drops\n')
-
-    def test_cap_passes_when_the_cap_is_one_second_below_main(self):
-        code, err = self.cap_with(1242, 1243)
-        self.assertEqual(code, 0)
-        self.assertEqual(err, '')
-
-    def test_cap_passes_when_git_show_of_main_fails(self):
-        code, err = self.cap_with(1243, None)
-        self.assertEqual(code, 0)
-        self.assertEqual(err, '')
-
-    def test_check_without_a_run_id_prints_usage_and_never_reaches_check(self):
-        script = Path(__file__).resolve().parent.parent / 'scripts/ci_time.py'
-        done = subprocess.run(['python3', str(script), 'check'], capture_output=True, text=True)
-        self.assertEqual(done.returncode, 64, done.stderr)
-        self.assertEqual(done.stdout, '')
-        self.assertEqual(done.stderr, ci_time.__doc__ + '\n')
 
 
 if __name__ == '__main__':

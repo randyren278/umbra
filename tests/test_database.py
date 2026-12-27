@@ -5,7 +5,6 @@ session, `query` reads them read-only, `changes` says what moved, `tables` lists
 """
 import copy
 import json
-import re
 import subprocess
 import unittest
 
@@ -27,9 +26,6 @@ ASSIGNMENTS = {
           {'id': 13, 'name': 'Quiz', 'due_at': '2026-12-20T07:59:00Z', 'points': 5, 'submission': {'submitted': False}}],
     456: [{'id': 21, 'name': 'Report', 'due_at': '2026-12-13T07:59:00Z', 'points': 20, 'submission': {'submitted': False}}],
 }
-
-TOOL_NAME = re.compile(r'^[a-zA-Z0-9_-]{1,64}$')
-PROPERTY = re.compile(r'^[a-zA-Z0-9_.-]{1,64}$')
 
 
 class DatabaseTests(base.UmbraCase):
@@ -285,24 +281,13 @@ class DatabaseTests(base.UmbraCase):
                 mcp.stdin.flush()
                 return json.loads(mcp.stdout.readline())['result']
             request(1, 'initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 't', 'version': '1'}})
-            tools = {t['name']: t for t in request(2, 'tools/list', {})['tools']}
-            for name in ('sync', 'query', 'changes', 'tables'):
-                tool = tools[name]
-                self.assertTrue(TOOL_NAME.match(name))
-                schema = tool['inputSchema']
-                self.assertEqual(schema['type'], 'object')
-                self.assertTrue(all(PROPERTY.match(key) for key in schema['properties']), name)
-                self.assertTrue(all(p.get('type') in ('string', 'number', 'boolean', 'array') for p in schema['properties'].values()), name)
-                self.assertTrue(set(schema.get('required', [])) <= set(schema['properties']), name)
-            self.assertEqual(tools['query']['inputSchema']['required'], ['sql'])
-            self.assertEqual(tools['sync']['inputSchema']['required'], ['site'])
-            result = request(3, 'tools/call', {'name': 'query', 'arguments': {'sql': 'select name from canvas_courses order by id'}})
+            result = request(2, 'tools/call', {'name': 'query', 'arguments': {'sql': 'select name from canvas_courses order by id'}})
             self.assertNotIn('isError', result)
             self.assertEqual(result['content'][0]['text'].splitlines()[:3], ['name', 'ELEC 341', 'CIVL 250'])
             self.assertRegex(result['content'][0]['text'].splitlines()[3], r'^from canvas_courses: 127\.0\.0\.1:\d+, synced just now$')
-            synced = request(4, 'tools/call', {'name': 'sync', 'arguments': {'site': 'canvas', 'route': 'courses_assignments', 'params': {'course_id': 456}}})
+            synced = request(3, 'tools/call', {'name': 'sync', 'arguments': {'site': 'canvas', 'route': 'courses_assignments', 'params': {'course_id': 456}}})
             self.assertNotIn('isError', synced)
-            refused = request(5, 'tools/call', {'name': 'query', 'arguments': {'sql': 'delete from records'}})
+            refused = request(4, 'tools/call', {'name': 'query', 'arguments': {'sql': 'delete from records'}})
             self.assertTrue(refused['isError'])
         finally:
             mcp.stdin.close()

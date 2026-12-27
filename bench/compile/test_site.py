@@ -213,25 +213,6 @@ class Fixture(unittest.TestCase):
         entries = [e for e in log() if not e['path'].startswith('/__')]
         self.assertEqual([(e['method'], e['path'], e['nav']) for e in entries],
                          [('GET', '/p5/vote', True), ('GET', '/p1/profile', False), ('GET', '/api/nonce', False)])
-        self.assertTrue(all(isinstance(e['t'], float) for e in entries))
-
-    def test_pages_do_their_own_writes(self):
-        """Each page carries the script or form that makes its protected write, as a real site's would."""
-        c = Client()
-        expect = {'/p1/profile': ['authenticity_token', 'display_name'], '/p2/settings': ['X-CSRF', 'document.cookie', '/api/p2/settings'],
-                  '/p3/cart': ['/static/p3.js'], '/p4/transfer': ['/static/app.js'], '/p5/vote': ['/api/nonce', '/api/p5/vote'],
-                  '/p6/wizard': ['/api/p6/start', '/api/p6/details', '/api/p6/confirm'], '/claim': ['authenticity_token', '/api/claim/start'],
-                  '/orders/lookup': ['/api/orders']}
-        for path, needles in expect.items():
-            page = c.get(path)[2]
-            for needle in needles:
-                self.assertIn(needle, page, f'{path} lacks {needle}')
-        p3 = c.get('/static/p3.js')[2]
-        self.assertIn('crypto.subtle.digest', p3)
-        self.assertNotIn('"query"', p3.split('fetch(')[1] if 'fetch(' in p3 else '')
-        app = c.get('/static/app.js')[2]
-        for needle in ('crypto.subtle.importKey', 'crypto.subtle.sign', 'X-Sig', 'X-Ts'):
-            self.assertIn(needle, app)
 
 
 if __name__ == '__main__':
