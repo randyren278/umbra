@@ -497,42 +497,46 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
                 seen["url"] = nil
                 if previewTab(tab, name, args)?.id != popupID {
                     seen["newTab"] = name
+                    for key in ["downloads", "downloading"] { seen[key] = extra[key] }
                     return done(seen)
                 }
             }
             seen.merge(extra) { $1 }
             done(seen)
         }
-        // Wait up to 3 s for a link or attachment. A print has no link or navigation event,
-        // but once WebKit requests it we can wait for the PDF until the action deadline.
+        // Wait up to 3 s for a link or attachment, and for a print this tab or its pop-up began, which ends by itself.
         func downloads(_ extra: [String: Any]) {
             guard operation == tab.operation else { return }
             let stayed = extra["navigated"] as? Bool == true && extra["doc"] as? String == before.doc
-            guard stayed || seen["download"] as? Bool == true || tab.printing || tab.downloads.count > before.downloads else { return finish(extra) }
+            guard stayed || seen["download"] as? Bool == true || tab.prints.running || tab.downloads.count > before.downloads else { return finish(extra) }
             var extra = extra
             if stayed { extra["navigated"] = nil }
             let waited = Date()
             func check() {
                 guard operation == tab.operation else { return }
-                if !tab.printing, tab.downloads.count > before.downloads {
+                if !tab.prints.running, tab.downloads.count > before.downloads {
                     return finish(extra.merging(["downloads": Array(tab.downloads.dropFirst(before.downloads))]) { $1 })
                 }
-                if (!tab.printing && Date().timeIntervalSince(waited) > 3) || Date() > deadline { return finish(extra.merging(["downloading": true]) { $1 }) }
+                if (!tab.prints.running && Date().timeIntervalSince(waited) > 3) || Date() > deadline { return finish(extra.merging(["downloading": true]) { $1 }) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: check)
             }
             check()
         }
+        // A pop-up that closed or can't be read may still have printed.
+        func gone(_ extra: [String: Any]) {
+            tab.prints.running || tab.downloads.count > before.downloads ? downloads(extra) : finish(extra)
+        }
         func page(_ t: Tab, _ extra: [String: Any]) {
             guard operation == tab.operation, !race.won else { return }
-            if t !== tab, previewTab(tab, t.name, args) !== t { return finish(extra) }
+            if t !== tab, previewTab(tab, t.name, args) !== t { return gone(extra) }
             let read = Race()
             if t !== tab {
                 // A command taking the popup can interrupt "where" without a callback.
                 // Its title is optional. The original action still needs an answer.
                 let budget = min(0.5, popupDeadline.timeIntervalSinceNow)
-                guard budget > 0 else { return finish(extra) }
+                guard budget > 0 else { return gone(extra) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + budget) {
-                    if read.win() { finish(extra) }
+                    if read.win() { gone(extra) }
                 }
             }
             t.umbra("where") { result in
@@ -554,7 +558,7 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
             guard t.web.isLoading else { return page(t, extra) }
             t.loading.append { [weak t] loaded in
                 guard let t else { return }
-                if case .failure(let error) = loaded { return finish(extra.merging(["error": error.message]) { $1 }) }
+                if case .failure(let error) = loaded { return gone(extra.merging(["error": error.message]) { $1 }) }
                 page(t, extra)
             }
             by(deadline) { [weak t] in

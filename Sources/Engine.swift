@@ -129,8 +129,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     var nextDialog: (accept: Bool, text: String?)?   // the answer for the next one (default: accept)
     var uploads: [URL] = []                          // what the next file chooser receives
     var downloads: [[String: Any]] = []
-    var printAllowed = true
-    var printing = false
+    var prints = Prints()                            // shared with the pop-ups it opens
     private(set) var mainDocument = 0
     var handoff: (() -> Void)?
     private var browser: BrowserView?
@@ -142,7 +141,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     var lastUsed = Date()                            // when a command on it last finished (Engine.rest)
     var operation: String?
     var dirty = false
-    var activeDownloads: Int { saving.count + (printing ? 1 : 0) }
+    var activeDownloads: Int { saving.count + (prints.running ? 1 : 0) }
     fileprivate(set) var busy = 0                    // holds on it: commands still running (see hold)
     private var watchdog = 0                         // the live load watch; older timers and late answers stand down
     var recovered: String?                           // what the next command reports: the web process crashed and the page reloaded
@@ -229,6 +228,8 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     /// Opted-in views stay windowless until native input or rendering is requested.
     func wake(render: Bool = true, then go: @escaping () -> Void) {
         if recovering { return loading.append { [weak self] _ in self?.wake(render: render, then: go) } }
+        // A page in window.print() answers nothing until its PDF is saved, and a click must not claim that PDF.
+        if prints.running { return prints.waiting.append { [weak self] in self?.wake(render: render, then: go) } }
         if nonvisual && !windowCreated && !render { return go() }
         guard !rendered else { return go() }
         window.orderFrontRegardless()
@@ -494,6 +495,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         let popup = engine.open(name: nil, config: configuration, select: false)
         popup.opener = id
         popup.previewFor = operation
+        popup.prints = prints
         for key in ["apiSession", "apiAgent", "apiTask"] { popup.extras[key] = extras[key] }
         if let owner = engine.runtime.lease(self) { engine.runtime.leases[popup.name] = owner }
         if handoff != nil {
@@ -674,6 +676,29 @@ extension Tab {
             self.operation = operation
         }
         return Hold(self, operation)
+    }
+}
+
+/// What a tab and its pop-ups may print: one PDF at a time, and one per agent action.
+final class Prints {
+    var allowed = true
+    var denied = false                               // for a one-shot read's own tab
+    var waiting: [() -> Void] = []                   // commands held until the running print ends
+    private(set) var turn: UUID?                     // the running print; one that timed out can't end the next
+    var running: Bool { turn != nil }
+
+    func begin() -> UUID {
+        let next = UUID()
+        allowed = false
+        turn = next
+        return next
+    }
+
+    func end() {
+        turn = nil
+        let held = waiting
+        waiting = []
+        held.forEach { $0() }
     }
 }
 

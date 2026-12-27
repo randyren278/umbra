@@ -374,15 +374,17 @@ final class Runtime {
                 let native = ["click", "fill", "type", "press", "select", "check", "uncheck", "hover", "scroll", "drag", "upload", "focus", "pointer"]
                 let frameInput = job.command.name == "frame" && native.contains(job.args.string("operation") ?? "")
                 let input = native.contains(job.command.name) || frameInput
-                // A page cannot grant itself more prints by reloading or changing its URL.
-                if input || ["open", "back", "forward", "reload"].contains(job.command.name) { tab.printAllowed = true }
                 let viewportChange = job.command.name == "viewport" && ["width", "height", "scale", "mobile"].contains { job.args.values[$0] != nil }
                 let capture = ["screenshot", "pdf", "handoff", "render"].contains(job.command.name)
                     || (job.command.name == "record" && job.args.string("action") == "start")
                 let geometry = ["get", "frames", "frame"].contains(job.command.name)
                 let visibility = (job.command.name == "watch" && ["visible", "hidden"].contains(job.args.string("state") ?? "visible"))
                     || (job.command.name == "wait" && (job.args.string("selector") != nil || job.args.string("text") != nil || job.args.string("gone") != nil))
-                tab.wake(render: input || viewportChange || capture || geometry || visibility, then: execute)
+                tab.wake(render: input || viewportChange || capture || geometry || visibility) {
+                    // A page cannot grant itself more prints by reloading or changing its URL.
+                    if input || ["open", "back", "forward", "reload"].contains(job.command.name) { tab.prints.allowed = true }
+                    execute()
+                }
             } else { execute() }
         }
         // Synchronous commands may have released a slot while drain was traversing the snapshot.
@@ -494,7 +496,7 @@ final class Runtime {
     func trackScratch(_ tab: Tab, operation: String?) -> Bool {
         guard let operation, let job = jobs.first(where: { $0.operation == operation && !$0.finished }) else { return false }
         tab.operation = operation
-        tab.printAllowed = false
+        tab.prints.denied = true
         job.scratchTabs.append(tab)
         return true
     }
