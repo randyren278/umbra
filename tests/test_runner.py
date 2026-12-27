@@ -121,6 +121,13 @@ class RunnerTests(unittest.TestCase):
                 self.assertNotEqual(r.returncode, 0)
                 (self.repo / 'tests' / f'{name}.py').unlink()
 
+    def test_a_lane_that_dies_fails_the_run(self):
+        # The suite kills the shell that runs its lane, so nothing says it failed.
+        r = self.lanes_run(test_keepalive='import os\n'
+                           'os.kill(os.getppid(), 9)\n')
+        self.assertRegex(r.stderr, r'run\.sh: +\d+ of 7 suites reported')
+        self.assertNotEqual(r.returncode, 0)
+
     def test_lanes_overlap_and_a_suite_that_reads_the_machine_overlaps_none(self):
         # Each of the two waits for the other to start, so both pass only at once; the third needs both ended,
         # and one lane is free 2 s before the other.

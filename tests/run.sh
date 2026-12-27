@@ -135,6 +135,8 @@ all)
     last=()
     (( lanes > 1 )) && last=(${suites:*alone}) suites=(${suites:|alone})
     deal $((count * lanes)) smoke ${suites:#(test_umbra|test_daemon)}
+    due=(${=dealt[index * lanes + 1,(index + 1) * lanes]})
+    for (( i = 1; i <= lanes; i++ )); do due+=($big); done
     # Lane $1 of $lanes: share index * lanes + $1 - 1 of count * lanes. A dealt suite runs whole: under UMBRA_SHARD,
     # test_umbra's loader would keep only its share. The two big suites open the most windows, so lane 1 runs its
     # share of them first and lane 2 last: two shares of one at once slowed each other past their time limits.
@@ -153,12 +155,15 @@ all)
         wait
         for (( i = 1; i <= lanes; i++ )); do cat $work/results-$i >> $results 2>/dev/null; done
         deal $count '' $last
+        due+=(${=dealt[index + 1]})
         for s in ${=dealt[index + 1]}; do UMBRA_SHARD=0/1 suite $s $results; done
     fi
+    # A lane that dies leaves no line for the suites it never reached, so the run counts them.
+    (( $(wc -l < $results) == $#due )) || { print -u2 "run.sh: $(wc -l < $results) of $#due suites reported"; lost=1 }
     ;;
 esac
 
-failed=0
+failed=${lost:-0}
 print "\n== summary (${mode/all/share $shard})"
 while read -r name code ran skipped seconds; do
     (( code )) && failed=1
