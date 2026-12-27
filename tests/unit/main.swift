@@ -684,6 +684,51 @@ func idpDomainLearning() {
     check(learned == ["idp.test"], "idpDomainLearning records cross-origin IdP and filters trackers/same-domain", "\(learned)")
 }
 
+/// What an answer says about its list's other pages, in the names and shapes sites use.
+func pagingSaid() {
+    func says(_ json: String, link: String = "", total: String = "", list: Bool? = nil) -> String {
+        let value = routeJSON(json) ?? NSNull()
+        let path = (value as? [String: Any])?["items"] == nil ? [] : ["items"]
+        let p = paging(value, RecordShape(path: path, key: nil, fields: [:], list: list), link: link, total: total)
+        let flags = [(p.more, "more"), (p.earlier, "earlier"), (p.ended, "ended"), (p.failed, "failed")].filter(\.0).map(\.1)
+        return (p.next.sorted() + flags + [p.total.map { "total \($0)" }, p.pages.map { "pages \($0)" }].compactMap { $0 }).joined(separator: " ")
+    }
+    func expect(_ got: String, _ want: String, _ example: String) { check(got == want, "paging", "\(example): \(got), not \(want)") }
+    for (fields, want) in [
+        ("", ""), (#","next":"https://a.test/2""#, "https://a.test/2"), (#","next":"list?p=2""#, "list?p=2"), (#","next_url":"/2""#, "/2"),
+        (#","next":{"href":"/2"}"#, "/2"), (#","nextCursor":"abc""#, "more"), (#","next":null"#, "ended"), (#","prev":"/1""#, "earlier"), (#","prev":null"#, ""),
+        (#","has_more":true"#, "more"), (#","has_more":false"#, "ended"), (#","incomplete_results":true"#, "more"), (#","incomplete_results":false"#, ""),
+        (#","error":"no""#, "failed"), (#","errors":[]"#, ""), (#","ok":false"#, "failed"), (#","ok":true"#, ""),
+        (#","total":7"#, "total 7"), (#","total_pages":3"#, "pages 3"), (#","meta":{"total":7,"count":2}"#, "total 7"),
+        (#","user":{"next":"/2"}"#, ""), (#","links":[{"rel":"self","href":"/1"},{"rel":"next","href":"/2"}]"#, "/2"),
+    ] { expect(says(#"{"items":[{"id":1}]"# + fields + "}"), want, fields) }
+    expect(says(#"{"items":[{"id":1},5]}"#), "failed", "a list with a number")
+    expect(says(#"{"id":1,"next":"/2"}"#, list: false), "", "one object")
+    expect(says(#"{"items":[{"id":1}],"next":"/2"}"#, list: true), "/2", "a list by its shape")
+    for (link, want) in [(#"</2,x>; rel="next", </9>; rel="last""#, "/2,x ended"), ("</2>; rel=next", "/2"), (#"</2>; rel="prev next""#, "/2 earlier"),
+                         (#"</1>; rel="previous""#, "earlier"), (#"</1>; rel="first""#, "ended"), ("</2>; title=next", "")] {
+        expect(says("[]", link: link), want, link)
+    }
+    expect(says(#"{"items":[],"total":3}"#, total: "9"), "total 9", "X-Total-Count")
+    check(hasNextPage(#"while(1);[{"id":1}]"#, link: "", total: "2") && !hasNextPage(#"[{"id":1}]"#, link: "", total: "1"), "paging", "hasNextPage")
+
+    for (p, on, why) in [(Paging(), false, nil), (Paging(next: ["/2"]), true, nil), (Paging(more: true), true, "the site has more rows but gives no URL for them"),
+                         (Paging(total: 5), false, nil), (Paging(total: 6), true, "the site counts 6 rows and gave 5"), (Paging(pages: 1), false, nil),
+                         (Paging(pages: 2), true, "the site counts 2 pages and gave 1"),
+                         (Paging(failed: true), false, "the site answered with an error or something other than rows")] as [(Paging, Bool, String?)] {
+        check(p.goesOn(after: 5) == on && p.missing(rows: 5, pages: 1) == why, "paging", "after 5 rows, \(p)")
+    }
+
+    let late = "it starts after the list's first page", one = "the site was asked for one page and does not say it is the last"
+    for (name, value, rows, ended, want) in [
+        ("page", "2", 0, false, late), ("offset", "10", 0, false, late), ("starting_after", "abc", 0, false, late),
+        ("page", "1", 0, false, nil), ("offset", "0", 0, false, nil), ("cursor", "", 0, false, nil), ("page", "1", 3, false, one), ("page", "1", 3, true, nil),
+        ("per_page", "10", 10, false, one), ("per_page", "10", 9, false, nil), ("per_page", "10", 10, true, nil), ("q", "x", 3, false, nil),
+    ] as [(String, String, Int, Bool, String?)] {
+        check(onePage([name: [value]], rows: rows, ended: ended) == want, "one page", "\(name)=\(value), \(rows) rows, ended \(ended)")
+    }
+}
+
 let properties: [(String, () -> Void)] = [
     ("alias", aliasIdempotentAndInCharset), ("learned/resolve", learnedResolveRoundTrip), ("resolve", resolveStaysOnRoute),
     ("query parameters", queryParametersAreDistinct), ("recordKeys", recordKeysDistinct), ("inferShape", inferShapeProperties),
@@ -691,7 +736,7 @@ let properties: [(String, () -> Void)] = [
     ("login page names", loginPageNames), ("site fields", siteFieldsHelped), ("updates", updatesKeepEveryChange),
     ("login page decisions", loginPageDecisions),
     ("login links", loginLinksClean), ("doctor", doctorFindings), ("doctor redacts", doctorRedacts),
-    ("keep-signed-in timing", keepSignedInTiming), ("idp domain learning", idpDomainLearning), ("test clock", testClockFires),
+    ("keep-signed-in timing", keepSignedInTiming), ("idp domain learning", idpDomainLearning), ("paging", pagingSaid), ("test clock", testClockFires),
 ]
 
 loadRegistry()
