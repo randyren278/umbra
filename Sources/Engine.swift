@@ -167,6 +167,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         if !nonvisual { conceal() }
         let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
         if web.responds(to: occlusion) { web.perform(occlusion, with: false) }
+        prints.owner = self
         web.navigationDelegate = self
         web.uiDelegate = self
         FormState.shared.tabs.setObject(self, forKey: web)
@@ -683,19 +684,20 @@ extension Tab {
 final class Prints {
     var allowed = true
     var denied = false                               // for a one-shot read's own tab
+    weak var owner: Tab?                             // the tab whose action allowed the print
+    var pending = false                              // WebKit has not reported the last one's end, even if its time ran out
     var waiting: [() -> Void] = []                   // commands held until the running print ends
     private(set) var turn: UUID?                     // the running print; one that timed out can't end the next
+    private(set) var finish: ((String?) -> Void)?
     var running: Bool { turn != nil }
 
-    func begin() -> UUID {
-        let next = UUID()
-        allowed = false
-        turn = next
-        return next
-    }
+    func allow(_ tab: Tab) { allowed = true; owner = tab }
+
+    func begin(_ next: UUID, _ end: @escaping (String?) -> Void) { allowed = false; turn = next; finish = end }
 
     func end() {
         turn = nil
+        finish = nil
         let held = waiting
         waiting = []
         held.forEach { $0() }

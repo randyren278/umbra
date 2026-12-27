@@ -806,16 +806,39 @@ class SessionCommandTests(SessionCase):
     def test_print_that_never_ends_fails(self):
         self.srv.page('/stuck', '<title>Stuck</title><button onclick="print(); window.after = 1">Print</button>')
         url = self.srv.url('/stuck')
-        self.assertExit(self.umbra('open', url, env={'UMBRA_FAULTS': 'slow-print=60'}), 0)
-        click = self.json('click', 'button')
-        self.assertEqual(click['downloads'], [{'url': url, 'state': 'failed', 'error': 'the PDF took too long'}])
+        # The first print would start 8 s in, during the second: it must not end that one.
+        self.assertExit(self.umbra('open', url, env={'UMBRA_FAULTS': 'slow-print=8'}), 0)
+        for _ in range(2):
+            click = self.json('click', 'button')
+            self.assertEqual(click['downloads'], [{'url': url, 'state': 'failed', 'error': 'the PDF took too long'}])
         self.assertEqual(self.eval('return window.after'), '1')
         self.assertEqual(self.pdfs(), [])
 
+    def test_prints_never_overlap(self):
+        """WebKit reports the end of each print 9 s late (UMBRA_FAULTS=late-print=9), after its time ran out."""
+        self.srv.page('/late', '<title>Late</title><button onclick="print()">Print</button>')
+        self.assertExit(self.umbra('open', self.srv.url('/late'), env={'UMBRA_FAULTS': 'late-print=9'}), 0)
+        start = time.monotonic()
+        errors = [self.json('click', 'button')['downloads'][0]['error'] for _ in range(2)]
+        self.assertEqual(errors, ['the PDF took too long', 'an earlier print has not ended'])
+        time.sleep(max(0, start + 12 - time.monotonic()))
+        self.assertEqual(self.json('click', 'button')['downloads'][0]['error'], 'the PDF took too long')
+        self.assertEqual(self.pdfs(), [])
+
+    def test_timed_out_click_grants_no_print(self):
+        self.srv.page('/granted', '<title>Granted</title><button>Send</button>')
+        self.assertExit(self.umbra('open', self.srv.url('/granted'), env={'UMBRA_FAULTS': 'slow-print=3'}), 0)
+        self.eval('setTimeout(() => { print(); setTimeout(() => { print(); window.finished = 1 }, 500) }, 500)')
+        time.sleep(1)
+        self.assertExit(self.umbra('click', 'button', '--timeout', '1'), 2)
+        self.json('wait', '--js', 'window.finished')
+        self.assertEqual(len(self.json('downloads')['downloads']), 1)
+        self.assertEqual(len(self.pdfs()), 1)
+
     def test_click_waits_out_an_earlier_print(self):
-        self.srv.page('/early', '<title>Early</title><p>Ticket</p><button onclick="window.sent = 1">Send</button>'
-                      '<script>onload = () => setTimeout(() => print(), 300)</script>')
+        self.srv.page('/early', '<title>Early</title><p>Ticket</p><button onclick="window.sent = 1">Send</button>')
         self.assertExit(self.umbra('open', self.srv.url('/early'), env={'UMBRA_FAULTS': 'slow-print=2'}), 0)
+        self.eval('setTimeout(() => print(), 500)')
         time.sleep(1)
         click = self.json('click', 'button')
         self.assertNotIn('downloads', click)
@@ -856,6 +879,31 @@ class SessionCommandTests(SessionCase):
         self.assertIn('640217', self.pdf_text(Path(saved['path'])))
         self.assertEqual(self.json('downloads')['downloads'], [saved])
         self.assertEqual(self.json('downloads', '--tab', click['newTab'])['downloads'], [saved])
+
+    def test_popup_that_prints_its_opener(self):
+        self.srv.page('/shop', '<title>Shop</title><p>Receipt 640217</p><button onclick="window.open(\'/tools\')">Tools</button>')
+        self.srv.page('/tools', '<title>Tools</title><p>Tools 118</p><button onclick="opener.print()">Print</button>')
+        self.open(self.srv.url('/shop'))
+        popup = self.json('click', 'button')['newTab']
+        saved, = self.json('click', 'button', '--tab', popup)['downloads']
+        self.assertEqual((saved['state'], saved['url']), ('complete', self.srv.url('/shop')))
+        text = self.pdf_text(Path(saved['path']))
+        self.assertIn('640217', text)
+        self.assertNotIn('118', text)
+        for tab in ['main', popup]:
+            self.assertEqual(self.json('downloads', '--tab', tab)['downloads'], [saved])
+
+    def test_nested_popup_print_is_reported_by_the_first_click(self):
+        self.srv.page('/outer', '<title>Shop</title><button onclick="window.open(\'/middle\')">Print</button>')
+        self.srv.page('/middle', '''<title>Middle</title><script>onload = () => {
+            const w = window.open(''); w.document.write('<title>Inner</title><p>Receipt 640217</p>'); w.document.close();
+            w.print(); w.close(); window.close() }</script>''')
+        self.open(self.srv.url('/outer'))
+        saved, = self.json('click', 'button')['downloads']
+        self.assertEqual(saved['state'], 'complete')
+        self.assertIn('640217', self.pdf_text(Path(saved['path'])))
+        self.assertEqual(self.json('downloads')['downloads'], [saved])
+        self.assertEqual(len(self.json('tabs')['tabs']), 1)
 
     def test_popup_that_prints_and_closes_itself(self):
         self.srv.page('/brief', '''<title>Shop</title><button onclick="const w = window.open('');

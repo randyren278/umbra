@@ -300,13 +300,17 @@ private func printFilename(_ title: String) -> String {
     return name.lowercased().hasSuffix(".pdf") ? name : name + ".pdf"
 }
 
-/// AppKit reports the end of a print on the thread that ran it.
+/// AppKit reports the end of a print on the thread that ran it, or never: so this holds no tab.
 private final class PrintEnd: NSObject {
-    let done: (Bool) -> Void
-    init(_ done: @escaping (Bool) -> Void) { self.done = done }
+    let prints: Prints, file: URL
+    init(_ prints: Prints, _ file: URL) { self.prints = prints; self.file = file }
 
     @objc func ran(_ operation: NSPrintOperation, success: Bool, context: UnsafeMutableRawPointer?) {
-        DispatchQueue.main.async { self.done(success) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + faultSeconds("late-print")) { [prints, file] in
+            prints.pending = false
+            prints.finish?(success ? nil : "the page could not be saved as a PDF")
+            try? FileManager.default.removeItem(at: file)
+        }
         if let context { Unmanaged<PrintEnd>.fromOpaque(context).release() }
     }
 }
@@ -317,19 +321,23 @@ extension Tab {
     @objc(_webView:printFrame:pdfFirstPageSize:completionHandler:)
     private func printPage(_ webView: WKWebView, frame: NSObject, pdfFirstPageSize: CGSize, completionHandler: @escaping () -> Void) {
         guard prints.allowed, !prints.denied, !prints.running, handoff == nil else { return completionHandler() }
-        let turn = prints.begin()
         let url = webView.url?.absoluteString ?? "about:blank"  // lint:allow silent-default a page written by script can have no address
         let name = printFilename(webView.title ?? "")  // lint:allow silent-default a page without a title is named download.pdf
-        let document = mainDocument
+        guard !prints.pending else {
+            prints.allowed = false
+            recordPrint { $0.failedDownload(url, "an earlier print has not ended") }
+            return completionHandler()
+        }
+        let document = mainDocument, turn = UUID()
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-print-\(UUID().uuidString).pdf")
-        // Holds the tab, so one that closes meanwhile still has its print recorded.
+        // Holds the tab until the print or its time ends, so one that closes meanwhile still has it recorded.
         let end = { (error: String?) in
-            defer { try? FileManager.default.removeItem(at: file) }
             guard self.prints.turn == turn else { return }
             self.savePrint(file, as: name, from: url, error: error ?? (self.mainDocument == document ? nil : "page changed before the PDF could be saved"))
             completionHandler()
             self.prints.end()
         }
+        prints.begin(turn, end)
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { end("the PDF took too long") }
         let start = {
             let make = NSSelectorFromString("_printOperationWithPrintInfo:forFrame:")
@@ -345,13 +353,19 @@ extension Tab {
             // AppKit needs a window to run without blocking; this one is never shown.
             let host = NSWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: true)
             host.isReleasedWhenClosed = false
-            let ended = PrintEnd { end($0 ? nil : "the page could not be saved as a PDF") }
+            let ended = PrintEnd(self.prints, file)
+            self.prints.pending = true
             operation.runModal(for: host, delegate: ended, didRun: #selector(PrintEnd.ran), contextInfo: Unmanaged.passRetained(ended).toOpaque())
         }
         if fault("slow-print") { DispatchQueue.main.asyncAfter(deadline: .now() + faultSeconds("slow-print"), execute: start) } else { start() }
     }
 
-    /// Records the print on this tab and on the one that opened it, whose click may be waiting for it.
+    /// Lists a print on this tab and on the one whose action allowed it, whose click may be waiting for it.
+    private func recordPrint(_ record: (Tab) -> Void) {
+        record(self)
+        if let owner = prints.owner, owner !== self { record(owner) }
+    }
+
     private func savePrint(_ file: URL, as name: String, from url: String, error: String?) {
         let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0  // lint:allow silent-default no file has no pages, reported below
         var error = error
@@ -361,7 +375,7 @@ extension Tab {
         if error == nil {
             do { try FileManager.default.moveItem(at: file, to: path) } catch let failure { error = failure.localizedDescription }
         }
-        for tab in [self] + engine.tabs.filter({ $0.id == opener }) {
+        recordPrint { tab in
             if let error { tab.failedDownload(url, error) } else { tab.completedDownload(url, path, size) }
         }
     }
