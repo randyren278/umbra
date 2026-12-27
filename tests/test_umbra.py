@@ -948,6 +948,29 @@ class DownloadTests(UmbraCase):
         self.assertEqual(target.read_bytes(), self.small)
         self.assertTrue(self.other.requests('/small.bin'))
 
+    def test_a_login_page_does_not_replace_a_statement(self):
+        for path in '/protected.bin?need=nothing', '/sso/login':  # redirected there, or answered with it
+            for name in 'statement.csv', 'Statement.PDF':
+                with self.subTest(path, name=name):
+                    target = self.tmp / name
+                    target.write_text('date,amount')
+                    r = self.download(path, target)
+                    self.assertExit(r, 4)
+                    self.assertSays(r, 'a web page, not a')
+                    self.assertEqual(target.read_text(), 'date,amount')
+                    target.unlink()
+                    self.assertOnly(self.tmp, [])
+
+    def test_html_is_saved_where_it_may_be_wanted(self):
+        for name in 'page.html', 'export.xls', 'page':  # many sites export .xls as HTML
+            with self.subTest(name):
+                self.assertExit(self.download('/sso/login', self.tmp / name), 0)
+                self.assertIn('Log in', (self.tmp / name).read_text())
+        # Real data that a site calls HTML is still data.
+        self.srv.page('/mislabeled', 'date,amount\n2026-12-26,<b>40</b>')
+        self.assertExit(self.download('/mislabeled', self.tmp / 'export.csv'), 0)
+        self.assertIn('2026-12-26', (self.tmp / 'export.csv').read_text())
+
     def test_an_http_error_exits_5_and_writes_nothing(self):
         target = self.tmp / 'missing.bin'
         r = self.download('/missing', target)
