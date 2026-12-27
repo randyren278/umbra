@@ -56,6 +56,7 @@ final class Runtime {
             case sent
         }
         var click: Click?
+        var pressedInStep = false
         let id: String
         let operation: String
         let command: Command
@@ -413,13 +414,46 @@ final class Runtime {
     // Mark delivery only after constructing a button event. Hover can still fail.
     func buttonSent(_ operation: String?) {
         guard let operation, let job = jobs.first(where: { $0.operation == operation }) else { return }
-        if isClick(job.command.name, job.args.values) { job.click = .sent }
+        guard isClick(job.command.name, job.args.values) else { return }
+        job.click = .sent
+        if let parent = job.args.string("_parentOperation") {
+            jobs.first { $0.operation == parent }?.pressedInStep = true
+        }
     }
 
     // An outer deadline can fire before the step's timer, while its reply is still pending.
-    private func sentClick(_ job: Job, includingSteps: Bool = true) -> Bool {
-        if case .sent = job.click { return true }
-        return includingSteps && jobs.contains { $0.args.string("_parentOperation") == job.operation && sentClick($0) }
+    private func pendingClick(_ job: Job) -> Job.Click? {
+        if case .sent = job.click { return .sent }
+        let steps = jobs.filter { $0.args.string("_parentOperation") == job.operation }
+        if steps.isEmpty { return job.click }
+        let states = steps.compactMap(pendingClick)
+        for state in states {
+            if case .sent = state { return .sent }
+        }
+        return steps.count == 1 ? states.first : nil
+    }
+
+    private func clickHint(_ job: Job, interrupt: Bool) -> String? {
+        guard let click = interrupt ? pendingClick(job) : job.click else { return nil }
+        let parent = job.args.string("_parentOperation").flatMap { id in jobs.first { $0.operation == id } }
+        if let parent, parent.deadline <= Date() {
+            // The child expired first. Its parent can no longer start a new step.
+            parent.click = click
+        }
+        switch click {
+        case .sent: return clickEffectHint
+        case .waiting(let obstacle):
+            // A script can press one button while waiting for another in a different tab.
+            let other = parent.map { owner in
+                owner.pressedInStep || jobs.contains { $0 !== job && $0.args.string("_parentOperation") == owner.operation &&
+                    isClick($0.command.name, $0.args.values) }
+            }
+            var hint = other == true || job.pressedInStep
+                ? "Another click may have taken effect. Check the page before retrying."
+                : "No click sent."
+            if let obstacle { hint += " At the last check, the target was \(obstacle)." }
+            return hint
+        }
     }
 
     func finish(_ job: Job, _ result: Result<[String: Any], UmbraError>, interrupt: Bool = false) {
@@ -429,20 +463,9 @@ final class Runtime {
             answer = .failure(UmbraError(error.code, error.message, details: details.merging(error.details) { _, actual in actual }))
         }
         job.failureDetails = nil
-        if case .failure(let error) = answer, error.code == 2 {
+        if case .failure(let error) = answer, error.code == 2, let hint = clickHint(job, interrupt: interrupt) {
             var details = error.details
-            if sentClick(job, includingSteps: interrupt) {
-                // When the step times out first, an expired parent can no longer start another step.
-                if let parent = job.args.string("_parentOperation"),
-                   let owner = jobs.first(where: { $0.operation == parent }), owner.deadline <= Date() {
-                    owner.click = .sent
-                }
-                details["hint"] = details["hint"] ?? clickEffectHint
-            } else if case .waiting(let obstacle) = job.click, details["hint"] == nil {
-                var hint = "No click sent."
-                if let obstacle { hint += " At the last check, the target was \(obstacle)." }
-                details["hint"] = hint
-            }
+            details["hint"] = details["hint"] ?? hint
             answer = .failure(UmbraError(error.code, error.message, details: details))
         }
         if case .success(var value) = answer, !job.scriptOutline, job.started != nil, let tab = job.tab, let why = tab.recovered {
