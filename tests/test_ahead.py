@@ -594,10 +594,10 @@ document.forms[0].addEventListener('submit', event => {{ event.preventDefault();
 </script>''')
         return page, route
 
-    def test_look_reports_newly_busy_region_once_and_without_delay(self):
+    def test_look_names_what_is_still_loading_without_delay(self):
         from threading import Event
 
-        expected_line = 'still updating: region "Quote"; read again before acting on it, without repeating the action'
+        expected_line = 'still updating: complementary "Live ticker", region "Quote"; read again before acting on it, without repeating the action'
         for kind in ('click-text', 'click-json', 'press-json', 'act-text', 'act-json'):
             with self.subTest(kind=kind):
                 release = Event()
@@ -609,15 +609,14 @@ document.forms[0].addEventListener('submit', event => {{ event.preventDefault();
                         text = self.ok('click', '#refresh', '--look')
                         self.assertIn(expected_line, text.splitlines())
                         self.assertIn('Price: $100', text)
-                        self.assertNotIn('Live ticker', next(l for l in text.splitlines() if l.startswith('still updating:')))
                     elif kind == 'click-json':
                         result = self.json('click', '#refresh', '--look')
-                        self.assertEqual(result['busy'], ['region "Quote"'])
+                        self.assertEqual(result['busy'], ['complementary "Live ticker"', 'region "Quote"'])
                         self.assertIn('Price: $100', result['page']['text'])
                     elif kind == 'press-json':
                         self.ok('focus', '#refresh')
                         result = self.json('press', 'Enter', '--look')
-                        self.assertEqual(result['busy'], ['region "Quote"'])
+                        self.assertEqual(result['busy'], ['complementary "Live ticker"', 'region "Quote"'])
                         self.assertIn('Price: $100', result['page']['text'])
                     elif kind == 'act-text':
                         text = self.ok('act', 'here', 'quote', '--values', '{"qty":"2"}', '--submit', '--look')
@@ -626,7 +625,7 @@ document.forms[0].addEventListener('submit', event => {{ event.preventDefault();
                     else:
                         result = self.json('act', 'here', 'quote', '--values', '{"qty":"2"}', '--submit', '--look')
                         self.assertTrue(result['submitted'])
-                        self.assertEqual(result['busy'], ['region "Quote"'])
+                        self.assertEqual(result['busy'], ['complementary "Live ticker"', 'region "Quote"'])
                         self.assertIn('Price: $100', result['page']['text'])
                     self.assertEqual([r.path for r in self.server.log if r.path == route], [route])
                 finally:
@@ -654,11 +653,13 @@ document.getElementById('go').addEventListener('click', () => {
         self.assertEqual(result['busy'], ['region "Outer"', 'div#box', 'article'])
         self.assertLess(elapsed, 1.5)
 
-    def test_look_silent_for_absent_prior_hidden_finished_and_navigated_busy(self):
+    def test_look_leaves_out_hidden_and_finished_parts(self):
         from threading import Event
 
         # 1. Page without aria-busy.
-        silent_page, silent_route = self.quote_fixture('silent', delay=1.15, busy=False, sidebar=False)
+        held = Event()
+        self.addCleanup(held.set)
+        silent_page, silent_route = self.quote_fixture('silent', gate=held, busy=False, sidebar=False)
         self.ok('open', self.server.url(silent_page))
         result = self.json('click', '#refresh', '--look')
         self.assertNotIn('busy', result)
@@ -670,17 +671,15 @@ document.getElementById('go').addEventListener('click', () => {
         self.assertNotIn('still updating:', text)
         self.assertEqual([r.path for r in self.server.log if r.path == silent_route], [silent_route])
 
-        # 2. Region already busy before the action (and open --look on a pre-busy page).
+        held.set()
+
+        # 2. A part that was loading before the action still is.
         prior_page, prior_route = self.quote_fixture('prior-only', delay=0, busy=False, sidebar=True)
         self.server.log.clear()
         self.ok('open', self.server.url(prior_page))
         result = self.json('click', '#refresh', '--look')
         self.assertIn('Price: $125', result['page']['text'])
-        self.assertNotIn('busy', result)
-        self.assertEqual([r.path for r in self.server.log if r.path == prior_route], [prior_route])
-        self.server.log.clear()
-        self.ok('open', self.server.url(prior_page))
-        self.assertNotIn('still updating:', self.ok('click', '#refresh', '--look'))
+        self.assertEqual(result['busy'], ['complementary "Live ticker"'])
         self.assertEqual([r.path for r in self.server.log if r.path == prior_route], [prior_route])
 
         # 3. Hidden regions marked aria-busy="true" while pending.
@@ -705,16 +704,38 @@ document.getElementById('go').addEventListener('click', () => {
         self.assertNotIn('busy', result)
         self.assertEqual([r.path for r in self.server.log if r.path == fast_route], [fast_route])
 
-        # Control: open --look and click navigation onto a page with aria-busy="true".
+        # open --look and a click onto a page with aria-busy="true".
         self.server.page('/pre-busy', '<!doctype html><title>Busy</title><section aria-label="Quote" aria-busy="true"><p>Price: $100</p></section>')
         self.server.page('/go-busy', '<!doctype html><title>Go</title><a id="next" href="/pre-busy">Next</a>')
         opened = self.json('open', self.server.url('/pre-busy'), '--look')
-        self.assertNotIn('busy', opened)
+        self.assertEqual(opened['busy'], ['region "Quote"'])
         self.assertIn('Price: $100', opened['page']['text'])
         self.ok('open', self.server.url('/go-busy'))
         navigated = self.json('click', '#next', '--look')
-        self.assertNotIn('busy', navigated)
+        self.assertEqual(navigated['busy'], ['region "Quote"'])
         self.assertIn('Price: $100', navigated['page']['text'])
+
+    def test_look_never_names_a_loading_part_after_a_draft(self):
+        self.server.page('/draft', '''<!doctype html><title>Draft</title>
+<div id="note" contenteditable="true">private words</div><h2 id="total">Total</h2>
+<section aria-labelledby="note" id="saving"><p>Saving</p></section><section aria-labelledby="total"><p>$100</p></section>
+<div aria-hidden="true" id="host"></div><button id="save" onclick="save()">Save</button>
+<script>
+host.attachShadow({mode: 'open'}).innerHTML = '<p aria-busy="true" aria-label="Off">Off</p>';
+function save() { note.hidden = true; for (const el of document.querySelectorAll('section')) el.setAttribute('aria-busy', 'true'); }
+</script>''')
+        self.ok('open', self.server.url('/draft'))
+        result = self.json('click', '#save', '--look')
+        self.assertEqual(result['busy'], ['region#saving', 'region "Total"'])
+        self.assertNotIn('private words', json.dumps(result['busy']))
+
+    def test_look_warns_when_filling_the_form_started_the_loading(self):
+        self.server.page('/reprice', '''<!doctype html><title>Reprice</title><section id="q" aria-label="Quote"><p>$100</p></section>
+<form aria-label="Quote" onsubmit="return false"><label>Qty <input name="qty" value="1"></label><button>Update</button></form>
+<script>document.querySelector('input').addEventListener('input', () => q.setAttribute('aria-busy', 'true'))</script>''')
+        self.ok('open', self.server.url('/reprice'))
+        result = self.json('act', 'here', 'quote', '--values', '{"qty":"2"}', '--submit', '--look')
+        self.assertEqual(result['busy'], ['region "Quote"'])
 
     # menu hints
 

@@ -712,25 +712,23 @@ function find(target) {
 
 // Which elements are on screen, before an action and after it, and what the DOM did in between. The
 // diff finds what CSS alone reveals (a :hover menu), where mutation records would see nothing.
-let track = null, busyBefore = null;
+let track = null;
 const onScreen = el => el.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) && el.getClientRects().length > 0;
-const busyElements = () => scopes(document).flatMap(r => [...r.querySelectorAll('[aria-busy="true"]')])
-  .filter(el => visible(el) && (style(el).display === 'contents' || onScreen(el)) && !el.closest('[aria-hidden="true"], [inert]'));
-
-function pendingBusy() {
-  const before = busyBefore;
-  busyBefore = null;
-  if (!before) return [];
-  const live = new Set(busyElements().filter(el => !before.has(el)));
-  const names = [];
-  for (const el of live) {
-    let nested = false;
-    for (let n = up(el); n && !nested; n = up(n)) nested = live.has(n);
-    if (nested) continue;
-    const role = roleOf(el), name = nameOf(el, role, false), id = el.getAttribute('id');
-    const label = role && name ? `${role} ${quote(name)}` : name ? quote(name) : (role || el.localName) + (id ? '#' + id : '');
-    if (label && !names.includes(label)) names.push(label);
-    if (names.length >= 3) break;
+// The outermost visible parts the page marks as loading. Only an author's label names one: a draft could be anywhere else.
+function stillBusy() {
+  const names = [], off = '[aria-busy="true"], [aria-hidden="true"], [inert]';
+  for (const el of scopes(document).flatMap(r => [...r.querySelectorAll('[aria-busy="true"]')]).slice(0, 100)) {
+    if (!visible(el) || style(el).display !== 'contents' && !onScreen(el) || el.matches('[aria-hidden="true"], [inert]')) continue;
+    let n = up(el);
+    while (n && !(n.nodeType === 1 && n.matches(off))) n = up(n);
+    if (n) continue;
+    const by = el.getAttribute('aria-labelledby'), heading = by && el.getRootNode().getElementById(by.trim());
+    const label = el.getAttribute('aria-label') || (heading && heading.matches('h1, h2, h3, h4, h5, h6, legend, caption') && !heading.isContentEditable
+      && !heading.querySelector('[contenteditable]') ? heading.textContent : '');
+    const name = clip(label.replace(/\s+/g, ' ').trim(), 80), id = clip(el.id || '', 40), role = roleOf(el) || el.localName;
+    const text = name ? `${role} ${quote(name)}` : role + (id ? '#' + id : '');
+    if (!names.includes(text)) names.push(text);
+    if (names.length === 3) break;
   }
   return names;
 }
@@ -759,7 +757,6 @@ function end() {
 function begin() {
   end();
   fresh();
-  busyBefore = new WeakSet(busyElements());
   window.dispatchEvent(new Event('TIMER_BEGIN'));
   const t = track = { at: performance.now(), last: 0, before: new Set(), recs: [], mo: null };
   for (const el of everything(document, [])) if (onScreen(el)) t.before.add(el);
@@ -1400,7 +1397,7 @@ function observe(a) {
   }
   out.snapshot = out.text;
   if (a._busy) {
-    const busy = pendingBusy();
+    const busy = stillBusy();
     if (busy.length) out.busy = busy;
   }
   return out;

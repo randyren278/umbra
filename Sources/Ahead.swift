@@ -67,8 +67,7 @@ func looking(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Repl
             guard budget > 0 else { return unavailable() }
             DispatchQueue.main.asyncAfter(deadline: .now() + budget) { unavailable() }
         }
-        let checkBusy = opened == nil && value["navigated"] as? Bool != true && (value["receipt"] != nil || value["submitted"] != nil)
-        outline(engine, shown.name, args, busy: checkBusy) { page in
+        outline(engine, shown.name, args, busy: true) { page in
             guard available(), let page, let text = page["text"] as? String,
                   let done = value["text"] as? String else { return unavailable() }
             pageForms(shown) { forms in
