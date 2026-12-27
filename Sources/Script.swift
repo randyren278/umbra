@@ -191,7 +191,7 @@ func scriptCommands() -> [Command] {
                             details["hint"] = step["hint"] as? String
                             finish(.failure(UmbraError(2, message, details: details)))
                         }
-                        if step["read"] as? Bool == true { return report(nil) }
+                        if step["read"] as? Bool == true || (!script.usedPage && script.ran.contains("read")) { return report(nil) }
                         return page(report)
                     }
                     guard let got = (value as? String).flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) }) as? [String: Any],
