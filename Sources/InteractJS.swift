@@ -1025,30 +1025,20 @@ function prepareTarget(a) {
   return Object.assign(info, { status: 'ok' });
 }
 
-// Read the same field after blur and just before submission. A redraw may reuse the old node
-// for something else. A missing or disabled field has no value, distinct from an empty string.
-function fieldState(x, form = deref(x.ref)?.form) {
-  if (!form) return {};
-  const same = e => (e.name || e.id) === x.field && (e.localName === 'input' ? e.type : e.localName) === x.type;
-  const group = () => [...Reflect.get(HTMLFormElement.prototype, 'elements', form)].filter(same);
-  if (x.type === 'checkbox' || x.type === 'radio') {
-    const fields = group(), boxes = x.type === 'radio' ? fields.filter(e => e.checked) : fields;
-    if (!fields.length || boxes.some(disabledOf)) return {};
-    return { value: JSON.stringify(boxes.map(e => [e.value, e.checked]).sort()) };
+// A redraw can replace the controls. Only use refs to diagnose a form that mark lost.
+function changedField({choices}, form = choices.map(x => deref(x.ref)?.form).find(Boolean)) {
+  const fields = form ? [...Reflect.get(HTMLFormElement.prototype, 'elements', form)] : [];
+  for (const x of choices) {
+    const el = fields.find(e => (e.name || e.id) === x.field &&
+      (e.localName === 'input' ? e.type : e.localName) === x.type && (x.value == null || e.value === x.value));
+    if (el && x.type === 'select') {
+      const options = [...el.selectedOptions];
+      const values = options.map(o => o.value).sort();
+      if (!disabledOf(el) && !options.some(disabledOf) && JSON.stringify(values) === JSON.stringify(x.values.sort())) continue;
+    } else if (el && el.checked === x.checked && (x.value == null || !disabledOf(el))) continue;
+    const choice = x.selected?.length ? ' to ' + x.selected.map(quote).join(', ') : '';
+    return { changedField: `The page changed ${x.field} after it was set${choice}, so Umbra did not submit the form. Check the page before retrying.` };
   }
-  const old = deref(x.ref), el = old?.form === form && same(old) ? old : group()[0];
-  if (!el || el.matches(':disabled')) return {};
-  if (x.type !== 'select') return { value: el.value };
-  const options = [...el.selectedOptions];
-  if (options.some(disabledOf)) return {};
-  return { value: JSON.stringify(options.map(o => o.value).sort()), selected: x.selected || options.map(o => norm(o.label)) };
-}
-
-function changedField(a, form) {
-  const field = a.accepted.find(x => x.value === undefined || fieldState(x, form).value !== x.value);
-  if (!field) return null;
-  const choice = field.selected?.length ? ' to ' + field.selected.map(quote).join(', ') : '';
-  return { changedField: `The page changed ${field.field} after it was set${choice}, so Umbra did not submit the form. Check the page before retrying.` };
 }
 
 // A fresh hit test, never a new lookup: a replacement must not inherit a pending click.
@@ -1071,7 +1061,7 @@ function clickReady(a) {
     ok = valid();
     if (!ok) input.files = saved.files;
   }
-  const change = ok && a.accepted && changedField(a, el.form);
+  const change = ok && a.choices?.length && changedField(a, el.form);
   if (!ok || change) { obs?.off(); end(); }
   return change || { ok };
 }
@@ -1236,7 +1226,7 @@ const picker = el => !!el && (el.localName === 'select' && !el.multiple && el.si
 function focused(a) {
   fresh();
   const el = deepActive();
-  const change = a?.accepted && changedField(a, el?.form);
+  const change = a?.choices?.length && changedField(a, el?.form);
   if (change) { obs?.off(); end(); return change; }
   if (el && isFrame(el) && !docOf(el)) {
     return { ref: ref(el), desc: describe(el), child: globalThis.__umbraFrame?.focusedChild() || '', url: location.href, doc };
@@ -1548,6 +1538,6 @@ function watch(a) {
 
 // find(target) → {el, count} or {error, fatal}: the Capture lane resolves --target with it too.
 globalThis.__umbra = { find: t => { fresh(); return find(t); }, where: () => ({ title: document.title, url: location.href, doc }), snapshot, observe, extract, watch, cancelWatch, receipt: a => { const f = a.document && a.document !== doc ? {} : a.target ? find(a.target) : { el: deepActive() }; let el = f.el; if (el?.localName === 'label' && el.control) el = el.control; return { state: receiptState(el), url: location.href, document: doc }; }, prepare, begin, changed, observed, fillStart, fillCheck, setValue, focused, armKeys, keyPrevented, selectOptions, stateOf,
-  clickReady, blurField: r => deref(r)?.blur(), fieldState, changedField, scrollState, syntheticDrag, setFiles, filesOf, get };
+  clickReady, changedField, scrollState, syntheticDrag, setFiles, filesOf, get };
 })();
 """#

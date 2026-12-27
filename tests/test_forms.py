@@ -68,9 +68,8 @@ ITEM = """<!doctype html><title>Edit</title><h2>Edit item</h2>
 <button>Save</button><button type=button onclick="fetch('/item/delete',{method:'POST'})">Delete</button></form>
 <script>document.querySelector('[name=title]').addEventListener('input', () => document.getElementById('err')?.remove())</script>"""
 
-BOOKING = """<label>Time <select name=time>
-  <option value=17>5 pm</option><option value=18>6 pm</option><option value=19>7 pm</option>
-</select></label>
+TIMES = '<option value=17>5 pm</option><option value=18>6 pm</option><option value=19>7 pm</option>'
+BOOKING = f"""<label>Time <select name=time>{TIMES}</select></label>
 <label>Party <select name=party onchange="if (this.value === '4') this.form.elements.time.value = '18'">
   <option>2</option><option>4</option>
 </select></label>"""
@@ -380,6 +379,7 @@ f.onfocus = f.oninput = f.onchange = e => {{
                     self.assertEqual(form(post.body), {'counter': ['w']})
 
     def booking(self, fields, button='<button>Book</button>'):
+        self.srv.log.clear()
         self.srv.page('/book', f'<form aria-label=Book method=post action=/book/save>{fields}{button}</form>')
         self.srv.page('/book/save', '<title>Booked</title>')
         self.json('open', self.srv.url('/book'), '--tab', 'work')
@@ -402,105 +402,86 @@ f.onfocus = f.oninput = f.onchange = e => {{
             with self.subTest(site=site):
                 self.assertBookingRefused(values, 'time', ' to "7 pm"', site)
         preview = self.json('act', 'here', 'book', '--values', json.dumps(values))
-        self.assertFalse(preview['submitted'])
-        self.assertEqual(preview['values'], {'time': '18', 'party': '4'})
+        preview.pop('request', None)
+        self.assertEqual(preview, {'site': 'here', 'action': 'book', 'found': 'fields', 'submit': 'Book', 'submitted': False,
+                                   'url': self.srv.url('/book'), 'values': {'time': '18', 'party': '4'}, 'invalid': {}, 'messages': []})
         self.assertEqual(self.posts('/book/save'), [])
 
-    def test_submit_rechecks_each_selected_option(self):
+    def test_submit_rechecks_requested_choices(self):
         for change in ("value = '18'", 'selected = false', 'disabled = true'):
-            with self.subTest(change=change):
-                self.booking(f"""<select name=time multiple><option value=17>5 pm</option><option value=19>7 pm</option></select>
-<select name=party onchange="this.form.elements.time.options[1].{change}"><option>2</option><option>4</option></select>""")
+            with self.subTest(multiple=change):
+                self.booking(f"""<select name=time multiple>{TIMES}</select>
+<select name=party onchange="this.form.elements.time.options[2].{change}"><option>2</option><option>4</option></select>""")
                 self.assertBookingRefused({'time': ['17', '19'], 'party': '4'}, 'time', ' to "5 pm", "7 pm"')
 
-    def test_submit_rechecks_checked_states(self):
+        box = '<input type=checkbox name=seat>'
+        pair = '<input type=checkbox name=seat value=a><input type=checkbox name=seat value=b>'
         for controls, value, change in (
-                ('<input type=checkbox name=seat>', True, 'seat.checked = false'),
-                ('<input type=checkbox name=seat>', False, 'seat.checked = true'),
-                ('<input type=radio name=seat value=a><input type=radio name=seat value=b>', 'b', 'seat[0].checked = true'),
-                ('<input type=checkbox name=seat value=a><input type=checkbox name=seat value=b>', ['a'], 'seat[0].checked = false')):
+                (box, True, 'seat.checked = false'), (box, False, 'seat.checked = true'),
+                (box, False, 'seat.remove()'),
+                (pair.replace('checkbox', 'radio'), 'b', 'seat[0].checked = true'),
+                (pair, ['a'], 'seat[0].checked = false'), (pair, ['a'], 'seat[0].disabled = true'),
+                (pair, ['a'], "seat[0].value = 'other'")):
             with self.subTest(change=change):
                 self.booking(controls + f'<input name=guest oninput="this.form.elements.{change}">')
-                self.assertBookingRefused({'seat': value, 'guest': 'Guest'}, 'seat')
+                self.assertBookingRefused({'seat': value, 'guest': 'Al'}, 'seat')
 
-    def test_submit_rechecks_text_without_echoing_it(self):
-        for change in ("value = ''", "value = 'another draft'", "value = 'PRIVATE-NOTE'", 'remove()', "outerHTML = '<input name=note value=other>'"):
-            with self.subTest(change=change):
-                self.booking(f"""<input name=note value="saved draft">
-<select name=party onchange="this.form.elements.note.{change}"><option>2</option><option>4</option></select>""")
-                self.assertBookingRefused({'note': 'private note', 'party': '4'}, 'note')
-        # Restoring the original input still changes what the first field accepted on blur.
-        for kind, value, formatted in (('text', '25', '025.00'), ('tel', '5551234', '+1 5551234')):
-            with self.subTest(kind=kind):
-                self.booking(f"""<input name=note type={kind} onblur="this.value = '{formatted}'">
-<input name=guest onblur="this.form.elements.note.value = '{value}'">""")
-                self.assertBookingRefused({'note': value, 'guest': 'Guest'}, 'note')
+        with self.subTest(when='blur'):
+            self.booking(f"""<select name=time onblur="this.value = '18'">{TIMES}</select>
+<select name=party><option>2</option><option>4</option></select>""")
+            self.assertBookingRefused({'time': '19', 'party': '4'}, 'time', ' to "7 pm"')
+        with self.subTest(when='timer'):
+            self.booking(f"""<select name=time onchange="setTimeout(() => {{ this.options[2].label = 'Late'; this.value = '18' }}, 0)">{TIMES}</select><input name=guest>""")
+            self.assertBookingRefused({'time': '19', 'guest': 'Al'}, 'time', ' to "7 pm"')
+        with self.subTest(when='focus for Enter'):
+            self.booking(f"""<select name=time onchange="this.form.submit()">{TIMES}</select>
+<input name=guest onfocus="this.form.elements.time.value = '18'">""", '')
+            self.assertBookingRefused({'time': '19'}, 'time', ' to "7 pm"', blocked=True)
+        for replace in (False, True):
+            with self.subTest(hover=True, replace=replace):
+                swap = "this.outerHTML = '<button>Book</button>'" if replace else ''
+                self.booking(BOOKING, f"""<button onmousemove="this.form.elements.time.value = '18'; {swap}">Book</button>""")
+                if not replace:
+                    self.assertBookingRefused({'time': '19'}, 'time', ' to "7 pm"')
+                else:
+                    refused = self.json('act', 'here', 'book', '--values', '{"time":"19"}', '--submit', code=2)
+                    self.assertRegex(refused['error']['message'], r'^could not confirm button "Book" \(e\d+\) under the pointer \(no click sent\)\. Take a new snapshot before retrying\.$')
+                    self.assertEqual(self.posts('/book/save'), [])
 
-    def test_submit_rechecks_after_blur_hover_or_focus(self):
-        for send in ('', '; this.form.submit()'):
-            with self.subTest(enter=True, send=send):
-                self.booking(f"""<select name=t><option value=6>6 pm</option><option value=7>7 pm</option></select>
-<input name=guest onchange="this.form.elements.t.value = 6{send}">""", '')
-                self.assertBookingRefused({'t': '7', 'guest': 'Al'}, 't', ' to "7 pm"', blocked=bool(send))
-        for button, focus in (("""<button onmouseover="this.form.elements.note.value = ''">Book</button>""", ''),
-                              ('', 'onfocus="this.value = this.defaultValue"')):
-            with self.subTest(button=button):
-                self.booking(f'<input name=note {focus}><select name=party><option>2</option><option>4</option></select>', button)
-                self.assertBookingRefused({'note': 'private note', 'party': '4'}, 'note')
-        with self.subTest(hover='replaced button'):
-            self.booking('<input name=note>', """<button onmouseover="this.outerHTML = '<button>Book</button>'">Book</button>""")
-            refused = self.json('act', 'here', 'book', '--values', '{"note":"private note"}', '--submit', code=2)
-            self.assertRegex(refused['error']['message'], r'^could not confirm button "Book" \(e\d+\) under the pointer \(no click sent\)\. Take a new snapshot before retrying\.$')
-            self.assertEqual(self.posts('/book/save'), [])
-
-    def test_submit_keeps_accepted_values(self):
-        for fields, values, expected in (
-                (BOOKING, {'time': '7 pm', 'party': '2'}, {'time': ['19'], 'party': ['2']}),
-                (BOOKING, {'party': '4'}, {'time': ['18'], 'party': ['4']}),
-                ("""<input name=note onblur="this.value = ''">""", {'note': 'private note'}, {'note': ['']}),
-                ("""<input name=qty type=number onblur="this.value = Number(this.value).toFixed(2)">
-<input name=price onblur="this.value = '$' + Number(this.value).toFixed(2)">
-<input name=date onblur="this.value = '6/1/2026'"><input name=site onblur="this.value = 'https://' + this.value">
-<input name=city onblur="this.value = 'Vancouver, BC'"><input name=card onblur="this.value = '****' + this.value.slice(-4)">
-<input name=tag onblur="this.form.elements.chip.value = this.value; this.value = ''"><input type=hidden name=chip>""",
-                 {'qty': '25', 'price': '25.5', 'date': '2026-06-01', 'site': 'example.com', 'city': 'Van', 'card': '12345678', 'tag': 'Blue'},
-                 {'qty': ['25.00'], 'price': ['$25.50'], 'date': ['6/1/2026'], 'site': ['https://example.com'],
-                  'city': ['Vancouver, BC'], 'card': ['****5678'], 'tag': [''], 'chip': ['Blue']}),
-                ("""<select name=rate multiple><option value=a>Standard</option><option value=b>Express $9</option></select>
-<input name=guest onchange="this.form.elements.rate.options[1].label = 'Express $18'">""",
-                 {'rate': ['a', 'b'], 'guest': 'Al'}, {'rate': ['a', 'b'], 'guest': ['Al']}),
-                ("""<input name=note><input name=guest onchange="const n = this.form.elements.note; n.after(n.cloneNode()); n.name = 'old'">""",
-                 {'note': 'Hi', 'guest': 'Al'}, {'old': ['Hi'], 'note': ['Hi'], 'guest': ['Al']}),
-                ("""<input name=elements><input name=guest onchange="const n = this.previousElementSibling; n.replaceWith(n.cloneNode())">""",
-                 {'elements': 'Hi', 'guest': 'Al'}, {'elements': ['Hi'], 'guest': ['Al']}),
-                ("""<input type=checkbox name=seat value=a><input type=checkbox name=seat value=b>
-<input type=checkbox name=seat value=all onchange="for (const box of this.form.elements.seat) box.checked = this.checked">""",
-                 {'seat': ['all']}, {'seat': ['a', 'b', 'all']}),
-                ("""<input name=phone type=tel onblur="this.value = this.value.slice(0,3) + '-' + this.value.slice(3)">
-<input name=guest>""", {'phone': '5551234', 'guest': 'Guest'}, {'phone': ['555-1234'], 'guest': ['Guest']}),
-                ("""<input name=guest oninput="this.value = this.value.replace(/[0-9]/g, '')" onblur="this.value = this.value.toLowerCase()">
-<input name=note>""", {'guest': 'Sam7', 'note': 'Hi'}, {'guest': ['sam'], 'note': ['Hi']}),
-                ("""<select name=time><option>5 pm</option><option>7 pm</option></select>
-<select name=party onchange="this.form.elements.time.remove(0)"><option>2</option><option>4</option></select>""",
-                 {'time': '7 pm', 'party': '4'}, {'time': ['7 pm'], 'party': ['4']}),
-                ('''<input name=amount onblur="this.value = '$' + Number(this.value).toFixed(2)"><input name=day onblur="this.value = '06/01/2026'">
-<input name=phone type=tel onblur="this.value = '+1 ' + this.value"><input name=note>''',
-                 {'amount': '1000', 'day': '6/1/2026', 'phone': '5550123456', 'note': 'Hi'},
-                 {'amount': ['$1000.00'], 'day': ['06/01/2026'], 'phone': ['+1 5550123456'], 'note': ['Hi']}),
-                ('''<select name=time><option>5 pm</option><option>7 pm</option></select><input type=radio name=seat value=a><input type=radio name=seat value=b>
-<input name=guest><select name=party onchange="rebuild(this.form)"><option>2</option><option>4</option></select><script>
-function rebuild(f) { for (const el of [...f.elements]) if (el.name !== 'party' && el.name) {
-  const copy = el.cloneNode(true); if (el.localName === 'select') copy.value = el.value; el.replaceWith(copy); } }</script>''',
-                 {'time': '7 pm', 'seat': 'b', 'guest': 'Guest', 'party': '4'}, {'time': ['7 pm'], 'seat': ['b'], 'guest': ['Guest'], 'party': ['4']})):
-            with self.subTest(fields=fields):
-                self.booking(fields)
+    def test_submit_keeps_ordinary_forms_working(self):
+        seats = '<input type=checkbox name=seat value=a><input type=checkbox name=seat value=b>'
+        for case, fields, values, expected, button in (
+                ('unchanged', BOOKING, {'time': '7 pm', 'party': '2'}, {'time': ['19'], 'party': ['2']}, 'Book'),
+                ('not requested', BOOKING, {'party': '4'}, {'time': ['18'], 'party': ['4']}, 'Book'),
+                ('format', """<input name=price onblur="this.value = Number(this.value).toFixed(2)">
+<input name=city onblur="setTimeout(() => this.value = this.value.toUpperCase(), 0)">
+<select name=party><option>2</option><option>4</option></select>""",
+                 {'price': '25', 'city': 'van', 'party': '4'}, {'price': ['25.00'], 'city': ['VAN'], 'party': ['4']}, 'Book'),
+                ('choose up to two', f"""<fieldset onchange="if (this.querySelectorAll(':checked').length === 2) this.querySelector('input:not(:checked)').disabled = true">
+{seats}<input type=checkbox name=seat value=c></fieldset>""",
+                 {'seat': ['b', 'c']}, {'seat': ['b', 'c']}, 'Book'),
+                ('select all', seats + """<input type=checkbox name=seat value=all onchange="for (const box of this.form.elements.seat) box.checked = this.checked">""",
+                 {'seat': ['all']}, {'seat': ['a', 'b', 'all']}, 'Book'),
+                ('rebuilt', f"""<input type=radio name=seat value=a><input type=radio name=seat value=b>
+<select name=elements onchange="setTimeout(() => {{
+  const copy = this.form.cloneNode(true);
+  copy.querySelector('select').value = this.value;
+  copy.querySelector('option:checked').label = 'Evening';
+  this.form.replaceWith(copy);
+}}, 0)">{TIMES}</select>""",
+                 {'seat': 'b', 'elements': '19'}, {'seat': ['b'], 'elements': ['19']}, 'Book'),
+                ('popover', f"""<div popover=manual id=pop onfocusout="if (!event.relatedTarget) this.hidePopover()">
+<input name=guest><select name=time>{TIMES}</select></div><script>document.getElementById('pop').showPopover()</script>""",
+                 {'guest': 'Al', 'time': '19'}, {'guest': ['Al'], 'time': ['19']}, ''),
+                ('Enter', """<input name=guest onblur="this.value = ''">""", {'guest': 'Al'}, {'guest': ['Al']}, '')):
+            with self.subTest(case=case):
+                self.booking(fields, '<button>Book</button>' if button else '')
                 done = self.json('act', 'here', 'book', '--values', json.dumps(values), '--submit')
                 done.pop('request', None)
-                self.assertEqual(done, {'site': 'here', 'action': 'book', 'found': 'fields', 'submit': 'Book', 'submitted': True,
+                self.assertEqual(done, {'site': 'here', 'action': 'book', 'found': 'fields', 'submit': button, 'submitted': True,
                                         'navigated': True, 'changed': [], 'messages': [], 'title': 'Booked', 'url': self.srv.url('/book/save')})
                 [post] = self.posts('/book/save')
                 self.assertEqual(form(post.body), expected)
-                self.srv.log.clear()
 
     def test_submit_presses_only_the_learned_button(self):
         self.visit('/post')

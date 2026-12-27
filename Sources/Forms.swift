@@ -134,8 +134,6 @@ const heading = f => {
   for (const h of document.querySelectorAll(HEAD)) if (h.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING && text(h.textContent)) best = text(h.textContent);
   return best;
 };
-// Commit the previous edit before finding the next control, while navigation is still blocked.
-if (a.after) globalThis.__umbra.blurField(a.after.ref);
 const forms = [...document.forms];
 
 if (a.op === 'learn') return JSON.stringify({ url: location.href, forms: forms.map((f, index) => {
@@ -188,9 +186,7 @@ if (a.op === 'find') {
 
 if (a.op === 'mark') {
   const { f, how, ...status } = find(a.want);
-  // Steps for a checkbox group are consecutive. Its last click may have toggled the other boxes.
-  const accepted = a.after && a.after.field !== a.field ? { ...a.after, ...globalThis.__umbra.fieldState(a.after, f) } : undefined;
-  if (!f) return JSON.stringify({ ...status, accepted });
+  if (!f) return JSON.stringify(status);
   let el = null;
   if (a.field != null) {
     const els = groups(f).get(a.field) || [];
@@ -209,7 +205,7 @@ if (a.op === 'mark') {
   const sel = `[data-umbra-act="${a.token}"]` + (el.name ? `[name="${CSS.escape(el.name)}"]` : el.id ? `[id="${CSS.escape(el.id)}"]` : '')
     + (a.value != null && el.hasAttribute('value') ? `[value="${CSS.escape(el.value)}"]` : '');
   if (document.querySelectorAll(sel).length !== 1) return JSON.stringify({ gone: a.field ?? 'button' });
-  return JSON.stringify({ sel, accepted });
+  return JSON.stringify({ sel });
 }
 
 if (a.op === 'read') {
@@ -614,21 +610,19 @@ func formCommands() -> [Command] {
             if let operation { engine.runtime.onCancel(operation) { [weak tab] in tab?.allowNavigation = nil } }
             let token = UUID().uuidString.lowercased()
             var marks = 0
-            var previous: [String: Any]?
-            var accepted: [[String: Any]] = []
+            var choices: [[String: Any]] = []
             // Each command gets its control from the form found again just before it, so a page that
             // changed in between can't turn one control's address into another's.
             func mark(_ target: [String: Any], _ done: @escaping (String) -> Void) {
                 marks += 1
-                formJS(tab, ["op": "mark", "want": want, "token": "\(token)-\(marks)", "after": previous ?? NSNull()].merging(target) { $1 }) { result in
+                formJS(tab, ["op": "mark", "want": want, "token": "\(token)-\(marks)"].merging(target) { $1 }) { result in
                     guard case .success(let json) = result else { if case .failure(let e) = result { finish(.failure(e)) }; return }
                     let got = object(json)
-                    if let field = got["accepted"] as? [String: Any] { accepted.append(field) }
                     if let sel = got["sel"] as? String { return done(sel) }
                     let error = lost(got, form, site: site, name: name, page: tab.web.url.map(bare) ?? url.absoluteString)
                     // A removed field can prevent finding the form even before the final check.
-                    guard got["missing"] as? Bool == true, !accepted.isEmpty else { return finish(.failure(error)) }
-                    tab.umbra("changedField", ["accepted": accepted]) { result in
+                    guard got["missing"] as? Bool == true, !choices.isEmpty else { return finish(.failure(error)) }
+                    tab.umbra("changedField", ["choices": choices]) { result in
                         let message = (try? result.get())?["changedField"] as? String
                         finish(.failure(message.map { UmbraError(4, $0) } ?? error))
                     }
@@ -664,10 +658,13 @@ func formCommands() -> [Command] {
                         mark(step.control) { sel in
                             run(step.command, step.args.merging(["target": sel]) { $1 }) { result in
                                 if case .failure(let error) = result { return finish(.failure(UmbraError(error.code, "\(step.field): \(error.message)", details: error.details))) }
-                                if args.bool("submit"), case .success(let state) = result {
-                                    previous = ["field": step.field]
-                                    previous?["ref"] = state["ref"]
-                                    previous?["type"] = (live[step.field] as? [String: Any])?["type"]
+                                // Keep select's own result. In a group only the requested checks matter.
+                                if args.bool("submit"), case .success(let state) = result,
+                                   step.command == "select" || step.command == "check" || (step.command == "uncheck" && step.control["value"] is NSNull) {
+                                    var choice = step.control
+                                    choice["type"] = (live[step.field] as? [String: Any])?["type"]
+                                    for key in ["ref", "values", "selected", "checked"] { choice[key] = state[key] }
+                                    choices.append(choice)
                                 }
                                 fill(index + 1, then: then)
                             }
@@ -706,7 +703,7 @@ func formCommands() -> [Command] {
                             : ["press": form.submit]
                         mark(target) { sel in
                             engine.runtime.waitingToPress(operation)
-                            var input: [String: Any] = ["target": sel, "_submission": FormSubmission(fields: accepted)]
+                            var input: [String: Any] = ["target": sel, "_submission": FormSubmission(choices: choices)]
                             if form.submit.isEmpty { input["keys"] = ["Enter"] }
                             run(form.submit.isEmpty ? "press" : "click", input) { pressed in
                                 guard case .success(let value) = pressed else { return finish(pressed) }

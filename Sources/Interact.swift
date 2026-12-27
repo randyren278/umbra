@@ -55,10 +55,8 @@ let listenJS = """
     })();
     """
 
-/// Only act's nested click or Enter carries these field results.
-struct FormSubmission {
-    let fields: [[String: Any]]
-}
+/// Only act's nested click or Enter carries these choices.
+struct FormSubmission { let choices: [[String: Any]] }
 
 extension Tab {
     /// Calls `__umbra.<name>(a)` in umbraWorld, installing the library first if this document lacks it.
@@ -233,12 +231,10 @@ extension Tab {
         mouse(up, point, clicks: click, flags: flags)
     }
 
-    /// Check act's fields in the last hit or focus check, after hover and focus handlers have run.
+    /// Check act's choices in the last hit or focus check, after hover and focus handlers have run.
     func beforePress(_ method: String, _ input: [String: Any], _ args: Args, _ reply: @escaping Reply, _ ready: @escaping Reply) {
         guard let submission = args.values["_submission"] as? FormSubmission else { return umbra(method, input, done: ready) }
-        var input = input
-        input["accepted"] = submission.fields
-        umbra(method, input) { result in
+        umbra(method, input.merging(["choices": submission.choices]) { $1 }) { result in
             guard case .success(let state) = result else { return reply(result) }
             if let message = state["changedField"] as? String { return reply(.failure(UmbraError(4, message))) }
             self.allowNavigation = nil
