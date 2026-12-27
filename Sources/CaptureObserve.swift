@@ -69,14 +69,33 @@ let observeJS = #"""
     post({kind: 'console', level: 'error', source: 'rejection', text: 'Unhandled rejection: ' + say(e.reason), t: Date.now()});
   });
 
+  // Counts fetch and XHR requests under way, by document. A document whose frame is removed never hears how its
+  // fetches end, nor does one that starts a fetch as it is left, so each says at pagehide that it is gone.
+  const documentId = Math.random().toString(36), listen = window.addEventListener;
+  let gone = false;
+  const turned = e => {
+    if (!e.isTrusted) return;
+    gone = e.type === 'pagehide';
+    if (gone) post({kind: 'gone', document: documentId});
+  };
+  const watch = () => { for (const type of ['pagehide', 'pageshow']) listen.call(window, type, turned, true); };
+  const count = change => {
+    watch();  // again, because document.open() removes a window's listeners
+    if (!gone) post({kind: 'open', document: documentId, change});
+  };
+  watch();
+
   const absolute = u => { try { return new URL(u, location.href).href; } catch { return String(u); } };
   const fetch0 = window.fetch;
   if (fetch0) window.fetch = function (input, init) {
     const request = input instanceof Request ? input : null;
     const method = String(init?.method || request?.method || 'GET').toUpperCase();
     const url = absolute(request ? request.url : input), t0 = performance.now();
-    const done = fields => post({kind: 'net', via: 'fetch', type: 'fetch', method, url, duration: Math.round(performance.now() - t0), t: Date.now(), ...fields});
-    post({kind: 'start'});
+    const done = fields => {
+      post({kind: 'net', via: 'fetch', type: 'fetch', method, url, duration: Math.round(performance.now() - t0), t: Date.now(), ...fields});
+      count(-1);
+    };
+    count(1);
     return fetch0.apply(this, arguments).then(response => {
       const length = response.headers.get('content-length');
       done({status: response.status, mime: (response.headers.get('content-type') || '').split(';')[0], ...(length ? {size: +length} : {})});
@@ -96,13 +115,14 @@ let observeJS = #"""
     if (request) {
       const t0 = performance.now();
       let error = 'request failed';
-      post({kind: 'start'});
+      count(1);
       for (const type of ['error', 'abort', 'timeout']) this.addEventListener(type, () => { error = type === 'error' ? 'network error' : type; });
       this.addEventListener('loadend', () => {
         const length = this.getResponseHeader('content-length');
         post({kind: 'net', via: 'xhr', type: 'xhr', ...request, duration: Math.round(performance.now() - t0), t: Date.now(),
               ...(this.status ? {status: this.status, mime: (this.getResponseHeader('content-type') || '').split(';')[0]} : {failed: true, error}),
               ...(length ? {size: +length} : {})});
+        count(-1);
       }, {once: true});
     }
     return send0.apply(this, arguments);
@@ -120,7 +140,8 @@ let observeJS = #"""
 final class Observed {
     var console: [[String: Any]] = []  // the current page's last 500 messages
     var network: [[String: Any]] = []  // the current page's last 1000 requests
-    var inflight = 0                   // fetch and XHR requests under way in the current page
+    var open: [String: Int] = [:]      // fetch and XHR requests under way, by the document that made them
+    var inflight: Int { open.values.reduce(0, +) }  // and in the current page
     var blocked: Set<String> = []
 
     func keep(_ entry: [String: Any], in list: inout [[String: Any]], limit: Int) {
@@ -197,10 +218,13 @@ final class Observer: NSObject, WKScriptMessageHandler {
             if main { emitEvent(tab, "url", ["url": body["url"] ?? ""]) }
         case "console":
             state.keep(entry(body), in: &state.console, limit: 500)
-        case "start":
-            state.inflight += 1
+        case "open":
+            guard let document = body["document"] as? String, let change = body["change"] as? Int else { return }
+            let count = state.open[document, default: 0] + change
+            state.open[document] = count > 0 ? count : nil
+        case "gone":
+            if let document = body["document"] as? String { state.open[document] = nil }
         case "net":
-            if ["fetch", "xhr"].contains(body["via"] as? String) { state.inflight = max(0, state.inflight - 1) }
             state.file(entry(body))
             emitEvent(tab, "network", entry(body))
         case "doc":
@@ -210,7 +234,7 @@ final class Observer: NSObject, WKScriptMessageHandler {
             if main {  // a new page: the logs start over, as in a browser's developer tools
                 state.console = []
                 state.network = []
-                state.inflight = 0
+                state.open = [:]
                 document["status"] = tab.status
             }
             state.keep(document, in: &state.network, limit: 1000)
