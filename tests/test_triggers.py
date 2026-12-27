@@ -176,10 +176,8 @@ class TriggerTests(base.UmbraCase):
         self.assertFalse((self.tmp / 'fired.txt').exists())
         self.assertEqual(self.umbra('changes', 'uni/courses', '--json').text.count('"removed"'), 0, 'no row was ever removed')
 
-    def test_a_trigger_never_removes_rows_sync_read_from_later_pages(self):
-        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 6)]
-        self.learn()
-
+    def serve_pages(self, rows):
+        """Serves rows two at a time; only the Link header says there are more."""
         def paged(h):
             page = int(h.req.query.get('page', 1))
             more = [('Link', f'<?page={page + 1}>; rel="next"')] if page * 2 < len(rows) else []
@@ -187,6 +185,48 @@ class TriggerTests(base.UmbraCase):
         old = self.srv.routes['/api/courses']
         self.addCleanup(self.srv.routes.__setitem__, '/api/courses', old)
         self.srv.route('/api/courses')(paged)
+
+    def removed(self):
+        return self.umbra('changes', 'uni/courses', '--json').text.count('"removed"')
+
+    def test_a_trigger_alone_never_removes_a_row_pushed_to_page_two(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 6)]
+        self.learn()
+        self.serve_pages(rows)
+        self.add('grades', '--route', 'uni/courses', '--run', RECORD)
+        rows.insert(0, {'id': 9, 'name': 'new'})
+        out = self.trigger('check').text
+        self.assertIn('grades: fired: rows 1 added', out)
+        self.assertNotIn('removed', out)
+        self.assertEqual(self.removed(), 0)
+
+    def test_a_trigger_removes_rows_only_from_a_list_known_to_be_one_page(self):
+        rows = [{'id': 1, 'name': 'a'}, {'id': 2, 'name': 'b'}]
+        self.learn()
+        self.serve_pages(rows)
+        self.assertExit(self.umbra('sync', 'uni', 'courses'), 0)
+        self.add('grades', '--route', 'uni/courses', '--run', RECORD)
+        rows.insert(0, {'id': 9, 'name': 'new'})  # grows past the page since that sync
+        self.assertNotIn('removed', self.trigger('check').text)
+        self.assertEqual(self.removed(), 0)
+        del rows[1:]
+        self.assertIn('grades: fired: rows 2 removed', self.trigger('check').text, 'fewer rows than one page is known to hold')
+
+    def test_rows_first_seen_by_a_deeper_sync_never_fire(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 7)]
+        self.learn()
+        self.serve_pages(rows)
+        self.add('grades', '--route', 'uni/courses', '--run', RECORD)
+        self.assertExit(self.umbra('sync', 'uni', 'courses'), 0)
+        self.assertIn('grades: unchanged', self.trigger('check').text, 'pages two and three were always there')
+        rows.append({'id': 7, 'name': 'last'})
+        self.assertExit(self.umbra('sync', 'uni', 'courses'), 0)
+        self.assertIn('grades: fired: rows 1 added', self.trigger('check').text, 'the whole list was read before, so this row is new')
+
+    def test_a_trigger_never_removes_rows_sync_read_from_later_pages(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 6)]
+        self.learn()
+        self.serve_pages(rows)
         self.assertExit(self.umbra('sync', 'uni', 'courses'), 0)
         self.add('grades', '--route', 'uni/courses', '--run', RECORD)
         self.assertIn('grades: unchanged', self.trigger('check').text)

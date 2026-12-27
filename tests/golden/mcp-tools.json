@@ -3799,7 +3799,7 @@
    "openWorldHint": true,
    "readOnlyHint": false
   },
-  "description": "Store a learned route's rows (see `routes`) in Umbra's local database, fetched with the browser's signed-in session, so `query` answers from them without a tab. Without ROUTE, syncs every route of SITE that needs no params (the others are listed as skipped). --params gives path params and query values as for `call`; --each runs a read-only SQL query and syncs ROUTE once per result row with its columns as params (at most 200), e.g. --each \"select id as course_id from canvas_courses\". Each route becomes a view SITE_ROUTE (- becomes _). Replies added/changed/removed/unchanged per route; `changes` lists them. Exits 3 when signed out (rows already stored are kept).",
+  "description": "Store a learned route's rows (see `routes`) in Umbra's local database, fetched with the browser's signed-in session, so `query` answers from them without a tab. Without ROUTE, syncs every route of SITE that needs no params (the others are listed as skipped). --params gives path params and query values as for `call`; --each runs a read-only SQL query and syncs ROUTE once per result row with its columns as params (at most 200), e.g. --each \"select id as course_id from canvas_courses\". Each route becomes a view SITE_ROUTE (- becomes _). Reads every page of a paged list; a route it could not read to the end is incomplete, and keeps the rows it did not see. A row gone from a list of several pages is removed once two syncs in a row miss it. Replies added/changed/removed/unchanged per route; `changes` lists them. Exits 3 when signed out (rows already stored are kept).",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {
@@ -3899,7 +3899,7 @@
    "openWorldHint": true,
    "readOnlyHint": true
   },
-  "description": "What `sync` found added, changed or removed in Umbra's local database, newest first: for every site, one SITE, or SITE/ROUTE. Each change carries the row (the removed row for removed).",
+  "description": "What `sync` found added, changed or removed in Umbra's local database, newest first: for every site, one SITE, or SITE/ROUTE. found is a row first seen because a sync read more pages than before. Each change carries the row (the removed row for removed).",
   "inputSchema": {
    "additionalProperties": false,
    "properties": {

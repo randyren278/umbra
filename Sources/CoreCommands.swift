@@ -426,7 +426,7 @@ func coreCommands() -> [Command] {
                 return reply(.failure(UmbraError(64, "fetch needs an absolute URL")))
             }
             sessionFetch(url, from: page, args, engine) { result in
-                reply(result.map { ["status": $0["status"] ?? 0, "body": $0["body"] ?? "", "text": $0["body"] ?? ""] })
+                reply(result.map { $0.filter { ["status", "body"].contains($0.key) }.merging(["text": $0["body"] as Any]) { $1 } })
             }
         },
         Command(name: "download", help: "Download a URL with the browser's session to a file, replacing it once complete.",

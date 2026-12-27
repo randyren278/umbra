@@ -149,11 +149,14 @@ struct Paging {
     var next: Set<String> = []  // the next page's URL, as the site wrote it
     var more = false            // more rows, without a URL for them
     var earlier = false         // pages before this one
+    var ended = false           // says there is no next page
+    var failed = false          // an error, or a list holding something other than rows
     var total: Int?             // rows in the whole list
     var pages: Int?             // pages in the whole list
 
     /// Why the pages read are not the whole list, when the last of them gives no next URL.
     func missing(rows: Int, pages read: Int) -> String? {
+        if failed { return "the site answered with an error or something other than rows" }
         if let total, total > rows { return "the site counts \(total) rows and gave \(rows)" }
         if let pages, pages > read { return "the site counts \(pages) pages and gave \(read)" }
         return more ? "the site has more rows but gives no URL for them" : nil
@@ -161,13 +164,34 @@ struct Paging {
 }
 
 private let nextNames: Set = ["next", "nexturl", "nexthref", "nextlink", "nextpage", "nextpageurl", "nextpagelink", "odatanextlink",
-                              "nextcursor", "nextpagecursor", "nexttoken", "nextpagetoken", "nextoffset", "nextmarker", "continuationtoken"]
+                              "nextcursor", "nextpagecursor", "nexttoken", "nextpagetoken", "nextoffset", "nextmarker", "nextpagestart", "continuationtoken"]
 private let earlierNames: Set = ["prev", "prevurl", "prevlink", "prevpage", "prevpageurl", "previous", "previousurl", "previouslink", "previouspage",
                                  "previouspageurl", "hasprev", "hasprevious", "hasprevpage", "haspreviouspage"]
 private let moreNames: Set = ["more", "hasmore", "hasnext", "hasnextpage", "hasmoreitems", "istruncated", "truncated", "incompleteresults"]
 private let totalNames: Set = ["total", "count", "totalcount", "totalresults", "totalitems", "totalrecords", "totalelements", "totalrows", "totalhits", "numfound"]
 private let pageCountNames: Set = ["totalpages", "pagecount", "numpages", "lastpage"]
-private let pagingNames: Set = ["links", "paging", "pagination", "meta", "metadata", "pageinfo", "page"]
+private let pagingNames = ["link", "pag", "meta", "cursor"]  // in the name of an object beside the rows: response_metadata, pageInfo
+private let errorNames: Set = ["error", "errors", "errormessage", "errorcode", "exception"]
+private let sizeNames: Set = ["limit", "perpage", "pagesize", "size", "first", "top", "take", "count", "maxresults"]
+private let pageNames: Set = ["page", "pagenumber", "pageno", "pageindex"]
+private let offsetNames: Set = ["offset", "skip", "startat", "startindex"]
+private let cursorNames: Set = ["cursor", "pagecursor", "pagetoken", "nexttoken", "continuationtoken", "startingafter"]
+
+private func plain(_ name: String) -> String { name.lowercased().filter { $0.isLetter || $0.isNumber } }
+
+/// Whether a query value only says which page to answer: a next URL may leave it out for another.
+func choosesPage(_ name: String) -> Bool { pageNames.union(offsetNames).union(cursorNames).contains(plain(name)) }
+
+/// Why a first page answered without a word about others may not be the whole list: it was asked for
+/// as a later page, or as one page that these rows fill.
+func onePage(_ query: [(name: String, value: String)], rows: Int, ended: Bool) -> String? {
+    let given = query.map { (plain($0.name), $0.value) }
+    func number(_ names: Set<String>) -> Int? { given.lazy.filter { names.contains($0.0) }.compactMap { Int($0.1) }.first }
+    if number(pageNames).map({ $0 > 1 }) == true || number(offsetNames).map({ $0 > 0 }) == true
+        || given.contains(where: { cursorNames.contains($0.0) && !$0.1.isEmpty }) { return "it starts after the list's first page" }
+    let full = number(sizeNames).map { rows >= $0 } ?? given.contains { choosesPage($0.0) }
+    return full && rows > 0 && !ended ? "the site was asked for one page and does not say it is the last" : nil
+}
 
 /// Reads an answer's paging: a Link header, an X-Total-Count header, and the usual names beside its
 /// rows (on the way down to them, or under meta, links or paging). One object is never a page.
@@ -180,6 +204,7 @@ func paging(_ json: Any, _ shape: RecordShape, link: String = "", total: String 
         case let number as NSNumber: return number.doubleValue != 0
         case let text as String: return !text.isEmpty
         case let object as [String: Any]: return !object.isEmpty
+        case let list as [Any]: return !list.isEmpty
         default: return false
         }
     }
@@ -191,15 +216,19 @@ func paging(_ json: Any, _ shape: RecordShape, link: String = "", total: String 
     }
     func scan(_ object: [String: Any]) {
         for (key, value) in object {
-            let name = key.lowercased().filter { $0.isLetter || $0.isNumber }
-            if nextNames.contains(name) { next(value) }
+            let name = plain(key)
+            if nextNames.contains(name) { given(value) ? next(value) : (found.ended = true) }
+            if errorNames.contains(name), given(value) { found.failed = true }
+            if ["ok", "success"].contains(name), value as? Bool == false { found.failed = true }
             if earlierNames.contains(name), given(value) { found.earlier = true }
-            if moreNames.contains(name), value as? Bool == true { found.more = true }
-            if totalNames.contains(name), let count = whole(value) { found.total = max(found.total ?? 0, count) }
-            if pageCountNames.contains(name), let count = whole(value) { found.pages = max(found.pages ?? 0, count) }
-            guard pagingNames.contains(name) else { continue }
+            if moreNames.contains(name), let more = value as? Bool {
+                if more { found.more = true } else if name != "incompleteresults" { found.ended = true }  // false there: the search ran to its end
+            }
+            if totalNames.contains(name), let count = whole(value) { found.total = max(found.total ?? count, count) }
+            if pageCountNames.contains(name), let count = whole(value) { found.pages = max(found.pages ?? count, count) }
+            guard pagingNames.contains(where: name.contains) else { continue }
             if let inner = value as? [String: Any] { scan(inner) }
-            for item in value as? [[String: Any]] ?? [] where (item["rel"] as? String)?.lowercased() == "next" { next(item) }
+            if let items = value as? [[String: Any]] { for item in items where (item["rel"] as? String)?.lowercased() == "next" { next(item) } }
         }
     }
     var value = json
@@ -208,6 +237,7 @@ func paging(_ json: Any, _ shape: RecordShape, link: String = "", total: String 
         scan(object)
         value = object[name] ?? NSNull()
     }
+    if let list = value as? [Any], list.contains(where: { !($0 is [String: Any]) }) { found.failed = true }
     // <url>; rel="next", <url>; rel="last": a URL may hold commas, so it is read up to its bracket.
     for part in link.components(separatedBy: "<").dropFirst() {
         guard let end = part.firstIndex(of: ">") else { continue }
@@ -215,8 +245,9 @@ func paging(_ json: Any, _ shape: RecordShape, link: String = "", total: String 
         guard let rel = rest.range(of: "(?<=[;\\s]rel=)(\"[^\"]*\"|[^\\s;,\"]+)", options: [.regularExpression, .caseInsensitive]) else { continue }
         let kinds = rest[rel].lowercased().split { $0 == " " || $0 == "\"" }
         if kinds.contains("next") { found.next.insert(String(part[..<end])) }
+        if !kinds.contains("next"), !Set(["first", "prev", "previous", "last"]).isDisjoint(with: kinds) { found.ended = true }
         if kinds.contains("prev") || kinds.contains("previous") { found.earlier = true }
     }
-    if let count = Int(total) { found.total = max(found.total ?? 0, count) }
+    if let count = Int(total) { found.total = max(found.total ?? count, count) }
     return found
 }

@@ -17,7 +17,7 @@ CompileJS:
 CompileRunJS:
 CoreCommands: Ahead, Capture, Engine, Gate, LoginPage, OneShot, Registry, Runtime, Server, SignIn, Store
 DaemonReply:
-Database: Engine, Records, Registry, Routes, Runtime, Store
+Database: Clock, Engine, Records, Registry, Routes, Runtime, Store
 Doctor: Clock, Gate, KeepSignedIn, Problems, Registry, Sessions, Store, Update
 Engine: BrowserView, Events, Faults, Gate, Registry, Runtime, Store
 Events: Clock, Engine, Registry, Runtime

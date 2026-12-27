@@ -501,7 +501,7 @@ final class Runtime {
 
     /// Seconds until the request's deadline; 0 once it has finished.
     func timeLeft(_ operation: String) -> Double {
-        jobs.first { $0.operation == operation && !$0.finished }?.deadline.timeIntervalSinceNow ?? 0
+        jobs.first { $0.operation == operation && !$0.finished }?.deadline.timeIntervalSinceNow ?? 0  // lint:allow silent-default a finished request has no time left
     }
 
     func run(command name: String, args: [String: Any], reply: @escaping Reply) {

@@ -331,6 +331,9 @@ class DatabaseTests(base.UmbraCase):
 
         rows.remove({'id': 150, 'name': 'c150'})
         found, _ = self.sync_courses()
+        self.assertCounts(found, unchanged=230)
+        self.assertNotIn('removed', self.kinds(), 'one read that missed it is not enough on a paged list')
+        found, _ = self.sync_courses()
         self.assertCounts(found, removed=1, unchanged=230)
         self.assertEqual([c['key'] for c in self.json('changes', 'canvas/courses', '--limit', '1000')['changes'] if c['kind'] == 'removed'], ['150'])
 
@@ -344,6 +347,7 @@ class DatabaseTests(base.UmbraCase):
         self.assertNotIn('incomplete', found)
         del rows[3]
         self.pages(rows, size=2, body=lambda page, last, found: {'data': found, 'next': None if last else f'?page={page + 1}'})
+        self.assertCounts(self.sync_courses()[0], unchanged=4)
         found, asked = self.sync_courses()
         self.assertCounts(found, removed=1, unchanged=4)
         self.assertEqual(asked, ['1', '2'])
@@ -435,14 +439,16 @@ class DatabaseTests(base.UmbraCase):
         no_url = 'the site has more rows but gives no URL for them'
         for beside, why in (({'total': 6}, 'the site counts 6 rows and gave 2'), ({'meta': {'total_pages': 3}}, 'the site counts 3 pages and gave 1'),
                             ({'has_more': True}, no_url), ({'next_cursor': 'hush'}, no_url), ({'meta': {'next_page': 2}}, no_url),
+                            ({'response_metadata': {'next_cursor': 'hush'}}, no_url), ({'result_meta': {'cursors': {'next_cursor': 'hush'}}}, no_url),
                             ({'links': {'prev': '/api/courses?page=1&cursor=hush', 'next': None}}, "it starts after the list's first page")):
             self.pages(rows, size=2, body=lambda page, last, found, beside=beside: {'data': found, **beside})
             found, asked = self.sync_courses()
             self.assertCounts(found, unchanged=2)
             self.assertEqual((asked, found['incomplete']), (['1'], why), beside)
         self.assertNotIn('removed', self.kinds())
-        # The same names on a list that is all there: a real removal still counts.
+        # The same names on a list that is all there: a real removal still counts, once two reads agree.
         self.pages(rows[:2], body=lambda page, last, found: {'data': found, 'total': 2, 'has_more': False, 'next_cursor': None, 'meta': {'total_pages': 1}})
+        self.assertCounts(self.sync_courses()[0], unchanged=2)
         found, asked = self.sync_courses()
         self.assertCounts(found, removed=4, unchanged=2)
         self.assertEqual(asked, ['1'])
@@ -453,6 +459,138 @@ class DatabaseTests(base.UmbraCase):
         found, asked = self.sync_courses()
         self.assertCounts(found, added=12000)
         self.assertEqual((asked, found['incomplete']), (['1', '2'], 'stopped at 2 pages, 12000 rows'))
+
+    def test_a_list_stops_at_the_page_cap(self):
+        rows = [{'id': i} for i in range(1, 103)]
+        self.pages(rows, size=102)
+        self.sync_courses()
+        self.pages(rows, size=1, link=self.linked)
+        before = len(self.srv.requests('/api/courses'))
+        r = self.umbra('sync', 'canvas', 'courses', '--json', timeout=300)
+        self.assertExit(r, 0)
+        found = json.loads(r.out)['routes'][0]
+        self.assertCounts(found, unchanged=100)
+        self.assertEqual(found['incomplete'], 'stopped at 100 pages, 100 rows')
+        self.assertEqual(len(self.srv.requests('/api/courses')) - before, 100)
+        self.assertNotIn('removed', self.kinds())
+
+    def test_an_empty_later_page_is_not_the_end_of_the_list(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 7)]
+        self.pages(rows, size=2, link=self.linked)
+        self.sync_courses()
+        for body in ('[]', '{"data": [], "error": "later"}'):
+            def empty(h, page, body=body):
+                if page == 2:
+                    h.reply(200, body, 'application/json')
+                    return True
+            self.pages(rows, size=2, link=self.linked, before=empty)
+            for _ in range(3):
+                found, asked = self.sync_courses()
+                self.assertCounts(found, unchanged=2)
+                self.assertEqual(asked, ['1', '2'])
+                self.assertIn(found['incomplete'], ('page 2 is empty', "page 2 has no rows like the first page's"))
+        self.assertNotIn('removed', self.kinds())
+
+    def test_an_error_answered_with_status_200_removes_nothing(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 4)]
+        self.pages(rows)
+        self.sync_courses()
+        why = 'the site answered with an error or something other than rows'
+
+        def answers(data):
+            self.pages(rows, body=lambda page, last, found: data)
+            found, _ = self.sync_courses()
+            self.assertEqual((found['removed'], found['incomplete']), (0, why), data)
+        answers(['session expired'])
+        self.pages(rows, body=lambda page, last, found: {'data': found, 'error': None, 'errors': [], 'success': True})
+        self.assertNotIn('incomplete', self.sync_courses()[0], 'an empty error field is no error')
+        for beside in ({'error': 'expired'}, {'errors': [{'message': 'expired'}]}, {'ok': False}, {'success': False}):
+            answers({'data': [], **beside})
+        answers({'data': rows[:1], 'errors': [{'message': 'the rest failed'}]})
+        self.assertNotIn('removed', self.kinds())
+        self.assertEqual(self.query('select count(*) as n from canvas_courses')['rows'], [{'n': 3}])
+
+    def test_a_row_deleted_while_pages_are_read_hides_no_other_row(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 7)]
+        self.pages(rows, size=2, link=self.linked)
+        self.sync_courses()
+
+        def delete(h, page):
+            if page == 2 and rows[0]['id'] == 1:
+                del rows[0]  # row 3 moves to page one, which was already read
+        self.pages(rows, size=2, link=self.linked, before=delete)
+        found, asked = self.sync_courses()
+        self.assertCounts(found, unchanged=5)
+        self.assertEqual(asked, ['1', '2', '3'])
+        self.assertNotIn('incomplete', found, 'nothing in the answers shows the missed row')
+        self.assertCounts(self.sync_courses()[0], unchanged=5)
+        self.assertNotIn('removed', self.kinds())
+        self.assertCounts(self.sync_courses()[0], removed=1, unchanged=5)
+        self.assertEqual([c['key'] for c in self.json('changes', 'canvas/courses')['changes'] if c['kind'] == 'removed'], ['1'])
+
+    def test_rows_that_move_while_pages_are_read_leave_the_list_incomplete(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 6)]
+        self.pages(rows, size=5)
+        self.sync_courses()
+
+        def insert(h, page):
+            if page == 2 and len(rows) == 5:
+                rows.insert(0, {'id': 9, 'name': 'new'})
+        self.pages(rows, size=2, link=self.linked, before=insert)
+        found, asked = self.sync_courses()
+        self.assertCounts(found, unchanged=5)
+        self.assertEqual((asked, found['incomplete']), (['1', '2', '3'], 'rows moved between pages while they were read'))
+
+    def test_a_sync_never_removes_a_row_another_one_stored_meanwhile(self):
+        old = [{'id': i, 'name': f'c{i}'} for i in range(1, 5)]
+        rows, inner = list(old), []
+        self.pages(rows, size=2, link=self.linked)
+        self.sync_courses()
+
+        def overlap(h, page):
+            if page == 2 and not inner:
+                inner.append(None)
+                rows.insert(0, {'id': 999, 'name': 'new'})
+                inner[0] = self.umbra('sync', 'canvas', 'courses', '--json')
+                h.reply(200, json.dumps(old[2:]), 'application/json')  # the outer sync's cursor: the list as it was
+                return True
+        self.pages(rows, size=2, link=self.linked, before=overlap)
+        r = self.umbra('sync', 'canvas', 'courses', '--json')
+        self.assertExit(r, 0)
+        self.assertExit(inner[0], 0)
+        self.assertCounts(json.loads(inner[0].out)['routes'][0], added=1, unchanged=4)
+        self.assertCounts(json.loads(r.out)['routes'][0], unchanged=4)
+        del rows[0]
+        self.assertCounts(self.sync_courses()[0], unchanged=4)
+        self.assertNotIn('removed', self.kinds(), 'the read that began before the row was stored does not count')
+        self.assertCounts(self.sync_courses()[0], removed=1, unchanged=4)
+
+    def test_a_next_page_that_drops_a_filter_is_not_requested(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 7)]
+        for given in ('{"status": "open"}', '{"per_page": 2}'):
+            self.pages(rows, size=2, link=lambda page, last: f'<?page={page + 1}&cursor=hush>; rel="next"')
+            found, asked = self.sync_courses('--params', given)
+            self.assertCounts(found, added=2)
+            self.assertEqual((asked, found['incomplete']), (['1'], 'its next page drops a value this one was asked with'))
+        self.pages(rows, size=2, link=lambda page, last: None if last else f'<?status=open&page={page + 1}>; rel="next"')
+        found, asked = self.sync_courses('--params', '{"status": "open"}')
+        self.assertEqual((found['added'], asked), (4, ['1', '2', '3']))
+        self.assertNotIn('incomplete', found)
+
+    def test_a_full_page_or_a_later_page_may_not_be_the_whole_list(self):
+        rows = [{'id': i, 'name': f'c{i}'} for i in range(1, 7)]
+        full, later = 'the site was asked for one page and does not say it is the last', "it starts after the list's first page"
+        for given, why in (({'limit': 2}, full), ({'per_page': 2}, full), ({'limit': 3}, None),
+                           ({'page': 1}, full), ({'page': 2, 'limit': 5}, later), ({'offset': 20, 'limit': 5}, later)):
+            self.pages(rows, size=2)
+            found, _ = self.sync_courses('--params', json.dumps(given))
+            self.assertEqual(found.get('incomplete'), why, given)
+        self.pages(rows, size=2, body=lambda page, last, found: {'data': found, 'has_more': False})
+        found, _ = self.sync_courses('--params', '{"limit": 2}')
+        self.assertNotIn('incomplete', found, 'the site says it is all')
+        self.pages(rows, size=2, body=lambda page, last, found: {'data': found, 'incomplete_results': False})
+        found, _ = self.sync_courses('--params', '{"limit": 2}')
+        self.assertEqual(found['incomplete'], full, 'a search that ran to its end still has pages')
 
     def test_a_single_page_list_answers_as_before(self):
         reply = self.json('sync', 'canvas', 'courses')
