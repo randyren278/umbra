@@ -219,6 +219,53 @@ class ObservationTests(base.UmbraCase):
         self.assertIn('Review purchase', error['message'])
         self.assertEqual(error['ran'], ['click'])
 
+    def test_timed_click_outer_deadline_preserves_the_single_waiting_step(self):
+        self.srv.page('/pending-commit', '<button id=pay disabled>Pay</button>')
+        self.call('open', self.srv.url('/pending-commit'))
+        result = self.umbra('script', 'await umbra.click("#pay", {timeout: 10})', '--timeout', '1', '--json')
+        self.assertExit(result, 2)
+        error = json.loads(result.err)['error']
+        self.assertIn('No click sent', error['hint'])
+        self.assertIn('disabled', error['hint'])
+
+    def test_timed_click_on_one_tab_cannot_clear_a_pending_press_on_another(self):
+        from threading import Event
+
+        release = Event()
+
+        @self.srv.route('/parallel-hold')
+        def hold(h):
+            release.wait(7)
+            h.reply(body='go')
+
+        self.srv.page('/parallel-done', 'ok')
+        self.srv.page('/parallel-disabled', '<button disabled id=pay>Unavailable</button>')
+        self.srv.page('/parallel-order', '''<button id=pay>Pay</button>
+<script>
+document.querySelector("button").onmousedown = () => {
+    const hold = new XMLHttpRequest();
+    hold.open("GET", "/parallel-hold", false);
+    hold.send();
+};
+document.querySelector("button").onclick = e => { if (e.isTrusted) fetch("/parallel-done") };
+</script>''')
+        self.call('open', self.srv.url('/parallel-order'), '--tab', 'first')
+        self.call('open', self.srv.url('/parallel-disabled'), '--tab', 'second')
+        try:
+            result = self.umbra('script', '''await Promise.all([
+                umbra.click("#pay", {tab:"first", timeout:5}),
+                umbra.click("#pay", {tab:"second", timeout:1})
+            ])''', '--timeout', '4', '--json')
+            self.assertExit(result, 2)
+            self.assertEqual(len(self.srv.requests('/parallel-hold')), 1)
+            self.assertEqual(len(self.srv.requests('/parallel-done')), 0)
+        finally:
+            release.set()
+        self.srv.wait_for('/parallel-done', timeout=4)
+        error = json.loads(result.err)['error']
+        self.assertIn('may have taken effect', error['hint'])
+        self.assertNotIn('No click sent', error['hint'])
+
     def test_timed_click_interrupted_after_first_of_two_presses(self):
         self.srv.page('/once', '''<button id="pay" onclick="window.receipts++; this.remove()">Pay</button>
 <script>window.receipts = 0</script>''')
