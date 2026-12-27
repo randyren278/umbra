@@ -387,11 +387,16 @@ final class Runtime {
             if let tab = job.tab { job.hold = tab.hold(job.operation) }
             job.started = Date(); if !job.coordinator { active += 1 }
             peakActive = max(peakActive, active)
+            let native = ["click", "fill", "type", "press", "select", "check", "uncheck", "hover", "scroll", "drag", "upload", "focus", "pointer"]
+            let action = job.command.name == "frame" ? job.args.string("operation") : job.command.name
+            let input = action.map(native.contains) == true
             let execute = { [weak self, weak job] in
                 guard let self, let job, !job.finished else { return }
                 // A popup can close while wake waits for visibility or a recovery reload.
                 // Don't let open recreate it or navigate a replacement with the same name.
                 if job.tab != nil, let error = self.targetError(job) { return self.finish(job, .failure(error)) }
+                // A page cannot grant itself more prints by reloading or changing its URL.
+                if let tab = job.tab, input || ["open", "back", "forward", "reload"].contains(job.command.name) { tab.prints.allow(tab) }
                 job.command.run(job.args, self.engine, Once("\(job.command.name) replied twice") { [weak self, weak job] result in
                     guard let self, let job else { return }
                     if case .success(let value) = result { Habits.note(job.command.name, job.args, value) }
@@ -399,15 +404,13 @@ final class Runtime {
                 }.call)
             }
             if let tab = job.tab {
-                let native = ["click", "fill", "type", "press", "select", "check", "uncheck", "hover", "scroll", "drag", "upload", "focus", "pointer"]
-                let frameInput = job.command.name == "frame" && native.contains(job.args.string("operation") ?? "")
                 let viewportChange = job.command.name == "viewport" && ["width", "height", "scale", "mobile"].contains { job.args.values[$0] != nil }
                 let capture = ["screenshot", "pdf", "handoff", "render"].contains(job.command.name)
                     || (job.command.name == "record" && job.args.string("action") == "start")
                 let geometry = ["get", "frames", "frame"].contains(job.command.name)
                 let visibility = (job.command.name == "watch" && ["visible", "hidden"].contains(job.args.string("state") ?? "visible"))
                     || (job.command.name == "wait" && (job.args.string("selector") != nil || job.args.string("text") != nil || job.args.string("gone") != nil))
-                tab.wake(render: native.contains(job.command.name) || frameInput || viewportChange || capture || geometry || visibility, then: execute)
+                tab.wake(render: input || viewportChange || capture || geometry || visibility, then: execute)
             } else { execute() }
         }
         // Synchronous commands may have released a slot while drain was traversing the snapshot.
@@ -556,6 +559,7 @@ final class Runtime {
     func trackScratch(_ tab: Tab, operation: String?) -> Bool {
         guard let operation, let job = jobs.first(where: { $0.operation == operation && !$0.finished }) else { return false }
         tab.operation = operation
+        tab.prints.denied = true
         job.scratchTabs.append(tab)
         if engine.current === tab { engine.current = nil }
         return true
