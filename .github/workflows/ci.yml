@@ -144,6 +144,7 @@ jobs:
           UMBRA_IDLE: 60
           UMBRA_TEST_GUI: 1
           UMBRA_SHARD: ${{ matrix.share }}/4
+          UMBRA_LANES: 2  # two suites at once on the runner's three cores; three slowed the sign-in windows past their limits
           UMBRA_SELECT: ${{ needs.select.outputs.suites }}
           UMBRA_EVIDENCE: ${{ runner.temp }}/evidence
 
