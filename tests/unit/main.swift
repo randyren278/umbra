@@ -703,7 +703,7 @@ func pagingSaid() {
         (#","user":{"next":"/2"}"#, ""), (#","links":[{"rel":"self","href":"/1"},{"rel":"next","href":"/2"}]"#, "/2"),
     ] { expect(says(#"{"items":[{"id":1}]"# + fields + "}"), want, fields) }
     expect(says(#"{"items":[{"id":1},5]}"#), "failed", "a list with a number")
-    expect(says(#"{"id":1,"next":"/2"}"#, list: false), "", "one object")
+    expect(says(#"{"items":{"id":1},"next":"/2"}"#, list: false), "", "one object")
     expect(says(#"{"items":[{"id":1}],"next":"/2"}"#, list: true), "/2", "a list by its shape")
     for (link, want) in [(#"</2,x>; rel="next", </9>; rel="last""#, "/2,x ended"), ("</2>; rel=next", "/2"), (#"</2>; rel="prev next""#, "/2 earlier"),
                          (#"</1>; rel="previous""#, "earlier"), (#"</1>; rel="first""#, "ended"), ("</2>; title=next", "")] {
