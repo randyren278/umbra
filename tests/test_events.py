@@ -3,6 +3,7 @@ import concurrent.futures
 import json
 import socket
 import sys
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -132,6 +133,93 @@ class EventTests(unittest.TestCase):
         self.assertTrue(all(not wait.result()['ok'] for wait in waits))
         for args in ({'wait': -1}, {'wait': 26}, {'since': -.1}, {'since': 1.5}, {'kind': ['body']}):
             self.assertFalse(self.call('events', target='b', **args)['ok'])
+
+    def held_frame(self, path='/held', host='127.0.0.1'):
+        """Opens a page whose iframe (path) leaves a fetch and an XHR open, and waits until both are counted."""
+        def late(handler):
+            self.late.wait(20)
+            handler.reply(body='REPLY')
+
+        def release(handler):
+            threading.Timer(.3, self.late.set).start()
+            handler.reply(body='ok')
+        self.late = threading.Event()
+        self.server.route('/never')(lambda h: h.stall())
+        self.server.route('/late')(late)
+        self.server.route('/release')(release)
+        self.server.page('/quiet', '<p>quiet</p>')
+        self.server.page('/held', '<script>fetch("/never").catch(() => {}); const x = new XMLHttpRequest; x.open("GET", "/never"); x.send()</script>')
+        self.server.page('/outer', '<iframe src="/held"></iframe>')
+        self.server.page('/live', '<script>dispatchEvent(new Event("pagehide")); fetch("/late").then(r => r.text()).then(t => { parent.out.textContent = t })</script>')
+        self.server.page('/leaving', '<script>fetch("/never").catch(() => {}); for (const type of ["pagehide", "unload"]) '
+                                     'addEventListener(type, () => { fetch("/data", {keepalive: true}).catch(() => {}) })</script>')
+        self.server.page('/rewritten', '<script>setTimeout(() => { document.open(); document.write("<p>new</p>"); document.close(); '
+                                       'fetch("/never").catch(() => {}) }, 50)</script>')
+        self.server.page('/frames', '<button id=go onclick="out.textContent = `LOCAL ${++n}`">Go</button>'
+                                    f'<p id=out>idle</p><script>let n = 0</script><iframe id=f src="{self.server.url(path, host)}"></iframe>')
+        self.ok('open', tab='a', url=self.server.url('/frames'))
+        count = 1 if path == '/leaving' else 2  # after document.open() the page's one fetch is counted twice
+        self.inflight(count)
+        return count
+
+    def inflight(self, count):
+        deadline = time.monotonic() + 5
+        while (now := self.ok('network', target='a')['inflight']) != count:
+            self.assertLess(time.monotonic(), deadline, f'{now} requests counted, not {count}')
+            time.sleep(.02)
+
+    def click(self):
+        """Seconds a click on the page's own button takes, which must report what the button did."""
+        before = time.monotonic()
+        result = self.ok('click', tab='a', target='#go')
+        self.assertIn('LOCAL', json.dumps(result.get('changed')))
+        return time.monotonic() - before
+
+    def assert_settled(self):
+        """No request is counted, and an action no longer runs to withChanges' 0.8 s limit (best of 3: a runner can stall)."""
+        self.assertLess(min(self.click() for _ in range(3)), .6)
+        self.inflight(0)
+
+    def test_a_removed_frame_takes_its_open_requests_with_it(self):
+        for path, host in (('/held', '127.0.0.1'), ('/held', 'localhost'), ('/outer', '127.0.0.1'), ('/leaving', '127.0.0.1'), ('/rewritten', '127.0.0.1')):
+            with self.subTest(path=path, host=host):
+                self.held_frame(path, host)
+                self.assertGreater(self.click(), .75)  # a live frame's request is waited for
+                self.ok('eval', tab='a', script='f.remove(); return true')
+                self.assert_settled()
+
+    def test_a_navigated_frame_counts_only_its_new_document(self):
+        for path in ('/held', '/outer', '/leaving'):  # /leaving fetches as it is left
+            with self.subTest(path=path):
+                self.server.log.clear()
+                count = self.held_frame(path)
+                self.ok('eval', tab='a', script='f.src = "/quiet"; return true')
+                self.server.wait_for('/quiet')
+                self.assert_settled()
+                self.held_frame(path)
+                self.server.log.clear()
+                self.ok('eval', tab='a', script='f.contentWindow.location.reload(); return true')
+                self.server.wait_for('/never', count=count)
+                self.inflight(count)
+                self.assertGreater(self.click(), .75)
+
+    def test_a_live_frames_request_is_still_waited_for(self):
+        self.held_frame()
+        self.ok('eval', tab='a', script='const live = document.createElement("iframe"); live.src = "/live"; document.body.append(live); return true')
+        self.inflight(3)
+        self.ok('eval', tab='a', script='f.remove(); go.onclick = () => { fetch("/release") }; return true')
+        self.inflight(1)
+        self.assertIn('REPLY', json.dumps(self.ok('click', tab='a', target='#go').get('changed')))
+        network = self.ok('network', target='a')
+        self.assertEqual(network['inflight'], 0)
+        self.assertLessEqual({key for entry in network['entries'] for key in entry},
+                             {'type', 'method', 'url', 'duration', 'time', 'status', 'mime', 'size', 'frame', 'failed', 'error'})
+
+    def test_going_back_leaves_no_request_of_the_page_left(self):
+        self.ok('open', tab='a', url=self.server.url('/next'))
+        self.held_frame()
+        self.ok('back', tab='a')
+        self.inflight(0)
 
 
 if __name__ == '__main__':
