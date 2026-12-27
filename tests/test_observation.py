@@ -831,6 +831,27 @@ town.oninput = e => {
         times = sorted(self.umbra('click', '#b').elapsed for _ in range(7))
         self.assertLess(times[3], 0.4, times)
 
+    def test_an_action_on_a_huge_page_does_not_listen_for_wheel_events(self):
+        # WebKit restyles the whole document when a wheel listener comes or goes. A page cannot see Umbra's
+        # listeners, but one that heard this page-made wheel event would turn `trusted` false.
+        self.srv.page('/huge', '<title>h</title><button id=b>Go</button><p id=out>idle</p><div id=rows></div>'
+                      '<script>rows.innerHTML = "<div><span>Row</span><b>x</b><i>y</i></div>".repeat(15000);'
+                      'b.addEventListener("click", () => { out.textContent = "clicked";'
+                      'b.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 1 })) })</script>')
+        self.assertExit(self.umbra('open', self.srv.url('/huge')), 0)
+        self.assertGreater(self.call('eval', 'return document.querySelectorAll("*").length')['value'], 60000)
+        result = self.call('click', '#b')
+        self.assertIn('clicked', '\n'.join(result['changed']))
+        self.assertIs(result['trusted'], True)
+
+    def test_scroll_after_a_click_sends_the_page_a_native_wheel(self):
+        self.srv.page('/tall', '<title>t</title><button id=b>Go</button><div style="height: 5000px"></div>'
+                      '<script>addEventListener("wheel", e => { window.wheel = e.isTrusted }, { passive: true })</script>')
+        self.assertExit(self.umbra('open', self.srv.url('/tall')), 0)
+        self.assertIs(self.call('click', '#b')['trusted'], True)
+        self.assertEqual(self.call('scroll', '--dy', '300')['y'], 300)
+        self.assertIs(self.call('eval', 'return window.wheel')['value'], True)
+
     def test_other_actions_report_too(self):
         self.srv.page('/form', '<title>f</title><input id=q aria-label=Query><div id=hint></div>'
                       '<select id=s aria-label=Pick><option>a<option>b</select>'
