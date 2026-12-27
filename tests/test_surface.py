@@ -457,6 +457,191 @@ class DroppedInputCompletionTests(base.UmbraCase):
                          {'inside': True, 'trusted': True})
 
 
+UPLOAD_PAGE = """<!doctype html><title>Upload</title>
+<input type=file id=single aria-label="Single attachment">
+<label for=single id=single-label>Choose single</label>
+<input type=file id=hidden-single aria-label="Hidden single" style="display:none">
+<button id=open-single type=button onclick="document.getElementById('hidden-single').click()">Open single chooser</button>
+<input type=file id=multi aria-label="Multiple attachments" multiple oncancel="window.multiCancelled = true">
+<script>
+window.changes = [];
+for (const input of document.querySelectorAll('input[type=file]')) {
+  input.addEventListener('change', async () => {
+    const files = [...input.files];
+    const body = new FormData();
+    for (const f of files) body.append('file', f);
+    await fetch('/upload-post?id=' + input.id, { method: 'POST', body });
+    const items = [];
+    for (const f of files) items.push({ name: f.name, size: f.size, text: await f.text() });
+    window.changes.push({ id: input.id, files: items });
+  });
+}
+window.seed = (id, name, text) => {
+  const input = document.getElementById(id), dt = new DataTransfer();
+  dt.items.add(new File([text], name));
+  input.files = dt.files;
+};
+window.selected = id => [...document.getElementById(id).files].map(f => f.name);
+</script>"""
+
+
+class UploadTests(base.UmbraCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = srv = Server()
+        srv.page('/upload-page', UPLOAD_PAGE)
+        srv.route('/upload-post')(lambda h: h.reply(200, 'ok', 'text/plain'))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.close()
+
+    def setUp(self):
+        super().setUp()
+        self.srv.log.clear()
+        self.assertExit(self.umbra('open', self.srv.url('/upload-page')), 0)
+
+    def tearDown(self):
+        self.umbra('stop')
+
+    def eval(self, script):
+        r = self.umbra('eval', script, '--json')
+        self.assertExit(r, 0)
+        return json.loads(r.text)['value']
+
+    def make_file(self, name, content):
+        path = self.tmp / name
+        path.write_text(content)
+        return str(path)
+
+    def test_single_input_refuses_multiple_files_and_keeps_selection(self):
+        invoice = self.make_file('invoice.txt', 'inv-1')
+        receipt = self.make_file('receipt.txt', 'rec-2')
+        self.eval("window.seed('single', 'existing.txt', 'keep'); return true")
+        self.eval("window.seed('hidden-single', 'hidden-existing.txt', 'keep-hidden'); return true")
+
+        direct = self.umbra('upload', '#single', invoice, receipt)
+        self.assertExit(direct, 64)
+        self.assertSays(direct, 'takes one file', '2')
+        self.assertEqual(self.eval('return window.changes'), [])
+        self.assertEqual(self.srv.requests('/upload-post'), [])
+        self.assertEqual(self.eval("return window.selected('single')"), ['existing.txt'])
+
+        via_label = self.umbra('upload', '#single-label', invoice, receipt)
+        self.assertExit(via_label, 64)
+        self.assertSays(via_label, 'takes one file', '2')
+        self.assertEqual(self.eval('return window.changes'), [])
+        self.assertEqual(self.srv.requests('/upload-post'), [])
+        self.assertEqual(self.eval("return window.selected('single')"), ['existing.txt'])
+
+        hidden = self.umbra('upload', '#hidden-single', invoice, receipt)
+        self.assertExit(hidden, 64)
+        self.assertSays(hidden, 'takes one file', '2')
+        self.assertEqual(self.eval('return window.changes'), [])
+        self.assertEqual(self.srv.requests('/upload-post'), [])
+        self.assertEqual(self.eval("return window.selected('hidden-single')"), ['hidden-existing.txt'])
+
+    def test_button_chooser_refuses_multiple_files_and_keeps_selection(self):
+        invoice = self.make_file('invoice.txt', 'inv-1')
+        receipt = self.make_file('receipt.txt', 'rec-2')
+        self.eval("window.seed('hidden-single', 'kept.txt', 'stay'); return true")
+
+        result = self.umbra('upload', '#open-single', invoice, receipt)
+        self.assertExit(result, 64)
+        self.assertSays(result, 'takes one file', '2')
+        self.assertEqual(self.eval('return window.changes'), [])
+        self.assertEqual(self.srv.requests('/upload-post'), [])
+        self.assertEqual(self.eval("return window.selected('hidden-single')"), ['kept.txt'])
+
+        # Cancelling the chooser must not leak pending files into a later chooser.
+        self.assertExit(self.umbra('click', '#multi'), 0)
+        self.assertExit(self.umbra('wait', '--js', 'window.multiCancelled', '--timeout', '3'), 0)
+        self.assertEqual(self.eval("return window.selected('multi')"), [])
+        self.assertEqual(self.eval('return window.changes'), [])
+
+    def test_multiple_input_accepts_two_files(self):
+        invoice = self.make_file('invoice.txt', 'inv-1')
+        receipt = self.make_file('receipt.txt', 'rec-2')
+
+        r = self.umbra('upload', '#multi', invoice, receipt, '--json')
+        self.assertExit(r, 0)
+        reply = json.loads(r.text)
+        self.assertEqual(reply['files'], [{'name': 'invoice.txt', 'size': 5}, {'name': 'receipt.txt', 'size': 5}])
+        self.assertEqual(reply['method'], 'the file chooser')
+        self.assertExit(self.umbra('wait', '--js', 'window.changes.length === 1'), 0)
+        self.assertEqual(self.eval('return window.changes'), [{
+            'id': 'multi',
+            'files': [
+                {'name': 'invoice.txt', 'size': 5, 'text': 'inv-1'},
+                {'name': 'receipt.txt', 'size': 5, 'text': 'rec-2'},
+            ],
+        }])
+        posted = self.srv.wait_for('/upload-post')
+        self.assertEqual(posted.method, 'POST')
+        self.assertEqual(posted.query, {'id': 'multi'})
+        self.assertIn(b'filename="invoice.txt"', posted.body)
+        self.assertIn(b'inv-1', posted.body)
+        self.assertIn(b'filename="receipt.txt"', posted.body)
+        self.assertIn(b'rec-2', posted.body)
+
+    def test_single_input_accepts_one_file_as_before(self):
+        invoice = self.make_file('invoice.txt', 'inv-1')
+
+        r = self.umbra('upload', '#single', invoice, '--json')
+        self.assertExit(r, 0)
+        reply = json.loads(r.text)
+        self.assertEqual(reply['files'], [{'name': 'invoice.txt', 'size': 5}])
+        self.assertEqual(reply['method'], 'the file chooser')
+        self.assertExit(self.umbra('wait', '--js', 'window.changes.length === 1'), 0)
+        self.assertEqual(self.eval('return window.changes'), [{
+            'id': 'single',
+            'files': [{'name': 'invoice.txt', 'size': 5, 'text': 'inv-1'}],
+        }])
+        posted = self.srv.wait_for('/upload-post')
+        self.assertEqual(posted.method, 'POST')
+        self.assertEqual(posted.query, {'id': 'single'})
+        self.assertIn(b'filename="invoice.txt"', posted.body)
+        self.assertIn(b'inv-1', posted.body)
+
+    def test_ordinary_upload_works_after_refusal(self):
+        invoice = self.make_file('invoice.txt', 'inv-1')
+        receipt = self.make_file('receipt.txt', 'rec-2')
+
+        refused_btn = self.umbra('upload', '#open-single', invoice, receipt)
+        self.assertExit(refused_btn, 64)
+        self.assertSays(refused_btn, 'takes one file', '2')
+        self.assertEqual(self.srv.requests('/upload-post'), [])
+
+        after_btn = self.umbra('upload', '#open-single', invoice, '--json')
+        self.assertExit(after_btn, 0)
+        reply_btn = json.loads(after_btn.text)
+        self.assertEqual(reply_btn['files'], [{'name': 'invoice.txt', 'size': 5}])
+        self.assertEqual(reply_btn['method'], 'the file chooser')
+        self.assertExit(self.umbra('wait', '--js', 'window.changes.length === 1'), 0)
+        first_post = self.srv.wait_for('/upload-post', count=1)
+        self.assertEqual(first_post.query, {'id': 'hidden-single'})
+        self.assertIn(b'filename="invoice.txt"', first_post.body)
+        self.assertNotIn(b'filename="receipt.txt"', first_post.body)
+
+        refused_direct = self.umbra('upload', '#single', invoice, receipt)
+        self.assertExit(refused_direct, 64)
+        self.assertSays(refused_direct, 'takes one file', '2')
+
+        after_direct = self.umbra('upload', '#single', receipt, '--json')
+        self.assertExit(after_direct, 0)
+        reply_direct = json.loads(after_direct.text)
+        self.assertEqual(reply_direct['files'], [{'name': 'receipt.txt', 'size': 5}])
+        self.assertEqual(reply_direct['method'], 'the file chooser')
+        self.assertExit(self.umbra('wait', '--js', 'window.changes.length === 2'), 0)
+        self.assertEqual(self.eval('return window.changes'), [
+            {'id': 'hidden-single', 'files': [{'name': 'invoice.txt', 'size': 5, 'text': 'inv-1'}]},
+            {'id': 'single', 'files': [{'name': 'receipt.txt', 'size': 5, 'text': 'rec-2'}]},
+        ])
+        second_post = self.srv.wait_for('/upload-post', count=2)
+        self.assertEqual(second_post.query, {'id': 'single'})
+        self.assertIn(b'filename="receipt.txt"', second_post.body)
+
+
 # Commands no test names, each with why. A new command must get a test or a line here.
 UNTESTED = {
 }
