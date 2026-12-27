@@ -10,6 +10,8 @@ import threading
 import time
 import urllib.parse
 
+from server import Local
+
 VIEWS = ('inbox', 'dashboard', 'settings', 'js-only')
 SUPPORTED = VIEWS[:3]
 STYLE = '''<style>body{font:15px system-ui;background:#f5f7fa;color:#243348;margin:0}nav{padding:18px;background:#e7edf5}main{max-width:1040px;margin:auto;padding:24px}button,input,select{font:inherit;margin:5px;padding:7px}article{padding:12px;background:white;border-bottom:1px solid #d9e0e9}article h2{font-size:16px}label{display:inline-block}#items{margin-top:20px}output{font-variant-numeric:tabular-nums}.muted{color:#64748b}.unread{border-left:4px solid #3b82f6}canvas{width:900px;max-width:100%;height:180px}</style>'''
@@ -101,7 +103,7 @@ class State:
                                     preview='Authoritative data changed after the agent first read it.', sender='fixture@fixture.invalid', received='2026-11-16T12:00:00Z'))
 
 
-class Server(http.server.ThreadingHTTPServer):
+class Server(Local):
     daemon_threads = True
     block_on_close = False
 
