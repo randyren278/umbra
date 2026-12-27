@@ -1,5 +1,6 @@
 """Cross-origin native frame evaluation/input and canvas coordinate input on localhost."""
 import json
+import re
 import sys
 import time
 import unittest
@@ -537,6 +538,104 @@ return true""")
         self.assertAlmostEqual(click['x'], 50, delta=2)
         self.assertAlmostEqual(click['y'], 30, delta=2)
         self.assertExit(self.umbra('pointer', 'click', '--x', '-1', '--y', '0'), 64)
+
+
+class FrameLookTests(base.UmbraCase):
+    """--look names the frame of a widget from another site. It shows nothing from inside it."""
+
+    def setUp(self):
+        super().setUp()
+        self.outer, self.inner = Server(), Server()
+        self.addCleanup(self.outer.close)
+        self.addCleanup(self.inner.close)
+        self.addCleanup(self.umbra, 'stop')
+        self.inner.page('/slots', """<!doctype html><button onclick="book('10:00')">10:00</button>
+<button onclick="book('14:30')">14:30</button><script>
+const place = parent.frames[0] === window ? 'first' : 'second';
+const book = time => fetch('/book-' + place + '-' + time.replace(':', ''));
+</script>""")
+        for place in ('first', 'second'):
+            for time_ in ('1000', '1430'):
+                self.inner.page(f'/book-{place}-{time_}', 'booked')
+
+    def look(self, body, *args):
+        self.outer.page('/page', '<!doctype html><title>Pickup</title><h1>Pickup</h1>' + body)
+        page = self.umbra('open', self.outer.url('/page'), '--look', *args)
+        self.assertExit(page, 0)
+        return page.text
+
+    def bookings(self):
+        return [r.path for r in self.inner.requests() if r.path.startswith('/book-')]
+
+    def commands(self, text):
+        """The commands the reply names, ready to run."""
+        return [c.split() for c in re.findall(r'umbra (frame f\d+ snapshot(?: --tab \S+)?)', text)]
+
+    def book(self, command, slot):
+        shown = self.umbra(*command)
+        self.assertExit(shown, 0)
+        ref, = re.findall(rf'button "{slot}" \[ref=(e\d+)\]', shown.text)
+        self.assertExit(self.umbra('frame', command[1], 'click', '--args', json.dumps({'target': ref}), *command[3:]), 0)
+
+    def test_a_scheduler_from_another_site_is_booked_in_three_calls(self):
+        for tab in ([], ['--tab', 'booking']):
+            with self.subTest(tab=tab):
+                before = len(self.bookings())
+                url = self.inner.url('/slots')
+                text = self.look(f'<iframe title="Times" src="{url}"></iframe>', *tab)
+                command, = self.commands(text)
+                self.assertEqual(command[3:], tab)
+                self.assertIn(f'- iframe "Times" [cross-origin] [frame={command[1]}] → {url}\n', text)
+                self.assertNotIn('14:30', text)
+                self.book(command, '14:30')
+                self.inner.wait_for('/book-first-1430', count=before + 1)
+                time.sleep(0.2)
+                self.assertEqual(self.bookings(), ['/book-first-1430'] * (before + 1))
+
+    def test_two_widgets_at_one_address_have_their_own_ids(self):
+        widget = f'src="{self.inner.url("/slots")}"></iframe>'
+        text = self.look(f'<iframe title="North" {widget}<iframe title="South" {widget}')
+        north, south = self.commands(text)
+        self.assertNotEqual(north[1], south[1])
+        self.assertIn(f'"South" [cross-origin] [frame={south[1]}]', text)
+        self.book(south, '10:00')
+        self.inner.wait_for('/book-second-1000')
+        self.assertEqual(self.bookings(), ['/book-second-1000'])
+
+    def test_hidden_and_tiny_frames_are_not_offered_and_the_rest_are_capped(self):
+        src = f'src="{self.inner.url("/slots")}"'
+        text = self.look(f"""<iframe title=Gone hidden {src}></iframe><iframe title=Pixel width=1 height=1 {src}></iframe>
+<iframe title=Clear style="opacity:0" {src}></iframe><iframe title=Parked style="position:absolute;left:-9999px" {src}></iframe>
+""" + ''.join(f'<iframe title="Shown {n}" width=90 height=60 {src}></iframe>' for n in range(4)))
+        self.assertEqual(re.findall(r'iframe "([^"]+)" \[cross-origin\] \[frame=', text), ['Shown 0', 'Shown 1', 'Shown 2'])
+        self.assertEqual(len(self.commands(text)), 3)
+        self.assertIn('- iframe "Pixel" [cross-origin] → ', text)
+
+    def test_a_page_without_widgets_reads_as_observe_shows_it(self):
+        for body in ('<button>Go</button>', '<iframe title=Own srcdoc="<button>Go</button>"></iframe>'):
+            with self.subTest(body=body):
+                text = self.look(body)
+                plain = self.umbra('observe', '--max', '6000', '--json')
+                self.assertExit(plain, 0)
+                self.assertTrue(text.rstrip('\n').endswith(json.loads(plain.text)['text'].rstrip('\n')), text)
+                self.assertNotIn('frame=', text)
+                self.assertEqual(self.commands(text), [])
+
+    def test_an_id_from_before_the_frame_moved_on_is_refused(self):
+        self.inner.page('/later', '<button onclick="fetch(\'/book-first-1000\')">10:00</button>')
+        text = self.look(f'<button>Stay</button><iframe title="Times" src="{self.inner.url("/slots")}"></iframe>')
+        old, = self.commands(text)
+        self.assertExit(self.umbra('eval', """const frame = document.querySelector('iframe');
+            return await new Promise(done => { frame.onload = () => done(true); frame.src = '""" + self.inner.url('/later') + "'; })"), 0)
+        self.assertNotEqual(self.umbra(*old).code, 0)
+        self.assertNotEqual(self.umbra('frame', old[1], 'click', '--args', '{"target":"button"}').code, 0)
+        self.assertEqual(self.bookings(), [])
+        again = self.umbra('click', 'text=Stay', '--look')
+        self.assertExit(again, 0)
+        new, = self.commands(again.text)
+        self.assertNotEqual(new, old)
+        self.book(new, '10:00')
+        self.inner.wait_for('/book-first-1000')
 
 
 if __name__ == '__main__':
