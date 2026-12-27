@@ -123,7 +123,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_a_lane_that_dies_fails_the_run(self):
         # The suite kills the shell that runs its lane, so nothing says it failed.
-        r = self.lanes_run(test_keepalive='import os\n'
+        r = self.lanes_run(test_ahead='import os\n'
                            'os.kill(os.getppid(), 9)\n')
         self.assertRegex(r.stderr, r'run\.sh: +\d+ of 7 suites reported')
         self.assertNotEqual(r.returncode, 0)
@@ -136,7 +136,7 @@ class RunnerTests(unittest.TestCase):
         meet = body + ('        (HERE / "{0}.started").touch()\n        end = time.monotonic() + 60\n'
                        '        while not (HERE / "{1}.started").exists() and time.monotonic() < end: time.sleep(0.01)\n'
                        '        self.assertTrue((HERE / "{1}.started").exists())\n        time.sleep({2})\n        (HERE / "{0}.ended").touch()\nunittest.main()\n')
-        r = self.lanes_run(test_keepalive=meet.format('one', 'two', 2), test_compile=meet.format('two', 'one', 0),
+        r = self.lanes_run(test_ahead=meet.format('one', 'two', 2), test_compile=meet.format('two', 'one', 0),
                            test_headroom=body + '        self.assertEqual(len(list(HERE.glob("*.ended"))), 2)\nunittest.main()\n')
         self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
 

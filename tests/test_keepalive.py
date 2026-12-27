@@ -953,4 +953,4 @@ class Fine(http.server.BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    unittest.main()
+    unittest.main(testLoader=base.ShareLoader())
