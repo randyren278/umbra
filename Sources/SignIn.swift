@@ -405,6 +405,17 @@ enum Landing {
         url.path.firstMatch(of: signIn) != nil || url.path == URL(string: site.login)?.path && url.path.firstMatch(of: steps) != nil
     }
 
+    /// Whether a page that asks only for an email or username is there to sign someone in: its title or path
+    /// says so, or a shared provider serves it. Never sign-up, sign-out, help or password reset.
+    static func asksForUser(_ url: URL, title: String) -> Bool {
+        guard [url.path, title].allSatisfy({ $0.firstMatch(of: lost) == nil }) else { return false }
+        if title.firstMatch(of: #/\b(log|sign)[- ]?(in|on)\b/#.ignoresCase()) != nil { return true }  // even "Log in or sign up"
+        guard [url.path, title].allSatisfy({ $0.firstMatch(of: joining) == nil }) else { return false }
+        return url.path.firstMatch(of: signIn) != nil || LoginPage.isShared(url.host ?? "")
+    }
+    private static let lost = #/forgot|reset|recover|help|(log|sign)[-_ ]?out/#.ignoresCase()
+    private static let joining = #/sign[-_ ]?up|regist|join|create/#.ignoresCase()
+
     enum Look {
         case signedIn, signedOut
         case stayed  // still at the saved address, which is a page inside the app, with nothing on it asking anyone to sign in

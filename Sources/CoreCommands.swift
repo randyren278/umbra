@@ -34,9 +34,22 @@ func report(_ tab: Tab, _ reply: @escaping Reply) {
     }
 }
 
-/// What a navigation's page looks like to someone who should be signed in: its title, URL, and whether a
-/// password field shows (the field may be drawn by scripts, so ask the page, not its HTML).
-private let landingJS = "return [document.title, location.href, [...document.querySelectorAll('input[type=password]')].some(e => e.getClientRects().length > 0)]"
+/// What a navigation's page looks like to someone who should be signed in: its title, URL, whether a
+/// password field shows, and whether its main content has only one visible username-like field.
+private let landingJS = #"""
+const shown = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+const pw = [...document.querySelectorAll('input[type=password]')].some(e => e.getClientRects().length > 0);
+const root = [...document.querySelectorAll('main, [role=main]')].find(shown) || document.body;
+const kinds = new Set(['text', 'email', 'search', 'tel', 'url', 'number', 'password']);
+const fields = root ? [...root.querySelectorAll('input, textarea, [contenteditable]')].filter(e =>
+  shown(e) && !e.closest('header, nav, footer, aside, [role=banner], [role=navigation], [role=contentinfo], [role=complementary]') &&
+  (e.tagName === 'INPUT' ? kinds.has(e.type) && !e.matches(':disabled') && !e.readOnly : e.tagName === 'TEXTAREA' ? !e.matches(':disabled') && !e.readOnly : e.isContentEditable)
+) : [];
+const f = fields.length === 1 && fields[0].tagName === 'INPUT' ? fields[0] : null;
+const user = !!f && (f.type === 'email' || /(^|\s)(username|webauthn)(\s|$)/i.test(f.getAttribute('autocomplete') || '')
+  || /(^|[^a-z0-9])(identifier(id)?|loginfmt|user([_-]?(name|id))?|login([_-]?(id|name))?|email)([^a-z0-9]|$)/i.test(f.name + ' ' + f.id));
+return [document.title, location.href, pw, user];
+"""#
 
 /// Replies with the page, or exit 3 when it is the sign-in wall of a site in the sites file (the person
 /// is signed out of it). With `again`, `--sign-in` shows the person the site's sign-in window, then
@@ -49,10 +62,19 @@ func landed(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply
     tab.run(landingJS, in: umbraWorld) { result in
         var parts: [Any]?
         if case .success(let value) = result { parts = value as? [Any] }
-        var info = pageInfo(tab, title: parts?[0] as? String, url: parts?[1] as? String)
-        let wall = parts?[2] as? Bool == true
+        let title = parts?[0] as? String
+        let landedURL = (parts?[1] as? String).flatMap(URL.init(string:))
+        var info = pageInfo(tab, title: title, url: parts?[1] as? String)
+        let password = parts?[2] as? Bool == true
+        let redirected = landedURL.flatMap { url in requested.map { $0.host != url.host || $0.path != url.path } } == true
         let file = args.string("sitesFile").map { URL(fileURLWithPath: $0) } ?? sitesFile
-        let found = (parts?[1] as? String).flatMap(URL.init(string:)).flatMap { url in (try? readSites(file))?.first { LoginPage.lists($0, url) }.map { (url, $0) } }
+        let listed = try? readSites(file)
+        let landedSite = landedURL.flatMap { url in listed?.first { LoginPage.lists($0, url) } }
+        let emailWall = !password && redirected && parts.flatMap { $0.count > 3 ? $0[3] as? Bool : nil } == true
+            && landedURL.map { Landing.asksForUser($0, title: title ?? "") } == true  // lint:allow silent-default a page without a title says nothing
+        let wall = password || emailWall
+        // Sent to another site's login: only the asked-for site's own check can say it is signed out.
+        let site = landedSite ?? (wall ? requested.flatMap { url in listed?.first { LoginPage.lists($0, url) && $0.checkable } } : nil)
         let ok = {
             if let until {
                 return tab.wait(until: until, timeout: args.number("timeout") ?? 30) { waited in
@@ -61,14 +83,17 @@ func landed(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply
                 }
             }
             if wall { info["signInWall"] = true }
-            if wall, let site = found?.1 { info["site"] = site.name; info["loginURL"] = site.login }
+            if wall, let site { info["site"] = site.name; info["loginURL"] = site.login }
             reply(.success(info))
         }
         // Asking for a site's login page, or staying on the one the tab is on, is how an agent signs in: no failure.
-        if let (url, site) = found, LoginPage.isLoginPage(site, url), requested.map({ LoginPage.isLoginPage(site, $0) }) ?? true { return ok() }
-        guard let (url, site) = found,LoginPage.looksSignedOut(site, url, passwordShown: wall, redirected: requested.map { $0.host != url.host || $0.path != url.path } ?? false) else { return ok() }
+        if let url = landedURL, let site,
+           landedSite == nil ? requested.map({ LoginPage.isLoginPage(site, $0) }) == true
+               : LoginPage.isLoginPage(site, url) && requested.map({ LoginPage.isLoginPage(site, $0) }) != false { return ok() }
+        guard let url = landedURL, let site,
+              emailWall || LoginPage.looksSignedOut(site, url, passwordShown: password, redirected: redirected) else { return ok() }
         let out = { (state: Signed) in
-            guard state == .no || state == .unknown && wall else { return ok() }
+            guard state == .no || state == .unknown && wall && landedSite != nil else { return ok() }
             let error = UmbraError(3, "signed out of \(site.name): run `umbra sign-in \(site.name)`", details: ["site": site.name, "loginURL": site.login])
             guard args.bool("sign-in"), let again, let operation = args.operation else { return reply(.failure(error)) }
             SignInWindow.request([site], names: [site.name], file: file, timeout: args.number("timeout") ?? 60,

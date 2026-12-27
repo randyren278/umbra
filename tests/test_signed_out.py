@@ -37,6 +37,27 @@ class SignedOutTests(base.UmbraCase):
         srv.page('/form', '<title>Form</title><input type=password>')
         srv.route('/settings')(lambda h: h.reply(200, '<title>Settings</title><input type=password>') if on(h) else h.redirect('/login'))
         srv.page('/plain', '<title>Plain</title><input type=text>')
+        # Email-first sign-in walls (same host and cross-host) and look-alike pages that are not walls.
+        srv.page('/email-login', '<title>Sign in</title><input type=email><button>Next</button>')
+        srv.page('/idp-id', '<title>Sign in to Acme</title><header><input type=search name=q></header>'
+                            '<main><input name=identifier autocomplete="username webauthn"><input type=checkbox><button>Next</button></main>')
+        srv.page('/start', '<title>Log in or sign up</title><input type=email><button>Continue</button>')
+        srv.route('/both-other')(lambda h: h.redirect(srv.url('/start', 'localhost')))
+        srv.route('/email-same')(lambda h: h.redirect('/email-login'))
+        srv.route('/email-other')(lambda h: h.redirect(srv.url('/email-login', 'localhost')))
+        srv.route('/idp-other')(lambda h: h.redirect(srv.url('/idp-id', 'localhost')))
+        srv.route('/pw-other')(lambda h: h.redirect(srv.url('/login', 'localhost')))
+        srv.route('/plain-other')(lambda h: h.redirect(srv.url('/plain', 'localhost')))
+        srv.page('/newsletter', '<title>Newsletter</title><input type=email name=email><button>Subscribe</button>')
+        srv.page('/signup', '<title>Sign up</title><input type=email name=email><button>Continue</button>')
+        srv.page('/login/reset', '<title>Reset password</title><input type=email name=email><button>Send link</button>')
+        srv.page('/search', '<title>Search</title><input type=search name=q>')
+        srv.page('/checkout', '<title>Sign in</title><input type=email name=email><input type=text name=card><button>Pay</button>')
+        srv.route('/go-newsletter')(lambda h: h.redirect(srv.url('/newsletter', 'localhost')))
+        srv.route('/go-signup')(lambda h: h.redirect(srv.url('/signup', 'localhost')))
+        srv.route('/go-reset')(lambda h: h.redirect(srv.url('/login/reset', 'localhost')))
+        srv.route('/go-search')(lambda h: h.redirect(srv.url('/search', 'localhost')))
+        srv.route('/go-checkout')(lambda h: h.redirect(srv.url('/checkout', 'localhost')))
 
     @classmethod
     def tearDownClass(cls):
@@ -171,6 +192,64 @@ class SignedOutTests(base.UmbraCase):
         r = self.open('/app', '--sign-in', '--timeout', '4', sites=sites, timeout=60)
         self.assertIn(r.code, (2, 3), r.err)
         self.assertSays(r)
+
+    def test_email_first_redirect_flags_sign_in_wall_on_same_and_other_host(self):
+        unlisted = base.write_sites([])
+        for path, landed, title in [
+            ('/email-same', self.srv.url('/email-login'), 'Sign in'),
+            ('/email-other', self.srv.url('/email-login', 'localhost'), 'Sign in'),
+            ('/idp-other', self.srv.url('/idp-id', 'localhost'), 'Sign in to Acme'),
+            ('/both-other', self.srv.url('/start', 'localhost'), 'Log in or sign up'),
+        ]:
+            with self.subTest(path):
+                r = self.open(path, '--json', sites=unlisted)
+                self.assertExit(r, 0)
+                out = json.loads(r.out)
+                self.assertTrue(out['signInWall'])
+                self.assertEqual((out['url'], out['title']), (landed, title))
+
+    def test_saved_site_redirected_to_another_host_checks_session(self):
+        sites = self.site()
+        for path in ('/email-other', '/pw-other', '/email-same'):
+            with self.subTest(expired=path):
+                r = self.open(path, '--json', sites=sites)
+                self.assertExit(r, 3)
+                error = json.loads(r.err)['error']
+                self.assertEqual((error['code'], error['site'], error['loginURL']), (3, 'Shop', self.srv.url('/signin')))
+        self.assertSays(self.open('/email-other', sites=sites), 'Shop', 'umbra sign-in Shop')
+        # An ordinary redirect to another host stays exit 0 without signInWall even while signed out.
+        plain = self.open('/plain-other', '--json', sites=sites)
+        self.assertExit(plain, 0)
+        plain_out = json.loads(plain.out)
+        self.assertNotIn('signInWall', plain_out)
+        self.assertEqual(plain_out['url'], self.srv.url('/plain', 'localhost'))
+        # While still signed in, the same redirects stay exit 0 (never reported signed out).
+        self.sign_in_cookie(sites)
+        for path in ('/email-other', '/pw-other'):
+            with self.subTest(signed_in=path):
+                r = self.open(path, '--json', sites=sites)
+                self.assertExit(r, 0)
+                self.assertTrue(json.loads(r.out)['signInWall'])
+
+    def test_another_sites_login_does_not_blame_a_site_that_cannot_be_checked(self):
+        sites = base.write_sites([{'name': 'Shop', 'domain': '127.0.0.1', 'login': self.srv.url('/signin')}])
+        for path in ('/email-other', '/pw-other'):
+            with self.subTest(path):
+                r = self.open(path, '--json', sites=sites)
+                self.assertExit(r, 0)
+                out = json.loads(r.out)
+                self.assertTrue(out['signInWall'])
+                self.assertNotIn('site', out)
+
+    def test_non_sign_in_and_direct_email_pages_are_not_sign_in_walls(self):
+        sites = self.site()
+        unlisted = base.write_sites([])
+        for label, s in [('saved', sites), ('unlisted', unlisted)]:
+            for path in ('/go-newsletter', '/go-signup', '/go-reset', '/go-search', '/go-checkout', '/email-login', '/plain'):
+                with self.subTest(f'{label}:{path}'):
+                    r = self.open(path, '--json', sites=s)
+                    self.assertExit(r, 0)
+                    self.assertNotIn('signInWall', json.loads(r.out))
 
 
 if __name__ == '__main__':
