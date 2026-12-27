@@ -1045,6 +1045,22 @@ function prepareTarget(a) {
   return Object.assign(info, { status: 'ok' });
 }
 
+// A redraw can replace the controls. Only use refs to diagnose a form that mark lost.
+function changedField({choices}, form = choices.map(x => deref(x.ref)?.form).find(Boolean)) {
+  const fields = form ? [...Reflect.get(HTMLFormElement.prototype, 'elements', form)] : [];
+  for (const x of choices) {
+    const el = fields.find(e => (e.name || e.id) === x.field &&
+      (e.localName === 'input' ? e.type : e.localName) === x.type && (x.value == null || e.value === x.value));
+    if (el && x.type === 'select') {
+      const options = [...el.selectedOptions];
+      const values = options.map(o => o.value).sort();
+      if (!disabledOf(el) && !options.some(disabledOf) && JSON.stringify(values) === JSON.stringify(x.values.sort())) continue;
+    } else if (el && el.checked === x.checked && (x.value == null || !disabledOf(el))) continue;
+    const choice = x.selected?.length ? ' to ' + x.selected.map(quote).join(', ') : '';
+    return { changedField: `The page changed ${x.field} after it was set${choice}, so Umbra did not submit the form. Check the page before retrying.` };
+  }
+}
+
 // A fresh hit test, never a new lookup: a replacement must not inherit a pending click.
 // The native queue's completion can time out, so require a trusted move as well.
 function clickReady(a) {
@@ -1065,8 +1081,9 @@ function clickReady(a) {
     ok = valid();
     if (!ok) input.files = saved.files;
   }
-  if (!ok) { obs?.off(); end(); }
-  return { ok };
+  const change = ok && a.choices?.length && changedField(a, el.form);
+  if (!ok || change) { obs?.off(); end(); }
+  return change || { ok };
 }
 
 function current(el) { return el.isContentEditable ? el.innerText.replace(/\n$/, '') : el.value; }
@@ -1226,9 +1243,11 @@ function setValue(a) {
 const picker = el => !!el && (el.localName === 'select' && !el.multiple && el.size <= 1
   || el.localName === 'input' && SETTER.test(el.type) && el.type !== 'range');
 
-function focused() {
+function focused(a) {
   fresh();
   const el = deepActive();
+  const change = a?.choices?.length && changedField(a, el?.form);
+  if (change) { obs?.off(); end(); return change; }
   if (el && isFrame(el) && !docOf(el)) {
     return { ref: ref(el), desc: describe(el), child: globalThis.__umbraFrame?.focusedChild() || '', url: location.href, doc };
   }
@@ -1544,6 +1563,6 @@ function watch(a) {
 
 // find(target) → {el, count} or {error, fatal}: the Capture lane resolves --target with it too.
 globalThis.__umbra = { find: t => { fresh(); return find(t); }, where: () => ({ title: document.title, url: location.href, doc }), snapshot, observe, extract, watch, cancelWatch, receipt: a => { const f = a.document && a.document !== doc ? {} : a.target ? find(a.target) : { el: deepActive() }; let el = f.el; if (el?.localName === 'label' && el.control) el = el.control; return { state: receiptState(el), url: location.href, document: doc }; }, prepare, begin, changed, observed, fillStart, fillCheck, setValue, focused, armKeys, keyPrevented, selectOptions, stateOf,
-  clickReady, scrollState, syntheticDrag, setFiles, filesOf, get };
+  clickReady, changedField, scrollState, syntheticDrag, setFiles, filesOf, get };
 })();
 """#
