@@ -89,6 +89,8 @@ $ umbra click e1
 clicked link "Orders →" (e1) → Orders · Northwind Ops · http://127.0.0.1:8765/app/orders
 ```
 
+If a click times out, check the error. `No click sent` means Umbra was still waiting for the target. If the click may have taken effect, check for a receipt or a changed page before trying again.
+
 ## Opt-in low-memory sessions
 
 Use declared API sessions for supported same-origin JSON routes without creating a browser. For browser tasks that can run without visibility-dependent rendering, opt a new tab into nonvisual mode:

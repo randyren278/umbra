@@ -147,6 +147,39 @@ class FormsTests(base.UmbraCase):
     def posts(self, path):
         return [r for r in self.srv.requests(path) if r.method == 'POST']
 
+    def test_a_script_submit_that_times_out_after_enter_keeps_the_other_page_out(self):
+        from threading import Event
+
+        release = Event()
+
+        @self.srv.route('/hold-note')
+        def hold(h):
+            release.wait(9)
+            h.reply(body='go')
+
+        self.srv.page('/note', '''<title>Note</title><form aria-label="Quick note" action="/note/save" method=post>
+<input name=note aria-label=Note></form>
+<script>
+document.querySelector('input').onkeydown = event => {
+  if (event.key !== 'Enter') return;
+  const hold = new XMLHttpRequest();
+  hold.open('GET', '/hold-note', false);
+  hold.send();
+};
+</script>''')
+        self.assertExit(self.umbra('open', self.srv.url('/note'), '--tab', 'note'), 0)
+        name = next(iter(self.learn('note')))
+        self.assertExit(self.umbra('tab', 'select', 'work'), 0)
+        try:
+            error = self.json('script', "await umbra.read(%s); await umbra.act('shop', %s, {values: {note: 'milk'}, submit: true, timeout: 4})"
+                              % (json.dumps(self.srv.url('/plain')), json.dumps(name)), code=2)['error']
+            self.assertEqual(len(self.srv.requests('/hold-note')), 1)
+        finally:
+            release.set()
+        self.assertIn('may have taken effect', error['hint'])
+        self.assertIn('act: ', error['message'])
+        self.assertNotIn('page:', error['message'])
+
     def test_learns_each_form_shape_and_never_a_value(self):
         learned = self.learn()
         self.assertEqual(set(learned), {'profile', 'display_name'}, 'no password, one-time-code or log-out form')
