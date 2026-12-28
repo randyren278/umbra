@@ -192,6 +192,16 @@ const tests = {
     assert.equal(out.ok, true, out.error);
     assert.ok(!('referrer' in sent[0]), 'a referrer was set for a step without a page');
   },
+  'a text body is sent as the page wrote it, and one that held JSON as JSON': async () => {
+    for (const [value, want] of [[{ const: 'item=lamp&qty=red' }, 'item=lamp&qty=red'], [{ param: 'who' }, 'alice'],
+      [{ to: { param: 'who' } }, '{"to":"alice"}'], [[{ param: 'who' }], '["alice"]']]) {
+      const { program } = step(null);
+      program.steps[0].body = { type: 'text', value };
+      const out = await runProgram(program, { who: 'alice' }, true);
+      assert.equal(out.ok, true, out.error);
+      assert.equal(sent.at(-1).body, want);
+    }
+  },
   'a signature signs with a key resolved from an earlier step\'s answer': async () => {
     const { createHmac } = await import('node:crypto');
     sent.length = 0;
