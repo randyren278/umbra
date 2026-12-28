@@ -124,10 +124,6 @@ func typedValues(_ events: [[String: Any]], _ names: [String]) -> [String: Strin
     return typed
 }
 
-func validName(_ name: String) -> Bool {
-    name.range(of: "^[a-z0-9][a-z0-9-]{0,31}\\z", options: .regularExpression) != nil
-}
-
 /// MCP tool: one per program, named SITE_NAME under the route tools' character rules and 64-character
 /// limit; a name that breaks either is not offered (collisions are filtered by the caller).
 func programTools() -> [String: (site: String, name: String, program: [String: Any])] {

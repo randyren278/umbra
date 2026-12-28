@@ -225,12 +225,14 @@ final class Runtime {
 
     func submit(_ command: Command, _ input: Args, scriptOutline: Bool = false, replayTab: Tab? = nil, _ reply: @escaping Reply) {
         let reply = Once("\(command.name) answered its client twice", reply).call
+        var parentDeadline: Date?
         if let parentID = input.string("_parent") {
             guard let parent = jobs.first(where: { $0.id == parentID && !$0.finished && $0.deadline > Date() }),
                   input.string("_parentOperation").map({ $0 == parent.operation }) ?? true,
                   parent.args.string("agent") == input.string("agent"), parent.args.string("task") == input.string("task") else {
                 return reply(.failure(UmbraError(2, "parent request is no longer active or has different ownership")))
             }
+            parentDeadline = parent.deadline
         }
         let controls = ["runtime", "tasks", "cancel", "stop", "status", "processes"]
         if controls.contains(command.name) { return command.run(input, engine, reply) }
@@ -250,14 +252,7 @@ final class Runtime {
         let deadlineNumber = input.number("deadline") ?? Date().addingTimeInterval(seconds).timeIntervalSince1970
         guard deadlineNumber.isFinite else { return reply(.failure(UmbraError(64, "deadline must be finite UNIX seconds"))) }
         var deadline = min(Date().addingTimeInterval(seconds), Date(timeIntervalSince1970: deadlineNumber))
-        if let parentID = input.string("_parent") {
-            guard let parent = jobs.first(where: { $0.id == parentID && !$0.finished }),
-                  input.string("_parentOperation").map({ $0 == parent.operation }) ?? true,
-                  parent.args.string("agent") == input.string("agent"), parent.args.string("task") == input.string("task") else {
-                return reply(.failure(UmbraError(2, "parent request is no longer active or has different ownership")))
-            }
-            deadline = min(deadline, parent.deadline)
-        }
+        if let parentDeadline { deadline = min(deadline, parentDeadline) }
         guard deadline > Date() else { return reply(.failure(UmbraError(2, "request deadline has already elapsed"))) }
         var values = input.values
         let operation = UUID().uuidString.lowercased()

@@ -261,16 +261,6 @@ private func summary(_ name: String, _ form: FormAction) -> [String: Any] {
      }]
 }
 
-/// A JSON object option: from MCP as an object, from the CLI as text.
-private func jsonObject(_ args: Args, _ key: String) -> Result<[String: Any], UmbraError> {
-    if let object = args.values[key] as? [String: Any] { return .success(object) }
-    guard let text = args.string(key) else { return .success([:]) }
-    guard let object = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] else {
-        return .failure(UmbraError(64, "--\(key) must be a JSON object"))
-    }
-    return .success(object)
-}
-
 private func truth(_ value: Any) -> Bool? {
     if let number = value as? NSNumber { return number.boolValue }
     switch "\(value)".lowercased() {
@@ -352,10 +342,6 @@ private func bare(_ url: URL) -> String {
     guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return "" }
     parts.query = nil; parts.fragment = nil
     return parts.string ?? ""
-}
-
-private func validSite(_ site: String) -> Bool {
-    site.range(of: "^[a-z0-9][a-z0-9-]{0,31}\\z", options: .regularExpression) != nil
 }
 
 /// A form's state, code or key field is an address or a coupon, not a credential, so unlike a query
@@ -487,7 +473,7 @@ func formCommands() -> [Command] {
         Command(name: "learn-forms", help: "Save the visible forms on this tab's page as actions of SITE, so `act SITE ACTION` fills (and with --submit, submits) one in a single call. Each action keeps the page URL (IDs become {params}, query dropped), the method, the action path, how to find the form again, its fields (name, label, type, required, options) and its submit button's label; never what the fields hold. Hidden inputs are left to the page (it keeps its own CSRF tokens). Forms asking for a password, a one-time code or a file, and log-out forms, are never learned. A page without forms saves nothing and is not an error. Learning again updates the same actions.",
                 params: [Param(name: "site", kind: .string, help: "Name for the site: lowercase letters, digits and -", required: true, positional: true)]) { args, engine, reply in
             let site = args.string("site") ?? ""
-            guard validSite(site) else { return reply(.failure(UmbraError(64, "site names are lowercase letters, digits and -, at most 32"))) }
+            guard validName(site) else { return reply(.failure(UmbraError(64, "site names are lowercase letters, digits and -, at most 32"))) }
             guard site != "here" else { return reply(.failure(UmbraError(64, "here means the current page to act; pick another site name"))) }
             guard let tab = pick(args, engine, reply) else { return }
             settled(tab) {
@@ -555,7 +541,7 @@ func formCommands() -> [Command] {
                 return reply(.failure(UmbraError(64, page == nil ? "no form action \(name) for \(site); `forms` lists what was learned" : "no form \(name) on this page; it has \(known)")))
             }
             let values: [String: Any], params: [String: Any]
-            switch (jsonObject(args, "values"), jsonObject(args, "params")) {
+            switch (args.object("values"), args.object("params")) {
             case (.failure(let error), _), (_, .failure(let error)): return reply(.failure(error))
             case (.success(let v), .success(let p)): values = v; params = p
             }
