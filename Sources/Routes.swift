@@ -127,13 +127,6 @@ func resolve(_ route: Route, _ given: [String: Any]) -> Result<URL, UmbraError> 
     return parts.url.map { .success($0) } ?? .failure(UmbraError(64, "could not make a URL from \(url)"))
 }
 
-/// The JSON in a body, past the prefixes sites put in front of it against JSON hijacking.
-func routeJSON(_ body: String) -> Any? {
-    var text = Substring(body.trimmingCharacters(in: .whitespacesAndNewlines))
-    for prefix in ["while(1);", "for(;;);", ")]}'"] where text.hasPrefix(prefix) { text = text.dropFirst(prefix.count) }
-    return try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])
-}
-
 /// MCP tool name → (site, route): a site has no underscore, so two names never collide.
 func routeTools() -> [String: (site: String, route: String, value: Route)] {
     var tools: [String: (String, String, Route)] = [:]
@@ -203,11 +196,9 @@ func routeRows(_ site: String, _ name: String, _ route: Route, _ json: Any) -> (
 /// GETs a route with the browser's session and parses its JSON, with its rows when it has any.
 /// Not finding any never fails the GET.
 private func get(_ site: String, _ name: String, _ route: Route, _ url: URL, _ args: Args, _ engine: Engine,
-                 _ done: @escaping (Result<(status: Int, json: Any, rows: (shape: RecordShape, rows: [[String: Any]])?), UmbraError>) -> Void) {
-    var values = args.values
-    for key in ["site", "route", "params", "records", "fields", "filter"] { values[key] = nil }
-    values["url"] = url.absoluteString
-    engine.runtime.nested("fetch", values, of: args) { result in
+                 _ done: @escaping (Result<(status: Int, json: Any, rows: (shape: RecordShape, rows: [[String: Any]])?, link: String, total: String), UmbraError>) -> Void) {
+    guard let page = URL(string: "/robots.txt", relativeTo: url)?.absoluteURL else { return done(.failure(UmbraError(64, "fetch needs an absolute URL"))) }
+    sessionFetch(url, from: page, args, engine) { result in
         let answer: [String: Any]
         switch result {
         case .failure(let error): return done(.failure(error))
@@ -222,8 +213,138 @@ private func get(_ site: String, _ name: String, _ route: Route, _ url: URL, _ a
         guard let json = routeJSON(body) else {
             return done(.failure(UmbraError(4, "\(host) answered with something other than JSON: signed out, or the site changed (use it in a tab and `learn \(site)` again)", details: ["status": status])))
         }
-        done(.success((status, json, routeRows(site, name, route, json))))
+        done(.success((status, json, routeRows(site, name, route, json), answer["link"] as? String ?? "", answer["total"] as? String ?? "")))  // lint:allow silent-default sessionFetch always sets them
     }
+}
+
+/// A route's rows from every page of its list. `gap` says why some may be missing; no row may be
+/// taken for removed then.
+struct RouteList {
+    var shape: RecordShape
+    var rows: [[String: Any]]
+    var pages: [Int]  // the rows of each page read
+    var gap: String?
+    var paged = false  // the site said there are other pages, or was asked for one
+    var signedOut: UmbraError?  // a later page answered 401 or 403
+}
+
+private let pageCap = 100, rowCap = 10_000
+private let storeTime = 2.0  // seconds kept before the deadline to store the pages read
+
+private func queryValues(_ parts: URLComponents?) -> [String: [String]] {
+    let plain = { (text: String) in text.replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? text }
+    return Dictionary(grouping: parts?.percentEncodedQueryItems ?? []) { plain($0.name) }.mapValues { $0.map { plain($0.value ?? "") } }  // lint:allow silent-default no query has no values, and ?a is a without one
+}
+
+/// The page after `url`, or why it can't be followed: it must be the only one named, at the same
+/// origin and path, keep every value that isn't a page's own (adding a dropped filter back would be
+/// a guess at what the site meant), and not move one the caller chose (a --params page is that page alone).
+private func nextPage(_ found: Paging, after url: URL, _ params: [String: Any]) -> Result<URL, UmbraError> {
+    let urls = Set(found.next.map { text -> URL? in
+        guard let next = URL(string: text.addingPercentEncoding(withAllowedCharacters: uriCharacters) ?? text, relativeTo: url),
+              var parts = URLComponents(url: next, resolvingAgainstBaseURL: true) else { return nil }
+        parts.fragment = nil
+        return parts.url
+    })
+    guard urls.count == 1, let first = urls.first else { return .failure(UmbraError(4, "the site names more than one next page")) }
+    guard let next = first, let to = URLComponents(url: next, resolvingAgainstBaseURL: false), let from = URLComponents(url: url, resolvingAgainstBaseURL: false),
+          to.scheme?.lowercased() == from.scheme?.lowercased(), to.host?.lowercased() == from.host?.lowercased(), next.port == url.port,
+          to.user == nil, to.password == nil, to.percentEncodedPath == from.percentEncodedPath else {
+        return .failure(UmbraError(4, "its next page is at another address"))
+    }
+    let before = queryValues(from), after = queryValues(to)
+    guard !before.keys.contains(where: { after[$0] == nil && !choosesPage($0) }) else {
+        return .failure(UmbraError(4, "its next page drops a value this one was asked with"))
+    }
+    let moved = Set(before.keys).union(after.keys).filter { before[$0] != after[$0] }
+    guard !moved.contains(where: { params[$0] != nil || params[alias($0)] != nil }) else {
+        return .failure(UmbraError(4, "the params given choose the page"))
+    }
+    return .success(next)
+}
+
+/// GETs a route and the pages after it, one at a time, until the list ends, can't be followed, or
+/// reaches a cap or the caller's deadline. Only a first page that fails is a failure.
+func routeList(_ site: String, _ name: String, _ saved: Route, _ params: [String: Any], _ args: Args, _ engine: Engine,
+               _ done: @escaping (Result<RouteList, UmbraError>) -> Void) {
+    var route = saved
+    let first: URL
+    switch resolve(route, params) {
+    case .failure(let error): return done(.failure(error))
+    case .success(let url): first = url
+    }
+    let operation = args.operation ?? "", race = Race()  // lint:allow silent-default the runtime gives every command one
+    var list: RouteList?, asked: Set = [first.absoluteString], seen: Set<String> = [], total: Int?, doubt: String?, alarm: Alarm?
+    func finish(_ gap: String?, signedOut: UmbraError? = nil) {
+        guard var list, engine.runtime.isActive(operation), race.win() else { return }
+        alarm?.cancel()
+        (list.gap, list.signedOut) = (gap ?? doubt, signedOut)
+        done(.success(list))
+    }
+    func fail(_ error: UmbraError) {
+        guard race.win() else { return }
+        alarm?.cancel()
+        done(.failure(error))
+    }
+    func read(_ url: URL) {
+        get(site, name, route, url, args, engine) { result in
+            guard !race.won else { return }
+            let number = (list?.pages.count ?? 0) + 1  // lint:allow silent-default none is read before the first
+            let json: Any, rows: (shape: RecordShape, rows: [[String: Any]])?, link: String, count: String
+            switch result {
+            case .success(let got): (json, rows, link, count) = (got.json, got.rows, got.link, got.total)
+            case .failure(let error):
+                guard list != nil else { return fail(error) }
+                // Never the error's own message: it can hold the page's URL.
+                let status = error.code == 4 ? nil : error.details["status"]
+                return finish("page \(number) " + (status.map { "answered HTTP \($0)" } ?? "could not be read"), signedOut: error.code == 3 ? error : nil)
+            }
+            var found = rows
+            if found == nil, route.records == nil, (json as? [Any])?.isEmpty == true { found = (RecordShape(path: [], key: nil, fields: [:], list: true), []) }
+            // Storing an answer without the rows would mark every stored row removed.
+            guard let (shape, page) = found, list == nil || list?.shape == shape else {
+                return list == nil ? fail(UmbraError(4, "the answer has no rows; skipped")) : finish("page \(number) has no rows like the first page's")
+            }
+            let ids = page.map { rowIdentity($0, shape) }
+            if list == nil {
+                route.records = shape
+                list = RouteList(shape: shape, rows: page, pages: [page.count])
+            } else {
+                guard !page.isEmpty else { return finish("page \(number) is empty") }
+                let fresh = zip(page, ids).filter { !seen.contains($0.1) }.map(\.0)
+                if fresh.isEmpty { return finish("page \(number) repeats earlier rows") }
+                if fresh.count < page.count { doubt = "rows moved between pages while they were read" }
+                list?.rows += fresh
+                list?.pages.append(fresh.count)
+            }
+            seen.formUnion(ids)
+            let stored = list?.rows.count ?? 0  // lint:allow silent-default list is set above
+            var said = paging(json, shape, link: link, total: count)
+            (said.total, total) = (said.total ?? total, said.total ?? total)
+            if number == 1 { list?.paged = said.earlier || said.goesOn(after: stored) }
+            if number == 1, said.earlier { doubt = "it starts after the list's first page" }
+            guard !said.next.isEmpty, !said.failed else {
+                let query = queryValues(URLComponents(url: url, resolvingAgainstBaseURL: false))
+                let one = number == 1 ? onePage(query, rows: page.count, ended: said.ended) : nil
+                if one != nil { list?.paged = true }
+                return finish(said.missing(rows: stored, pages: number) ?? one)
+            }
+            switch nextPage(said, after: url, params) {
+            case .failure(let error): finish(error.message)
+            case .success(let next):
+                guard asked.insert(next.absoluteString).inserted else { return finish("its next page loops back") }
+                guard number < pageCap, stored < rowCap else { return finish("stopped at \(number) pages, \(stored) rows") }
+                clock.after(0.2, on: .main) {  // human pace
+                    guard !race.won, engine.runtime.isActive(operation) else { return }
+                    guard engine.runtime.timeLeft(operation) > storeTime else { return finish("out of time after page \(number)") }
+                    read(next)
+                }
+            }
+        }
+    }
+    // A page that never answers must not lose the ones before it.
+    alarm = clock.after(engine.runtime.timeLeft(operation) - storeTime, on: .main) { finish("out of time after page \(list?.pages.count ?? 0)") }  // lint:allow silent-default finish drops it when no page was read
+    read(first)
 }
 
 private func line(_ site: String, _ name: String, _ route: Route) -> String {
@@ -354,7 +475,7 @@ func routeCommands() -> [Command] {
                 let status: Int, json: Any, found: (shape: RecordShape, rows: [[String: Any]])?
                 switch result {
                 case .failure(let error): return reply(.failure(error))
-                case .success(let got): (status, json, found) = got
+                case .success(let got): (status, json, found) = (got.status, got.json, got.rows)
                 }
                 guard args.bool("records") || !wanted.isEmpty else {
                     let text = (try? JSONSerialization.data(withJSONObject: json, options: [.fragmentsAllowed, .withoutEscapingSlashes]))
