@@ -6,7 +6,8 @@
 #   tests/run.sh --fast [-v]             the unit tier, goldens and the quick suites against `make dev`
 #                                        (build-dev/), in parallel lanes: under 2 minutes
 #   tests/run.sh --only SUITE... [-v]    just these suites (smoke for smoke.sh), without test_umbra
-#                                        and test_daemon unless named
+#                                        and test_daemon unless named. UMBRA_LANES=L runs L of
+#                                        them at once: only for suites that open no browser
 # UMBRA_SHARD=i/N runs share i (from 0) of N, for N machines at once (CI): every Nth test of the two
 # big suites, and whole smaller suites dealt out by their CI time, slowest first. UMBRA_SELECT="SUITE ..."
 # (CI's select job: scripts/affected.py) keeps only those suites, smoke.sh aside; empty runs every suite. Every run writes each
@@ -50,6 +51,8 @@ trap 'rm -rf $work' EXIT
 shard=${UMBRA_SHARD:-0/1}
 index=${shard%/*} count=${shard#*/}
 export UMBRA_SHARD=$shard
+lanes=${UMBRA_LANES:-1}
+unset UMBRA_LANES  # test_runner.py runs copies of this script
 # Seconds each smaller suite takes on a CI runner, to deal them out evenly: the mean of two runs on main
 # (Dec 27). A suite of 5 s or more belongs here: one left out counts as 10 s.
 # A local run is no guide: test_headroom takes 1 s here and 3 s there, test_keepalive 191 s and 372 s.
@@ -106,21 +109,31 @@ suite() {
     print "$name $code ${ran:--} ${skipped:-0} $((SECONDS - start))" >> $out
 }
 
-args=("$@")
-results=$work/results
-touch $results
-case $mode in
-fast)
-    deal 3 '' $fast
-    for (( i = 1; i <= 3; i++ )); do
+# Runs the suites after $1 in $1 lanes at once. A lane that dies leaves no line for the suites it never reached.
+in_lanes() {
+    local lanes=$1 i; shift
+    deal $lanes '' $@
+    for (( i = 1; i <= lanes; i++ )); do
         print "lane $i:${dealt[i]}"
         ( for s in ${=dealt[i]}; do suite $s $work/results-$i; done ) > $work/lane-$i.log 2>&1 &
     done
     wait
-    for (( i = 1; i <= 3; i++ )); do print "\n==== lane $i"; cat $work/lane-$i.log; cat $work/results-$i >> $results 2>/dev/null; done
+    for (( i = 1; i <= lanes; i++ )); do print "\n==== lane $i"; cat $work/lane-$i.log; cat $work/results-$i >> $results 2>/dev/null; done
+    (( $(wc -l < $results) == $# )) || { print -u2 "run.sh: $(wc -l < $results) of $# suites reported"; failed=1 }
+}
+
+args=("$@")
+failed=0
+results=$work/results
+touch $results
+case $mode in
+fast)
+    in_lanes 3 $fast
     ;;
 only)
-    for s in $only; do suite $s $results; done
+    if (( lanes > 1 )); then in_lanes $lanes $only
+    else for s in $only; do suite $s $results; done
+    fi
     ;;
 all)
     # Every suite file runs, weighed or not: a new suite missing from the weights still runs.
@@ -137,7 +150,6 @@ all)
     ;;
 esac
 
-failed=0
 print "\n== summary (${mode/all/share $shard})"
 while read -r name code ran skipped seconds; do
     (( code )) && failed=1
