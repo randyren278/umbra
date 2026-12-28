@@ -134,8 +134,8 @@ func daemonIsAbsent() -> Bool {
     show(.failure(connection.failure))
 }
 
-/// Prints a daemon reply the way the CLI shows it: its text, or JSON with --json.
-func show(_ result: Result<[String: Any], UmbraError>) -> Never {
+/// Prints a daemon reply the way the CLI shows it: its text, or JSON with --json. Exits with `code` on success.
+func show(_ result: Result<[String: Any], UmbraError>, code: Int32 = 0) -> Never {
     switch result {
     case .success(let value):
         for warning in tableWarnings(value) { say(warning) }
@@ -147,7 +147,7 @@ func show(_ result: Result<[String: Any], UmbraError>) -> Never {
         } else if let text = value["text"] as? String, !text.isEmpty {
             print(text)
         }
-        exit(0)
+        exit(code)
     case .failure(let error):
         if json {
             let data = try! JSONSerialization.data(withJSONObject: jsonSafe(["error": error.json]), options: [.sortedKeys, .withoutEscapingSlashes])
@@ -346,24 +346,16 @@ case "doctor":
     }
     values["sitesFile"] = sitesFile.path
     values["searchPath"] = environment["PATH"] ?? ""
-    let print = { (result: Result<[String: Any], UmbraError>) -> Never in
+    let report = { (result: Result<[String: Any], UmbraError>) -> Never in
         guard case .success(let value) = result else { show(result) }
-        if json {
-            var copy = value
-            copy["text"] = nil
-            let data = (try? JSONSerialization.data(withJSONObject: jsonSafe(copy), options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data()
-            Swift.print(String(decoding: data, as: UTF8.self))
-        } else {
-            Swift.print(value["text"] as? String ?? "")
-        }
-        exit(Int32(value["exit"] as? Int ?? 1))
+        show(result, code: Int32(value["exit"] as? Int ?? 1))
     }
     let connection = daemonConnection()
-    if let fd = connection.fd { close(fd); print(call("doctor", values, spawn: false)) }
+    if let fd = connection.fd { close(fd); report(call("doctor", values, spawn: false)) }
     NSApplication.shared.setActivationPolicy(.prohibited)
     silenceWebKit()
     values["cookiesReadable"] = takeLock(wait: false) != nil
-    doctor(Args(values: values), daemon: false) { print($0) }
+    doctor(Args(values: values), daemon: false) { report($0) }
     NSApplication.shared.run()
 
 default:

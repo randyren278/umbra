@@ -304,7 +304,7 @@ func triggerMain(_ argv: [String]) -> Never {
     if let name, triggers[name] == nil, args.string("action") != "add" { fail(64, "no trigger \(name); `umbra trigger list` lists them") }
     switch args.string("action") {
     case "add":
-        guard let name, name.range(of: "^[a-z0-9][a-z0-9-]{0,31}\\z", options: .regularExpression) != nil else {
+        guard let name, validName(name) else {
             fail(64, "add needs a NAME of lowercase letters, digits and -, at most 32")
         }
         guard triggers[name] == nil else { fail(64, "there is already a trigger \(name); remove it first") }
