@@ -100,17 +100,20 @@ func read(_ url: URL, script: String, cookie: String?, wait: Double, until: Stri
     }
 }
 
-let fetchScript = "const response = await fetch(url, {credentials: 'include'}); return [response.status, await response.text()]"
+/// [status, Link header, X-Total-Count header, body]: a Link can hold a cursor or a token, so it is never printed.
+let fetchScript = "const response = await fetch(url, {credentials: 'include'}); const header = name => response.headers.get(name) || ''; "
+    + "return [response.status, header('link'), header('x-total-count'), await response.text()]"
 
 func fetch(_ url: URL, from page: URL) -> Page {
     Page(page) { web in
         web.callAsyncJavaScript(fetchScript, arguments: ["url": url.absoluteString], in: nil, in: .page) { result in
-            guard case .success(let value) = result, let pair = value as? [Any],
-                  let status = pair.first as? Int, let body = pair.last as? String else {
+            guard case .success(let value) = result, let answer = value as? [Any], answer.count == 4,
+                  let status = answer[0] as? Int, let body = answer[3] as? String else {
                 if case .failure(let error) = result { return leave(4, "request failed: \(exceptionText(error))") }
                 return leave(4, "request failed")
             }
             FileHandle.standardOutput.write(Data(body.utf8))
+            if hasNextPage(body, link: "\(answer[1])", total: "\(answer[2])") { say(nextPageNote) }
             (200..<300).contains(status) ? leave(0) : leave(5, "HTTP \(status)")
         }
     }

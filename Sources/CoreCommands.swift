@@ -151,6 +151,23 @@ func scratch(_ engine: Engine, _ kind: String, _ args: Args, _ reply: @escaping 
     return (tab, finish)
 }
 
+/// GETs url from `page` in a scratch tab: status, body, and the link and total headers, which are for
+/// following pages and never for a reply.
+func sessionFetch(_ url: URL, from page: URL, _ args: Args, _ engine: Engine, _ done: @escaping Reply) {
+    guard let (tab, finish) = scratch(engine, "fetch", args, done) else { return }
+    tab.load(page) { loaded in
+        if case .failure(let error) = loaded { return finish(.failure(error)) }
+        tab.run(fetchScript, ["url": url.absoluteString]) { result in
+            guard case .success(let value) = result, let answer = value as? [Any], answer.count == 4,
+                  let status = answer[0] as? Int, let body = answer[3] as? String else {
+                if case .failure(let error) = result { return finish(.failure(UmbraError(4, "request failed: \(error.message)"))) }
+                return finish(.failure(UmbraError(4, "request failed")))
+            }
+            finish(.success(["status": status, "link": answer[1], "total": answer[2], "body": body]))
+        }
+    }
+}
+
 private func requestAfter(_ seconds: Double, _ engine: Engine, _ args: Args, _ body: @escaping () -> Void) {
     guard let request = args.operation, engine.runtime.isActive(request) else { return }
     let timer = DispatchSource.makeTimerSource(queue: .main)
@@ -422,17 +439,11 @@ func coreCommands() -> [Command] {
                   let page = URL(string: args.string("from") ?? "/robots.txt", relativeTo: url)?.absoluteURL else {
                 return reply(.failure(UmbraError(64, "fetch needs an absolute URL")))
             }
-            guard let (tab, finish) = scratch(engine, "fetch", args, reply) else { return }
-            tab.load(page) { loaded in
-                if case .failure(let error) = loaded { return finish(.failure(error)) }
-                tab.run(fetchScript, ["url": url.absoluteString]) { result in
-                    guard case .success(let value) = result, let pair = value as? [Any],
-                          let status = pair.first as? Int, let body = pair.last as? String else {
-                        if case .failure(let error) = result { return finish(.failure(UmbraError(4, "request failed: \(error.message)"))) }
-                        return finish(.failure(UmbraError(4, "request failed")))
-                    }
-                    finish(.success(["status": status, "body": body, "text": body]))
-                }
+            sessionFetch(url, from: page, args, engine) { result in
+                reply(result.map { answer in
+                    let body = answer["body"] as? String ?? "", next = hasNextPage(body, link: answer["link"] as? String ?? "", total: answer["total"] as? String ?? "")  // lint:allow silent-default sessionFetch always sets them
+                    return ["status": answer["status"] as Any, "body": body, "text": body].merging(next || args.bool("_next") ? ["next": next] : [:]) { $1 }
+                })
             }
         },
         Command(name: "download", help: "Download a URL with the browser's session to a file, replacing it once complete.",

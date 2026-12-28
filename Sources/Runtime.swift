@@ -569,6 +569,11 @@ final class Runtime {
     /// native callback that is already queued, and that callback must not write or type late.
     func isActive(_ operation: String) -> Bool { jobs.contains { $0.operation == operation && !$0.finished && $0.deadline > Date() } }
 
+    /// Seconds until the request's deadline; 0 once it has finished.
+    func timeLeft(_ operation: String) -> Double {
+        jobs.first { $0.operation == operation && !$0.finished }?.deadline.timeIntervalSinceNow ?? 0  // lint:allow silent-default a finished request has no time left
+    }
+
     func run(command name: String, args: [String: Any], reply: @escaping Reply) {
         guard let command = lookup(name) else { return reply(.failure(UmbraError(64, "unknown command: \(name)"))) }
         submit(command, Args(values: args), reply)
