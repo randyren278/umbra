@@ -202,7 +202,7 @@ async function runProgram(program, params, commit) {
     let body = null;
     if (step.body) {
       const value = step.body.value;
-      const tree = !isBinding(value) && (Array.isArray(value) || (value !== null && typeof value === 'object'));
+      const tree = Array.isArray(value) || (value !== null && typeof value === 'object');
       if (step.body.type === 'form' && step.body.multipart) {
         // No Content-Type: the browser sets it with the FormData boundary.
         const pairs = new FormData();

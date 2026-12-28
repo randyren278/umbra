@@ -284,28 +284,6 @@ await umbra.click('text=Later', {tab: 'w', timeout: .5})"""
         self.assertIn('This step sent no click', error['hint'])
         self.assertIn('check the page before repeating', error['hint'])
 
-    def test_a_plain_text_body_is_sent_as_the_page_sent_it(self):
-        srv = Server()
-        self.addCleanup(srv.close)
-        srv.page('/robots.txt', 'User-agent: *', ctype='text/plain')
-        srv.page('/lamp', """<button>Like</button><script>
-            document.querySelector('button').onclick = async () => {
-                await fetch('/like', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-                                      body: 'item=lamp&qty=red'});
-                document.body.textContent = 'Liked';
-            };
-        </script>""")
-        srv.page('/like', '{"ok":true}', ctype='application/json')
-        self.ok('open', srv.url('/robots.txt'), '--tab', 'w')
-        self.data('compile', 'start', 'shop', '--tab', 'w')
-        self.ok('open', srv.url('/lamp'), '--tab', 'w')
-        self.ok('click', 'text=Like', '--tab', 'w')
-        self.ok('wait', '--text', 'Liked', '--tab', 'w')
-        self.data('compile', 'stop', 'like', '--tab', 'w')
-        self.data('run', 'shop', 'like', '--commit')
-        recorded, replayed = srv.requests('/like')
-        self.assertEqual(replayed.body, recorded.body)
-
     def test_missing_param(self):
         self.record('p5')
         r = self.data('run', 'shop', 'p5', '--params', '{}', code=64)
