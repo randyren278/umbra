@@ -43,7 +43,7 @@ func previewTab(_ opener: Tab, _ popup: String?, _ args: Args) -> Tab? {
 /// Optional receipt reads leave time to report a completed submission.
 func previewBudget(_ engine: Engine, _ args: Args, most: TimeInterval = 0.5) -> TimeInterval {
     let deadline = engine.runtime.jobs.first { $0.operation == args.operation }?.deadline
-    return max(0, min(most, (deadline?.timeIntervalSinceNow ?? 1) - 0.1))
+    return max(0, min(most, (deadline?.timeIntervalSinceNow ?? 1) - 0.3))
 }
 
 /// With --look, a successful reply also carries the page and its forms. Any failure to read them leaves the reply alone.
