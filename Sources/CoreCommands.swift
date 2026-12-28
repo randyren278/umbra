@@ -34,9 +34,22 @@ func report(_ tab: Tab, _ reply: @escaping Reply) {
     }
 }
 
-/// What a navigation's page looks like to someone who should be signed in: its title, URL, and whether a
-/// password field shows (the field may be drawn by scripts, so ask the page, not its HTML).
-private let landingJS = "return [document.title, location.href, [...document.querySelectorAll('input[type=password]')].some(e => e.getClientRects().length > 0)]"
+/// What a navigation's page looks like to someone who should be signed in: its title, URL, whether a
+/// password field shows, and whether its main content has only one visible username-like field.
+private let landingJS = #"""
+const shown = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+const pw = [...document.querySelectorAll('input[type=password]')].some(e => e.getClientRects().length > 0);
+const root = [...document.querySelectorAll('main, [role=main]')].find(shown) || document.body;
+const kinds = new Set(['text', 'email', 'search', 'tel', 'url', 'number', 'password']);
+const fields = root ? [...root.querySelectorAll('input, textarea, [contenteditable]')].filter(e =>
+  shown(e) && !e.closest('header, nav, footer, aside, [role=banner], [role=navigation], [role=contentinfo], [role=complementary]') &&
+  (e.tagName === 'INPUT' ? kinds.has(e.type) && !e.matches(':disabled') && !e.readOnly : e.tagName === 'TEXTAREA' ? !e.matches(':disabled') && !e.readOnly : e.isContentEditable)
+) : [];
+const f = fields.length === 1 && fields[0].tagName === 'INPUT' ? fields[0] : null;
+const user = !!f && (f.type === 'email' || /(^|\s)(username|webauthn)(\s|$)/i.test(f.getAttribute('autocomplete') || '')
+  || /(^|[^a-z0-9])(identifier(id)?|loginfmt|user([_-]?(name|id))?|login([_-]?(id|name))?|email)([^a-z0-9]|$)/i.test(f.name + ' ' + f.id));
+return [document.title, location.href, pw, user];
+"""#
 
 /// Replies with the page, or exit 3 when it is the sign-in wall of a site in the sites file (the person
 /// is signed out of it). With `again`, `--sign-in` shows the person the site's sign-in window, then
@@ -53,6 +66,8 @@ func landed(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply
         let wall = parts?[2] as? Bool == true
         let file = args.string("sitesFile").map { URL(fileURLWithPath: $0) } ?? sitesFile
         let found = (parts?[1] as? String).flatMap(URL.init(string:)).flatMap { url in (try? readSites(file))?.first { LoginPage.lists($0, url) }.map { (url, $0) } }
+        // One field for an email is weak evidence, so it is only flagged: never a failure, a check or a wait.
+        let asksForUser = parts?.last as? Bool == true && Landing.asksForUser(tab.web.url, title: parts?.first as? String, from: requested)
         let ok = {
             if let until {
                 return tab.wait(until: until, timeout: args.number("timeout") ?? 30) { waited in
@@ -60,7 +75,7 @@ func landed(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply
                     landed(tab, engine, args, reply, again: again, requested: requested)
                 }
             }
-            if wall { info["signInWall"] = true }
+            if wall || asksForUser { info["signInWall"] = true }
             if wall, let site = found?.1 { info["site"] = site.name; info["loginURL"] = site.login }
             reply(.success(info))
         }

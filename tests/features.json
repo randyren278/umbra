@@ -59,6 +59,10 @@
     "commands": ["sign-in", "sign-out", "cookies", "handoff"],
     "tests": ["test_umbra", "test_login_page", "test_add_account", "test_signed_out", "test_welcome", "test_request_identity"]
   },
+  "email-first sign-in wall": {
+    "commands": [],
+    "tests": ["test_signed_out"]
+  },
   "keep-signed-in auth recovery": {
     "commands": ["keep-signed-in"],
     "tests": ["test_keepalive"]

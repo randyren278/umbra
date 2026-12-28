@@ -37,6 +37,19 @@ class SignedOutTests(base.UmbraCase):
         srv.page('/form', '<title>Form</title><input type=password>')
         srv.route('/settings')(lambda h: h.reply(200, '<title>Settings</title><input type=password>') if on(h) else h.redirect('/login'))
         srv.page('/plain', '<title>Plain</title><input type=text>')
+        # Pages with one field. /to/NAME redirects to NAME here, /over/NAME to it on localhost, another host.
+        email = '<input type=email name=email><button>Next</button>'
+        for name, title, body in [
+            ('email', 'Sign in', email), ('acme', 'Acme - Log in to Acme', '<header><input type=search name=q></header><main><input name=identifier></main>'),
+            ('both', 'Log in or sign up | Acme', email), ('v3/signin/identifier', 'Konto', email),
+            ('newsletter', 'Newsletter', email), ('signup', 'Sign up', email), ('login/reset', 'Reset password', email),
+            ('comment', 'Sign in to comment - Cats', email), ('docs', 'How to sign in with SSO | Docs', email),
+            ('history', 'Login history', '<input name=user>'), ('petition', 'Sign on to our letter', email),
+            ('checkout', 'Checkout - sign in or continue as guest', email), ('blog/login-tips/x', 'Tips', email),
+            ('code', 'Sign in', '<input name=q>'), ('two', 'Sign in', email + '<input name=card>')]:
+            srv.page('/' + name, f'<title>{title}</title>{body}')
+            srv.route('/to/' + name)(lambda h, name=name: h.redirect('/' + name))
+            srv.route('/over/' + name)(lambda h, name=name: h.redirect(srv.url('/' + name, 'localhost')))
 
     @classmethod
     def tearDownClass(cls):
@@ -171,6 +184,36 @@ class SignedOutTests(base.UmbraCase):
         r = self.open('/app', '--sign-in', '--timeout', '4', sites=sites, timeout=60)
         self.assertIn(r.code, (2, 3), r.err)
         self.assertSays(r)
+
+    def wall(self, path, sites):
+        r = self.open(path, '--json', sites=sites)
+        self.assertExit(r, 0)
+        return json.loads(r.out).get('signInWall')
+
+    def test_a_redirect_to_an_email_first_sign_in_is_flagged(self):
+        # Shop is signed out, but one email field is weak evidence: flagged, never a failure.
+        for path in '/to/email', '/over/email', '/over/acme', '/over/both', '/over/v3/signin/identifier':
+            with self.subTest(path):
+                self.assertTrue(self.wall(path, self.site()))
+        unchecked = base.write_sites([{'name': 'Shop', 'domain': '127.0.0.1', 'login': self.srv.url('/signin')}])
+        self.assertTrue(self.wall('/to/email', unchecked))
+
+    def test_other_pages_with_one_field_are_not_flagged(self):
+        sites = self.site()
+        for name in ('newsletter', 'signup', 'login/reset', 'comment', 'docs', 'history', 'petition', 'checkout',
+                     'blog/login-tips/x', 'code', 'two'):
+            with self.subTest(name):
+                self.assertIsNone(self.wall('/over/' + name, sites))
+        self.assertIsNone(self.wall('/email', sites))  # asked for, not sent there
+
+    def test_until_waits_through_a_silent_sign_in(self):
+        self.srv.page('/silent', '<title>Sign in</title><input type=email>'
+                      f'<script>setTimeout(() => location.href = "{self.srv.url("/plain")}", 300)</script>')
+        self.srv.route('/lapsed')(lambda h: h.redirect(self.srv.url('/silent', 'localhost')))
+        r = self.open('/lapsed', '--until', 'document.title === "Plain"', '--timeout', '10', '--json')
+        self.assertExit(r, 0)
+        out = json.loads(r.out)
+        self.assertEqual((out['title'], out.get('signInWall')), ('Plain', None))
 
 
 if __name__ == '__main__':
