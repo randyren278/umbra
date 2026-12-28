@@ -36,18 +36,6 @@ PW_ACT = {'browser_click', 'browser_type', 'browser_press_key', 'browser_select_
           'browser_hover', 'browser_drag', 'browser_fill_form', 'browser_handle_dialog'}
 
 
-def serve(miniwob):
-    """The MiniWoB pages on a quiet loopback server."""
-    class Quiet(http.server.SimpleHTTPRequestHandler):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, directory=str(Path(miniwob) / 'miniwob/html'), **kwargs)
-        def log_message(self, *args):
-            pass
-    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Quiet)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server
-
-
 def write(path, value):
     path = Path(path)
     tmp = path.with_suffix(path.suffix + '.tmp')
@@ -398,7 +386,13 @@ def run(options):
     if any(digest(Path(config['browsergym']) / path) != value
            for path, value in manifest['source_hashes'].items()):
         raise RuntimeError('upstream grader or benchmark source changed since freeze')
-    server = serve(config['miniwob'])
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(Path(config['miniwob']) / 'miniwob/html'), **kwargs)
+        def log_message(self, *args):
+            pass
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Quiet)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f'http://127.0.0.1:{server.server_port}/miniwob/'
     lock = threading.Lock()
     def one(case):

@@ -108,6 +108,13 @@ def main():
         s = r['socket']
         rows += f'| {name} | {r["cli"]["median"]} | {r["cli"]["p95"]} | ' + (
             f'{s["median"]} | {s["p95"]} | {r["cli"]["median"] / s["median"]:.0f}x |\n' if s else '- | - | - |\n')
+    (out / 'latency.md').write_text(
+        '# CLI latency against the socket\n\n'
+        'The same request two ways on a local 127.0.0.1 page: `umbra <command>` as an agent runs it (process start, daemon round trip, '
+        'print) and the JSON line sent straight to the daemon socket, which the README’s benchmark panel reports. Interleaved runs, '
+        f'{meta["runs"]} per cell after one warm-up; cold is 3 runs against a stopped daemon. Build `{v}`, {meta["date"]}, {meta["machine"]}. '
+        'One machine, not idle. A real site adds its own load time to every `open` and `read`, and an agent adds model time per step '
+        '(seconds), so neither column is the time an agent waits. Run it with `python3 bench/cli_vs_socket.py`.\n\n' + rows)
     print(rows)
 
 

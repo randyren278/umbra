@@ -144,6 +144,12 @@ class Site(Server):
             handler.reply(200, 'User-agent: *\nDisallow: /api/\n', 'text/plain')
 
 
+def build():
+    site = Site()
+    site.harness()
+    return site
+
+
 def login(site):
     @site.route('/login')
     def login_page(handler):
@@ -437,8 +443,7 @@ def errand_k5(site):
 
 
 def start_site():
-    site = Site()
-    site.harness()
+    site = build()
     login(site)
     errand_k1(site)
     errand_k2(site)

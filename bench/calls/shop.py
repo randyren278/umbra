@@ -1,10 +1,6 @@
 """The shop the call-count bench runs on: 127.0.0.1 only, 50 ms per request, every write kept in a ledger.
 Prints its address, then serves until killed. `python3 bench/calls/shop.py`"""
-import html, http.server, json, sys, threading, time, urllib.parse
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests'))
-from server import Local
+import html, http.server, json, threading, time, urllib.parse
 
 P = {  # id: name, category, price, shipping, stock, rating, warranty
     'k1': ('Aero Kettle', 'kitchen', 64.50, 5.00, 7, 4.1, '3 years'), 'k2': ('Boil Kettle', 'kitchen', 31.00, 9.00, 3, 3.2, '1 year'),
@@ -134,7 +130,16 @@ class Shop(http.server.BaseHTTPRequestHandler):
         self.send(200 if body else 404, body or 'not found')
 
 
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self):  # HTTPServer's own looks the host name up, which can take seconds
+        self.socket.bind(self.server_address)
+        self.server_address = self.socket.getsockname()
+        self.server_name, self.server_port = '127.0.0.1', self.server_address[1]
+
+
 if __name__ == '__main__':
-    server = Local(('127.0.0.1', 0), Shop)
+    server = Server(('127.0.0.1', 0), Shop)
     print(f'http://127.0.0.1:{server.server_port}', flush=True)
     server.serve_forever()

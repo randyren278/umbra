@@ -358,10 +358,14 @@ def demoqa():
             "const r = await fetch('/BookStore/v1/Book', {method: 'DELETE', headers: {Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json'}, "
             "body: JSON.stringify({isbn: '" + isbn + "', userId: c.userID})}); return r.status")
 
-    login = demoqa_login()
-
     def setup(s):
-        login['record'](s, login['setup'](s))
+        name, pw = 'umb' + uid(), 'Pw-' + uid() + '-9!'
+        http_json(o + '/Account/v1/User', {'userName': name, 'password': pw})
+        s.open(o + '/login')
+        s.fill('#userName', name)
+        s.fill('#password', pw)
+        s.click('#login')
+        s.wait_js("location.pathname === '/profile'", 30)
         return {}
 
     def record(s, c):
@@ -379,7 +383,8 @@ def demoqa():
     return dict(
         site='demoqa', what='bookstore API: Authorization: Bearer <token cookie>, the user id from another cookie',
         setup=setup, record=record, before=before, params=lambda c: {}, check=check,
-        signout=lambda s: login['before'](s, None))
+        signout=lambda s: (s.open(o + '/profile'), s.eval("for (const k of ['token', 'userID', 'userName', 'expires']) "
+                                                          "document.cookie = k + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'; return 1")))
 
 
 def demoqa_login():
@@ -444,10 +449,15 @@ def notes_login():
 def notes():
     o = 'https://practice.expandtesting.com/notes'
 
-    login = notes_login()
-
     def setup(s):
-        login['record'](s, login['setup'](s))
+        email, pw = 'umb' + uid() + '@example.com', 'Pw-' + uid()
+        http_json(o + '/api/users/register', {'name': 'Ada Umbra', 'email': email, 'password': pw})
+        s.open(o + '/app/login')
+        s.wait_js("document.querySelector('#email')")
+        s.fill('#email', email)
+        s.fill('#password', pw)
+        s.click('button[type=submit]')
+        s.wait_js("localStorage.getItem('token')", 30)
         return {}
 
     def record(s, c):

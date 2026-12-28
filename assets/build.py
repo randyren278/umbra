@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Regenerates Umbra's artwork: logo.svg, mark.svg, icon.svg, banner.svg, penumbra-header(-dark).svg,
+"""Regenerates Umbra's artwork: logo.svg, mark.svg, icon.svg, banner.svg, how-it-works(-mobile).svg,
 social-preview.png, AppIcon.icns, and AppIcon.icon with its compiled Assets.car (the PNGs need
 rsvg-convert, the .icns iconutil and the catalog actool, which comes with Xcode). Run from
-anywhere (or `make icon`); writes beside this file. The words on the artwork are data,
-defined just below the palette."""
+anywhere (or `make icon`); writes beside this file. The words on the artwork and the how-it-works
+diagram are data, defined just below the palette."""
 import hashlib
 import json
 import math
@@ -13,10 +13,12 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from doc_style import card as doc_card, svg as doc_svg
+
 HERE = Path(__file__).resolve().parent
 SANS = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif"
 MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-INK, PAPER, MUTED = "#080b14", "#f1f4fc", "#c2cadd"
+INK, PAPER, MUTED, DIM = "#080b14", "#f1f4fc", "#c2cadd", "#98a5bf"
 BLUE, VIOLET, CYAN = "#93b4ff", "#b5a1ff", "#87dced"
 
 TAGLINE = ["The headless browser built for agents.", "Native WebKit, invisible, signed in."]
@@ -305,11 +307,12 @@ def social():
   <text x="566" y="470" font-family="{MONO}" font-size="22" fill="{BLUE}" fill-opacity="0.85">{COMMANDS}</text>""")
 
 
-def render(svg_text, out, width, height):
+def render(svg_text, out, width, height=None):
     with tempfile.NamedTemporaryFile("w", suffix=".svg") as source:
         source.write(svg_text)
         source.flush()
-        subprocess.run(["rsvg-convert", "-w", str(width), "-h", str(height), "-o", str(out), source.name], check=True)
+        size = ["-w", str(width)] + (["-h", str(height)] if height else [])
+        subprocess.run(["rsvg-convert", *size, "-o", str(out), source.name], check=True)
 
 
 def main():

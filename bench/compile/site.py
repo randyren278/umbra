@@ -72,6 +72,10 @@ def tok():
     return value
 
 
+def next_id():
+    return next(_ids)
+
+
 def guard(h, api=False):
     """The session, or None after answering the refusal."""
     s = SESSIONS.get(h.req.cookies.get('sid', ''))
@@ -205,7 +209,7 @@ def graphql(h):
         return refuse(h, 'unknown persisted query')
     v = body.get('variables', {})
     LEDGER.append({'kind': 'p3', 'sku': v.get('sku'), 'qty': v.get('qty')})
-    h.reply(200, json.dumps({'data': {'addToCart': {'id': next(_ids)}}}), 'application/json')
+    h.reply(200, json.dumps({'data': {'addToCart': {'id': next_id()}}}), 'application/json')
 
 
 APP_JS = """function hex(buf) { return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join(''); }
@@ -371,7 +375,7 @@ def p6_confirm(h):
     if entry is None or body.get('agree') is not True:
         return refuse(h, 'bad wizard token')
     LEDGER.append({'kind': 'p6', 'plan': entry['plan'], 'email': entry['email']})
-    h.reply(200, json.dumps({'ok': True, 'id': next(_ids)}), 'application/json')
+    h.reply(200, json.dumps({'ok': True, 'id': next_id()}), 'application/json')
 
 
 @add('/policy')
@@ -500,7 +504,7 @@ def claim_submit(h):
     refund = round(ORDER['price'] - entry['competitor_price'], 2)
     LEDGER.append({'kind': 'e1', 'order_id': entry['order_id'], 'competitor_url': entry['competitor_url'],
                    'competitor_price': entry['competitor_price']})
-    h.reply(200, json.dumps({'claim_id': next(_ids), 'refund': refund}), 'application/json')
+    h.reply(200, json.dumps({'claim_id': next_id(), 'refund': refund}), 'application/json')
 
 
 @add('/__ledger')

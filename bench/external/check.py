@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Calibrate the transport adapter against upstream success, failure and unfinished episodes."""
 import argparse
+import http.server
 import os
+from pathlib import Path
 import secrets
+import threading
 
 import run
 
@@ -14,7 +17,13 @@ def main():
     parser.add_argument('--chromium', required=True)
     parser.add_argument('--out', required=True)
     args = parser.parse_args()
-    server = run.serve(args.miniwob)
+    class Site(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, directory=str(Path(args.miniwob) / 'miniwob/html'), **kw)
+        def log_message(self, *a):
+            pass
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Site)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f'http://127.0.0.1:{server.server_port}/miniwob/'
     task_cls = run.load_tasks(args.browsergym)['miniwob.click-test-2']
     rows = []
