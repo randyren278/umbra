@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import low_memory
-from build import BLUE, CYAN, VIOLET, PAPER, MUTED, DIM, SANS
+from build import BLUE, CYAN, VIOLET, PAPER, MUTED, SANS
 from doc_style import card, svg
 
 HERE = Path(__file__).resolve().parent
@@ -19,15 +19,8 @@ ROOT = HERE.parent
 OUT = HERE / 'docs'
 
 
-def plain(value):
-    value = re.sub(r'<br\s*/?>', '\n', value, flags=re.I)
-    value = re.sub(r'!?\[([^]]+)\]\([^)]+\)', r'\1', value)
-    value = re.sub(r'</?(?:strong|em|b|i|sup|sub)>', '', value)
-    return html.unescape(value.replace('`', '').replace('**', '').replace('\\|', '|')).strip()
-
-
 def lines(value, width, size):
-    return [part for paragraph in plain(value).splitlines() for part in (textwrap.wrap(paragraph, max(8, int(width / (size * .64))), break_long_words=True, break_on_hyphens=False) or [''])]
+    return [part for paragraph in value.splitlines() for part in (textwrap.wrap(paragraph, max(8, int(width / (size * .64))), break_long_words=True, break_on_hyphens=False) or [''])]
 
 
 def text(x, y, value, size=24, color=PAPER, width=1104, weight=400):
@@ -158,7 +151,7 @@ def competitive_picture(mobile):
             body += text(x + cell_width - 120, baseline, f'{value:.2f} ms', 20, PAPER, 100)
             body += f'<rect x="{x + 24:g}" y="{baseline + 10:g}" width="{inner:g}" height="6" rx="3" fill="#ffffff" fill-opacity="0.08"/>'
             body += f'<rect x="{x + 24:g}" y="{baseline + 10:g}" width="{inner * value / max(native, chromium, webkit):g}" height="6" rx="3" fill="{fill}"/>'
-        descriptions.append(f'{plain(label)}: Umbra {native:.2f} ms; Playwright Chromium {chromium:.2f} ms ({chromium / native:.1f}×); Playwright WebKit {webkit:.2f} ms ({webkit / native:.1f}×)')
+        descriptions.append(f'{label}: Umbra {native:.2f} ms; Playwright Chromium {chromium:.2f} ms ({chromium / native:.1f}×); Playwright WebKit {webkit:.2f} ms ({webkit / native:.1f}×)')
     y = top + (1616 if mobile else 808) + 12
     footer = f"Same local fixtures · {data['runs']}-run medians · {data['machine']['cpu']} · recorded {data['date'][:10]}."
     scope = f"Umbra daemon socket vs Playwright {data['playwright']} drivers. Excludes fresh CLI/MCP overhead. Clicks include each tool’s actionability policy."

@@ -39,7 +39,7 @@ def recorded(lane):
 def errand(arm, app, skill, name, n, model):
     ask, right = {**DEV, **TASKS, **FRESH}[name]
     lanes.UMBRA = str(Path(app) / 'Contents/MacOS/umbra')  # both arms' stop and setup use the arm's own build
-    with Arm(app) as lane:
+    with Arm() as lane:
         if name == 'repeat':
             recorded(lane)
         env = {**lane.env, 'PATH': f'{Path(app) / "Contents/MacOS"}:/usr/bin:/bin:{os.environ["PATH"]}'}
@@ -69,18 +69,11 @@ def errand(arm, app, skill, name, n, model):
 
 
 class Arm(lanes.Lane):
-    """A Lane on the bench's shop, whose commands run the arm's own build."""
+    """A Lane on the bench's shop, unseen."""
 
-    def __init__(self, app):
+    def __init__(self):
         super().__init__(site=HERE / 'shop.py')
-        self.binary = str(Path(app) / 'Contents/MacOS/umbra')
         self.env['UMBRA_UNSEEN'] = '1'
-
-    def umbra(self, *args, ok=True, timeout=60):
-        r = subprocess.run([self.binary, *args], env=self.env, capture_output=True, text=True, timeout=timeout)
-        if ok and r.returncode != 0:
-            raise lanes.Failed(f'umbra {" ".join(args)} exited {r.returncode}: {r.stderr.strip()[-600:]}')
-        return r
 
 
 def summary(rows):
