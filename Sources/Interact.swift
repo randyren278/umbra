@@ -455,7 +455,7 @@ struct Before {
     let navigations: Int, tabs: Set<UUID>, dialogs: Int, refusedPopups: Int, downloads: Int, url: String, doc: String
     init(_ tab: Tab, _ engine: Engine, _ info: [String: Any] = [:]) {
         navigations = tab.navigations
-        tabs = Set(engine.tabs.map(\.id))
+        tabs = Set(engine.tabsIncludingDownloads.map(\.id))
         dialogs = tab.dialogs.count
         refusedPopups = tab.refusedPopups.count
         downloads = tab.downloads.count
@@ -487,6 +487,10 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
     // A nested click can have a much longer timeout than the form it sends.
     let job = engine.runtime.jobs.first { $0.operation == operation }
     let popupDeadline = min(deadline, job.map { $0.deadline - 0.3 } ?? deadline)
+    func popupSaving() -> Bool {
+        engine.tabsIncludingDownloads.contains { !before.tabs.contains($0.id) && $0.awaitingDownload(for: tab) }
+    }
+    func files() -> [[String: Any]] { tab.downloaded(since: before.downloads, excluding: before.tabs) }
     let observed = Race()
     if job?.command.name == "act" {
         // The submit handler can open a receipt before it yields to the event read.
@@ -523,30 +527,35 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
             seen.merge(extra) { $1 }
             done(seen)
         }
-        // Wait up to 3 s for a link or attachment, and for a print this tab or its pop-up began, which ends by itself.
+        // A link may be a download. Once a pop-up starts saving, give it the rest of the action's time.
         func downloads(_ extra: [String: Any]) {
             guard operation == tab.operation else { return }
             let stayed = extra["navigated"] as? Bool == true && extra["doc"] as? String == before.doc
-            guard stayed || seen["download"] as? Bool == true || tab.prints.running || tab.downloads.count > before.downloads else { return finish(extra) }
             var extra = extra
             if stayed { extra["navigated"] = nil }
             let waited = Date()
             func check() {
-                guard operation == tab.operation else { return }
-                if !tab.prints.running, tab.downloads.count > before.downloads {
-                    return finish(extra.merging(["downloads": Array(tab.downloads.dropFirst(before.downloads))]) { $1 })
+                guard operation == tab.operation, !race.won else { return }
+                let saving = popupSaving()
+                if !saving, !tab.prints.running {
+                    let saved = files()
+                    if !saved.isEmpty { return finish(extra.merging(["downloads": saved]) { $1 }) }
+                    if !stayed, seen["download"] as? Bool != true { return finish(extra) }
                 }
-                if (!tab.prints.running && Date().timeIntervalSince(waited) > 3) || Date() > deadline { return finish(extra.merging(["downloading": true]) { $1 }) }
+                if (!saving && !tab.prints.running && Date().timeIntervalSince(waited) > 3) || Date() > (saving ? popupDeadline : deadline) {
+                    return finish(extra.merging(["downloading": true]) { $1 })
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: check)
             }
             check()
         }
-        // A pop-up that closed or can't be read may still have printed.
+        // A pop-up that closed or can't be read may still have saved a file.
         func gone(_ extra: [String: Any]) {
-            tab.prints.running || tab.downloads.count > before.downloads ? downloads(extra) : finish(extra)
+            tab.prints.running || popupSaving() || !files().isEmpty ? downloads(extra) : finish(extra)
         }
         func page(_ t: Tab, _ extra: [String: Any]) {
             guard operation == tab.operation, !race.won else { return }
+            if t !== tab, t.downloadOnly { return downloads([:]) }
             if t !== tab, previewTab(tab, t.name, args) !== t { return gone(extra) }
             let read = Race()
             if t !== tab {
@@ -569,6 +578,7 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
         func follow(_ t: Tab, _ extra: [String: Any]) {
             guard operation == tab.operation else { return }
             let deadline = t === tab ? deadline : popupDeadline
+            if t !== tab, t.downloadOnly { return downloads([:]) }
             // A pop-up starts at about:blank before its own navigation begins.
             if !t.web.isLoading, t !== tab, (t.web.url?.absoluteString ?? "about:blank") == "about:blank",
                Date().timeIntervalSince(started) < 2, Date() < deadline {
@@ -591,6 +601,7 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
                 popupID = opened.id
                 return follow(opened, ["newTab": opened.name])
             }
+            if !files().isEmpty || popupSaving() { return downloads([:]) }
             let waiting = seen["navigating"] as? Bool == true || tab.web.isLoading
             if !waiting || Date().timeIntervalSince(started) > 2 || Date() > deadline { return downloads([:]) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.01, execute: poll)

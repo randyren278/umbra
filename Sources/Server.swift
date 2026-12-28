@@ -127,7 +127,7 @@ final class Daemon {
             self.engine.rest(after: idleLimit)
             if !self.engine.tabs.isEmpty { self.engine.attend(knownSites().filter { $0.keepSignedIn == true }) }
             // A client connected counts as work: its request may be on its way or queued for main.
-            let busy = self.inFlight > 0 || self.connected > 0 || SignInWindow.handingOff() || SignInWindow.shown != nil || self.engine.tabs.contains { $0.dirty || $0.activeDownloads > 0 || self.engine.runtime.lease($0) != nil }
+            let busy = self.inFlight > 0 || self.connected > 0 || SignInWindow.handingOff() || SignInWindow.shown != nil || self.engine.tabsIncludingDownloads.contains { $0.dirty || $0.activeDownloads > 0 || self.engine.runtime.lease($0) != nil }
             if !busy, Date().timeIntervalSince(self.lastUsed) > idleLimit {
                 invariant(self.engine.runtime.jobs.isEmpty, "idle exit with \(self.engine.runtime.jobs.count) request(s) pending")
                 for tab in self.engine.tabs { invariant(tab.busy == 0, "idle exit with tab \(tab.name) busy \(tab.busy)") }
