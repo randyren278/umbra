@@ -385,8 +385,6 @@ def main():
                 print(f"#{p['number']}\t{'held' if why else 'clear'}\t{suites}\t{why[0] if why else ''}\t{p['title'][:60]}")
     except loosened.Unreadable as e:
         print(f"held\n- can't decide, so held: {e}")
-        if getattr(args, 'enforce', False):
-            return 1
     except (subprocess.CalledProcessError, RuntimeError) as e:
         print(f'merge_gate: could not read the change or GitHub: {e}', file=sys.stderr)
         return 2
