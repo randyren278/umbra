@@ -71,6 +71,7 @@ func crossfade(_ view: NSView) {
 /// arrives the way the welcome's field does. Reduce Motion shows it at once.
 final class Veil: NSView {
     private var t: CGFloat = 0
+    private var timer: Timer?
     private static let bayer: [CGFloat] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map { ($0 + 0.5) / 16 }
 
     static func reveal(_ view: NSView, over duration: Double = 0.6) {
@@ -87,6 +88,7 @@ final class Veil: NSView {
             veil.needsDisplay = true
             if veil.t >= 1 { timer.invalidate(); veil.removeFromSuperview() }
         }
+        veil.timer = timer
         RunLoop.main.add(timer, forMode: .common)
     }
 

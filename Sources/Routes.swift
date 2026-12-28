@@ -358,6 +358,10 @@ private func entry(_ site: String, _ name: String, _ route: Route) -> [String: A
     return entry
 }
 
+private func validSite(_ site: String) -> Bool {
+    site.range(of: "^[a-z0-9][a-z0-9-]{0,31}\\z", options: .regularExpression) != nil
+}
+
 func routeCommands() -> [Command] {
     [
         Command(name: "learn", help: "Save the JSON reads this tab's page made (fetch and XMLHttpRequest GETs answered 2xx with JSON, on the page's own site) as named routes of SITE, so `call SITE ROUTE` (and an MCP tool SITE_ROUTE in new MCP sessions) gets the same data with the browser's session in one request, without the page. Use the site in the tab first, then learn. IDs in a path become parameters; query values whose names look like credentials are dropped. Only the current page's requests are seen: learn on each page whose data you want, before moving on. Reads only: nothing that writes is learned. Learning again adds to the site's routes and updates the same ones. Each new route is read once with the values the page sent, to show its records' key and fields.",
@@ -365,7 +369,7 @@ func routeCommands() -> [Command] {
                          Param(name: "filter", kind: .string, help: "Only requests whose URL contains this")],
                 timeout: 90) { args, engine, reply in
             let site = args.string("site") ?? ""
-            guard validName(site) else { return reply(.failure(UmbraError(64, "site names are lowercase letters, digits and -, at most 32"))) }
+            guard validSite(site) else { return reply(.failure(UmbraError(64, "site names are lowercase letters, digits and -, at most 32"))) }
             guard let tab = pick(args, engine, reply) else { return }
             let host = tab.web.url?.host ?? ""
             let filter = args.string("filter")?.lowercased()
@@ -453,8 +457,14 @@ func routeCommands() -> [Command] {
             guard let route = routes[site]?[name] else {
                 return reply(.failure(UmbraError(64, "no route \(name) for \(site); `routes` lists what was learned")))
             }
-            let given: [String: Any]
-            switch args.object("params") { case .failure(let error): return reply(.failure(error)); case .success(let object): given = object }
+            var given: [String: Any] = [:]
+            if let object = args.values["params"] as? [String: Any] { given = object }
+            else if let text = args.string("params") {
+                guard let object = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] else {
+                    return reply(.failure(UmbraError(64, "--params must be a JSON object")))
+                }
+                given = object
+            }
             let url: URL
             switch resolve(route, given) {
             case .failure(let error): return reply(.failure(error))

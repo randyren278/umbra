@@ -188,6 +188,12 @@ func inflightRequests(_ tab: Tab) -> Int {
     observed(tab).inflight
 }
 
+let stamp: ISO8601DateFormatter = {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return formatter
+}()
+
 /// Receives what the instrumentation posts and files it under the tab it came from.
 final class Observer: NSObject, WKScriptMessageHandler {
     static let shared = Observer()

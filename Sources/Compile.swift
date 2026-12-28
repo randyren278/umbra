@@ -55,13 +55,17 @@ let programsFile = supportDir.appendingPathComponent(profileFile("programs", "js
 /// site → name → program; programs are free-form JSON, and hold bindings, never values.
 typealias Programs = [String: [String: [String: Any]]]
 
-func readPrograms() throws(UmbraError) -> Programs {
+func readPrograms() throws -> Programs {
     guard FileManager.default.fileExists(atPath: programsFile.path) else { return [:] }
     guard let data = try? Data(contentsOf: programsFile),
           let programs = (try? JSONSerialization.jsonObject(with: data)) as? Programs else {
         throw UmbraError(78, "could not read \(programsFile.path): fix or delete it")
     }
     return programs
+}
+
+func readFailure(_ error: Error) -> UmbraError {
+    error as? UmbraError ?? UmbraError(78, "could not read \(programsFile.path): fix or delete it")
 }
 
 func writePrograms(_ programs: Programs) throws {
@@ -124,6 +128,10 @@ func typedValues(_ events: [[String: Any]], _ names: [String]) -> [String: Strin
     return typed
 }
 
+func validName(_ name: String) -> Bool {
+    name.range(of: "^[a-z0-9][a-z0-9-]{0,31}\\z", options: .regularExpression) != nil
+}
+
 /// MCP tool: one per program, named SITE_NAME under the route tools' character rules and 64-character
 /// limit; a name that breaks either is not offered (collisions are filtered by the caller).
 func programTools() -> [String: (site: String, name: String, program: [String: Any])] {
@@ -160,6 +168,12 @@ func programToolSchema(_ program: [String: Any]) -> [String: Any] {
     schema["required"] = required
     return schema
 }
+
+let createdStamp: ISO8601DateFormatter = {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime]
+    return formatter
+}()
 
 /// Runs in umbraWorld next to compileJS, with `result`: the compiler's answer. A step's summary keeps
 /// the binding kinds and field paths only, never a value: `compile stop` replies with this, not the capture.
@@ -280,12 +294,12 @@ func stopRecording(_ tab: Tab, _ name: String, operation: String, waitUntil: Dat
         }
         var program = outcome["program"] as? [String: Any] ?? [:]
         program["name"] = name
-        program["created"] = ISO8601DateFormatter().string(from: Date())
+        program["created"] = createdStamp.string(from: Date())
         let declared = (program["params"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
         let replay = replayOf(recording.commands, typedValues(events, declared))
         if let replay { program["replay"] = replay }
         var all: Programs
-        do throws(UmbraError) { all = try readPrograms() } catch { return reply(.failure(error)) }
+        do { all = try readPrograms() } catch { return reply(.failure(readFailure(error))) }
         var saved = all[recording.site] ?? [:]
         saved[name] = program
         all[recording.site] = saved
@@ -304,7 +318,8 @@ func stopRecording(_ tab: Tab, _ name: String, operation: String, waitUntil: Dat
     }
 }
 
-/// Turns a run's outcome into the reply and the CLI's text: a dry run lists the writes it would send, a commit
+/// Runs a compiled program in a scratch tab on the site's origin (CompileRunJS.swift), replies with
+/// its fields, and turns them into the CLI's text: a dry run lists the writes it would send, a commit
 /// counts the requests and shows the last write's answer.
 func runReply(_ outcome: [String: Any], commit: Bool) -> [String: Any] {
     let steps = outcome["steps"] as? [[String: Any]] ?? []
@@ -415,7 +430,7 @@ func compileCommands() -> [Command] {
                          Param(name: "forget", kind: .boolean, help: "Delete the site's programs")],
                 usesTab: false) { args, _, reply in
             var all: Programs
-            do throws(UmbraError) { all = try readPrograms() } catch { return reply(.failure(error)) }
+            do { all = try readPrograms() } catch { return reply(.failure(readFailure(error))) }
             let site = args.string("site")
             if let site, all[site]?.isEmpty != false { return reply(.failure(UmbraError(64, "no programs saved for \(site)"))) }
             if args.bool("forget") {
@@ -451,7 +466,7 @@ func compileCommands() -> [Command] {
                 return reply(.failure(UmbraError(64, "run needs a site and a program name")))
             }
             var all: Programs
-            do throws(UmbraError) { all = try readPrograms() } catch { return reply(.failure(error)) }
+            do { all = try readPrograms() } catch { return reply(.failure(readFailure(error))) }
             guard let program = all[site]?[name], let origin = program["origin"] as? String,
                   let base = URL(string: origin), base.host != nil else {
                 return reply(.failure(UmbraError(64, "no program \(name) for \(site)")))

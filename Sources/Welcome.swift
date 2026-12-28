@@ -18,7 +18,12 @@ enum Welcome {
     /// copy; an older one, the update copy; this one or a newer one, nothing.
     static func due(_ version: String, after seen: String?) -> Kind? {
         guard let seen = seen?.trimmingCharacters(in: .whitespacesAndNewlines), !seen.isEmpty else { return .first }
-        return isNewer(version, than: seen) ? .update : nil
+        let parts = { (v: String) in v.split(separator: ".").map { Int($0) ?? 0 } }
+        let a = parts(version), b = parts(seen)
+        for i in 0..<max(a.count, b.count) where (i < a.count ? a[i] : 0) != (i < b.count ? b[i] : 0) {
+            return (i < a.count ? a[i] : 0) > (i < b.count ? b[i] : 0) ? .update : nil
+        }
+        return nil
     }
 
     /// Whether this request may show it: the person's own window on the default profile, seen on

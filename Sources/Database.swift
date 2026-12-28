@@ -9,6 +9,11 @@ import SQLite3
 let databaseFile = supportDir.appendingPathComponent(profileFile("records", "sqlite"))
 
 private let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+private let iso8601: ISO8601DateFormatter = {
+    let format = ISO8601DateFormatter()
+    format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return format
+}()
 
 private let schema = """
     create table if not exists records (site text not null, route text not null, params text not null, key text not null,
@@ -161,7 +166,7 @@ private struct ListState: Codable {
 func storeRecords(site: String, route: String, params: [String: Any], rows: [[String: Any]], shape: RecordShape,
                   began: Date, complete: Bool, paged: Bool, pages: [Int]? = nil) throws -> [(kind: String, key: String, row: [String: Any])] {
     let db = try Database()
-    let now = stamp.string(from: clock.now), given = jsonText(normalized(params)), view = viewName(site, route)
+    let now = iso8601.string(from: clock.now), given = jsonText(normalized(params)), view = viewName(site, route)
     try db.exec("begin immediate")
     do {
         // site a-b's route c and site a's route b_c would share the view a_b_c.
@@ -174,7 +179,7 @@ func storeRecords(site: String, route: String, params: [String: Any], rows: [[St
             stored[found[0] as! String] = (found[1] as! String, found[2] as! Int == 1, found[3] as! String, "\(found[4])")
         }
         var seen: Set<String> = [], changes: [(kind: String, key: String, row: [String: Any])] = []
-        let name = "list " + jsonText([site, route, given]), start = stamp.string(from: began)
+        let name = "list " + jsonText([site, route, given]), start = iso8601.string(from: began)
         let saved = try db.rows("select value from meta where name = ?", [name]).first?[0] as? String
         // Rows stored without a state came from one page: a trigger's, or a sync's before states were kept.
         var list = try saved.map { try JSONDecoder().decode(ListState.self, from: Data($0.utf8)) } ?? ListState(reach: stored.isEmpty ? nil : 1)
@@ -310,6 +315,15 @@ private func since(_ value: String) -> Date? {
     return nil
 }
 
+private func paramsObject(_ args: Args) -> Result<[String: Any], UmbraError> {
+    if let object = args.values["params"] as? [String: Any] { return .success(object) }
+    guard let text = args.string("params") else { return .success([:]) }
+    guard let object = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] else {
+        return .failure(UmbraError(64, "--params must be a JSON object"))
+    }
+    return .success(object)
+}
+
 /// A value for one cell of the text table, escaped as PostgreSQL's text format does so tabs and
 /// newlines never break its columns and NULL (\N) is never the empty text.
 private func cell(_ value: Any) -> String {
@@ -319,7 +333,7 @@ private func cell(_ value: Any) -> String {
 }
 
 private func age(_ time: Any?) -> String {
-    guard let text = time as? String, let date = stamp.date(from: text) else { return "" }
+    guard let text = time as? String, let date = iso8601.date(from: text) else { return "" }
     let minutes = Int(-date.timeIntervalSinceNow / 60)
     return minutes < 1 ? "just now" : minutes < 120 ? "\(minutes) min ago" : minutes < 2880 ? "\(minutes / 60) h ago" : "\(minutes / 1440) days ago"
 }
@@ -353,7 +367,7 @@ func databaseCommands() -> [Command] {
             do { routes = try readRoutes()[site] ?? [:] } catch { return reply(.failure(error as! UmbraError)) }
             guard !routes.isEmpty else { return reply(.failure(UmbraError(64, "no routes learned for \(site); use the site in a tab, then `umbra learn \(site)`"))) }
             let given: [String: Any]
-            switch args.object("params") { case .failure(let error): return reply(.failure(error)); case .success(let object): given = object }
+            switch paramsObject(args) { case .failure(let error): return reply(.failure(error)); case .success(let object): given = object }
             var calls: [(route: String, params: [String: Any])] = [], skipped: [[String: Any]] = []
             if let name = args.string("route") {
                 guard routes[name] != nil else { return reply(.failure(UmbraError(64, "no route \(name) for \(site); `routes \(site)` lists what was learned"))) }
@@ -460,7 +474,7 @@ func databaseCommands() -> [Command] {
             guard let from = since(args.string("since") ?? "1d") else { return reply(.failure(UmbraError(64, "--since takes an ISO time or a duration such as 30m, 1h, 2d"))) }
             let parts = (args.string("source") ?? "").split(separator: "/", maxSplits: 1).map(String.init)
             let limit = max(1, min(10000, Int(args.number("limit") ?? 200)))
-            var sql = "select time, site, route, params, key, kind, row from changes where time >= ?", binds: [Any] = [stamp.string(from: from)]
+            var sql = "select time, site, route, params, key, kind, row from changes where time >= ?", binds: [Any] = [iso8601.string(from: from)]
             if parts.count > 0 { sql += " and site = ?"; binds.append(parts[0]) }
             if parts.count > 1 { sql += " and route = ?"; binds.append(parts[1]) }
             let found: [[Any]]
@@ -473,7 +487,7 @@ func databaseCommands() -> [Command] {
                 return "\(row[0])  \(row[5])  \(row[1])/\(row[2])  \(params)\(row[4])  \(row[6])"
             }
             reply(.success(["changes": changes, "count": changes.count,
-                            "text": lines.isEmpty ? "no changes since \(stamp.string(from: from))" : lines.joined(separator: "\n")]))
+                            "text": lines.isEmpty ? "no changes since \(iso8601.string(from: from))" : lines.joined(separator: "\n")]))
         },
         Command(name: "tables", help: "The views `query` can read in Umbra's local database, one per synced route (SITE_ROUTE): columns, row count and last sync time.",
                 usesTab: false) { _, _, reply in
