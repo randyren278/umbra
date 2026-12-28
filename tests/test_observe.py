@@ -536,8 +536,9 @@ return true""")
 
     def test_cancelled_fill_fallback_cannot_emit_late_native_keys(self):
         self.force_key_fallback('fallbackfield')
-        self.evaluate("addEventListener('keydown',()=>window.lateKeys++)")
-        self.cancel_running('cancel-fallback-fill', 'fill', '#fallbackfield', 'CANCELLED', delay=.005)
+        # Each key takes the page 10 ms, so a cancel 0.3 s late still finds the fill typing (corpus I20).
+        self.evaluate("addEventListener('keydown',()=>{window.lateKeys++;const t=performance.now();while(performance.now()-t<10){}})")
+        self.cancel_running('cancel-fallback-fill', 'fill', '#fallbackfield', 'CANCELLED ' * 10, delay=.3)
         keys_after_cancel = self.result('eval', 'return window.lateKeys')['value']
         self.result('fill', '#name', 'Following')
         self.result('wait', '--ms', '350')

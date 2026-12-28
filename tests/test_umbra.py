@@ -6,7 +6,7 @@ removed when the suite exits, pass or fail; a profile file that comes back withi
 Every umbra runs with UMBRA_CHECK=1, and a profile's logs are scanned after the test that made it
 and again at exit: a `Fatal error` (a Swift trap), an `invariant:` line or a cookie value (server.py's
 CANARY) fails that test. With UMBRA_EVIDENCE=DIR each profile's daemon log and activity file are kept
-in DIR/<suite>/<test>/. The sign-in and handoff windows open unseen
+in DIR/<suite>/<test>/, with a stack sample of a daemon that had to be killed. The sign-in and handoff windows open unseen
 (UMBRA_UNSEEN=1: transparent, and never in front), so the Mac stays usable while the suite runs;
 UMBRA_TEST_GUI=1 shows them for real, taking focus, and checks what only a real window can show.
 
@@ -103,7 +103,18 @@ def stop_daemons(names):
     while any(map(alive, running)) and time.monotonic() < deadline:
         time.sleep(0.05)
     for pid in filter(alive, running):
+        if EVIDENCE:
+            keep_sample(pid, Path(EVIDENCE) / SUITE / owners[running[pid]])
         os.kill(pid, signal.SIGKILL)
+
+
+def keep_sample(pid, folder):
+    """Where each of a stuck process's threads is, one second's worth."""
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        subprocess.run(['sample', str(pid), '1', '-file', str(folder / f'sample-{pid}.txt')], capture_output=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        pass
 
 
 def new_profile():
@@ -947,6 +958,29 @@ class DownloadTests(UmbraCase):
         self.assertExit(r, 0)
         self.assertEqual(target.read_bytes(), self.small)
         self.assertTrue(self.other.requests('/small.bin'))
+
+    def test_a_login_page_does_not_replace_a_statement(self):
+        for path in '/protected.bin?need=nothing', '/sso/login':  # redirected there, or answered with it
+            for name in 'statement.csv', 'Statement.PDF':
+                with self.subTest(path, name=name):
+                    target = self.tmp / name
+                    target.write_text('date,amount')
+                    r = self.download(path, target)
+                    self.assertExit(r, 4)
+                    self.assertSays(r, 'a web page, not a')
+                    self.assertEqual(target.read_text(), 'date,amount')
+                    target.unlink()
+                    self.assertOnly(self.tmp, [])
+
+    def test_html_is_saved_where_it_may_be_wanted(self):
+        for name in 'page.html', 'export.xls', 'page':  # many sites export .xls as HTML
+            with self.subTest(name):
+                self.assertExit(self.download('/sso/login', self.tmp / name), 0)
+                self.assertIn('Log in', (self.tmp / name).read_text())
+        # Real data that a site calls HTML is still data.
+        self.srv.page('/mislabeled', 'date,amount\n2026-12-26,<b>40</b>')
+        self.assertExit(self.download('/mislabeled', self.tmp / 'export.csv'), 0)
+        self.assertIn('2026-12-26', (self.tmp / 'export.csv').read_text())
 
     def test_an_http_error_exits_5_and_writes_nothing(self):
         target = self.tmp / 'missing.bin'

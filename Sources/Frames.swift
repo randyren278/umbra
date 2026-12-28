@@ -30,7 +30,13 @@ function focusedChild() {
   while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
   return el && links.get(el);
 }
-globalThis.__umbraFrame = { token, focusedChild, ownsFocus: child => focusedChild() === child, hit: (child, x, y) => { const el=frames(document).find(e=>links.get(e)===child); let hit=document.elementFromPoint(x,y); while(hit?.shadowRoot) {const deep=hit.shadowRoot.elementFromPoint(x,y); if (!deep || deep===hit) break; hit=deep;} return !!el && hit===el; }, geometry: () => ({ token, url: location.href, title: document.title, width: innerWidth, height: innerHeight, children: frames(document).map(el => {
+// The document in a frame a person can see: not a tracker's pixel, nor one parked off the page.
+function widget(el) {
+  const r = el.getBoundingClientRect();
+  return r.width >= 32 && r.height >= 32 && r.right + scrollX > 0 && r.bottom + scrollY > 0 &&
+    el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? links.get(el) : undefined;
+}
+globalThis.__umbraFrame = { token, widget, focusedChild, ownsFocus: child => focusedChild() === child, hit: (child, x, y) => { const el=frames(document).find(e=>links.get(e)===child); let hit=document.elementFromPoint(x,y); while(hit?.shadowRoot) {const deep=hit.shadowRoot.elementFromPoint(x,y); if (!deep || deep===hit) break; hit=deep;} return !!el && hit===el; }, geometry: () => ({ token, url: location.href, title: document.title, width: innerWidth, height: innerHeight, children: frames(document).map(el => {
   const r = el.getBoundingClientRect(), s = getComputedStyle(el);
   const supported = supportedFrame(el, r);
   return { token: links.get(el) || '', x: r.x + el.clientLeft + parseFloat(s.paddingLeft || 0), y: r.y + el.clientTop + parseFloat(s.paddingTop || 0), width: el.clientWidth - parseFloat(s.paddingLeft || 0) - parseFloat(s.paddingRight || 0), height: el.clientHeight - parseFloat(s.paddingTop || 0) - parseFloat(s.paddingBottom || 0), supported, visible: el.checkVisibility() && r.width > 0 && r.height > 0 };
@@ -109,6 +115,13 @@ private final class FrameBridge: NSObject, WKScriptMessageHandler {
         let frame = FrameDocument("f\(state.next)", token, message.frameInfo)
         state.frames[frame.id] = frame
     }
+}
+
+/// The ids of the frames Umbra knows in a tab, by the token of the document in each.
+func frameIDs(_ tab: Tab) -> [String: String]? {
+    guard let state = tab.extras["frames"] as? FrameStore else { return nil }
+    let known = state.frames.values.filter { !$0.info.isMainFrame }
+    return known.isEmpty ? nil : Dictionary(known.map { ($0.token, $0.id) }) { first, _ in first }
 }
 
 private func frameGeometry(_ tab: Tab, _ done: @escaping ([String: [String: Any]]) -> Void) {

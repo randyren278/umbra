@@ -83,9 +83,6 @@ class Umbra:
         self.schema = {c['name']: c for c in schema['commands']}
         self.version = subprocess.run([binary, '--version'], env=self.env, capture_output=True, text=True).stdout.strip()
 
-    def has(self, *commands):
-        return all(c in self.schema for c in commands)
-
     def positionals(self, command):
         usage = self.schema[command]['usage']
         return [name for name in re.findall(r'<(\w+)(?: …)?>', usage) if name not in ('string', 'number', 'boolean', 'array')]
@@ -169,10 +166,8 @@ class Umbra:
             shutil.rmtree(DOWNLOADS / self.profile, ignore_errors=True)
             time.sleep(0.3)
 
-    def target(self, selector, ref_pattern):
-        """The element argument as an agent passes it: its ref from a snapshot (untimed), else the CSS selector."""
-        if not self.has('snapshot'):
-            return selector
+    def target(self, ref_pattern):
+        """The element argument as an agent passes it: its ref from a snapshot (untimed)."""
         text = self.call('snapshot')['text']
         found = re.search(ref_pattern, text)
         expect(found, f'no ref matching {ref_pattern!r} in the snapshot')
@@ -202,19 +197,7 @@ def bench_umbra(umbra, only, runs, warmup, tmp):
             results[key][f'umbra_{path}'] = {'error': str(error)}
         print(f'  umbra {path:6} {key:14} {summary(results[key][f"umbra_{path}"])}', flush=True)
 
-    def wanted(key, needs):
-        if key not in only:
-            return False
-        if not umbra.has(*needs):
-            missing = [c for c in needs if c not in umbra.schema]
-            for path in ('cli', 'socket'):
-                results[key][f'umbra_{path}'] = {'na': 'not built', 'missing': missing}
-            return False
-        return True
-
-    needs = {key: commands for key, _, commands in METRICS}
-
-    if wanted('cold', needs['cold']):
+    if 'cold' in only:
         def cold():
             samples = []
             for _ in range(runs):  # no warm-up: every run is cold
@@ -227,7 +210,7 @@ def bench_umbra(umbra, only, runs, warmup, tmp):
         cell('cold', 'cli', cold)
         results['cold']['umbra_socket'] = {'na': 'CLI only'}
 
-    if wanted('read', needs['read']):
+    if 'read' in only:
         def read():
             samples = []
             for _ in range(runs):  # with no daemon running, `read` loads the page in its own process
@@ -243,23 +226,23 @@ def bench_umbra(umbra, only, runs, warmup, tmp):
 
     umbra.cli('open', url=base + '/__login?next=/app')
     for path in ('cli', 'socket'):
-        if wanted('navigate', needs['navigate']):
+        if 'navigate' in only:
             cell('navigate', path, lambda: measure(
                 lambda i: umbra.run(path, 'open', url=base + '/app'),
                 lambda i, _: expect(umbra.eval('return document.title') == 'Dashboard · Northwind Ops', 'dashboard did not load'),
                 runs, warmup))
 
-        if wanted('snapshot', needs['snapshot']):
+        if 'snapshot' in only:
             umbra.call('open', url=base + '/app/orders', until="document.querySelectorAll('#rows tr').length === 10")
             cell('snapshot', path, lambda: measure(
                 lambda i: umbra.run(path, 'snapshot'),
                 lambda i, out: expect('1040' in out.get('text', '') + json.dumps(out), 'snapshot is missing the orders table'),
                 runs, warmup))
 
-        if wanted('click', needs['click']):
+        if 'click' in only:
             def click():
                 umbra.call('open', url=base + '/app/settings')
-                target = umbra.target('#notifications', r'switch[^\n]*Email notifications[^\n]*?\b(e\d+)\b')
+                target = umbra.target(r'switch[^\n]*Email notifications[^\n]*?\b(e\d+)\b')
                 arg = umbra.positionals('click')[0]
                 read = "return document.getElementById('notifications').getAttribute('aria-checked')"
                 state = {'checked': umbra.eval(read)}
@@ -271,10 +254,10 @@ def bench_umbra(umbra, only, runs, warmup, tmp):
                 return measure(lambda i: umbra.run(path, 'click', **{arg: target}), flipped, runs, warmup)
             cell('click', path, click)
 
-        if wanted('fill', needs['fill']):
+        if 'fill' in only:
             def fill():
                 umbra.call('open', url=base + '/app/settings')
-                target = umbra.target('#display-name', r'textbox[^\n]*Display name[^\n]*?\b(e\d+)\b')
+                target = umbra.target(r'textbox[^\n]*Display name[^\n]*?\b(e\d+)\b')
                 arg, value = umbra.positionals('fill')[:2]
                 return measure(
                     lambda i: umbra.run(path, 'fill', **{arg: target, value: f'Jordan Lee {i}'}),
@@ -283,7 +266,7 @@ def bench_umbra(umbra, only, runs, warmup, tmp):
                     runs, warmup)
             cell('fill', path, fill)
 
-        if wanted('screenshot', needs['screenshot']):
+        if 'screenshot' in only:
             umbra.call('open', url=base + '/app')
             shot = tmp / f'shot-{path}.png'
 
@@ -292,20 +275,20 @@ def bench_umbra(umbra, only, runs, warmup, tmp):
                 shot.unlink()
             cell('screenshot', path, lambda: measure(lambda i: umbra.run(path, 'screenshot', path=str(shot)), written, runs, warmup))
 
-        if wanted('eval', needs['eval']):
+        if 'eval' in only:
             cell('eval', path, lambda: measure(
                 lambda i: umbra.run(path, 'eval', script='return 1 + 1'),
                 lambda i, out: expect(str(out.get('value', out.get('text', ''))).strip() == '2', f'eval returned {out}'),
                 runs, warmup))
 
         loaded = "return [...document.images].filter(i => i.complete && i.naturalWidth > 0).length"
-        if wanted('heavy', needs['heavy']):
+        if 'heavy' in only:
             cell('heavy', path, lambda: measure(
                 lambda i: umbra.run(path, 'open', url=base + '/heavy'),
                 lambda i, _: expect(umbra.eval(loaded) == 200, 'not every image loaded'),
                 runs, warmup))
 
-        if wanted('heavy_blocked', needs['heavy_blocked']):
+        if 'heavy_blocked' in only:
             umbra.call('block', types=['images'])
             cell('heavy_blocked', path, lambda: measure(
                 lambda i: umbra.run(path, 'open', url=base + '/heavy'),
@@ -397,29 +380,6 @@ def write_results(data):
                 cells.append(f"{ms(cell['p50'])} ({ms(cell['p95'])}) {'met' if cell['p50'] < TARGETS[key] else 'MISSED'}"
                              if 'p50' in cell else summary(cell))
             lines.append(f'| {label} < {TARGETS[key]} ms | ' + ' | '.join(cells) + ' |')
-    lines += ['', '## What each path measures', '',
-              '- **Umbra CLI**: wall time of `umbra <command>` as a fresh process, as an agent\'s shell tool runs it '
-              '(process start, connecting to the daemon, the command, printing). Cold start runs `umbra stop` first and waits '
-              'for the daemon to exit, so it includes spawning the daemon and starting WebKit.',
-              '- **Umbra socket**: one persistent connection to the daemon\'s unix socket, one JSON line per command '
-              '(what `umbra mcp` and other long-lived clients pay).',
-              '- **Playwright**: one persistent Node process per browser (`bench/pw.js`), headless, its best case. Cold start '
-              'is `launch()` + `newContext()` + `newPage()` + `goto()` inside that process; Node\'s own start-up is not counted. '
-              'Each context is non-persistent, so every launch uses a fresh temporary profile.',
-              '', '## Notes', '',
-              '- One-shot read: `umbra read <url> < /dev/null` with no daemon running, so it starts WebKit in its own process, '
-              'loads /login and prints the HTML. Each run stops the daemon first and checks that none was started. Playwright '
-              'has no counterpart row; its cold start row is the nearest comparison.',
-              '- Accessibility snapshot: Umbra `snapshot` against Playwright `page.locator(\'body\').ariaSnapshot()` on /app/orders '
-              'with 10 rows loaded.',
-              '- Click: the settings page\'s `role=switch` button, whose handler flips `aria-checked` synchronously. Playwright\'s '
-              'click includes its actionability checks.',
-              '- Fill: the settings page\'s React-style controlled input, which ignores `.value` writes the framework never sees.',
-              f"- Screenshots are the 1280×900 viewport at device pixel ratio {data['scale']} for every browser, written to a PNG file.",
-              '- Image blocking: Umbra `block images`; Playwright `page.route()` aborting image URLs (a glob, so other requests '
-              'are not intercepted). The page serves 200 incompressible 96×96 PNGs (about 4.9 MB) with `Cache-Control: no-store`.',
-              '- The site is `bench/site/server.py` (Python, threaded, HTTP/1.1 keep-alive) on 127.0.0.1.',
-              '- "n/a (not built)" means the Umbra build lacks a command that metric needs; rerun once it lands.']
     if data.get('errors'):
         lines += ['', '## Errors', ''] + [f'- {k}: {v}' for k, v in data['errors'].items()]
     print('\n'.join(lines))

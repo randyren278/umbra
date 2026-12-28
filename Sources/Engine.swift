@@ -120,6 +120,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     var extras: [String: Any] = [:]                  // lanes keep per-tab state here
     var allowNavigation: ((URL) -> Bool)?            // a command that must not leave the page vetoes main-frame navigations, redirects included
     var status: Int?                                 // the last main-frame HTTP status
+    var promised: (url: URL?, bytes: Int64)?         // the size the shown main-frame response announced (-1: none)
     var loading: [(Result<Void, UmbraError>) -> Void] = []
     private let persistent: Bool
     private var loadingURL: URL?                     // also covers the gap before WebKit reports the destination
@@ -128,7 +129,10 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     var refusedPopups: [String] = []                 // why each pop-up the page asked for was not opened
     var nextDialog: (accept: Bool, text: String?)?   // the answer for the next one (default: accept)
     var uploads: [URL] = []                          // what the next file chooser receives
+    var onUploadRejected: ((Int) -> Void)?           // called when a single-file chooser refuses multiple files
     var downloads: [[String: Any]] = []
+    var prints = Prints()                            // shared with the pop-ups it opens
+    private(set) var mainDocument = 0
     var handoff: (() -> Void)?
     private var browser: BrowserView?
     private var hiddenSize: NSSize?
@@ -139,14 +143,19 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     var lastUsed = Date()                            // when a command on it last finished (Engine.rest)
     var operation: String?
     var dirty = false
-    var activeDownloads: Int { saving.count }
+    var activeDownloads: Int { saving.count + popupDownloads + (prints.running ? 1 : 0) }
     fileprivate(set) var busy = 0                    // holds on it: commands still running (see hold)
     private var watchdog = 0                         // the live load watch; older timers and late answers stand down
     var recovered: String?                           // what the next command reports: the web process crashed and the page reloaded
     private var recovering = false                   // the reload after a crash is under way; commands wait for it
     private var crashes: [Date] = []
     private var restarting = false                   // the web process was killed on purpose: not a crash
-    private var saving: [ObjectIdentifier: (url: String, path: URL)] = [:]
+    fileprivate var saving: [WKDownload: (url: String, path: URL?, forOwner: Bool)] = [:]
+    private var popupDownloads = 0                   // transfers still running on this tab's behalf
+    private var downloadSources: [Int: UUID] = [:]   // which pop-up added each entry to downloads
+    private weak var downloadOwner: Tab?
+    private enum PopupLoad { case opening, download }
+    private var popupLoad: PopupLoad?
     private var keysSent = 0, keysSeen = 0           // key presses sent to the page, and those a frame has had
     private var keyWaiters: [() -> Void] = []
 
@@ -165,6 +174,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         if !nonvisual { conceal() }
         let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
         if web.responds(to: occlusion) { web.perform(occlusion, with: false) }
+        prints.owner = self
         web.navigationDelegate = self
         web.uiDelegate = self
         FormState.shared.tabs.setObject(self, forKey: web)
@@ -207,6 +217,8 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
 
     func cancelOperation() {
         operation = nil
+        uploads = []
+        onUploadRejected = nil
         watchdog += 1
         web.stopLoading()
         if handoff != nil { handoff = nil; endHandoff() }
@@ -226,6 +238,8 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     /// Opted-in views stay windowless until native input or rendering is requested.
     func wake(render: Bool = true, then go: @escaping () -> Void) {
         if recovering { return loading.append { [weak self] _ in self?.wake(render: render, then: go) } }
+        // A page in window.print() answers nothing until its PDF is saved, and a click must not claim that PDF.
+        if prints.running { return prints.waiting.append { [weak self] in self?.wake(render: render, then: go) } }
         if nonvisual && !windowCreated && !render { return go() }
         guard !rendered else { return go() }
         window.orderFrontRegardless()
@@ -347,12 +361,18 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         navigations += 1
+        if navigations > 1 || popupLoad == .download { popupLoad = nil }
         if let url = webView.url, let site = knownSites().first(where: { ($0.keepSignedIn == true || $0.keepSession == true) && $0.owns(url) }) {
             ssoOriginSite = site
             ssoCrossOrigins = []
         } else if let originSite = ssoOriginSite, let url = webView.url, let host = url.host, !originSite.owns(url) {
             if !ssoCrossOrigins.contains(host) { ssoCrossOrigins.append(host) }
         }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        mainDocument += 1
+        popupLoad = nil
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -383,6 +403,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         if error.domain == "WebKitErrorDomain" && error.code == 102 {  // became a download
             return finishLoading(.success(()))
         }
+        popupLoad = nil
         finishLoading(.failure(UmbraError(4, "page failed to load: \(error.localizedDescription)")))
     }
 
@@ -391,6 +412,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         if navigationAction.targetFrame?.isMainFrame != false, let url = navigationAction.request.url, let allow = allowNavigation, !allow(url) {
             decisionHandler(.cancel); return
         }
+        if navigationAction.shouldPerformDownload, navigationAction.targetFrame?.isMainFrame != false, popupLoad == .opening { popupLoad = .download }
         decisionHandler(navigationAction.shouldPerformDownload ? .download : .allow)
     }
 
@@ -400,15 +422,20 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         if navigationResponse.isForMainFrame { status = http?.statusCode }
         // As in Safari, an attachment downloads even when WebKit could show it (a CSV export).
         let attachment = http?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased().hasPrefix("attachment") == true
-        decisionHandler(navigationResponse.canShowMIMEType && !attachment ? .allow : .download)
+        let shown = navigationResponse.canShowMIMEType && !attachment
+        if navigationResponse.isForMainFrame {
+            if shown { promised = (navigationResponse.response.url, navigationResponse.response.expectedContentLength) }
+            else if popupLoad == .opening { popupLoad = .download }
+        }
+        decisionHandler(shown ? .allow : .download)
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
-        download.delegate = self
+        startDownload(download)
     }
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
-        download.delegate = self
+        startDownload(download)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -434,31 +461,95 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
 
     // MARK: Downloads started by the page
 
-    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
-                  completionHandler: @escaping (URL?) -> Void) {
+    var downloadOnly: Bool { popupLoad == .download && previewFor != nil && handoff == nil }
+
+    /// A file that finishes during a later click belongs in the list and only the first click's reply.
+    func downloaded(since count: Int, excluding tabs: Set<UUID>) -> [[String: Any]] {
+        downloads[count...].indices.compactMap { index in
+            if let source = downloadSources[index], tabs.contains(source) { return nil }
+            return downloads[index]
+        }
+    }
+
+    func awaitingDownload(for owner: Tab) -> Bool {
+        guard downloadOwner === owner else { return false }
+        // The direct pop-up can finish loading just before WebKit hands us its WKDownload.
+        return (opener == owner.id && downloadOnly && downloads.isEmpty) || saving.values.contains { $0.forOwner }
+    }
+
+    private func startDownload(_ download: WKDownload) {
+        let duringAction = previewFor != nil && previewFor == downloadOwner?.operation
+        let owner = downloadOnly || duringAction ? downloadOwner : nil
+        owner?.popupDownloads += 1
+        saving[download] = ("", nil, owner != nil)
+        download.delegate = self
+    }
+
+    func downloadPath(_ suggestedFilename: String) -> URL {
         try? FileManager.default.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
         let base = URL(fileURLWithPath: suggestedFilename).lastPathComponent
         var path = downloadsDir.appendingPathComponent(base.isEmpty ? "download" : base)
         var copy = 1
-        while FileManager.default.fileExists(atPath: path.path) {
+        while FileManager.default.fileExists(atPath: path.path) || engine.tabsIncludingDownloads.contains(where: { tab in tab.saving.values.contains { $0.path == path } }) {
             copy += 1
             let stem = (base as NSString).deletingPathExtension, ext = (base as NSString).pathExtension
             path = downloadsDir.appendingPathComponent("\(stem) \(copy)" + (ext.isEmpty ? "" : ".\(ext)"))
         }
-        saving[ObjectIdentifier(download)] = (response.url?.absoluteString ?? "", path)
+        return path
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
+                  completionHandler: @escaping (URL?) -> Void) {
+        let path = downloadPath(suggestedFilename)
+        if let url = response.url { saving[download]?.url = url.absoluteString }
+        saving[download]?.path = path
         completionHandler(path)
     }
 
     func downloadDidFinish(_ download: WKDownload) {
-        guard let entry = saving.removeValue(forKey: ObjectIdentifier(download)) else { return }
-        let size = (try? FileManager.default.attributesOfItem(atPath: entry.path.path)[.size] as? Int) ?? 0
-        downloads.append(["url": entry.url, "path": entry.path.path, "bytes": size, "state": "complete"])
+        guard let path = saving[download]?.path else { return }
+        let size = (try? FileManager.default.attributesOfItem(atPath: path.path)[.size] as? Int) ?? 0  // lint:allow silent-default the file can be moved or deleted before WebKit reports completion
+        endDownload(download) { $0.completedDownload($1, path, size) }
+    }
+
+    func completedDownload(_ url: String, _ path: URL, _ size: Int) {
+        downloads.append(["url": url, "path": path.path, "bytes": size, "state": "complete"])
         emitEvent(self, "download", ["state": "complete", "bytes": size])
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
-        let entry = saving.removeValue(forKey: ObjectIdentifier(download))
-        downloads.append(["url": entry?.url ?? "", "state": "failed", "error": error.localizedDescription])
+        // WebKit can fail before asking for a destination.
+        endDownload(download) { $0.failedDownload($1, error.localizedDescription) }
+    }
+
+    private func endDownload(_ download: WKDownload, _ record: (Tab, String) -> Void) {
+        guard let entry = saving.removeValue(forKey: download) else { return }
+        record(self, entry.url)
+        if entry.forOwner, let owner = downloadOwner {
+            owner.popupDownloads -= 1
+            owner.downloadSources[owner.downloads.count] = id
+            record(owner, entry.url)
+        }
+        guard saving.isEmpty else { return }
+        if engine.closedDownloads.remove(self) != nil || !downloadOnly { return }
+        // The opener may reuse the window, even by writing into it without a navigation.
+        let count = downloads.count
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.canCloseDownload(after: count) else { return }
+            self.web.evaluateJavaScript("document.body.childNodes.length === 0 && document.title === ''", in: nil, in: umbraWorld) { [weak self] result in
+                guard case .success(let empty) = result, empty as? Bool == true, let self, self.canCloseDownload(after: count) else { return }
+                self.engine.close(self)
+            }
+        }
+    }
+
+    private func canCloseDownload(after count: Int) -> Bool {
+        downloadOnly && downloads.count == count && activeDownloads == 0 && !web.isLoading && loading.isEmpty
+            && busy == 0 && !engine.runtime.hasWork(self)
+    }
+
+    func failedDownload(_ url: String, _ message: String) {
+        downloads.append(["url": url, "state": "failed", "error": message])
         emitEvent(self, "download", ["state": "failed"])
     }
 
@@ -475,6 +566,15 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
         if let owner = engine.runtime.scratchOwner(self) { engine.runtime.trackScratch(popup, operation: owner.operation) }
         popup.opener = id
         popup.previewFor = operation
+        // An untouched pop-up passes the original action on to its own pop-ups.
+        let owner = operation == nil ? downloadOwner : self
+        if handoff == nil, let owner, let action = operation ?? previewFor, owner.operation == action {
+            popup.downloadOwner = owner
+            popup.previewFor = action
+            // window.open('') can receive a whole document via document.write without committing a page.
+            if let scheme = navigationAction.request.url?.scheme, scheme != "about", scheme != "javascript" { popup.popupLoad = .opening }
+        }
+        popup.prints = prints
         for key in ["apiSession", "apiAgent", "apiTask"] { popup.extras[key] = extras[key] }
         if let owner = engine.runtime.lease(self) { engine.runtime.leases[popup.name] = owner }
         if handoff != nil {
@@ -521,9 +621,15 @@ final class Tab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegat
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         if let browser, !unseen, uploads.isEmpty { return browser.chooseFiles(parameters, done: completionHandler) }
-        let files = parameters.allowsMultipleSelection ? uploads : Array(uploads.prefix(1))
+        let pending = uploads, reject = onUploadRejected
         uploads = []
-        completionHandler(files.isEmpty ? nil : files)
+        onUploadRejected = nil
+        if !parameters.allowsMultipleSelection && pending.count > 1 {
+            completionHandler(nil)
+            reject?(pending.count)
+            return
+        }
+        completionHandler(pending.isEmpty ? nil : pending)
     }
 
     // MARK: Scripts
@@ -658,6 +764,36 @@ extension Tab {
     }
 }
 
+/// What a tab and its pop-ups may print: one PDF at a time, and one per agent action.
+final class Prints {
+    var allowed = true
+    var denied = false                               // for a one-shot read's own tab
+    weak var owner: Tab?                             // the tab whose action allowed the print
+    var pending = false                              // WebKit has not reported the last one's end, even if its time ran out
+    var waiting: [() -> Void] = []                   // commands held until the running print ends
+    private(set) var turn: UUID?                     // the running print; one that timed out can't end the next
+    private(set) var finish: ((String?) -> Void)?
+    var running: Bool { turn != nil }
+
+    func allow(_ tab: Tab) { allowed = true; owner = tab }
+
+    /// True once, for the first to end this print: WebKit or its time.
+    func claim(_ ending: UUID) -> Bool {
+        guard turn == ending, finish != nil else { return false }
+        finish = nil
+        return true
+    }
+
+    func begin(_ next: UUID, _ end: @escaping (String?) -> Void) { allowed = false; turn = next; finish = end }
+
+    func end() {
+        turn = nil
+        let held = waiting
+        waiting = []
+        held.forEach { $0() }
+    }
+}
+
 /// A tab's claim, released once however many times `release` is called.
 final class Hold {
     private weak var tab: Tab?
@@ -681,6 +817,9 @@ final class Engine {
     lazy var runtime = Runtime(self)
     var afterRenewal: (URL, @escaping () -> Void) -> Void = { _, visit in visit() }
     var tabs: [Tab] = []
+    // WKDownload's delegate is weak. Keep closed tabs until their last transfer ends.
+    fileprivate var closedDownloads: Set<Tab> = []
+    var tabsIncludingDownloads: [Tab] { tabs + closedDownloads }
     var current: Tab?
     var size = NSSize(width: 1280, height: 900)
     private var counter = 0
@@ -783,6 +922,7 @@ final class Engine {
         // Closing a subscription or finishing a load can start queued work synchronously.
         // Retire this exact tab and its lease before any of those callbacks run.
         tabs.remove(at: index)
+        if !tab.saving.isEmpty { closedDownloads.insert(tab) }
         runtime.scratchOwner(tab)?.scratchTabs.removeAll { $0 === tab }
         runtime.leases.removeValue(forKey: tab.name)
         if current === tab {
@@ -793,6 +933,8 @@ final class Engine {
         if tab.handoff != nil { tab.endHandoff() }
         FormState.shared.tabs.removeObject(forKey: tab.web)
         tab.operation = nil
+        tab.uploads = []
+        tab.onUploadRejected = nil
         tab.web.stopLoading()
         tab.finishLoading(.failure(UmbraError(4, "the tab closed")))
         tab.detachWindow()

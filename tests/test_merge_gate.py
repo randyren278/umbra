@@ -286,6 +286,14 @@ class DecideTests(unittest.TestCase):
         for cls in ('tests', 'lint', 'ci'):
             self.assertEqual(self.judged(cls, 'success', golden), (1, 'hold'))
 
+    def test_an_enforced_verdict_is_red_on_a_change_it_cannot_read(self):
+        for change in ({'tests/pic.png': (None, False)}, {'tests/test_x.py': (None, 'def test_a(:\n')}):
+            with self.subTest(change=change), mock.patch.object(gate.loosened, 'gather', return_value=change), \
+                    mock.patch.object(gate, 'recent', return_value=([], [])), mock.patch('builtins.print') as said, \
+                    mock.patch.object(sys, 'argv', ['g', 'verdict', '--base', 'b', '--head', 'h', '--pr', '1', '--enforce']):
+                self.assertEqual(gate.main(), 1)
+                self.assertIn("held\n- can't decide, so held", said.call_args[0][0])
+
     def test_a_change_meets_its_class_contract_and_has_one_class(self):
         self.assertEqual(gate.decide([], [], 'tests', False, False, 'class:tests changes Sources/A.swift, outside tests/'),
                          'unmet: class:tests changes Sources/A.swift, outside tests/')

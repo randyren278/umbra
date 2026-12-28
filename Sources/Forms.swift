@@ -261,16 +261,6 @@ private func summary(_ name: String, _ form: FormAction) -> [String: Any] {
      }]
 }
 
-/// A JSON object option: from MCP as an object, from the CLI as text.
-private func jsonObject(_ args: Args, _ key: String) -> Result<[String: Any], UmbraError> {
-    if let object = args.values[key] as? [String: Any] { return .success(object) }
-    guard let text = args.string(key) else { return .success([:]) }
-    guard let object = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] else {
-        return .failure(UmbraError(64, "--\(key) must be a JSON object"))
-    }
-    return .success(object)
-}
-
 private func truth(_ value: Any) -> Bool? {
     if let number = value as? NSNumber { return number.boolValue }
     switch "\(value)".lowercased() {
@@ -352,10 +342,6 @@ private func bare(_ url: URL) -> String {
     guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return "" }
     parts.query = nil; parts.fragment = nil
     return parts.string ?? ""
-}
-
-private func validSite(_ site: String) -> Bool {
-    site.range(of: "^[a-z0-9][a-z0-9-]{0,31}\\z", options: .regularExpression) != nil
 }
 
 /// A form's state, code or key field is an address or a coupon, not a credential, so unlike a query
@@ -487,7 +473,7 @@ func formCommands() -> [Command] {
         Command(name: "learn-forms", help: "Save the visible forms on this tab's page as actions of SITE, so `act SITE ACTION` fills (and with --submit, submits) one in a single call. Each action keeps the page URL (IDs become {params}, query dropped), the method, the action path, how to find the form again, its fields (name, label, type, required, options) and its submit button's label; never what the fields hold. Hidden inputs are left to the page (it keeps its own CSRF tokens). Forms asking for a password, a one-time code or a file, and log-out forms, are never learned. A page without forms saves nothing and is not an error. Learning again updates the same actions.",
                 params: [Param(name: "site", kind: .string, help: "Name for the site: lowercase letters, digits and -", required: true, positional: true)]) { args, engine, reply in
             let site = args.string("site") ?? ""
-            guard validSite(site) else { return reply(.failure(UmbraError(64, "site names are lowercase letters, digits and -, at most 32"))) }
+            guard validName(site) else { return reply(.failure(UmbraError(64, "site names are lowercase letters, digits and -, at most 32"))) }
             guard site != "here" else { return reply(.failure(UmbraError(64, "here means the current page to act; pick another site name"))) }
             guard let tab = pick(args, engine, reply) else { return }
             settled(tab) {
@@ -555,7 +541,7 @@ func formCommands() -> [Command] {
                 return reply(.failure(UmbraError(64, page == nil ? "no form action \(name) for \(site); `forms` lists what was learned" : "no form \(name) on this page; it has \(known)")))
             }
             let values: [String: Any], params: [String: Any]
-            switch (jsonObject(args, "values"), jsonObject(args, "params")) {
+            switch (args.object("values"), args.object("params")) {
             case (.failure(let error), _), (_, .failure(let error)): return reply(.failure(error))
             case (.success(let v), .success(let p)): values = v; params = p
             }
@@ -596,15 +582,21 @@ func formCommands() -> [Command] {
             let want: [String: Any] = ["id": form.locator.id ?? NSNull(), "name": form.locator.name ?? NSNull(), "action": form.action ?? NSNull(),
                                        "method": form.method, "fields": form.fields.map(\.name), "others": others]
             var blocked: [String] = []
+            var blockedNote: String { "the page tried to send the form when a field changed; Umbra stopped it: " + blocked.joined(separator: ", ") }
             var popupNotices: String?
             let finish: Reply = { [weak tab] result in
                 guard let tab else { return reply(result) }
                 tab.allowNavigation = nil
+                if args.bool("submit"), !blocked.isEmpty, case .failure(let error) = result {
+                    let details = error.details.merging(["blocked": blocked, "hint": blockedNote]) { old, _ in old }
+                    return reply(.failure(UmbraError(error.code, error.message, details: details)))
+                }
                 looking(tab, engine, args, reply, notices: popupNotices)(result)
             }
             if let operation { engine.runtime.onCancel(operation) { [weak tab] in tab?.allowNavigation = nil } }
             let token = UUID().uuidString.lowercased()
             var marks = 0
+            var choices: [[String: Any]] = []
             // Each command gets its control from the form found again just before it, so a page that
             // changed in between can't turn one control's address into another's.
             func mark(_ target: [String: Any], _ done: @escaping (String) -> Void) {
@@ -613,7 +605,13 @@ func formCommands() -> [Command] {
                     guard case .success(let json) = result else { if case .failure(let e) = result { finish(.failure(e)) }; return }
                     let got = object(json)
                     if let sel = got["sel"] as? String { return done(sel) }
-                    finish(.failure(lost(got, form, site: site, name: name, page: tab.web.url.map(bare) ?? url.absoluteString)))
+                    let error = lost(got, form, site: site, name: name, page: tab.web.url.map(bare) ?? url.absoluteString)
+                    // A removed field can prevent finding the form even before the final check.
+                    guard got["missing"] as? Bool == true, !choices.isEmpty else { return finish(.failure(error)) }
+                    tab.umbra("changedField", ["choices": choices]) { result in
+                        let message = (try? result.get())?["changedField"] as? String
+                        finish(.failure(message.map { UmbraError(4, $0) } ?? error))
+                    }
                 }
             }
             tab.status = nil
@@ -637,22 +635,30 @@ func formCommands() -> [Command] {
                     let start = found["url"] as? String ?? ""
                     var base: [String: Any] = ["site": site, "action": name, "found": found["how"] ?? "", "submit": form.submit]
                     var notes: [String] = []
+                    func reportBlocked() {
+                        if !blocked.isEmpty { base["blocked"] = blocked; notes.append(blockedNote) }
+                    }
                     func fill(_ index: Int, then: @escaping () -> Void) {
                         guard index < plan.count else { return then() }
                         let step = plan[index]
                         mark(step.control) { sel in
                             run(step.command, step.args.merging(["target": sel]) { $1 }) { result in
                                 if case .failure(let error) = result { return finish(.failure(UmbraError(error.code, "\(step.field): \(error.message)", details: error.details))) }
+                                // Keep select's own result. In a group only the requested checks matter.
+                                if args.bool("submit"), case .success(let state) = result,
+                                   step.command == "select" || step.command == "check" || (step.command == "uncheck" && step.control["value"] is NSNull) {
+                                    var choice = step.control
+                                    choice["type"] = (live[step.field] as? [String: Any])?["type"]
+                                    for key in ["ref", "values", "selected", "checked"] { choice[key] = state[key] }
+                                    choices.append(choice)
+                                }
                                 fill(index + 1, then: then)
                             }
                         }
                     }
                     fill(0) {
-                        if !blocked.isEmpty {
-                            base["blocked"] = blocked
-                            notes.append("the page tried to send the form when a field changed; Umbra stopped it: " + blocked.joined(separator: ", "))
-                        }
                         guard args.bool("submit") else {
+                            reportBlocked()
                             return formJS(tab, ["op": "read", "want": want]) { read in
                                 let state: [String: Any]
                                 switch read {
@@ -682,10 +688,13 @@ func formCommands() -> [Command] {
                             ? ["enter": form.fields.filter { !["checkbox", "radio", "select", "textarea"].contains($0.type) }.map(\.name)]
                             : ["press": form.submit]
                         mark(target) { sel in
-                            tab.allowNavigation = nil
+                            tab.prints.allow(tab)
                             engine.runtime.waitingToPress(operation)
-                            run(form.submit.isEmpty ? "press" : "click", form.submit.isEmpty ? ["target": sel, "keys": ["Enter"]] : ["target": sel]) { pressed in
+                            var input: [String: Any] = ["target": sel, "_submission": FormSubmission(choices: choices)]
+                            if form.submit.isEmpty { input["keys"] = ["Enter"] }
+                            run(form.submit.isEmpty ? "press" : "click", input) { pressed in
                                 guard case .success(let value) = pressed else { return finish(pressed) }
+                                reportBlocked()
                                 let navigated = value["navigated"] as? Bool == true || value["newTab"] != nil
                                 let status = Race()
                                 func report(_ read: Result<String, UmbraError>) {

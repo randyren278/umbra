@@ -15,6 +15,10 @@
     "commands": ["snapshot", "get", "text", "markdown", "html", "links", "observe", "extract", "watch", "frames", "frame"],
     "tests": ["test_observation", "test_observe", "test_observation_efficiency", "test_bench_observation", "test_observation_tokens", "test_frames", "test_watch_cleanup", "test_surface"]
   },
+  "reading a PDF": {
+    "commands": [],
+    "tests": ["test_surface"]
+  },
   "extract row count warnings": {
     "commands": [],
     "tests": ["test_observe"]
@@ -22,6 +26,10 @@
   "native input": {
     "commands": ["click", "fill", "type", "press", "select", "check", "uncheck", "hover", "scroll", "drag", "upload", "dialog", "focus", "pointer"],
     "tests": ["test_surface", "test_frames", "test_observation", "test_events", "test_speed"]
+  },
+  "single-file upload": {
+    "commands": [],
+    "tests": ["test_surface", "test_observation"]
   },
   "capture": {
     "commands": ["screenshot", "pdf"],
@@ -35,9 +43,25 @@
     "commands": ["read", "fetch", "download", "downloads"],
     "tests": ["test_umbra", "test_daemon", "test_transport_pressure", "test_resource_cleanup"]
   },
+  "page print downloads": {
+    "commands": [],
+    "tests": ["test_daemon"]
+  },
+  "popup downloads": {
+    "commands": [],
+    "tests": ["test_surface"]
+  },
+  "popup download cleanup": {
+    "commands": [],
+    "tests": ["test_surface"]
+  },
   "accounts": {
     "commands": ["sign-in", "sign-out", "cookies", "handoff"],
     "tests": ["test_umbra", "test_login_page", "test_add_account", "test_signed_out", "test_welcome", "test_request_identity"]
+  },
+  "email-first sign-in wall": {
+    "commands": [],
+    "tests": ["test_signed_out"]
   },
   "keep-signed-in auth recovery": {
     "commands": ["keep-signed-in"],
@@ -50,6 +74,10 @@
   "fewer turns": {
     "commands": ["script"],
     "tests": ["test_ahead"]
+  },
+  "widget previews": {
+    "commands": [],
+    "tests": ["test_frames"]
   },
   "still-loading previews": {
     "commands": [],
@@ -83,9 +111,17 @@
     "commands": ["learn-forms", "forms", "act"],
     "tests": ["test_forms"]
   },
+  "choice changes before submit": {
+    "commands": [],
+    "tests": ["test_forms"]
+  },
   "site data as SQL": {
     "commands": ["sync", "query", "changes", "tables"],
     "tests": ["test_database"]
+  },
+  "complete lists in sync": {
+    "commands": [],
+    "tests": ["test_database", "test_triggers"]
   },
   "triggers": {
     "commands": ["trigger"],

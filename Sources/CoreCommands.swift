@@ -34,9 +34,22 @@ func report(_ tab: Tab, _ reply: @escaping Reply) {
     }
 }
 
-/// What a navigation's page looks like to someone who should be signed in: its title, URL, and whether a
-/// password field shows (the field may be drawn by scripts, so ask the page, not its HTML).
-private let landingJS = "return [document.title, location.href, [...document.querySelectorAll('input[type=password]')].some(e => e.getClientRects().length > 0)]"
+/// What a navigation's page looks like to someone who should be signed in: its title, URL, whether a
+/// password field shows, and whether its main content has only one visible username-like field.
+private let landingJS = #"""
+const shown = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+const pw = [...document.querySelectorAll('input[type=password]')].some(e => e.getClientRects().length > 0);
+const root = [...document.querySelectorAll('main, [role=main]')].find(shown) || document.body;
+const kinds = new Set(['text', 'email', 'search', 'tel', 'url', 'number', 'password']);
+const fields = root ? [...root.querySelectorAll('input, textarea, [contenteditable]')].filter(e =>
+  shown(e) && !e.closest('header, nav, footer, aside, [role=banner], [role=navigation], [role=contentinfo], [role=complementary]') &&
+  (e.tagName === 'INPUT' ? kinds.has(e.type) && !e.matches(':disabled') && !e.readOnly : e.tagName === 'TEXTAREA' ? !e.matches(':disabled') && !e.readOnly : e.isContentEditable)
+) : [];
+const f = fields.length === 1 && fields[0].tagName === 'INPUT' ? fields[0] : null;
+const user = !!f && (f.type === 'email' || /(^|\s)(username|webauthn)(\s|$)/i.test(f.getAttribute('autocomplete') || '')
+  || /(^|[^a-z0-9])(identifier(id)?|loginfmt|user([_-]?(name|id))?|login([_-]?(id|name))?|email)([^a-z0-9]|$)/i.test(f.name + ' ' + f.id));
+return [document.title, location.href, pw, user];
+"""#
 
 /// Replies with the page, or exit 3 when it is the sign-in wall of a site in the sites file (the person
 /// is signed out of it). With `again`, `--sign-in` shows the person the site's sign-in window, then
@@ -53,6 +66,8 @@ func landed(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply
         let wall = parts?[2] as? Bool == true
         let file = args.string("sitesFile").map { URL(fileURLWithPath: $0) } ?? sitesFile
         let found = (parts?[1] as? String).flatMap(URL.init(string:)).flatMap { url in (try? readSites(file))?.first { LoginPage.lists($0, url) }.map { (url, $0) } }
+        // One field for an email is weak evidence, so it is only flagged: never a failure, a check or a wait.
+        let asksForUser = parts?.last as? Bool == true && Landing.asksForUser(tab.web.url, title: parts?.first as? String, from: requested)
         let ok = {
             if let until {
                 return tab.wait(until: until, timeout: args.number("timeout") ?? 30) { waited in
@@ -60,7 +75,7 @@ func landed(_ tab: Tab, _ engine: Engine, _ args: Args, _ reply: @escaping Reply
                     landed(tab, engine, args, reply, again: again, requested: requested)
                 }
             }
-            if wall { info["signInWall"] = true }
+            if wall || asksForUser { info["signInWall"] = true }
             if wall, let site = found?.1 { info["site"] = site.name; info["loginURL"] = site.login }
             reply(.success(info))
         }
@@ -134,6 +149,23 @@ func scratch(_ engine: Engine, _ kind: String, _ args: Args, _ reply: @escaping 
         reply(result)
     }
     return (tab, finish)
+}
+
+/// GETs url from `page` in a scratch tab: status, body, and the link and total headers, which are for
+/// following pages and never for a reply.
+func sessionFetch(_ url: URL, from page: URL, _ args: Args, _ engine: Engine, _ done: @escaping Reply) {
+    guard let (tab, finish) = scratch(engine, "fetch", args, done) else { return }
+    tab.load(page) { loaded in
+        if case .failure(let error) = loaded { return finish(.failure(error)) }
+        tab.run(fetchScript, ["url": url.absoluteString]) { result in
+            guard case .success(let value) = result, let answer = value as? [Any], answer.count == 4,
+                  let status = answer[0] as? Int, let body = answer[3] as? String else {
+                if case .failure(let error) = result { return finish(.failure(UmbraError(4, "request failed: \(error.message)"))) }
+                return finish(.failure(UmbraError(4, "request failed")))
+            }
+            finish(.success(["status": status, "link": answer[1], "total": answer[2], "body": body]))
+        }
+    }
 }
 
 private func requestAfter(_ seconds: Double, _ engine: Engine, _ args: Args, _ body: @escaping () -> Void) {
@@ -407,17 +439,11 @@ func coreCommands() -> [Command] {
                   let page = URL(string: args.string("from") ?? "/robots.txt", relativeTo: url)?.absoluteURL else {
                 return reply(.failure(UmbraError(64, "fetch needs an absolute URL")))
             }
-            guard let (tab, finish) = scratch(engine, "fetch", args, reply) else { return }
-            tab.load(page) { loaded in
-                if case .failure(let error) = loaded { return finish(.failure(error)) }
-                tab.run(fetchScript, ["url": url.absoluteString]) { result in
-                    guard case .success(let value) = result, let pair = value as? [Any],
-                          let status = pair.first as? Int, let body = pair.last as? String else {
-                        if case .failure(let error) = result { return finish(.failure(UmbraError(4, "request failed: \(error.message)"))) }
-                        return finish(.failure(UmbraError(4, "request failed")))
-                    }
-                    finish(.success(["status": status, "body": body, "text": body]))
-                }
+            sessionFetch(url, from: page, args, engine) { result in
+                reply(result.map { answer in
+                    let body = answer["body"] as? String ?? "", next = hasNextPage(body, link: answer["link"] as? String ?? "", total: answer["total"] as? String ?? "")  // lint:allow silent-default sessionFetch always sets them
+                    return ["status": answer["status"] as Any, "body": body, "text": body].merging(next || args.bool("_next") ? ["next": next] : [:]) { $1 }
+                })
             }
         },
         Command(name: "download", help: "Download a URL with the browser's session to a file, replacing it once complete.",

@@ -244,7 +244,6 @@ private final class Doctor {
         clock.after(20, on: .main) { nav.timeout() }
     }
 
-    // The update check sits fourth in the list, but runs last, because it asks the network.
     func continueChecks(_ update: CheckLine) {
         checks.append(update)
         let file = args.string("sitesFile").map { URL(fileURLWithPath: $0) } ?? sitesFile
@@ -276,16 +275,7 @@ private final class Doctor {
                 kept.append(keptLine)
             }
         }
-        let agent = Process()
-        agent.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        agent.arguments = ["print", "gui/\(getuid())/\(agentLabel)"]
-        agent.standardOutput = FileHandle.nullDevice
-        agent.standardError = FileHandle.nullDevice
-        var loaded = false
-        if (try? agent.run()) != nil {
-            agent.waitUntilExit()
-            loaded = agent.terminationStatus == 0
-        }
+        let loaded = launchctl("print", "gui/\(getuid())/\(agentLabel)")
         checks.append(CheckLine(name: "keep-signed-in", detail: (kept.isEmpty ? "" : kept.joined(separator: "\n") + "\n") + (loaded ? "launch agent loaded" : "no launch agent")))
         checks.append(CheckLine(name: "page", state: "unknown", reason: "not checked yet"))
         readCookies()

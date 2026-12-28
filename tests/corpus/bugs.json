@@ -107,5 +107,23 @@
    "test_resource_cleanup.FirstWheelTests.test_the_first_scroll_a_daemon_sends_moves_the_scroller"
   ],
   "note": "macOS 27.3 lost the first wheel event a process posts, so scroll --target moved nothing and said it scrolled (#126)."
+ },
+ {
+  "id": "I20",
+  "fix": "6f7578e2fdc9e60261052c3e064e47c1701e71c7",
+  "tests": [
+   "test_observe.ObserveTests.test_cancelled_fill_fallback_cannot_emit_late_native_keys"
+  ],
+  "note": "The test's own race: its nine-letter fill could finish before the cancel arrived, so a slow CI machine had nothing to cancel ('no pending request'). It now cancels 0.3 s late on every run.",
+  "event": "52139988841"
+ },
+ {
+  "id": "I21",
+  "fix": "f7a2d5a2658dae34cbb4e9f8545453dae10c38d8",
+  "tests": [
+   "test_runner.RunnerTests.test_every_suite_that_starts_umbra_has_a_weight"
+  ],
+  "note": "Four suites that start Umbra were missing from run.sh's weights and others were weeks out of date, so one CI share got too much and the run took 20.8 minutes, over the 20.7 ceiling.",
+  "event": "52160840753"
  }
 ]

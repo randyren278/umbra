@@ -33,7 +33,6 @@ private final class Inspector {
     let engine: Engine
     let listener: NWListener
     let token = UUID().uuidString
-    var connections = 0
     var clients: [ObjectIdentifier: NWConnection] = [:]
     var timeouts: [ObjectIdentifier: DispatchSourceTimer] = [:]
     let started = Race()
@@ -61,14 +60,13 @@ private final class Inspector {
         // its last clients' reads still keep alive, must not adopt it with a fresh 65 s timeout.
         listener.newConnectionHandler = { [weak self] connection in
             guard let self, self === inspector else { connection.cancel(); return }
-            guard self.connections < 16 else { connection.cancel(); return }
-            self.connections += 1
+            guard self.clients.count < 16 else { connection.cancel(); return }
             let id = ObjectIdentifier(connection)
             self.clients[id] = connection
             let race = Race()
             connection.stateUpdateHandler = { [weak self, weak connection] state in
                 if case .cancelled = state, race.win() {
-                    self?.connections -= 1; self?.clients[id] = nil
+                    self?.clients[id] = nil
                     let timeout = self?.timeouts.removeValue(forKey: id)
                     timeout?.setEventHandler {}; timeout?.cancel()
                     connection?.stateUpdateHandler = nil
@@ -101,7 +99,6 @@ private final class Inspector {
             connection.stateUpdateHandler = { state in if case .cancelled = state { closing.leave() } }
             connection.cancel()
         }
-        connections = 0
         closing.notify(queue: .main, execute: done)
     }
 

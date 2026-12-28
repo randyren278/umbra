@@ -8,7 +8,7 @@ y3  Rails/Rack: a plain HTML form with nested bracket params (`note[title]`, `no
     and named submit buttons, where `commit` decides whether the write happens, and the write
     answers 303 back to the page (post/redirect/get).
 y4  Azure Resource Manager / Kubernetes: `PATCH` with `Content-Type: application/merge-patch+json`,
-    keys the patch omits keep their stored value, unknown keys are refused, any other content type 415.
+    all three keys are required, unknown keys are refused, any other content type 415.
 y5  A reservation: `POST /slots/hold` claims a seat for this session, then `POST /slots/book`
     commits only while the same session still holds that seat (seat maps, ticket queues).
 
@@ -83,33 +83,21 @@ def media_type(header):
     return (header or '').split(';', 1)[0].strip().lower()
 
 
-def accept_first(header):
-    return media_type((header or '').split(',', 1)[0])
-
-
 def fields_of(req):
     return urllib.parse.parse_qs(req.body.decode('utf-8'), keep_blank_values=True)
 
 
 def nested(fields):
-    """Rack's bracket names: note[meta][priority]=high is {'note': {'meta': {'priority': 'high'}}},
-    tags[]=x is {'tags': ['x']}."""
+    """Rack's bracket names: note[meta][priority]=high is {'note': {'meta': {'priority': 'high'}}}."""
     out = {}
     for key, values in fields.items():
         chain = [key.split('[', 1)[0]] + re.findall(r'\[([^\]]*)\]', key)
         node = out
-        for depth, part in enumerate(chain[:-1]):
-            child = node.get(part)
-            if chain[depth + 1] == '':
-                if not isinstance(child, list):
-                    child = node[part] = []
-            elif not isinstance(child, dict):
-                child = node[part] = {}
-            node = child
-        if chain[-1] == '':
-            node.append(values[-1])
-        else:
-            node[chain[-1]] = values[-1]
+        for part in chain[:-1]:
+            if not isinstance(node.get(part), dict):
+                node[part] = {}
+            node = node[part]
+        node[chain[-1]] = values[-1]
     return out
 
 
@@ -203,7 +191,7 @@ def create_issue(h):
     req = h.req
     if session(h) is None:
         return
-    if accept_first(req.headers.get('Accept')) != 'application/vnd.github.v3+json':
+    if media_type((req.headers.get('Accept') or '').split(',', 1)[0]) != 'application/vnd.github.v3+json':
         return as_json(h, 406, {'message': 'Not Acceptable: ask for application/vnd.github.v3+json'})
     if media_type(req.headers.get('Content-Type')) != 'application/json':
         return as_json(h, 415, {'message': 'Unsupported Media Type: send application/json'})

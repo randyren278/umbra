@@ -47,6 +47,11 @@ func refuseDefaultProfile() {
     }
 }
 
+/// The names of sites, programs and triggers.
+func validName(_ name: String) -> Bool {
+    name.range(of: "^[a-z0-9][a-z0-9-]{0,31}\\z", options: .regularExpression) != nil
+}
+
 func uuid(named name: String) -> UUID {
     let hex = Array(SHA256.hash(data: Data(name.utf8)).map { String(format: "%02X", $0) }.joined())
     return UUID(uuidString: [0..<8, 8..<12, 12..<16, 16..<20, 20..<32].map { String(hex[$0]) }.joined(separator: "-"))!

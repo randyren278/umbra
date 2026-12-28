@@ -100,17 +100,20 @@ func read(_ url: URL, script: String, cookie: String?, wait: Double, until: Stri
     }
 }
 
-let fetchScript = "const response = await fetch(url, {credentials: 'include'}); return [response.status, await response.text()]"
+/// [status, Link header, X-Total-Count header, body]: a Link can hold a cursor or a token, so it is never printed.
+let fetchScript = "const response = await fetch(url, {credentials: 'include'}); const header = name => response.headers.get(name) || ''; "
+    + "return [response.status, header('link'), header('x-total-count'), await response.text()]"
 
 func fetch(_ url: URL, from page: URL) -> Page {
     Page(page) { web in
         web.callAsyncJavaScript(fetchScript, arguments: ["url": url.absoluteString], in: nil, in: .page) { result in
-            guard case .success(let value) = result, let pair = value as? [Any],
-                  let status = pair.first as? Int, let body = pair.last as? String else {
+            guard case .success(let value) = result, let answer = value as? [Any], answer.count == 4,
+                  let status = answer[0] as? Int, let body = answer[3] as? String else {
                 if case .failure(let error) = result { return leave(4, "request failed: \(exceptionText(error))") }
                 return leave(4, "request failed")
             }
             FileHandle.standardOutput.write(Data(body.utf8))
+            if hasNextPage(body, link: "\(answer[1])", total: "\(answer[2])") { say(nextPageNote) }
             (200..<300).contains(status) ? leave(0) : leave(5, "HTTP \(status)")
         }
     }
@@ -200,11 +203,25 @@ final class Download: NSObject, WKNavigationDelegate, WKDownloadDelegate {
 
     func downloadDidFinish(_ download: WKDownload) {
         guard !done.won else { try? FileManager.default.removeItem(at: part); return }
+        guard !webPage() else {
+            try? FileManager.default.removeItem(at: part)
+            return end(4, "the site sent a web page, not a .\(file.pathExtension) file, so nothing was saved to \(file.path). You may be signed out: open the address to check.")
+        }
         guard rename(part.path, file.path) == 0 else {
             try? FileManager.default.removeItem(at: part)
             return end(4, "could not move the download to \(file.path)")
         }
         end(0, "")
+    }
+
+    /// Whether a login or error page came in place of the file. Not for .xls or .doc: many sites export those as HTML.
+    private func webPage() -> Bool {
+        let types: Set = ["csv", "tsv", "json", "pdf", "zip", "gz", "xlsx", "docx", "pptx", "png", "jpg", "jpeg"]
+        guard types.contains(file.pathExtension.lowercased()), let handle = try? FileHandle(forReadingFrom: part) else { return false }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 1024) else { return false }
+        let text = String(decoding: head, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines.union(["\u{FEFF}"])).lowercased()
+        return ["<!doctype html", "<html", "<head", "<title"].contains { text.hasPrefix($0) }
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {

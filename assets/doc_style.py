@@ -1,27 +1,23 @@
 """Penumbra colors and frames for standalone SVG documentation images."""
 import re
 
-GROUND, SURFACE, WELL, HAIRLINE = "#0d0d10", "#17171d", "#2c2c31", "#423f4c"
-INK, MUTED, FLOW, SIGNED, PATH = "#ebe9f3", "#9d99ac", "#9a92d6", "#57d18a", "#ff9f43"
+GROUND, SURFACE, HAIRLINE = "#0d0d10", "#17171d", "#423f4c"
+INK, MUTED, FLOW = "#ebe9f3", "#9d99ac", "#9a92d6"
 
 # SVGs are loaded as images on GitHub. Presentation attributes supply the light
 # palette and the SVG's own media rule follows the embedding page's color scheme.
 PALETTE = {
-    GROUND: "#f4f4f7", SURFACE: "#ffffff", WELL: "#eeedf4", HAIRLINE: "#d7d4e1",
-    INK: "#141318", MUTED: "#686677", FLOW: "#6258b8", SIGNED: "#16834d", PATH: "#b0560a",
-    "#c2b9e8": "#514586", "#a09ab3": "#71697c", "#787281": "#716b7a",
-    "#050507": "#121116", "#fc8d89": "#a53142",
+    GROUND: "#f4f4f7", SURFACE: "#ffffff", HAIRLINE: "#d7d4e1",
+    INK: "#141318", MUTED: "#686677", FLOW: "#6258b8",
+    "#c2b9e8": "#514586", "#a09ab3": "#71697c",
 }
 
 # Recorded benchmark and workflow figures already share this palette vocabulary.
 # Preserve the role of each paint while porting the drawings and their data.
 LEGACY = {
-    "#080b14": GROUND, "#151c30": GROUND, "#0d1322": SURFACE,
-    "#121a2c": SURFACE, "#11192b": SURFACE, "#0d1423": WELL, "#2b3852": HAIRLINE, "#2f3b55": HAIRLINE,
-    "#f1f4fc": INK, "#ffffff": INK, "#e8edff": INK, "#edf3ff": INK,
-    "#c2cadd": MUTED, "#98a5bf": MUTED,
-    "#93b4ff": FLOW, "#b5a1ff": "#c2b9e8", "#d0c6ff": "#c2b9e8", "#87dced": "#a09ab3",
-    "#ff7a7a": "#fc8d89",
+    "#080b14": GROUND, "#11192b": SURFACE, "#2f3b55": HAIRLINE,
+    "#f1f4fc": INK, "#ffffff": INK, "#c2cadd": MUTED,
+    "#93b4ff": FLOW, "#b5a1ff": "#c2b9e8", "#87dced": "#a09ab3",
 }
 
 

@@ -22,10 +22,6 @@ SKILL = REPO / 'skill' / 'SKILL.md'
 UNATTENDED = {'captcha-handoff'}  # needs a person at the screen
 
 
-def tasks():
-    return json.loads((BENCH / 'tasks.json').read_text())['tasks']
-
-
 def manifest(run):
     return ROOT / run / 'manifest.json'
 
@@ -42,7 +38,7 @@ def setup(arm, only, port, run):
     base_dir = ROOT / run
     shutil.rmtree(base_dir, ignore_errors=True)
     entries = []
-    for i, task in enumerate(t for t in tasks() if t['id'] not in UNATTENDED and (not only or t['id'] in only)):
+    for i, task in enumerate(t for t in grade.TASKS.values() if t['id'] not in UNATTENDED and (not only or t['id'] in only)):
         tid = task['id']
         work = base_dir / tid
         (work / 'bin').mkdir(parents=True)
@@ -90,8 +86,6 @@ def grade_all(run):
         work = Path(e['work'])
         answer = (work / 'answer.txt').read_text() if (work / 'answer.txt').exists() else ''
         args = [sys.executable, str(BENCH / 'grade.py'), e['task'], '--base', e['base'], '--answer', answer, '--out', str(work / 'out')]
-        if (work / 'transcript.txt').exists():
-            args += ['--transcript', str(work / 'transcript.txt')]
         result = subprocess.run(args, capture_output=True, text=True)
         line = (result.stdout.strip() or result.stderr.strip()).splitlines()[-1] if (result.stdout or result.stderr) else 'FAIL (no output)'
         rows.append((e['task'], line))

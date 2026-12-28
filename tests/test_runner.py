@@ -67,6 +67,14 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
 
 
+    def test_every_suite_that_starts_umbra_has_a_weight(self):
+        # test_ahead had none, so its 124 s counted as 10 and one share ran past CI's time limit (corpus I21).
+        table = re.search(r'^weights=\((.*?)\)$', (HERE / 'run.sh').read_text(), re.M | re.S).group(1)
+        weighed = {pair.split(':')[0] for pair in table.split()} | {'test_umbra', 'test_daemon'}  # these two are split by test
+        suites = {p.stem for p in HERE.glob('test_*.py') if re.search(r'^(import|from) test_umbra\b', p.read_text(), re.M)}
+        self.assertIn('test_ahead', suites)
+        self.assertEqual(suites - weighed, set())
+
     def test_each_whole_suite_runs_all_its_tests_on_the_share_it_is_dealt(self):
         # Like test_umbra.ShareLoader: a suite keeps only every Nth test under UMBRA_SHARD=i/N.
         split = ('import os, unittest\nclass T(unittest.TestCase):\n'

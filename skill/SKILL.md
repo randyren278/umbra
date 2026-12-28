@@ -27,8 +27,10 @@ Targets are a ref from the latest snapshot, `text=Visible text`, or a CSS select
 
 If a field loses focus during `fill`, `type` or `press --target`, check the field before retrying. A prefix may already be there. Use `fill` for date, time, color and range controls. In a cross-origin frame, `type` needs a focused editor. Use `frame ID select` for a menu.
 
-Every command has `umbra help <command>`; the main ones: `text`, `markdown --main`, `extract <t> --kind table`, `select`, `check`, `press Enter`, `upload <t> <file>`, `dialog accept`, `frames` then `frame <id> <operation>` for cross-origin frames, `tabs`, `tab new|close <name>`, `downloads` (page downloads land in ~/Downloads/Umbra/), `screenshot`, `eval 'return …'`. For data read again and again: `learn SITE --tab NAME`, then `call SITE ROUTE`.
+Every command has `umbra help <command>`; the main ones: `text`, `markdown --main`, `extract <t> --kind table`, `select`, `check`, `press Enter`, `upload <t> <file>`, `dialog accept`, `frames` then `frame <id> <operation>` for cross-origin frames, `tabs`, `tab new|close <name>`, `downloads` (page downloads land in ~/Downloads/Umbra/), `screenshot`, `eval 'return …'`. When a tab shows a PDF, `text`, `markdown` and `--look` return its text by page. For data read again and again: `learn SITE --tab NAME`, then `call SITE ROUTE`.
 
+When a page calls `window.print()`, look for the PDF in the click reply or `umbra downloads`.
+If a pop-up download is still running, check `umbra downloads` on the tab you clicked.
 Before totaling a table, check both `warnings` and `truncated` in the `extract --json` reply.
 
 ## Fewest turns
@@ -54,6 +56,7 @@ umbra script --tab shop '
 - After an error, go on from the page it shows; never repeat a step that already sent something.
 - If `open` says `saved for this site`, use that command: it does the errand without browsing. `umbra run` is a dry run until you add `--commit`.
 - If `select` cannot confirm a choice, inspect a new snapshot before retrying or submitting. A page can change the selection while handling it.
+- If `act --submit` stops because the page changed a choice, check the form before retrying.
 
 ## Sign-in and humans
 

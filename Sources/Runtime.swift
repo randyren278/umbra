@@ -225,12 +225,14 @@ final class Runtime {
 
     func submit(_ command: Command, _ input: Args, scriptOutline: Bool = false, replayTab: Tab? = nil, _ reply: @escaping Reply) {
         let reply = Once("\(command.name) answered its client twice", reply).call
+        var parentDeadline: Date?
         if let parentID = input.string("_parent") {
             guard let parent = jobs.first(where: { $0.id == parentID && !$0.finished && $0.deadline > Date() }),
                   input.string("_parentOperation").map({ $0 == parent.operation }) ?? true,
                   parent.args.string("agent") == input.string("agent"), parent.args.string("task") == input.string("task") else {
                 return reply(.failure(UmbraError(2, "parent request is no longer active or has different ownership")))
             }
+            parentDeadline = parent.deadline
         }
         let controls = ["runtime", "tasks", "cancel", "stop", "status", "processes"]
         if controls.contains(command.name) { return command.run(input, engine, reply) }
@@ -250,14 +252,7 @@ final class Runtime {
         let deadlineNumber = input.number("deadline") ?? Date().addingTimeInterval(seconds).timeIntervalSince1970
         guard deadlineNumber.isFinite else { return reply(.failure(UmbraError(64, "deadline must be finite UNIX seconds"))) }
         var deadline = min(Date().addingTimeInterval(seconds), Date(timeIntervalSince1970: deadlineNumber))
-        if let parentID = input.string("_parent") {
-            guard let parent = jobs.first(where: { $0.id == parentID && !$0.finished }),
-                  input.string("_parentOperation").map({ $0 == parent.operation }) ?? true,
-                  parent.args.string("agent") == input.string("agent"), parent.args.string("task") == input.string("task") else {
-                return reply(.failure(UmbraError(2, "parent request is no longer active or has different ownership")))
-            }
-            deadline = min(deadline, parent.deadline)
-        }
+        if let parentDeadline { deadline = min(deadline, parentDeadline) }
         guard deadline > Date() else { return reply(.failure(UmbraError(2, "request deadline has already elapsed"))) }
         var values = input.values
         let operation = UUID().uuidString.lowercased()
@@ -387,11 +382,16 @@ final class Runtime {
             if let tab = job.tab { job.hold = tab.hold(job.operation) }
             job.started = Date(); if !job.coordinator { active += 1 }
             peakActive = max(peakActive, active)
+            let native = ["click", "fill", "type", "press", "select", "check", "uncheck", "hover", "scroll", "drag", "upload", "focus", "pointer"]
+            let action = job.command.name == "frame" ? job.args.string("operation") : job.command.name
+            let input = action.map(native.contains) == true
             let execute = { [weak self, weak job] in
                 guard let self, let job, !job.finished else { return }
                 // A popup can close while wake waits for visibility or a recovery reload.
                 // Don't let open recreate it or navigate a replacement with the same name.
                 if job.tab != nil, let error = self.targetError(job) { return self.finish(job, .failure(error)) }
+                // A page cannot grant itself more prints by reloading or changing its URL.
+                if let tab = job.tab, input || ["open", "back", "forward", "reload"].contains(job.command.name) { tab.prints.allow(tab) }
                 job.command.run(job.args, self.engine, Once("\(job.command.name) replied twice") { [weak self, weak job] result in
                     guard let self, let job else { return }
                     if case .success(let value) = result { Habits.note(job.command.name, job.args, value) }
@@ -399,15 +399,13 @@ final class Runtime {
                 }.call)
             }
             if let tab = job.tab {
-                let native = ["click", "fill", "type", "press", "select", "check", "uncheck", "hover", "scroll", "drag", "upload", "focus", "pointer"]
-                let frameInput = job.command.name == "frame" && native.contains(job.args.string("operation") ?? "")
                 let viewportChange = job.command.name == "viewport" && ["width", "height", "scale", "mobile"].contains { job.args.values[$0] != nil }
                 let capture = ["screenshot", "pdf", "handoff", "render"].contains(job.command.name)
                     || (job.command.name == "record" && job.args.string("action") == "start")
                 let geometry = ["get", "frames", "frame"].contains(job.command.name)
                 let visibility = (job.command.name == "watch" && ["visible", "hidden"].contains(job.args.string("state") ?? "visible"))
                     || (job.command.name == "wait" && (job.args.string("selector") != nil || job.args.string("text") != nil || job.args.string("gone") != nil))
-                tab.wake(render: native.contains(job.command.name) || frameInput || viewportChange || capture || geometry || visibility, then: execute)
+                tab.wake(render: input || viewportChange || capture || geometry || visibility, then: execute)
             } else { execute() }
         }
         // Synchronous commands may have released a slot while drain was traversing the snapshot.
@@ -556,6 +554,7 @@ final class Runtime {
     func trackScratch(_ tab: Tab, operation: String?) -> Bool {
         guard let operation, let job = jobs.first(where: { $0.operation == operation && !$0.finished }) else { return false }
         tab.operation = operation
+        tab.prints.denied = true
         job.scratchTabs.append(tab)
         if engine.current === tab { engine.current = nil }
         return true
@@ -564,6 +563,11 @@ final class Runtime {
     /// Whether a request may still act: unfinished and inside its deadline. Its deadline timer can lag a
     /// native callback that is already queued, and that callback must not write or type late.
     func isActive(_ operation: String) -> Bool { jobs.contains { $0.operation == operation && !$0.finished && $0.deadline > Date() } }
+
+    /// Seconds until the request's deadline; 0 once it has finished.
+    func timeLeft(_ operation: String) -> Double {
+        jobs.first { $0.operation == operation && !$0.finished }?.deadline.timeIntervalSinceNow ?? 0  // lint:allow silent-default a finished request has no time left
+    }
 
     func run(command name: String, args: [String: Any], reply: @escaping Reply) {
         guard let command = lookup(name) else { return reply(.failure(UmbraError(64, "unknown command: \(name)"))) }

@@ -590,7 +590,9 @@ function frame(el, depth, cx, ia) {
   const doc = docOf(el), name = nameOf(el, 'iframe');
   let src = redactions ? '' : el.src || '';
   try { const u = new URL(src); if (u.origin === location.origin) src = u.pathname + u.search; } catch {}
-  if (!ia) push(cx, depth, `- iframe${name ? ' ' + quote(name) : ''}${doc ? '' : ' [cross-origin]'}${src && src !== 'about:blank' ? ' → ' + clip(src, 120) : ''}${doc && doc.body ? ':' : ''}`);
+  // --look names the first few widgets from other sites, so the next command can read one.
+  const id = !ia && !doc && cx.widgets.length < 3 && cx.frames?.[globalThis.__umbraFrame?.widget(el)];
+  if (!ia && push(cx, depth, `- iframe${name ? ' ' + quote(name) : ''}${doc ? '' : ' [cross-origin]'}${id ? ` [frame=${id}]` : ''}${src && src !== 'about:blank' ? ' → ' + clip(src, 120) : ''}${doc && doc.body ? ':' : ''}`) && id) cx.widgets.push(id);
   if (doc && doc.body) visit(doc.body, ia ? depth : depth + 1, cx, ia, false, '', false);
 }
 
@@ -631,7 +633,7 @@ function outline(a, lookup) {
     const modal = [...document.querySelectorAll('dialog, [aria-modal="true"]')].reverse().find(d => (d.localName !== 'dialog' || d.matches(':modal')) && visible(d));
     if (modal) { root = modal; note = `- note: a modal dialog is open, so only it is shown (--scope body shows the page behind it)\n`; }
   }
-  const cx = { lines: [], size: 0, max: Math.max(1, Math.min(100000, a.max ?? 25000)), depth: Math.max(0, Math.min(100, a.depth ?? 100)), depthLimited: false, full: false, refs: 0, active: deepActive(), boxes: !!a.boxes };
+  const cx = { lines: [], size: 0, max: Math.max(1, Math.min(100000, a.max ?? 25000)), depth: Math.max(0, Math.min(100, a.depth ?? 100)), depthLimited: false, full: false, refs: 0, active: deepActive(), boxes: !!a.boxes, frames: a._frames, widgets: [] };
   // Only a complete page can establish uniqueness. A partial view can hide a second match.
   cx.lookup = lookup;
   if (!a.scope && !note && !a._redact) cx.seen = new Map();
@@ -643,7 +645,7 @@ function outline(a, lookup) {
   let text = note + (cx.lines.join('\n') || (a.interactive ? '(nothing interactive is visible)' : '(nothing visible)'));
   if (cx.full) text += `\n… cut at ${cx.max} characters; narrow it with --scope <css>${a.interactive ? '' : ' or --interactive'}, or raise --max`;
   return a._redact ? { text: clean(text), refs: cx.refs, truncated: cx.full || cx.depthLimited, depthLimited: cx.depthLimited, redacted: true }
-    : { text, refs: cx.refs, url: location.href, title: document.title, truncated: cx.full || cx.depthLimited, depthLimited: cx.depthLimited, doc };
+    : { text, refs: cx.refs, url: location.href, title: document.title, truncated: cx.full || cx.depthLimited, depthLimited: cx.depthLimited, doc, ...(cx.widgets.length && { widgets: cx.widgets }) };
 }
 
 // MARK: Targets
@@ -994,8 +996,8 @@ function prepareTarget(a) {
   if (act === 'check' || act === 'uncheck') info.checked = checkedOf(el) === true;
   if (act === 'upload' && !(el.localName === 'input' && el.type === 'file')) {
     const inner = el.querySelectorAll('input[type=file]');
-    if (inner.length === 1) info.input = ref(inner[0]);
-  } else if (act === 'upload') info.input = info.ref;
+    if (inner.length === 1) { info.input = ref(inner[0]); info.multiple = !!inner[0].multiple; }
+  } else if (act === 'upload') { info.input = info.ref; info.multiple = !!el.multiple; }
   if (act === 'focus') {
     el.focus();
     info.focused = deepActive() === el;
@@ -1043,6 +1045,22 @@ function prepareTarget(a) {
   return Object.assign(info, { status: 'ok' });
 }
 
+// A redraw can replace the controls. Only use refs to diagnose a form that mark lost.
+function changedField({choices}, form = choices.map(x => deref(x.ref)?.form).find(Boolean)) {
+  const fields = form ? [...Reflect.get(HTMLFormElement.prototype, 'elements', form)] : [];
+  for (const x of choices) {
+    const el = fields.find(e => (e.name || e.id) === x.field &&
+      (e.localName === 'input' ? e.type : e.localName) === x.type && (x.value == null || e.value === x.value));
+    if (el && x.type === 'select') {
+      const options = [...el.selectedOptions];
+      const values = options.map(o => o.value).sort();
+      if (!disabledOf(el) && !options.some(disabledOf) && JSON.stringify(values) === JSON.stringify(x.values.sort())) continue;
+    } else if (el && el.checked === x.checked && (x.value == null || !disabledOf(el))) continue;
+    const choice = x.selected?.length ? ' to ' + x.selected.map(quote).join(', ') : '';
+    return { changedField: `The page changed ${x.field} after it was set${choice}, so Umbra did not submit the form. Check the page before retrying.` };
+  }
+}
+
 // A fresh hit test, never a new lookup: a replacement must not inherit a pending click.
 // The native queue's completion can time out, so require a trusted move as well.
 function clickReady(a) {
@@ -1063,8 +1081,9 @@ function clickReady(a) {
     ok = valid();
     if (!ok) input.files = saved.files;
   }
-  if (!ok) { obs?.off(); end(); }
-  return { ok };
+  const change = ok && a.choices?.length && changedField(a, el.form);
+  if (!ok || change) { obs?.off(); end(); }
+  return change || { ok };
 }
 
 function current(el) { return el.isContentEditable ? el.innerText.replace(/\n$/, '') : el.value; }
@@ -1224,9 +1243,11 @@ function setValue(a) {
 const picker = el => !!el && (el.localName === 'select' && !el.multiple && el.size <= 1
   || el.localName === 'input' && SETTER.test(el.type) && el.type !== 'range');
 
-function focused() {
+function focused(a) {
   fresh();
   const el = deepActive();
+  const change = a?.choices?.length && changedField(a, el?.form);
+  if (change) { obs?.off(); end(); return change; }
   if (el && isFrame(el) && !docOf(el)) {
     return { ref: ref(el), desc: describe(el), child: globalThis.__umbraFrame?.focusedChild() || '', url: location.href, doc };
   }
@@ -1338,6 +1359,7 @@ function syntheticDrag(a) {
 function setFiles(a) {
   const el = deref(a.ref);
   if (!el) return { error: 'the file input left the page' };
+  if (!el.multiple && a.files.length > 1) return { error: `${describe(el)} takes one file, not ${a.files.length}`, single: true };
   const dt = new DataTransfer();
   for (const f of a.files) dt.items.add(new File([Uint8Array.fromBase64(f.data)], f.name, { type: f.type }));
   el.files = dt.files;
@@ -1541,6 +1563,6 @@ function watch(a) {
 
 // find(target) → {el, count} or {error, fatal}: the Capture lane resolves --target with it too.
 globalThis.__umbra = { find: t => { fresh(); return find(t); }, where: () => ({ title: document.title, url: location.href, doc }), snapshot, observe, extract, watch, cancelWatch, receipt: a => { const f = a.document && a.document !== doc ? {} : a.target ? find(a.target) : { el: deepActive() }; let el = f.el; if (el?.localName === 'label' && el.control) el = el.control; return { state: receiptState(el), url: location.href, document: doc }; }, prepare, begin, changed, observed, fillStart, fillCheck, setValue, focused, armKeys, keyPrevented, selectOptions, stateOf,
-  clickReady, scrollState, syntheticDrag, setFiles, filesOf, get };
+  clickReady, changedField, scrollState, syntheticDrag, setFiles, filesOf, get };
 })();
 """#

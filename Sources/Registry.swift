@@ -37,6 +37,13 @@ struct Command {
     let run: (Args, Engine, @escaping Reply) -> Void
 }
 
+/// Times with fractional seconds, as the console, records and changes print them.
+let stamp: ISO8601DateFormatter = {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return formatter
+}()
+
 struct Args {
     let values: [String: Any]
     var operation: String? { string("_operation") }
@@ -62,6 +69,15 @@ struct Args {
         if expanded.hasPrefix("/") { return URL(fileURLWithPath: expanded).standardizedFileURL }
         let base = string("cwd") ?? FileManager.default.currentDirectoryPath
         return URL(fileURLWithPath: expanded, relativeTo: URL(fileURLWithPath: base, isDirectory: true)).standardizedFileURL
+    }
+    /// A JSON object option: from MCP as an object, from the CLI as text.
+    func object(_ name: String) -> Result<[String: Any], UmbraError> {
+        if let object = values[name] as? [String: Any] { return .success(object) }
+        guard let text = string(name) else { return .success([:]) }
+        guard let object = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] else {
+            return .failure(UmbraError(64, "--\(name) must be a JSON object"))
+        }
+        return .success(object)
     }
     func strings(_ name: String) -> [String] {
         switch values[name] {

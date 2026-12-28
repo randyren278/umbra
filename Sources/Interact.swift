@@ -55,6 +55,9 @@ let listenJS = """
     })();
     """
 
+/// Only act's nested click or Enter carries these choices.
+struct FormSubmission { let choices: [[String: Any]] }
+
 extension Tab {
     /// Calls `__umbra.<name>(a)` in umbraWorld, installing the library first if this document lacks it.
     func umbra(_ name: String, _ args: [String: Any] = [:], done: @escaping (Result<[String: Any], UmbraError>) -> Void) {
@@ -226,6 +229,17 @@ extension Tab {
             : button == "middle" ? (.otherMouseDown, .otherMouseUp) : (.leftMouseDown, .leftMouseUp)
         mouse(down, point, clicks: click, flags: flags)
         mouse(up, point, clicks: click, flags: flags)
+    }
+
+    /// Check act's choices in the last hit or focus check, after hover and focus handlers have run.
+    func beforePress(_ method: String, _ input: [String: Any], _ args: Args, _ reply: @escaping Reply, _ ready: @escaping Reply) {
+        guard let submission = args.values["_submission"] as? FormSubmission else { return umbra(method, input, done: ready) }
+        umbra(method, input.merging(["choices": submission.choices]) { $1 }) { result in
+            guard case .success(let state) = result else { return reply(result) }
+            if let message = state["changedField"] as? String { return reply(.failure(UmbraError(4, message))) }
+            self.allowNavigation = nil
+            ready(result)
+        }
     }
 
     /// Hover or the first click can uncover a different control. Check the original point after
@@ -441,7 +455,7 @@ struct Before {
     let navigations: Int, tabs: Set<UUID>, dialogs: Int, refusedPopups: Int, downloads: Int, url: String, doc: String
     init(_ tab: Tab, _ engine: Engine, _ info: [String: Any] = [:]) {
         navigations = tab.navigations
-        tabs = Set(engine.tabs.map(\.id))
+        tabs = Set(engine.tabsIncludingDownloads.map(\.id))
         dialogs = tab.dialogs.count
         refusedPopups = tab.refusedPopups.count
         downloads = tab.downloads.count
@@ -473,6 +487,10 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
     // A nested click can have a much longer timeout than the form it sends.
     let job = engine.runtime.jobs.first { $0.operation == operation }
     let popupDeadline = min(deadline, job.map { $0.deadline - 0.3 } ?? deadline)
+    func popupSaving() -> Bool {
+        engine.tabsIncludingDownloads.contains { !before.tabs.contains($0.id) && $0.awaitingDownload(for: tab) }
+    }
+    func files() -> [[String: Any]] { tab.downloaded(since: before.downloads, excluding: before.tabs) }
     let observed = Race()
     if job?.command.name == "act" {
         // The submit handler can open a receipt before it yields to the event read.
@@ -502,42 +520,51 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
                 seen["url"] = nil
                 if previewTab(tab, name, args)?.id != popupID {
                     seen["newTab"] = name
+                    for key in ["downloads", "downloading"] { seen[key] = extra[key] }
                     return done(seen)
                 }
             }
             seen.merge(extra) { $1 }
             done(seen)
         }
-        // A download link, or a navigation that left the same document in place (an attachment):
-        // wait up to 3 s for the download to finish or fail.
+        // A link may be a download. Once a pop-up starts saving, give it the rest of the action's time.
         func downloads(_ extra: [String: Any]) {
             guard operation == tab.operation else { return }
             let stayed = extra["navigated"] as? Bool == true && extra["doc"] as? String == before.doc
-            guard stayed || seen["download"] as? Bool == true || tab.downloads.count > before.downloads else { return finish(extra) }
             var extra = extra
             if stayed { extra["navigated"] = nil }
             let waited = Date()
             func check() {
-                guard operation == tab.operation else { return }
-                if tab.downloads.count > before.downloads {
-                    return finish(extra.merging(["downloads": Array(tab.downloads.dropFirst(before.downloads))]) { $1 })
+                guard operation == tab.operation, !race.won else { return }
+                let saving = popupSaving()
+                if !saving, !tab.prints.running {
+                    let saved = files()
+                    if !saved.isEmpty { return finish(extra.merging(["downloads": saved]) { $1 }) }
+                    if !stayed, seen["download"] as? Bool != true { return finish(extra) }
                 }
-                if Date().timeIntervalSince(waited) > 3 || Date() > deadline { return finish(extra.merging(["downloading": true]) { $1 }) }
+                if (!saving && !tab.prints.running && Date().timeIntervalSince(waited) > 3) || Date() > (saving ? popupDeadline : deadline) {
+                    return finish(extra.merging(["downloading": true]) { $1 })
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: check)
             }
             check()
         }
+        // A pop-up that closed or can't be read may still have saved a file.
+        func gone(_ extra: [String: Any]) {
+            tab.prints.running || popupSaving() || !files().isEmpty ? downloads(extra) : finish(extra)
+        }
         func page(_ t: Tab, _ extra: [String: Any]) {
             guard operation == tab.operation, !race.won else { return }
-            if t !== tab, previewTab(tab, t.name, args) !== t { return finish(extra) }
+            if t !== tab, t.downloadOnly { return downloads([:]) }
+            if t !== tab, previewTab(tab, t.name, args) !== t { return gone(extra) }
             let read = Race()
             if t !== tab {
                 // A command taking the popup can interrupt "where" without a callback.
                 // Its title is optional. The original action still needs an answer.
                 let budget = min(0.5, popupDeadline.timeIntervalSinceNow)
-                guard budget > 0 else { return finish(extra) }
+                guard budget > 0 else { return gone(extra) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + budget) {
-                    if read.win() { finish(extra) }
+                    if read.win() { gone(extra) }
                 }
             }
             t.umbra("where") { result in
@@ -551,6 +578,7 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
         func follow(_ t: Tab, _ extra: [String: Any]) {
             guard operation == tab.operation else { return }
             let deadline = t === tab ? deadline : popupDeadline
+            if t !== tab, t.downloadOnly { return downloads([:]) }
             // A pop-up starts at about:blank before its own navigation begins.
             if !t.web.isLoading, t !== tab, (t.web.url?.absoluteString ?? "about:blank") == "about:blank",
                Date().timeIntervalSince(started) < 2, Date() < deadline {
@@ -559,7 +587,7 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
             guard t.web.isLoading else { return page(t, extra) }
             t.loading.append { [weak t] loaded in
                 guard let t else { return }
-                if case .failure(let error) = loaded { return finish(extra.merging(["error": error.message]) { $1 }) }
+                if case .failure(let error) = loaded { return gone(extra.merging(["error": error.message]) { $1 }) }
                 page(t, extra)
             }
             by(deadline) { [weak t] in
@@ -573,6 +601,7 @@ func aftermath(_ tab: Tab, _ engine: Engine, _ before: Before, _ args: Args, dea
                 popupID = opened.id
                 return follow(opened, ["newTab": opened.name])
             }
+            if !files().isEmpty || popupSaving() { return downloads([:]) }
             let waiting = seen["navigating"] as? Bool == true || tab.web.isLoading
             if !waiting || Date().timeIntervalSince(started) > 2 || Date() > deadline { return downloads([:]) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.01, execute: poll)
@@ -935,7 +964,8 @@ func interactCommands() -> [Command] {
             locate(tab, ["target": args.string("target") ?? "", "action": "click", "arm": button == "right" ? "right" : "click"], until: act, absent: args.number("_absent")) { located in
                 guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
                 let before = Before(tab, engine, info)
-                tab.clickTarget(info, reply, button: button, count: count, flags: flags) {
+                tab.clickTarget(info, reply, button: button, count: count, flags: flags,
+                                recheck: { tab.beforePress("clickReady", info, args, reply, $0) }) {
                     aftermath(tab, engine, before, args, deadline: total) { fields in
                         let verb = count == 3 ? "triple-clicked" : count == 2 ? "double-clicked" : button == "left" ? "clicked" : "\(button)-clicked"
                         var fields = fields
@@ -1019,7 +1049,7 @@ func interactCommands() -> [Command] {
                 // A handler may move focus while WebKit catches up. Verify just before the first
                 // key. Later keys can deliberately go elsewhere, e.g. Tab followed by a letter.
                 func focused(_ send: @escaping ([String: Any]) -> Void) {
-                    tab.umbra("focused") { result in
+                    tab.beforePress("focused", [:], args, reply) { result in
                         guard case .success(let now) = result else { return reply(result) }
                         if target != nil && rest.startIndex == keys.startIndex {
                             guard info["focused"] as? Bool == true, let ref = info["ref"] as? String,
@@ -1253,6 +1283,13 @@ func interactCommands() -> [Command] {
             let (act, total) = deadlines(args)
             locate(tab, ["target": args.string("target") ?? "", "action": "upload", "arm": "upload"], until: act, absent: args.number("_absent")) { located in
                 guard case .success(let info) = located else { if case .failure(let e) = located { reply(.failure(e)) }; return }
+                let finished = Race(), respond = reply
+                let reply: Reply = { result in
+                    guard finished.win() else { return }
+                    tab.uploads = []
+                    tab.onUploadRejected = nil
+                    respond(result)
+                }
                 let done = { (got: [[String: Any]], method: String) in
                     let names = got.map { "\($0["name"] ?? "") (\($0["size"] ?? 0) bytes)" }.joined(separator: ", ")
                     reply(.success(["files": got, "method": method, "ref": info["ref"] ?? "",
@@ -1269,18 +1306,33 @@ func interactCommands() -> [Command] {
                         payload.append(["name": file.lastPathComponent, "type": type, "data": data.base64EncodedString()])
                     }
                     tab.umbra("setFiles", ["ref": input, "files": payload]) { result in
-                        guard case .success(let set) = result, set["error"] == nil else { return reply(.failure(UmbraError(2, "could not set the files"))) }
+                        guard case .success(let set) = result else { return reply(.failure(UmbraError(2, "could not set the files"))) }
+                        if let error = set["error"] as? String { return reply(.failure(UmbraError(set["single"] as? Bool == true ? 64 : 2, error))) }
                         done(set["files"] as? [[String: Any]] ?? [], "a DataTransfer (the input is hidden; events are untrusted)")
                     }
+                }
+                if files.count > 1, info["multiple"] as? Bool == false {
+                    return reply(.failure(UmbraError(64, "\(label(info)) takes one file, not \(files.count)")))
                 }
                 if info["hidden"] as? Bool == true { return direct() }
                 tab.clickTarget(info, reply, beforeDown: {
                     tab.uploads = files
-                    if let operation = tab.operation { engine.runtime.onFinish(operation) { tab.uploads = [] } }
+                    tab.onUploadRejected = { count in
+                        reply(.failure(UmbraError(64, "\(label(info)) takes one file, not \(count)")))
+                    }
+                    if let operation = tab.operation {
+                        engine.runtime.onFinish(operation) {
+                            tab.uploads = []
+                            tab.onUploadRejected = nil
+                        }
+                    }
                 }) {
+                    guard !finished.won else { return }
                     var polls = 0
                     func watch() {
+                        guard !finished.won else { return }
                         tab.umbra("filesOf", ["ref": info["input"] ?? ""]) { result in
+                            guard !finished.won else { return }
                             var state: [String: Any] = [:]  // a poll the page can't answer counts as no files yet; the deadline below ends the loop
                             if case .success(let answer) = result { state = answer }
                             let seen = state["seen"] as? [[String: Any]], got = seen ?? state["files"] as? [[String: Any]] ?? []
@@ -1290,6 +1342,7 @@ func interactCommands() -> [Command] {
                             if polls > 60 || Date() > total {
                                 let opened = tab.uploads.isEmpty
                                 tab.uploads = []
+                                tab.onUploadRejected = nil
                                 return opened ? reply(.failure(UmbraError(2, "the file chooser opened but the page received no files"))) : direct()
                             }
                             let operation = tab.operation

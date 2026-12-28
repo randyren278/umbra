@@ -3526,7 +3526,7 @@
   },
   {
    "aliases": [],
-   "description": "Run a command, or wake Claude Code or Codex, when a signed-in page or a learned route changes. add NAME --url URL [--select CSS] | --route SITE/ROUTE [--params JSON], then --run 'shell command' or --wake claude|codex --prompt TEXT (the agent runs locked down: no shell, no MCP servers, no user settings; its answer goes to the triggers log); A route whose answer has rows fires on rows added, changed or removed (stored as `sync` stores them), not on its text; --contains TEXT fires when TEXT appears in the page or JSON instead. Adding reads it once (what is there now never fires) and installs a launch agent that checks every five minutes; remove NAME (the agent goes with the last one); list; check [NAME] checks now. A fired command gets UMBRA_TRIGGER, UMBRA_TRIGGER_SOURCE, UMBRA_TRIGGER_FILE (the new content; for a route of rows, the rows added, changed or removed as JSON lines) and UMBRA_TRIGGER_PROMPT (the prompt, why it fired and that content), runs in the folder it was added from with that PATH, and logs to the triggers log.",
+   "description": "Run a command, or wake Claude Code or Codex, when a signed-in page or a learned route changes. add NAME --url URL [--select CSS] | --route SITE/ROUTE [--params JSON], then --run 'shell command' or --wake claude|codex --prompt TEXT (the agent runs locked down: no shell, no MCP servers, no user settings; its answer goes to the triggers log); A route whose answer has rows fires on rows added, changed or removed (stored as `sync` stores them), not on its text; it reads the first page, so on a list of several pages only `sync` finds removed rows; --contains TEXT fires when TEXT appears in the page or JSON instead. Adding reads it once (what is there now never fires) and installs a launch agent that checks every five minutes; remove NAME (the agent goes with the last one); list; check [NAME] checks now. A fired command gets UMBRA_TRIGGER, UMBRA_TRIGGER_SOURCE, UMBRA_TRIGGER_FILE (the new content; for a route of rows, the rows added, changed or removed as JSON lines) and UMBRA_TRIGGER_PROMPT (the prompt, why it fired and that content), runs in the folder it was added from with that PATH, and logs to the triggers log.",
    "inputSchema": {
     "properties": {
      "action": {
@@ -3800,7 +3800,7 @@
   },
   {
    "aliases": [],
-   "description": "Store a learned route's rows (see `routes`) in Umbra's local database, fetched with the browser's signed-in session, so `query` answers from them without a tab. Without ROUTE, syncs every route of SITE that needs no params (the others are listed as skipped). --params gives path params and query values as for `call`; --each runs a read-only SQL query and syncs ROUTE once per result row with its columns as params (at most 200), e.g. --each \"select id as course_id from canvas_courses\". Each route becomes a view SITE_ROUTE (- becomes _). Replies added/changed/removed/unchanged per route; `changes` lists them. Exits 3 when signed out (rows already stored are kept).",
+   "description": "Store a learned route's rows (see `routes`) in Umbra's local database, fetched with the browser's signed-in session, so `query` answers from them without a tab. Without ROUTE, syncs every route of SITE that needs no params (the others are listed as skipped). --params gives path params and query values as for `call`; --each runs a read-only SQL query and syncs ROUTE once per result row with its columns as params (at most 200), e.g. --each \"select id as course_id from canvas_courses\". Each route becomes a view SITE_ROUTE (- becomes _). Reads every page of a paged list; a route it could not read to the end is incomplete, and keeps the rows it did not see. A row gone from a list of several pages is removed once two syncs in a row miss it. Replies added/changed/removed/unchanged per route; `changes` lists them. Exits 3 when signed out (rows already stored are kept).",
    "inputSchema": {
     "properties": {
      "agent": {
@@ -3894,7 +3894,7 @@
   },
   {
    "aliases": [],
-   "description": "What `sync` found added, changed or removed in Umbra's local database, newest first: for every site, one SITE, or SITE/ROUTE. Each change carries the row (the removed row for removed).",
+   "description": "What `sync` found added, changed or removed in Umbra's local database, newest first: for every site, one SITE, or SITE/ROUTE. found is a row first seen because a sync read more pages than before. Each change carries the row (the removed row for removed).",
    "inputSchema": {
     "properties": {
      "agent": {
