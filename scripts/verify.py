@@ -47,6 +47,8 @@ def main(args):
         print(f'no feature named {", ".join(unknown)}; one of: {", ".join(features)}', file=sys.stderr)
         return 64
     tests = list(dict.fromkeys(t for a in args for t in features[a]['tests']))
+    # A feature whose suites open no browser says how many may run at once ("lanes"); any other named with it runs them all in turn.
+    os.environ.setdefault('UMBRA_LANES', str(min(features[a].get('lanes', 1) for a in args)))
     os.execvp(str(ROOT / 'tests/run.sh'), [str(ROOT / 'tests/run.sh'), '--only', *tests])
 
 

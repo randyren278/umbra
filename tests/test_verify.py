@@ -7,6 +7,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import offline
 
@@ -75,6 +76,13 @@ class VerifyTests(unittest.TestCase):
             code = verify.main(['no-such-feature'])
         self.assertEqual(code, 64)
         self.assertEqual(err.getvalue(), f'no feature named no-such-feature; one of: {", ".join(features)}\n')
+
+    def test_lanes_run_at_once_only_when_every_feature_named_allows_it(self):
+        for features, lanes in ((["the repo's own gates"], '4'), (["the repo's own gates", 'the README'], '1')):
+            with mock.patch.object(verify.os, 'execvp'), mock.patch.dict(verify.os.environ):
+                verify.os.environ.pop('UMBRA_LANES', None)
+                verify.main(features)
+                self.assertEqual(verify.os.environ['UMBRA_LANES'], lanes, features)
 
     def test_the_real_repository_verifies_clean(self):
         out, err = io.StringIO(), io.StringIO()
