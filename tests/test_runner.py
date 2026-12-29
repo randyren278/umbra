@@ -29,9 +29,9 @@ class RunnerTests(unittest.TestCase):
         (self.repo / 'tests' / 'test_good.py').write_text(OK)
         (self.repo / 'tests' / 'test_bad.py').write_text(BAD)
 
-    def run_sh(self, *args):
+    def run_sh(self, *args, shard='0/1'):
         # UMBRA names an existing file, so run.sh builds nothing.
-        env = dict(os.environ, UMBRA=shutil.which('true'), UMBRA_SHARD='0/1')
+        env = dict(os.environ, UMBRA=shutil.which('true'), UMBRA_SHARD=shard)
         env.pop('UMBRA_SELECT', None)  # CI's own selection would filter this repo's suites
         return subprocess.run(['zsh', str(self.repo / 'tests' / 'run.sh'), *args], env=env,
                               capture_output=True, text=True, timeout=120)
@@ -74,6 +74,22 @@ class RunnerTests(unittest.TestCase):
         suites = {p.stem for p in HERE.glob('test_*.py') if re.search(r'^(import|from) test_umbra\b', p.read_text(), re.M)}
         self.assertIn('test_ahead', suites)
         self.assertEqual(suites - weighed, set())
+
+    def test_a_suite_far_over_its_weight_fails_its_share(self):
+        # test_database took 131 s and counted as 30, so one share ran past CI's time limit (corpus I22).
+        script = self.repo / 'tests' / 'run.sh'
+        script.write_text(script.read_text().replace('slack=30', 'slack=1').replace('weights=(', 'weights=(test_slow:0 ', 1))
+        (self.repo / 'tests' / 'test_bad.py').unlink()
+        (self.repo / 'tests' / 'test_slow.py').write_text(OK.replace('pass', '__import__("time").sleep(1.5)'))
+        for name in ('test_umbra', 'test_daemon'):
+            (self.repo / 'tests' / f'{name}.py').write_text(OK)
+        (self.repo / 'tests' / 'smoke.sh').write_text('#!/bin/sh\nexit 0\n')
+        (self.repo / 'tests' / 'smoke.sh').chmod(0o755)
+        shares = [self.run_sh(shard=f'{i}/2') for i in (0, 1)]
+        slow, other = sorted(shares, key=lambda r: 'test_slow.py' not in r.stdout)
+        self.assertIn('run.sh: test_slow took 2s but its weight is 0', slow.stdout)
+        self.assertEqual((slow.returncode, other.returncode), (1, 0), slow.stdout[-2000:] + other.stdout[-2000:])
+        self.assertEqual(self.run_sh().returncode, 0, 'a whole run on one machine has no shares to keep even')
 
     def test_each_whole_suite_runs_all_its_tests_on_the_share_it_is_dealt(self):
         # Like test_umbra.ShareLoader: a suite keeps only every Nth test under UMBRA_SHARD=i/N.

@@ -50,26 +50,30 @@ trap 'rm -rf $work' EXIT
 shard=${UMBRA_SHARD:-0/1}
 index=${shard%/*} count=${shard#*/}
 export UMBRA_SHARD=$shard
-# Seconds each smaller suite takes on a CI runner, to deal them out evenly: the mean of two runs on main
-# (Dec 27). A suite of 5 s or more belongs here: one left out counts as 10 s.
+# Seconds each smaller suite takes on a CI runner, to deal them out evenly: the median of five runs on main
+# (Dec 28). A suite of 5 s or more belongs here: one left out counts as 10 s.
 # A local run is no guide: test_headroom takes 1 s here and 3 s there, test_keepalive 191 s and 372 s.
-weights=(test_keepalive:372 test_compile:138 test_observation:138 test_ahead:117 test_execution:112
-         test_runtime:81 test_frames:67 test_semantic:64 test_low_memory:63 test_explore:62 test_observe:61
-         mcp_conformance:58 test_triggers:57 test_surface:50 test_forms:49 test_activity:48 test_recovery:46
-         test_sdk:46 test_update:44 test_habits:43 test_doctor:42 test_capture_cancel:40 test_rollback:38
-         test_resource_cleanup:34 test_idle_cancel:32 test_records:32 test_database:30 test_activity_window:28
-         test_signed_out:28 test_login_page:27 test_welcome:26 test_condition_wait:25 test_events:24
-         test_units:24 test_add_account:23 test_process_metrics:22 test_routes:22 test_watch_cleanup:20
-         test_request_identity:18 test_popup_ownership:14 test_lint:12 test_mcp_runtime:12
-         test_observation_efficiency:12 test_transport_pressure:12 test_bench_observation:11
-         test_benchmark_cleanup:10 test_install:10 test_failure_bundle:8 test_prose:7 test_speed:7
-         test_qwen_lane:6 test_release:6 test_gate:5 test_headroom:3 test_safety:3 test_golden:2 test_mutate:2
-         test_runner:2 test_models:0 test_tla:0)
+weights=(test_keepalive:378 test_compile:153 test_surface:145 test_observation:140 test_database:131
+         test_ahead:129 test_execution:112 test_triggers:88 test_runtime:83 test_frames:75 test_observe:66
+         test_explore:61 test_forms:58 test_activity:48 test_recovery:44 test_habits:43 test_update:43
+         test_capture_cancel:39 test_doctor:38 test_rollback:38 test_events:33 test_idle_cancel:32
+         test_resource_cleanup:32 test_records:31 test_signed_out:30 test_login_page:27 test_low_memory:27
+         test_semantic:27 test_activity_window:25 test_welcome:25 test_add_account:24 test_condition_wait:24
+         test_units:23 mcp_conformance:22 test_process_metrics:21 test_routes:20 test_watch_cleanup:19
+         test_request_identity:17 test_popup_ownership:13 test_transport_pressure:13 test_mcp_runtime:12
+         test_bench_observation:11 test_observation_efficiency:11 test_benchmark_cleanup:10 test_install:10
+         test_sdk:10 test_failure_bundle:9 test_lint:8 test_prose:7 test_qwen_lane:6 test_speed:6 test_gate:5
+         test_release:5 test_headroom:3 test_safety:2 test_golden:1 test_mutate:1 test_runner:1 test_models:0
+         test_tla:0)
 weights+=(smoke:60)  # not dealt: share 0 runs it
 fast=(test_units test_golden test_gate test_models test_runner test_mutate test_qwen_lane test_prose test_safety test_release test_tla $repo/tests/test_lint.py(N:t:r) smoke mcp_conformance test_surface test_routes test_records
       test_database test_forms test_sdk)
 
 weight() { local pair=${(M)weights:#${1}:*}; print ${${pair#*:}:-10} }
+
+# A share fails when a dealt suite takes over twice its weight and this many seconds more: stale weights make
+# the shares uneven, and main then runs past CI's time limit. A slow runner adds about a quarter.
+slack=30
 
 # Deals the suites after $1 and $2 to $1 bins, slowest first, each to the least loaded; $dealt[i]
 # gets bin i's. $2, unless empty, goes to bin 1 first (share 0 runs smoke.sh).
@@ -141,6 +145,10 @@ failed=0
 print "\n== summary (${mode/all/share $shard})"
 while read -r name code ran skipped seconds; do
     (( code )) && failed=1
+    if [[ $mode == all ]] && (( count > 1 && ! code && ! ${big[(Ie)$name]} && seconds > 2 * $(weight $name) + slack )); then
+        printf 'run.sh: %s took %.0fs but its weight is %s: update weights in tests/run.sh\n' $name $seconds $(weight $name)
+        failed=1
+    fi
     if [[ $name == smoke ]]; then
         printf '%-24s %s (%.0fs)\n' smoke.sh "$( ((code)) && print FAILED || print passed)" $seconds
     else

@@ -125,5 +125,14 @@
   ],
   "note": "Four suites that start Umbra were missing from run.sh's weights and others were weeks out of date, so one CI share got too much and the run took 20.8 minutes, over the 20.7 ceiling.",
   "event": "52160840753"
+ },
+ {
+  "id": "I22",
+  "fix": "13e154b8cfff7f34f7e60a212c66e0dd282e1e5e",
+  "tests": [
+   "test_runner.RunnerTests.test_a_suite_far_over_its_weight_fails_its_share"
+  ],
+  "note": "test_database and test_surface had grown to 131 and 145 s while run.sh's weights still said 30 and 50, so two CI shares took 20 minutes and main run 52271079473 passed the 20.7 minute limit. Runs 52277688045, 52277886468 and 52278421382 failed the same way.",
+  "event": "52271079473"
  }
 ]
