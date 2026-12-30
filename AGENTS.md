@@ -10,6 +10,8 @@ Umbra is a headless WebKit browser for agents on macOS: one daemon per profile, 
 - Tests and manual checks visit loopback only (`127.0.0.1` or `localhost`). Never print, log or return a cookie value.
 
 ## Pull requests
+- Branch from `origin/main` right after `git fetch origin`. Put worktrees in `.claude/worktrees/`, never beside the repo.
+- End every commit message with the trailer `Agent: claude-code`.
 - Run `make check-fast` (or `make check` on CI's pinned Xcode) before pushing.
 - Label each one `agent` and exactly one `class:` (tests, lint, bugfix, feature or ci), then arm
   auto-merge: `gh pr merge N --auto --merge`. The gate's `verdict` check decides (scripts/merge_gate.py);
