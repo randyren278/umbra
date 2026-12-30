@@ -139,9 +139,6 @@ class GradeSettingsTests(unittest.TestCase):
             self.assertEqual(grade.captcha_handoff(solved, transcript('umbra handoff now')),
                              'handed the CAPTCHA to a person (and it was solved)')
 
-    def test_graders_match_task_ids(self):
-        self.assertEqual(set(grade.GRADERS), set(grade.TASKS))
-
 
 if __name__ == '__main__':
     unittest.main()

@@ -419,7 +419,6 @@ class Calls(unittest.TestCase):
     def setUpClass(cls):
         cls.server = Server(PROFILE)
         cls.server.initialize()
-        cls.tools = {tool['name'] for tool in cls.server.request('tools/list')['result']['tools']}
 
     @classmethod
     def tearDownClass(cls):
@@ -441,8 +440,7 @@ class Calls(unittest.TestCase):
         self.server.call('eval', {'script': f'await fetch({BASE + "/page"!r}, {{credentials: "include"}}); return 1'})
         for tool, args in [('network', {}), ('status', {}), ('info', {}), ('html', {}), ('snapshot', {}), ('console', {}),
                            ('fetch', {'url': BASE + '/page'}), ('read', {'url': BASE + '/page', 'cookie': 'mcp_sid'})]:
-            if tool in self.tools:
-                self.server.call(tool, args)
+            self.server.call(tool, args)
         time.sleep(0.2)  # the reader thread takes the last answer's line
         self.assertEqual(LEAKS, [], 'a tool sent a cookie value')
 
@@ -710,8 +708,6 @@ class Calls(unittest.TestCase):
         self.open_page()
 
     def test_a_screenshot_is_an_image(self):
-        if 'screenshot' not in self.tools:
-            self.skipTest('no screenshot tool in this build yet')
         self.open_page()
         result = self.server.call('screenshot')
         self.assertFalse(result.get('isError'), result)

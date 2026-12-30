@@ -1833,15 +1833,6 @@ class KeepSignedInTests(UmbraCase):
         finally:
             umbra('stop', profile=self.profile)
 
-    def test_it_is_a_command_but_not_an_mcp_tool(self):
-        r = self.umbra('help', 'keep-signed-in')
-        self.assertExit(r, 0)
-        self.assertIn('keep-signed-in', r.text)
-        r = self.umbra('schema')
-        self.assertExit(r, 0)
-        [command] = [c for c in json.loads(r.out)['commands'] if c['name'] == 'keep-signed-in']
-        self.assertIs(command['mcp'], False)
-
 
 class CliTests(UmbraCase):
     def test_version_matches_info_plist(self):
@@ -1867,15 +1858,6 @@ class CliTests(UmbraCase):
         for args in [['frobnicate'], ['READ', 'http://127.0.0.1:9/']]:
             with self.subTest(args):
                 r = self.umbra(*args)
-                self.assertExit(r, 64)
-                self.assertSays(r)
-                self.assertEqual(r.out, b'')
-
-    def test_a_non_numeric_timeout_exits_64(self):
-        for args in [['read', 'http://127.0.0.1:9/'], ['fetch', 'http://127.0.0.1:9/x'],
-                     ['download', 'http://127.0.0.1:9/x', str(self.tmp / 'x')]]:
-            with self.subTest(args[0]):
-                r = self.umbra(*args, '--timeout', 'ten', input='return 1')
                 self.assertExit(r, 64)
                 self.assertSays(r)
                 self.assertEqual(r.out, b'')

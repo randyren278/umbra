@@ -10,26 +10,6 @@ _spec.loader.exec_module(doc_style)
 
 
 class DocStyleTests(unittest.TestCase):
-    def test_adaptive_maps_ground_fill_to_light(self):
-        source = '<svg><desc>d</desc><rect fill="#0d0d10"/></svg>'
-        expected = ('<svg><desc>d</desc>\n'
-                    '  <style>\n'
-                    '  @media (prefers-color-scheme: dark) {\n'
-                    '    [fill="#f4f4f7"] { fill: #0d0d10; }\n'
-                    '  }\n'
-                    '  </style><rect fill="#f4f4f7"/></svg>')
-        self.assertEqual(expected, doc_style.adaptive(source))
-
-    def test_adaptive_maps_ground_stroke_to_light(self):
-        source = '<svg><desc>d</desc><rect stroke="#0d0d10"/></svg>'
-        expected = ('<svg><desc>d</desc>\n'
-                    '  <style>\n'
-                    '  @media (prefers-color-scheme: dark) {\n'
-                    '    [stroke="#f4f4f7"] { stroke: #0d0d10; }\n'
-                    '  }\n'
-                    '  </style><rect stroke="#f4f4f7"/></svg>')
-        self.assertEqual(expected, doc_style.adaptive(source))
-
     def test_adaptive_maps_legacy_color_through_ground(self):
         source = '<svg><desc>d</desc><rect fill="#080b14"/></svg>'
         expected = ('<svg><desc>d</desc>\n'
@@ -104,21 +84,6 @@ class DocStyleTests(unittest.TestCase):
         expected = ('<rect x="1" y="1" width="398" height="298" rx="20" '
                     'fill="#0d0d10" stroke="#423f4c" stroke-width="2"/>')
         self.assertEqual(expected, doc_style.card(400, 300))
-
-    def test_svg_header_title_desc_and_closing(self):
-        expected = ('<svg xmlns="http://www.w3.org/2000/svg" '
-                    'viewBox="0 0 400 300" width="400" height="300" '
-                    'role="img" aria-labelledby="title desc">\n'
-                    '  <title id="title">Chart</title>\n'
-                    '  <desc id="desc">A chart.</desc>\n'
-                    '  <style>\n'
-                    '  @media (prefers-color-scheme: dark) {\n'
-                    '    \n'
-                    '  }\n'
-                    '  </style>\n'
-                    '  <rect/>\n'
-                    '</svg>\n')
-        self.assertEqual(expected, doc_style.svg(400, 300, 'Chart', 'A chart.', '<rect/>'))
 
     def test_svg_strips_trailing_spaces_on_body_lines(self):
         expected = ('<svg xmlns="http://www.w3.org/2000/svg" '

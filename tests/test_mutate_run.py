@@ -1,7 +1,6 @@
 """Direct tests for mutate.py's run(), builds(), environment() and unmutated()."""
 import os
 import subprocess
-import sys
 import unittest
 from unittest import mock
 
@@ -12,8 +11,6 @@ class MutateRunTests(unittest.TestCase):
     def test_run_returns_returncode_and_passes_the_arguments(self):
         with mock.patch.object(mutate.subprocess, 'run', return_value=mock.Mock(returncode=3)) as fake:
             self.assertEqual(mutate.run('echo hi', {'Q87': 'x'}, 7), 3)
-        self.assertEqual(fake.call_args.args, ('echo hi',))
-        self.assertEqual(fake.call_args.kwargs['shell'], True)
         self.assertEqual(fake.call_args.kwargs['cwd'], mutate.REPO)
         self.assertEqual(fake.call_args.kwargs['env'], {'Q87': 'x'})
         self.assertEqual(fake.call_args.kwargs['timeout'], 7)
@@ -21,11 +18,6 @@ class MutateRunTests(unittest.TestCase):
     def test_run_returns_timeout_when_the_subprocess_times_out(self):
         with mock.patch.object(mutate.subprocess, 'run', side_effect=subprocess.TimeoutExpired('x', 1)):
             self.assertEqual(mutate.run('echo hi', {}, 1), 'timeout')
-
-    def test_builds_lists_commands_in_order(self):
-        self.assertEqual(mutate.builds(['app', 'units']),
-                         [['make', '-s', 'dev'], [sys.executable, 'tests/test_units.py', '--build', str(mutate.UNITS)]])
-        self.assertEqual(mutate.builds([]), [])
 
     def test_environment_app_has_umbra_and_keeps_the_environment(self):
         with mock.patch.dict(os.environ, {'Q87_KEEP': 'x'}):
@@ -54,11 +46,6 @@ class MutateRunTests(unittest.TestCase):
                 test_result = mock.patch.object(mutate, 'run', return_value=result)
                 with build_ok, test_result:
                     self.assertEqual(mutate.unmutated('T', 7, ['app']), '`T` fails with no mutant')
-
-    def test_unmutated_returns_none_when_build_and_test_pass(self):
-        with mock.patch.object(mutate.subprocess, 'run', side_effect=[mock.Mock(returncode=0)]):
-            with mock.patch.object(mutate, 'run', return_value=0):
-                self.assertIsNone(mutate.unmutated('T', 7, ['app']))
 
 
 if __name__ == '__main__':

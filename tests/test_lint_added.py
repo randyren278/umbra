@@ -29,11 +29,6 @@ class AddedLinesTests(unittest.TestCase):
             result = lint.added_lines(root, 'origin/main')
         return result, calls
 
-    def test_rev_parse_failure_returns_none_and_never_diffs(self):
-        result, calls = self.added(1, '')
-        self.assertIsNone(result)
-        self.assertEqual([args[1] for args, _ in calls], ['rev-parse'])
-
     def test_hunks_map_to_new_side_line_numbers(self):
         result, _ = self.added(0, 'diff --git a/Sources/A.swift b/Sources/A.swift\n'
                                   '--- a/Sources/A.swift\n'

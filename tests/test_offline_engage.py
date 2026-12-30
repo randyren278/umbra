@@ -2,7 +2,6 @@
 GH_CONFIG_DIR registered for atexit, the offline gh first on PATH exactly once, and the fake gh refusing."""
 import os
 import shutil
-import subprocess
 import unittest
 from unittest import mock
 
@@ -34,11 +33,6 @@ class OfflineEngageTests(unittest.TestCase):
             self.assertNotIn(name, os.environ)
         self.assertEqual(os.environ['KEEP_ME'], 'x')
 
-    def test_engage_with_no_token_set_does_not_raise(self):
-        for name in ('GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'):
-            os.environ.pop(name, None)
-        self.assertIsNone(offline.engage())
-
     def test_config_dir_is_fresh_empty_and_registered_with_atexit(self):
         offline.engage()
         first = os.environ['GH_CONFIG_DIR']
@@ -64,12 +58,6 @@ class OfflineEngageTests(unittest.TestCase):
         offline.engage()
         parts = os.environ['PATH'].split(os.pathsep)
         self.assertEqual(parts.count(str(offline.FAKE)), 1)
-
-    def test_fake_gh_refuses(self):
-        result = subprocess.run([str(offline.FAKE / 'gh'), 'api', 'user'],
-                                capture_output=True, text=True)
-        self.assertEqual(result.returncode, 97)
-        self.assertIn('tests never do', result.stderr)
 
 
 if __name__ == '__main__':

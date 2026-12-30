@@ -49,6 +49,8 @@ class LintRulesTests(unittest.TestCase):
         self.assertEqual(list(lint.rules_for('# hello', True, False, 'py')), [])  # parses as a name: no ( or =, not code
         self.assertEqual(list(lint.rules_for('# x = f(1)', False, False, 'py')), [])
         self.assertEqual(list(lint.rules_for('# x = f(1)', True, False, 'swift')), [])
+        self.assertEqual(list(lint.rules_for('# x = f(1)', True, False, 'other')), [])
+        self.assertEqual(list(lint.rules_for('## y = 2', True, False, 'py')), ['commented-code'])
 
     def test_suppression(self):
         words = ('lint:allow some-rule', 'noqa', 'noqa: E501', 'type: ignore', 'type: ignore[attr]',

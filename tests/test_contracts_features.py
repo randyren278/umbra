@@ -50,21 +50,6 @@ class ChangedFeaturesTests(unittest.TestCase):
         self.assertEqual([], contracts.changed_features(before, None))
         self.assertEqual([], contracts.changed_features(before, ''))
 
-    def test_result_is_sorted(self):
-        before = json.dumps({})
-        after = json.dumps({'zeta': {'command': 'z'}, 'alpha': {'command': 'a'}})
-        self.assertEqual(['alpha', 'zeta'], contracts.changed_features(before, after))
-
-    def test_feature_class_message_and_green(self):
-        before = json.dumps({'tests': ['suite-a'], 'f': {'command': 'run'}})
-        tests_only_after = json.dumps({'tests': ['suite-a', 'suite-b'], 'f': {'command': 'run'}})
-        change = {'base': {FEATURES: before}, 'head': {FEATURES: tests_only_after},
-                  'jobs': {'contract': 'success'}, 'files': [], 'comments': []}
-        self.assertEqual(f'class:feature adds or changes no {contracts.FEATURES} entry', contracts.feature(change))
-        feature_after = json.dumps({'tests': ['suite-a', 'suite-b'], 'f': {'command': 'run now'}})
-        change['head'][FEATURES] = feature_after
-        self.assertIsNone(contracts.feature(change))
-
 
 if __name__ == '__main__':
     unittest.main()

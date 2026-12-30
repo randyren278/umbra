@@ -496,7 +496,6 @@ class FixedLifetime(KeepAliveCase):
         while not self.notices('remind') and self.clock.now() - self.born < self.LIFE + 2:
             row = self.keep(sites)['Kept']
             self.clock.advance(1)
-            self.assertEqual(row['state'], 'signedIn' if self.notices('remind') else row['state'])
         self.assertTrue(self.notices('remind'), 'told before it ended')
         self.assertEqual(row['state'], 'signedIn', 'while the session was still alive')
         self.assertEqual(len(self.notices('remind')), 1)

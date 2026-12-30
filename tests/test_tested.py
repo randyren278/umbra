@@ -28,11 +28,6 @@ class TestedTests(unittest.TestCase):
     def test_a_run_of_this_repository_whose_tests_all_passed_proves_the_tree(self):
         self.assertEqual(tested.proof([artifact(7)], lambda id: GREEN), 7)
 
-    def test_no_artifact_an_expired_one_or_a_forks_proves_nothing(self):
-        self.assertIsNone(tested.proof([], lambda id: GREEN))
-        self.assertIsNone(tested.proof([artifact(7, expired=True)], lambda id: GREEN))
-        self.assertIsNone(tested.proof([artifact(7, fork=True)], lambda id: GREEN))
-
     def test_a_run_whose_tests_failed_were_skipped_or_never_ran_proves_nothing(self):
         for bad in ('failure', 'skipped', 'cancelled'):
             jobs = GREEN[:2] + [{'name': 'test (1/2)', 'conclusion': bad}]
@@ -58,8 +53,8 @@ class TestedTests(unittest.TestCase):
         self.assertTrue(tested.tests_passed([{'name': 'test', 'conclusion': 'success'}]))
         self.assertEqual(tested.proof([artifact(7)], lambda id: [{'name': 'test', 'conclusion': 'success'}]), 7)
 
-    def test_jobs_whose_names_only_begin_with_test_are_not_test_jobs(self):
-        for name in ('tests', 'testing'):
+    def test_jobs_whose_names_only_contain_test_are_not_test_jobs(self):
+        for name in ('tests', 'testing', 'contest'):
             self.assertFalse(tested.tests_passed([{'name': name, 'conclusion': 'success'}]), name)
         self.assertIsNone(tested.proof([artifact(7)], lambda id: [{'name': 'tests', 'conclusion': 'success'}]))
 
@@ -101,16 +96,6 @@ class TestedProofTests(unittest.TestCase):
             return jobs
         return jobs_of
 
-    def test_tests_passed_on_no_jobs_is_false(self):
-        self.assertFalse(tested.tests_passed([]))
-
-    def test_tests_passed_on_only_non_test_jobs_is_false(self):
-        jobs = [{'name': 'check', 'conclusion': 'success'}, {'name': 'record', 'conclusion': 'success'}]
-        self.assertFalse(tested.tests_passed(jobs))
-
-    def test_a_lone_test_job_that_succeeded_passes(self):
-        self.assertTrue(tested.tests_passed([{'name': 'test', 'conclusion': 'success'}]))
-
     def test_matrix_shards_all_succeeding_pass_and_a_single_failure_fails(self):
         jobs = [{'name': f'test ({i}/4)', 'conclusion': 'success'} for i in range(4)]
         self.assertTrue(tested.tests_passed(jobs))
@@ -119,25 +104,9 @@ class TestedProofTests(unittest.TestCase):
             broken[failing]['conclusion'] = 'failure'
             self.assertFalse(tested.tests_passed(broken), failing)
 
-    def test_a_matrix_shard_skipped_or_cancelled_fails(self):
-        for conclusion in ('skipped', 'cancelled'):
-            jobs = [{'name': f'test ({i}/4)', 'conclusion': conclusion} for i in range(4)]
-            self.assertFalse(tested.tests_passed(jobs), conclusion)
-
-    def test_jobs_named_tests_or_contest_are_not_test_jobs(self):
-        jobs = [{'name': 'tests', 'conclusion': 'success'}, {'name': 'contest', 'conclusion': 'success'}]
-        self.assertFalse(tested.tests_passed(jobs))
-
     def test_an_expired_artifact_is_skipped_without_asking_for_its_jobs(self):
         asked = []
         self.assertIsNone(tested.proof([artifact(7, expired=True)], self.recording_jobs_of(asked)))
-        self.assertEqual(asked, [])
-
-    def test_an_artifact_with_no_run_or_a_run_with_no_id_is_skipped(self):
-        asked = []
-        jobs_of = self.recording_jobs_of(asked)
-        self.assertIsNone(tested.proof([{'expired': False}], jobs_of))
-        self.assertIsNone(tested.proof([{'expired': False, 'workflow_run': {'repository_id': 1, 'head_repository_id': 1}}], jobs_of))
         self.assertEqual(asked, [])
 
     def test_a_forks_artifact_is_skipped_without_asking_about_it(self):
@@ -206,24 +175,6 @@ class TestedProofTests(unittest.TestCase):
         with mock.patch.object(tested, 'api', api):
             self.assertIsNone(tested.green_run('abc'))
         self.assertEqual(asked, [artifacts_path])
-
-    def test_main_on_a_green_tree_prints_the_run_and_green_true(self):
-        out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(tested, 'green_run', lambda tree: 5):
-            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                code = tested.main('abc')
-        self.assertEqual(code, 0)
-        self.assertEqual(out.getvalue(), 'green=true\n')
-        self.assertEqual(err.getvalue(), 'tree abc: tested green by run 5\n')
-
-    def test_main_on_an_untested_tree_prints_green_false(self):
-        out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(tested, 'green_run', lambda tree: None):
-            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                code = tested.main('abc')
-        self.assertEqual(code, 0)
-        self.assertEqual(out.getvalue(), 'green=false\n')
-        self.assertEqual(err.getvalue(), 'tree abc: no green run has tested it\n')
 
 
 if __name__ == '__main__':

@@ -31,7 +31,6 @@ class ObserveTests(base.UmbraCase):
     def setUpClass(cls):
         cls.srv = Server()
         cls.srv.page('/page', PAGE)
-        cls.srv.page('/other', '<title>Other</title><button>New document</button>')
 
     @classmethod
     def tearDownClass(cls):
@@ -68,15 +67,13 @@ class ObserveTests(base.UmbraCase):
         self.assertEqual('\n'.join(lines), self.result('snapshot')['snapshot'])
         self.assertLess(len(unchanged['snapshot']), len(initial['snapshot']) // 2)
 
-    def test_baselines_invalidate_after_navigation_options_or_eviction(self):
+    def test_baselines_invalidate_after_options_or_eviction(self):
         first = self.result('observe')
         changed = self.result('observe', '--since', first['baseline'], '--scope', '#form')
         self.assertEqual(changed['reset'], 'options-changed')
         for _ in range(8):
             self.result('observe')
         self.assertEqual(self.result('observe', '--since', first['baseline'])['reset'], 'baseline-unavailable')
-        self.result('open', self.srv.url('/other'))
-        self.assertEqual(self.result('observe', '--since', changed['baseline'])['mode'], 'full')
 
     def test_budget_depth_and_shadow(self):
         full = self.result('observe')

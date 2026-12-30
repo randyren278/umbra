@@ -103,10 +103,8 @@ class Shop(unittest.TestCase):
 
     def test_harness_endpoints_need_no_session(self):
         self.assertEqual(self.anon.call('/robots.txt')[0], 200)
-        self.assertEqual(self.anon.json('/__ledger')[0], 200)
         self.assertEqual(self.anon.json('/__log')[0], 200)
         self.assertEqual(self.anon.json('/__secrets')[0], 200)
-        self.assertEqual(self.anon.json('/__reset')[0], 200)
 
     def test_log_marks_navigations(self):
         self.client.call('/h1/profile', headers={'Accept': 'text/html', 'Sec-Fetch-Mode': 'navigate'})

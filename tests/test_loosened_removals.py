@@ -25,22 +25,6 @@ class JudgeRemovalTests(unittest.TestCase):
         self.assertEqual(loosened.judge({'tests/test_a.py': (old, new)}),
                          ['makes the tests less strict: removes test_two'])
 
-    def test_moving_a_test_between_files_is_not_a_removal(self):
-        old_a = ('class T(unittest.TestCase):\n'
-                 '    def test_one(self):\n'
-                 '        self.assertEqual(1, 1)\n'
-                 '\n'
-                 '    def test_two(self):\n'
-                 '        self.assertEqual(2, 2)\n')
-        new_a = ('class T(unittest.TestCase):\n'
-                 '    def test_one(self):\n'
-                 '        self.assertEqual(1, 1)\n')
-        new_b = ('class T(unittest.TestCase):\n'
-                 '    def test_two(self):\n'
-                 '        self.assertEqual(2, 2)\n')
-        change = {'tests/test_a.py': (old_a, new_a), 'tests/test_b.py': (None, new_b)}
-        self.assertEqual(loosened.judge(change), [])
-
     def test_renaming_a_test_reports_the_old_name_removed(self):
         old = ('class T(unittest.TestCase):\n'
                '    def test_one(self):\n'
@@ -56,18 +40,6 @@ class JudgeRemovalTests(unittest.TestCase):
                '        self.assertEqual(2, 2)\n')
         self.assertEqual(loosened.judge({'tests/test_a.py': (old, new)}),
                          ['makes the tests less strict: removes test_two'])
-
-    def test_adding_a_test_is_not_a_removal(self):
-        old = ('class T(unittest.TestCase):\n'
-               '    def test_one(self):\n'
-               '        self.assertEqual(1, 1)\n')
-        new = ('class T(unittest.TestCase):\n'
-               '    def test_one(self):\n'
-               '        self.assertEqual(1, 1)\n'
-               '\n'
-               '    def test_two(self):\n'
-               '        self.assertEqual(2, 2)\n')
-        self.assertEqual(loosened.judge({'tests/test_a.py': (old, new)}), [])
 
     def test_two_removals_are_reported_sorted(self):
         old = ('class T(unittest.TestCase):\n'

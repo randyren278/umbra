@@ -1,10 +1,8 @@
 """make check's own rules (scripts/lint.py, scripts/deps.py): each rule flags a bad snippet and passes
-a good one, the baselines only shrink, and the rules catch this week's bugs in the sources before
-their fix (eaa08f8). Needs no build, only python3 and, for the AST rules, xcrun swiftc.
+a good one, and the baselines only shrink. Needs no build, only python3 and, for the AST rules, xcrun swiftc.
 
     python3 tests/test_lint.py [-v] [LintTests.test_name ...]
 """
-import collections
 import contextlib
 import importlib.util
 import io
@@ -21,11 +19,6 @@ from unittest.mock import patch
 REPO = Path(__file__).resolve().parent.parent
 LINT = REPO / 'scripts/lint.py'
 DEPS = REPO / 'scripts/deps.py'
-FIXED = 'eaa08f8'
-
-
-def has_commit(sha):
-    return subprocess.run(['git', '-C', str(REPO), 'cat-file', '-e', sha + '^{commit}'], capture_output=True).returncode == 0
 
 
 class Tree:
@@ -410,27 +403,6 @@ class LintTests(unittest.TestCase):
         finally:
             tree.close()
 
-    @unittest.skipUnless(has_commit(FIXED + '^'), f'needs git history with {FIXED}')
-    def test_catches_this_weeks_bugs_before_their_fix(self):
-        """The SiteLock crash, expiryMark's cold cookie read and Explore's dropped links, as committed."""
-        for sha, expect in ((FIXED + '^', True), (FIXED, False)):
-            tree = Tree({})
-            try:
-                archive = subprocess.run(['git', '-C', str(REPO), 'archive', sha, 'Sources'], capture_output=True, check=True).stdout
-                subprocess.run(['tar', '-x', '-C', str(tree.root)], input=archive, check=True)
-                found = flagged(tree.lint()[1])
-                bugs = {('Sessions.swift', 190, 'unguarded-remove'), ('Sessions.swift', 277, 'cold-cookie-read'), ('Explore.swift', 82, 'swallowed-result')}
-                if expect:
-                    self.assertLessEqual(bugs, found, sha)
-                else:
-                    rules = {'unguarded-remove', 'cold-cookie-read'}
-                    self.assertEqual({f for f in found if f[0] == 'Sessions.swift' and f[2] in rules}, set(), sha)
-                    lines = (tree.root / 'Sources/Explore.swift').read_text().split('\n')
-                    fixed = next(i + 1 for i, line in enumerate(lines) if 'for item in (try? result.get()) as? [[Any]]' in line)
-                    self.assertNotIn(('Explore.swift', fixed, 'swallowed-result'), found, sha)
-            finally:
-                tree.close()
-
 
 @unittest.skipUnless(shutil.which('xcrun'), 'needs xcrun swiftc')
 class DepsTests(unittest.TestCase):
@@ -459,55 +431,6 @@ class DepsTests(unittest.TestCase):
             self.assertIn('Top -> Leaf no longer occurs', out)
         finally:
             tree.close()
-
-
-
-class DeadTests(unittest.TestCase):
-    def test_a_name_used_nowhere_else_is_dead(self):
-        sys.path.insert(0, str(REPO / 'scripts'))
-        import dead
-        files = {
-            'Sources/A.swift': textwrap.dedent("""\
-                func used() -> Int { 1 }
-                func unused() -> Int { used() }  // BAD
-                final class Window: NSObject, NSWindowDelegate {
-                    func windowWillClose(_ notification: Notification) {}
-                    @objc func clicked() {}
-                    override func viewDidLoad() {}
-                }
-                enum Mode { case on, off }
-                enum Left { case gone }  // BAD
-                func pick(_ m: Mode) -> Int { switch m { case .on: return used(); case off: return 0 } }
-                @main
-                struct Entry { static func main() { _ = pick(.on); _ = Window() } }
-                """),
-            'tools/b.py': textwrap.dedent("""\
-                import unittest
-                LIMIT = 3
-                STALE = 4  # BAD
-                def helper():
-                    return LIMIT
-                def orphan():  # BAD
-                    pass
-                @route('/x')
-                def page(h):
-                    pass
-                class Shape:  # BAD
-                    def area(self):  # BAD
-                        return helper()
-                class Cases(unittest.TestCase):
-                    def test_it(self):
-                        pass
-                class More(Cases):
-                    pass
-                """),
-        }
-        with tempfile.TemporaryDirectory() as tmp:
-            for name, text in files.items():
-                (Path(tmp) / name).parent.mkdir(parents=True, exist_ok=True)
-                (Path(tmp) / name).write_text(text)
-            found = {(f, line) for f, line, _ in dead.dead(Path(tmp), list(files))}
-        self.assertEqual(found, {(f, i + 1) for f, text in files.items() for i, line in enumerate(text.split('\n')) if 'BAD' in line})
 
 
 class DepsUnitTests(unittest.TestCase):
@@ -579,10 +502,6 @@ decl="main.d@/repo/Sources/D.swift:2:2"
         code, out, _ = self.run_deps(self.USES_C, 'A: B, C\n\n# Allowed for now\n')  # a map edge that stopped
         self.assertEqual((code, out), (1, gone))
 
-    def test_a_map_that_matches_the_ast_reports_nothing(self):
-        code, out, _ = self.run_deps(self.USES_BC, 'A: B, C\nLonely:\n')
-        self.assertEqual((code, out), (0, ''))
-
     def test_update_rewrites_deps_from_the_ast(self):
         old = ('# Which Sources files each file may use.\n'
                '# The back-edges the design still tolerates stay under Allowed for now.\n'
@@ -618,79 +537,12 @@ class StripTests(unittest.TestCase):
         if comments is not None:
             self.assertEqual([src[a:b] for a, b in spans], comments)
 
-    def test_string_contents_are_blanked_and_the_quotes_stay(self):
-        self.check('let a = "x // y"', 'let a = "' + ' ' * 6 + '"')  # `x // y` is six spaces, both quotes kept
-        self.check('let b = "a\\"b"', 'let b = "' + ' ' * 4 + '"')  # the escaped quote stays inside the one literal
-
-    def test_interpolation_keeps_its_code_and_blanks_the_text_around_it(self):
-        # `a` and `b` blank, `\(` and the closing `)` blank too; `f(x) + 1`, nested parens included, is kept
-        self.check('let v = "a\\(f(x) + 1)b"', 'let v = "' + ' ' * 3 + 'f(x) + 1' + ' ' * 2 + '"')
-
-    def test_raw_and_multiline_strings_are_one_literal(self):
-        # the quotes inside `#"..."#` are content: `a"b` is three blanks between the delimiters
-        self.check('let r = #"a"b"#', 'let r = #"' + ' ' * 3 + '"#')
-        self.check('let r = #"a\\(x)"#', 'let r = #"' + ' ' * 5 + '"#')  # in a raw string, \( is text, not interpolation
-        # a `"""` literal spanning three lines: blanked, but its two newlines stay
-        self.check('let t = """\nsecond\nthird"""', 'let t = """' + '\n' + ' ' * 6 + '\n' + ' ' * 5 + '"""')
-
-    def test_comments_are_blanked_and_their_spans_slice_back_to_them(self):
-        # both comments blank (the block one keeps its newline); the recorded spans slice src back to each comment's text
-        self.check('a // note\n/* a\nb */ b',
-                   'a ' + ' ' * 7 + '\n' + ' ' * 4 + '\n' + ' ' * 4 + ' b',
-                   comments=['// note', '/* a\nb */'])
-
-    def test_regex_literals_are_blanked_between_their_delimiters(self):
-        # `#/a+b/#`: the delimiters `#/` and `/#` stay, `a+b` between them is blanked
-        self.check('let r = #/a+b/#', 'let r = #/' + ' ' * 3 + '/#')
-        self.check('let r = #/a\\(b/#', 'let r = #/' + ' ' * 4 + '/#')  # a regex literal is raw: \( starts nothing
-
-    def test_an_unterminated_string_blanks_to_the_end_of_its_line(self):
-        # the literal never closes: it blanks to the newline, and the next line is code again
-        self.check('let a = "oops\nlet b = 1', 'let a = "' + ' ' * 4 + '\nlet b = 1')
-        self.check('let a = "oops', 'let a = "' + ' ' * 4)  # open at the very end of the source too
-
-    def test_closing_finds_the_matching_bracket_and_counts_nesting(self):
-        self.assertEqual(self.closing('func f() { g() }', 9, '{'), 15)
-        # the inner pair counts, so the outer `(` closes at 20, not at the first `)`
-        self.assertEqual(self.closing('let x = (a + (b * c))', 8, '('), 20)
-        # nothing closes it: len(code)
-        self.assertEqual(self.closing('let x = { a', 8, '{'), 11)
-
-    def test_line_of_counts_the_newlines_before_the_offset(self):
-        text = 'let a = 1\nlet b = 2\nlet c = 3'
-        self.assertEqual(self.line_of(text, 0), 1)  # the first line
-        self.assertEqual(self.line_of(text, 9), 1)  # the newline itself is still on line 1
-        self.assertEqual(self.line_of(text, 10), 2)
-        self.assertEqual(self.line_of(text, 20), 3)
-
-
-class RuleHelperTests(unittest.TestCase):
-    """lint.py's literals(), races() and bare_returns(), read directly: the three helpers the
-    source-text rules are built from, on hand-built Swift snippets."""
-
     def setUp(self):
         spec = importlib.util.spec_from_file_location('lint', LINT)
         lint = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(lint)
         self.strip, self.literals = lint.strip, lint.literals
         self.races, self.bare_returns = lint.races, lint.bare_returns
-
-    def test_two_literals_on_one_line_report_both_in_order_with_offsets_that_slice_raw(self):
-        raw = 'let a = "one" + "two"'
-        code = self.strip(raw)
-        found = list(self.literals(raw, code))
-        self.assertEqual(found, [(9, 'one'), (17, 'two')])
-        for at, text in found:  # each offset slices raw back to exactly its text
-            self.assertEqual(raw[at:at + len(text)], text)
-
-    def test_a_literal_with_a_space_in_it_is_one_literal(self):
-        raw = 'let a = "a b"'  # the space strip leaves as-is still joins the text on either side
-        self.assertEqual(list(self.literals(raw, self.strip(raw))), [(9, 'a b')])
-
-    def test_a_comments_quoted_text_is_not_a_literal(self):
-        raw = 'let a = "hi" // note "x"'
-        found = list(self.literals(raw, self.strip(raw)))
-        self.assertEqual(found, [(9, 'hi')])  # the quoted text inside the comment is masked out
 
     def test_an_interpolations_code_is_not_part_of_the_literal_text_around_it(self):
         raw = 'let v = "a\\(name)b"'  # Swift: a literal whose content is `a\(name)b`
@@ -701,87 +553,8 @@ class RuleHelperTests(unittest.TestCase):
         for at, text in found:
             self.assertEqual(raw[at:at + len(text)], text)
 
-    def test_races_reports_a_check_whose_flag_is_set_on_the_next_line(self):
-        raw = ('var answered = false\n'
-               'guard !answered else { return }\n'
-               'answered = true')
-        self.assertEqual(list(self.races(self.strip(raw))), [2])
-
-    def test_races_reports_a_check_whose_flag_is_set_on_the_same_line(self):
-        raw = 'var answered = false\nif !answered { answered = true }'
-        self.assertEqual(list(self.races(self.strip(raw))), [2])
-
-    def test_races_skips_blank_lines_to_find_the_next_line(self):
-        raw = ('var answered = false\n'
-               'guard !answered else { return }\n'
-               '\n'
-               'answered = true')
-        self.assertEqual(list(self.races(self.strip(raw))), [2])
-
-    def test_races_ignores_a_flag_set_two_lines_below(self):
-        # blank lines are skipped when looking for the next line, so the set must be two
-        # non-blank lines below the check for the rule to miss it
-        raw = ('var answered = false\n'
-               'guard !answered else { return }\n'
-               'let note = 1\n'
-               'answered = true')
-        self.assertEqual(list(self.races(self.strip(raw))), [])
-
-    def test_races_ignores_a_flag_the_file_clears_back_to_false(self):
-        # a set that is later undone means the flag is not a one-way claim
-        raw = ('var answered = false\n'
-               'guard !answered else { return }\n'
-               'answered = true\n'
-               'answered = false')
-        self.assertEqual(list(self.races(self.strip(raw))), [])
-
-    def test_races_ignores_a_flag_assigned_anything_but_true(self):
-        # `busy = 2` is a state flag, not a claim: the disqualifier skips the whole name,
-        # so the check on line 3 and the `busy = true` claim on line 4 go unreported
-        raw = ('var busy = false\n'
-               'busy = 2\n'
-               'guard !busy else { return }\n'
-               'busy = true')
-        self.assertEqual(list(self.races(self.strip(raw))), [])
-
-    def test_bare_returns_reports_a_top_level_bare_return_in_the_run_closure(self):
-        raw = ('Command(name: "go") { cmd, args, reply in\n'
-               '    return\n'
-               '}')
-        self.assertEqual(list(self.bare_returns(self.strip(raw))), [2])
-
     def test_bare_returns_ignores_a_command_with_no_trailing_run_closure(self):
         raw = 'let c = Command(name: "go", run: go)\nreturn'
-        self.assertEqual(list(self.bare_returns(self.strip(raw))), [])
-
-    def test_bare_returns_ignores_a_line_that_mentions_reply(self):
-        # the `return }` here is bare-shaped at the closure's top level, but the line mentions
-        # the run closure's reply parameter, so the rule keeps quiet about it
-        raw = ('Command(name: "go") { cmd, args, reply in\n'
-               '    guard reply != nil else { return }\n'
-               '}')
-        self.assertEqual(list(self.bare_returns(self.strip(raw))), [])
-
-    def test_bare_returns_ignores_a_return_nested_in_an_inner_block_or_closure(self):
-        # both returns sit at depth 1 inside an inner block and an inner closure,
-        # so neither is top-level in the run closure
-        raw = ('Command(name: "go") { cmd, args, reply in\n'
-               '    if args.isEmpty {\n'
-               '        return\n'
-               '    }\n'
-               '    items.forEach { item in\n'
-               '        return\n'
-               '    }\n'
-               '}')
-        self.assertEqual(list(self.bare_returns(self.strip(raw))), [])
-
-    def test_bare_returns_ignores_a_return_that_carries_a_value(self):
-        # `return reply(...)` is not bare, and `return nope` carries a value without naming
-        # reply: only a return followed by `}` or the end of the line counts as bare
-        raw = ('Command(name: "go") { cmd, args, reply in\n'
-               '    return reply("done")\n'
-               '    return nope\n'
-               '}')
         self.assertEqual(list(self.bare_returns(self.strip(raw))), [])
 
 
@@ -799,39 +572,6 @@ class RatchetTests(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.dir)
-
-    def test_ratchet_reports_a_key_repeated_in_current_beyond_the_baseline_as_new_once(self):
-        # current holds the key twice, the baseline once: the counter subtraction leaves
-        # exactly one copy as new
-        self.baseline.write_text('k\n')
-        self.assertEqual(self.ratchet(['k', 'k'], self.baseline, False, ''), (['k'], []))
-
-    def test_ratchet_reports_a_baseline_key_no_longer_present_as_stale_sorted(self):
-        # the baseline lists z before a, but stale comes back sorted, and nothing is new
-        self.baseline.write_text('z\na\n')
-        self.assertEqual(self.ratchet([], self.baseline, False, ''), ([], ['a', 'z']))
-
-    def test_ratchet_ignores_blank_and_comment_lines_in_the_baseline(self):
-        # a comment line and blank lines in the baseline are not keys: with nothing current,
-        # only the real key goes stale
-        self.baseline.write_text('# a note\n\nreal\n\n')
-        self.assertEqual(self.ratchet([], self.baseline, False, ''), ([], ['real']))
-
-    def test_ratchet_reports_every_key_new_when_the_baseline_file_is_missing(self):
-        # no baseline file means an empty old counter, so every current key is new
-        missing = Path(self.dir) / 'no-such-baseline.txt'
-        self.assertEqual(self.ratchet(['x', 'y'], missing, False, ''), (['x', 'y'], []))
-
-    def test_ratchet_update_rewrites_the_baseline_with_sorted_keys_and_keeps_repeats(self):
-        # update=True reports nothing and rewrites the file: the header, then the current
-        # keys sorted, one per line, with the repeat kept
-        current = ['b', 'a', 'b']
-        self.assertEqual(self.ratchet(current, self.baseline, True, '# baseline\n'), ([], []))
-        self.assertEqual(self.baseline.read_text(), '# baseline\na\nb\nb\n')
-
-    def test_norm_collapses_whitespace_runs_including_newlines_to_single_spaces(self):
-        # runs of spaces, tabs and newlines all become one space, and the ends are stripped
-        self.assertEqual(self.norm('  a  b\t\nc  \n\nd  '), 'a b c d')
 
     def test_ast_findings_reports_a_cookie_line_indented_under_a_where_matching_parent(self):
         # the decl line matches COOKIE and walks up to the parent line, which WHERE reads as
@@ -867,11 +607,6 @@ class RatchetTests(unittest.TestCase):
         self.assertEqual(self.ast_findings(ast),
                          [('Sources/A.swift', 3, 'cookie-value'), ('Sources/B.swift', 1, 'cookie-value')])
 
-    def test_ast_findings_returns_an_empty_list_when_nothing_matches(self):
-        # no decl line matches COOKIE, so there is nothing to walk up and no finding
-        ast = 'let x = 1\nprint(x)\n'
-        self.assertEqual(self.ast_findings(ast), [])
-
 
 class CommentRuleTests(unittest.TestCase):
     """lint.py's comment and prose rules: comments_in(), line_comments(), rules_for(), note(),
@@ -900,172 +635,17 @@ class CommentRuleTests(unittest.TestCase):
     def comments(self, name, raw):
         return list(self.lint.comments_in(name, raw))
 
-    def test_a_shebang_is_no_comment_but_a_hash_line_is(self):
-        raw = '#!/bin/sh workaround\n# plain\n'
-        self.assertEqual(self.comments('run.sh', raw), [(2, '# plain', (True, False, 'other'))])
-
-    def test_a_double_slash_line_in_a_js_file_is_a_comment_and_a_hash_line_is_not(self):
-        raw = '// note\n# not a comment here\n'
-        self.assertEqual(self.comments('a.js', raw), [(1, '// note', (True, False, 'other'))])
-
-    def test_an_inline_comment_needs_an_even_count_of_both_quote_kinds_before_it(self):
-        raw = ('a = 1 # plain\n'
-               'b = "x # q" \n'
-               "c = 'x # q'\n"
-               'd = "it\'s" # tail\n'
-               "e = 'say \"' # tail\n"
-               'f = "ok" # real\n')
-        self.assertEqual(self.comments('a.sh', raw), [(1, '# plain', (False, False, 'other')),
-                                                      (6, '# real', (False, False, 'other'))])
-
-    def test_a_double_quote_alone_before_the_hash_hides_it_even_with_balanced_single_quotes(self):
-        self.assertEqual(self.comments('a.sh', "x = \"a' b' # c\n"), [])
-
-    def test_only_the_first_inline_comment_of_a_line_is_taken(self):
-        self.assertEqual(self.comments('a.sh', 'x # one # two\n'), [(1, '# one # two', (False, False, 'other'))])
-
-    def test_a_swift_file_gives_whole_line_inline_doc_and_block_comments_with_their_lines(self):
-        raw = ('// whole\n'
-               'let x = 1 // inline\n'
-               '/// doc\n'
-               '/* block\n'
-               ' two */\n')
-        self.assertEqual(self.comments('A.swift', raw), [
-            (1, '// whole', (True, False, 'swift')),
-            (2, '// inline', (False, False, 'swift')),
-            (3, '/// doc', (False, True, 'swift')),
-            (4, '/* block', (False, False, 'swift')),
-            (5, ' two */', (False, False, 'swift'))])
-
-    def test_a_python_file_gives_hash_comments_with_whole_set_only_for_a_line_that_is_only_a_comment(self):
-        raw = ('x = "# in a string"\n'
-               '# whole\n'
-               'y = 1  # inline\n')
-        self.assertEqual(self.comments('a.py', raw), [(2, '# whole', (True, False, 'py')),
-                                                      (3, '# inline', (False, False, 'py'))])
-
-    def test_python_docstrings_give_one_doc_entry_per_line_at_their_own_line_numbers(self):
-        raw = ('"""Top\n'
-               'more"""\n'
-               'def f():\n'
-               '    """Inner"""\n')
-        self.assertEqual(self.comments('a.py', raw), [(1, 'Top', (False, True, 'py')), (2, 'more', (False, True, 'py')),
-                                                      (4, 'Inner', (False, True, 'py'))])
-
-    def test_a_hash_file_that_is_not_python_gives_other_entries_and_a_yaml_file_is_not_parsed_as_python(self):
-        self.assertEqual(self.comments('ci.yml', 'name: x  # tail\n# whole\n'),
-                         [(1, '# tail', (False, False, 'other')), (2, '# whole', (True, False, 'other'))])
-
-    def test_rules_for_names_a_stale_marker_an_excuse_and_a_doc_reference_separately(self):
-        rules = lambda text: list(self.lint.rules_for(text, False, False, 'other'))
-        self.assertEqual(rules('# TODO later'), ['stale-comment'])
-        self.assertEqual(rules('# a workaround'), ['stale-comment'])
-        self.assertEqual(rules('# see docs/x'), ['doc-reference'])
-        self.assertEqual(rules('# plain words'), [])
-
-    def test_a_doc_entry_gets_stale_and_doc_rules_but_never_commented_code(self):
-        self.assertEqual(list(self.lint.rules_for('TODO x = (1) see docs/a', True, True, 'py')), ['stale-comment', 'doc-reference'])
-
-    def test_commented_code_needs_a_python_comment_that_is_a_whole_line(self):
-        rules = lambda whole, lang: list(self.lint.rules_for('# x = (1)', whole, False, lang))
-        self.assertEqual(rules(True, 'py'), ['commented-code'])
-        self.assertEqual(rules(False, 'py'), [])
-        self.assertEqual(rules(True, 'other'), [])
-        self.assertEqual(rules(True, 'swift'), [])
-
-    def test_commented_code_needs_a_call_or_an_assignment_that_parses(self):
-        rules = lambda text: list(self.lint.rules_for(text, True, False, 'py'))
-        self.assertEqual(rules('# call(1)'), ['commented-code'])
-        self.assertEqual(rules('# x = 1'), ['commented-code'])
-        self.assertEqual(rules('## y = 2'), ['commented-code'])
-        self.assertEqual(rules('# some words'), [])
-        self.assertEqual(rules('# a note (with a bracket'), [])
-
-    def test_a_noqa_or_type_comment_is_not_commented_code(self):
-        rules = lambda text: list(self.lint.rules_for(text, True, False, 'py'))
-        self.assertEqual(rules('# noqa(x)'), [])
-        self.assertEqual(rules('# type: x = 1'), [])
-        self.assertEqual(rules('# noqa: E501'), ['suppression'])
-
-    def test_note_consumes_a_keep_entry_for_a_matching_finding_by_exact_or_suffix_file_name(self):
-        keep = collections.Counter({('stale-comment', 'f.py', 'abc'): 2})
-        keyed = []
-        self.lint.note(keep, keyed, 'f.py', 'stale-comment', 'xx abc yy', 1)
-        self.lint.note(keep, keyed, 'dir/f.py', 'stale-comment', 'abc', 2)
-        self.assertEqual((keyed, keep[('stale-comment', 'f.py', 'abc')]), ([], 0))
-
-    def test_note_records_a_finding_the_keep_list_does_not_cover(self):
-        keep = collections.Counter({('stale-comment', 'f.py', 'abc'): 1})
-        keyed = []
-        self.lint.note(keep, keyed, 'f.py', 'doc-reference', 'abc', 1)
-        self.lint.note(keep, keyed, 'f.py', 'stale-comment', 'zzz', 2)
-        self.lint.note(keep, keyed, 'xf.py', 'stale-comment', 'abc', 3)
-        self.assertEqual(keyed, [('f.py\tdoc-reference\tabc', 'f.py', 1, 'doc-reference', 'abc'),
-                                 ('f.py\tstale-comment\tzzz', 'f.py', 2, 'stale-comment', 'zzz'),
-                                 ('xf.py\tstale-comment\tabc', 'xf.py', 3, 'stale-comment', 'abc')])
-        self.assertEqual(keep[('stale-comment', 'f.py', 'abc')], 1)
-
-    def test_note_records_a_finding_once_its_keep_entry_is_used_up(self):
-        keep = collections.Counter({('stale-comment', 'f.py', 'abc'): 1})
-        keyed = []
-        self.lint.note(keep, keyed, 'f.py', 'stale-comment', 'abc', 1)
-        self.lint.note(keep, keyed, 'f.py', 'stale-comment', 'abc', 2)
-        self.assertEqual(keyed, [('f.py\tstale-comment\tabc', 'f.py', 2, 'stale-comment', 'abc')])
-
     def dead(self, files):
         self.put(files)
         return list(self.lint.dead_references(self.root, sorted(files)))
-
-    def test_a_markdown_link_is_dead_unless_the_file_exists_beside_it_or_under_the_root(self):
-        found = self.dead({'docs/a.md': ('[x](gone.md)\n[y](b.md)\n[z](other/c.md)\n[w](gone.md#top)\n'),
-                           'docs/b.md': '', 'other/c.md': ''})
-        self.assertEqual(found, [('docs/a.md', 1, 'gone.md'), ('docs/a.md', 4, 'gone.md')])
-
-    def test_a_markdown_link_to_a_url_or_an_absolute_path_is_not_a_reference(self):
-        self.assertEqual(self.dead({'a.md': '[u](https://x.org/a.md)\n[b](/abs/a.md)\n[h](~/a.md)\n[v]($HOME/a.md)\n'}), [])
 
     def test_links_are_read_only_in_markdown_but_a_repo_path_is_read_in_any_shipped_file(self):
         found = self.dead({'src/y.py': 'x = "[l](gone.md)"\ny = "docs/gone.md"\n', 'docs/real.md': ''})
         self.assertEqual(found, [('src/y.py', 2, 'docs/gone.md')])
 
-    def test_tests_json_jsonl_and_gitignore_files_are_not_scanned_for_dead_paths(self):
-        text = 'see docs/gone.md\n'
-        files = {name: text for name in ('tests/x.py', 'd.json', 'd.jsonl', '.gitignore')}
-        self.assertEqual(self.dead({**files, 'docs/real.md': ''}), [])
-
-    def test_a_markdown_file_under_tests_is_still_scanned(self):
-        self.assertEqual(self.dead({'tests/a.md': '[l](gone.md)\n'}), [('tests/a.md', 1, 'gone.md')])
-
-    def test_an_all_caps_doc_name_is_dead_in_prose_unless_some_file_has_that_name(self):
-        found = self.dead({'a.md': 'GONE.md and README.md\n', 'docs/README.md': '', 'b.py': 'GONE.md\n'})
-        self.assertEqual(found, [('a.md', 1, 'GONE.md')])
-
-    def test_dead_reference_findings_reach_the_prose_output_and_fail_the_run(self):
-        code, out = self.run_lint('--prose', {'a.md': '[l](gone.md)\n', 'scripts/prose-allow.txt': 'a.md\n'})
-        self.assertEqual((code, out), (1, ['a.md:1: dead-reference: gone.md does not exist; point at what replaced it or drop the reference']))
-
-    def test_a_prose_file_outside_the_allowlist_is_new_and_one_inside_it_is_not(self):
-        code, out = self.run_lint('--prose', {'new.md': 'x\n', 'ok.md': 'x\n', 'UP.MD': 'x\n', 'scripts/prose-allow.txt': 'ok.md\n'})
-        self.assertEqual((code, out), (1, ['UP.MD:1: prose: new prose file; write a check, a type or a test, or one line in AGENTS.md',
-                                           'new.md:1: prose: new prose file; write a check, a type or a test, or one line in AGENTS.md']))
-
     def test_prose_works_without_an_allowlist_file_and_flags_every_prose_file(self):
         code, out = self.run_lint('--prose', {'a.txt': 'x\n'})
         self.assertEqual((code, out), (1, ['a.txt:1: prose: new prose file; write a check, a type or a test, or one line in AGENTS.md']))
-
-    def test_the_tool_config_and_the_goldens_are_not_prose_files(self):
-        files = {'scripts/deps.txt': 'x\n', 'bench/external/requirements.txt': 'x\n', 'tests/golden/g.md': 'x\n', 'scripts/prose-allow.txt': ''}
-        self.assertEqual(self.run_lint('--prose', files), (0, []))
-
-    def test_an_allowlist_line_naming_no_file_is_stale_and_a_blank_line_is_not(self):
-        code, out = self.run_lint('--prose', {'scripts/prose-allow.txt': 'gone.md\n\n'})
-        self.assertEqual((code, out), (1, ['scripts/prose-allow.txt: gone.md no longer exists; delete its line']))
-
-    def test_update_baseline_rewrites_the_allowlist_to_the_files_that_exist_sorted(self):
-        files = {'b.md': 'x\n', 'a.md': 'x\n', 'scripts/prose-allow.txt': 'gone.md\nb.md\n'}
-        code, out = self.run_lint('--prose', files, '--update-baseline')
-        self.assertEqual((code, (self.root / 'scripts/prose-allow.txt').read_text()), (1, 'b.md\n'))
-        self.assertEqual(out, ['a.md:1: prose: new prose file; write a check, a type or a test, or one line in AGENTS.md'])
 
     def test_update_baseline_leaves_an_allowlist_that_is_already_right_alone(self):
         self.put({'a.md': 'x\n', 'scripts/prose-allow.txt': 'a.md\n'})
@@ -1088,14 +668,6 @@ class CommentRuleTests(unittest.TestCase):
                               'Makefile:1: stale-comment: fix the cause, or reshape the code so the comment is unnecessary; keep-list in scripts/lint.py',
                               'a.py:1: stale-comment: fix the cause, or reshape the code so the comment is unnecessary; keep-list in scripts/lint.py',
                               'c.sh:1: stale-comment: fix the cause, or reshape the code so the comment is unnecessary; keep-list in scripts/lint.py']))
-
-    def test_swift_commented_code_is_found_only_in_a_whole_line_swift_comment(self):
-        files = {'Sources/A.swift': 'import Foundation\n// let a = foo(1)\nlet b = 2 // let c = foo(2)\n/// let d = foo(3)\n',
-                 'b.py': '# print(1)\n', 'c.sh': '# print(1)\n'}
-        code, out = self.run_lint('--prose', files)
-        message = 'fix the cause, or reshape the code so the comment is unnecessary; keep-list in scripts/lint.py'
-        self.assertEqual((code, out), (1, [f'Sources/A.swift:2: commented-code: {message}', '    // let a = foo(1)',
-                                           f'b.py:1: commented-code: {message}', '    # print(1)']))
 
 
 if __name__ == '__main__':

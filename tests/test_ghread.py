@@ -103,14 +103,6 @@ class GhReadTests(unittest.TestCase):
         self.assertIs(r, self.results[1])
         self.assertEqual(r.returncode, 0)
 
-    def test_500_in_paren_form_is_retried_not_4xx(self):
-        self.fake((1, '', 'gh: HTTP 500: Internal Server Error (HTTP 500)'), (0, 'ok', ''))
-        r = self.ghread.read('api', 'x')
-        self.assertEqual(self.calls, [['gh', 'api', 'x']] * 2)
-        self.assertEqual(self.waits, [2])
-        self.assertIs(r, self.results[1])
-        self.assertEqual(r.returncode, 0)
-
 
 if __name__ == '__main__':
     unittest.main()

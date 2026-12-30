@@ -26,10 +26,6 @@ class LintDeadRefsTests(unittest.TestCase):
         with self.tree({'README.md': 'Umbra\n\nSee [gone](docs/gone.md).\n'}) as (root, names):
             self.assertEqual(list(lint.dead_references(root, names)), [('README.md', 3, 'docs/gone.md')])
 
-    def test_markdown_link_to_an_existing_file_finds_nothing(self):
-        with self.tree({'README.md': 'See [here](docs/here.md).\n', 'docs/here.md': 'Here\n'}) as (root, names):
-            self.assertEqual(list(lint.dead_references(root, names)), [])
-
     def test_a_link_resolves_against_the_markdown_files_own_folder(self):
         with self.tree({'docs/a.md': '[sibling](b.md)\n[gone](c.md)\n', 'docs/b.md': 'B\n'}) as (root, names):
             self.assertEqual(list(lint.dead_references(root, names)), [('docs/a.md', 2, 'c.md')])

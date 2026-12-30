@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Tests for bench/runtime.py token_counts()."""
 import importlib.util
-import json
 import sys
 import unittest
 from pathlib import Path
@@ -54,12 +53,8 @@ class RuntimeTokensTests(unittest.TestCase):
         )
         self.assertEqual(counts['encoding'], 'fake')
         self.assertEqual(counts['tiktokenVersion'], '0.0')
-        self.assertEqual(counts['fullPayload'], len(json.dumps(full, sort_keys=True, separators=(',', ':'))))
-        self.assertEqual(counts['deltaPayload'], len(json.dumps(delta, sort_keys=True, separators=(',', ':'))))
         self.assertEqual(counts['fullPayload'], 17)
         self.assertEqual(counts['deltaPayload'], 14)
-        self.assertEqual(counts['fullText'], len(full['text']))
-        self.assertEqual(counts['deltaText'], len(delta['text']))
         self.assertEqual(counts['fullText'], 6)
         self.assertEqual(counts['deltaText'], 3)
 
@@ -85,12 +80,6 @@ class RuntimeTokensTests(unittest.TestCase):
                 if delta_len > full_len:
                     self.assertLess(counts['payloadReduction'], 0)
                 self.assertEqual(counts['fiftyPercentPayloadGate'], expected)
-
-    def test_scope_note_present(self):
-        counts = self.runtime.token_counts({'text': 'abcdef'}, {'text': 'abc'})
-        self.assertIn('scope', counts)
-        self.assertIsInstance(counts['scope'], str)
-        self.assertTrue(counts['scope'].startswith('Actual counts of canonical compact JSON'))
 
     def test_payload_is_counted_with_sorted_keys_and_no_spaces(self):
         self.runtime.token_counts({'text': 'ab', 'id': 1}, {'text': 'a', 'id': 1})

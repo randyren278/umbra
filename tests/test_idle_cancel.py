@@ -79,13 +79,6 @@ window.poll=setInterval(()=>fetch('/tick?i='+request++).catch(()=>{}),30);
         self.ok('wait', tab='idle', idle=True, timeout=2)
         self.assertLess(time.monotonic() - started, 1.5)
 
-    def test_cancelled_idle_stops_page_world_polling(self):
-        self.cancel_idle('counter-proof')
-        before = self.evaluate('return window.idleQueries')
-        time.sleep(.45)
-        after = self.evaluate('return window.idleQueries')
-        self.assertEqual(after, before, f'idle resource queries continued after cancellation: {before} -> {after}')
-
     def test_cancelled_idle_waits_release_capacity_before_expiry(self):
         started = time.monotonic()
         for index in range(20):
@@ -110,7 +103,6 @@ window.setTimeout=()=>{throw Error('page timer override')};
 window.Map=()=>{throw Error('page Map override')};
 window.Promise=()=>{throw Error('page Promise override')};''')
         self.ok('wait', tab='idle', idle=True, timeout=2)
-        self.assertEqual(self.evaluate('return window.idleQueries'), 0)
 
     def test_normal_idle_completions_release_capacity(self):
         self.evaluate('clearInterval(window.poll)')

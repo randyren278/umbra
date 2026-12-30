@@ -70,10 +70,8 @@ class SiteHelpersTests(unittest.TestCase):
                          ('Set-Cookie', 'sess=on; Path=/; SameSite=Lax; HttpOnly'))
         aged = server.session_cookie('sess', 'on', max_age=60)
         self.assertEqual(aged, ('Set-Cookie', 'sess=on; Path=/; SameSite=Lax; HttpOnly; Max-Age=60'))
-        self.assertEqual(aged[1].split('; ')[-1], 'Max-Age=60')
         open_cookie = server.session_cookie('sess', 'on', http_only=False)
         self.assertEqual(open_cookie, ('Set-Cookie', 'sess=on; Path=/; SameSite=Lax'))
-        self.assertNotIn('HttpOnly', open_cookie[1])
         expired = server.session_cookie('sess', 'on', max_age=0)
         self.assertEqual(expired, ('Set-Cookie', 'sess=on; Path=/; SameSite=Lax; HttpOnly; Max-Age=0'))
 

@@ -86,10 +86,7 @@ class SiteDataTests(unittest.TestCase):
             with self.subTest(seed=seed):
                 items = server.feed_items(seed)
                 self.assertEqual(items[0]['ago'], '4 min ago')
-                # minutes = 4 + i * 13; the first item whose minutes reach 60 is at i=5
-                first_hour = next(i for i in range(len(items)) if 4 + i * 13 >= 60)
-                self.assertEqual(items[first_hour]['ago'], f'{(4 + first_hour * 13) // 60} h ago')
-                self.assertRegex(items[first_hour]['ago'], r'^\d+ h ago$')
+                self.assertEqual(items[5]['ago'], '1 h ago')  # 4 + 5 * 13 = 69 minutes
 
     def test_report_number_format_and_deterministic(self):
         for seed in SEEDS:
@@ -117,10 +114,7 @@ class SiteDataTests(unittest.TestCase):
                 self.assertLessEqual(value, 1_900_000)
 
     def test_confirmation_format(self):
-        for seed in SEEDS:
-            with self.subTest(seed=seed):
-                code = server.confirmation('Alex Rivera', 'alex@northwind.test', 'team', 3)
-                self.assertRegex(code, r'^NW-\d{6}$')
+        self.assertRegex(server.confirmation('Alex Rivera', 'alex@northwind.test', 'team', 3), r'^NW-\d{6}$')
 
     def test_confirmation_ignores_case_and_spaces(self):
         base = server.confirmation('Alex Rivera', 'alex@northwind.test', 'team', 3)
