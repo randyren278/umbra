@@ -29,9 +29,9 @@ class RunnerTests(unittest.TestCase):
         (self.repo / 'tests' / 'test_good.py').write_text(OK)
         (self.repo / 'tests' / 'test_bad.py').write_text(BAD)
 
-    def run_sh(self, *args, shard='0/1'):
+    def run_sh(self, *args, shard='0/1', lanes='1'):
         # UMBRA names an existing file, so run.sh builds nothing.
-        env = dict(os.environ, UMBRA=shutil.which('true'), UMBRA_SHARD=shard)
+        env = dict(os.environ, UMBRA=shutil.which('true'), UMBRA_SHARD=shard, UMBRA_LANES=lanes)
         env.pop('UMBRA_SELECT', None)  # CI's own selection would filter this repo's suites
         return subprocess.run(['zsh', str(self.repo / 'tests' / 'run.sh'), *args], env=env,
                               capture_output=True, text=True, timeout=120)
@@ -42,6 +42,25 @@ class RunnerTests(unittest.TestCase):
         self.assertRegex(summary, r'test_bad\.py\s+FAILED')
         self.assertRegex(summary, r'test_good\.py\s+passed')
         self.assertNotEqual(r.returncode, 0, r.stdout[-2000:])
+
+    def test_only_runs_each_named_suite_once_in_lanes(self):
+        (self.repo / 'tests' / 'test_good2.py').write_text(OK)
+        r = self.run_sh('--only', 'test_good', 'test_bad', 'test_good2', lanes='2')
+        summary = r.stdout.split('== summary', 1)[-1]
+        self.assertEqual(sorted(re.findall(r'(test_\w+)\.py\s+(passed|FAILED)', summary)),
+                         [('test_bad', 'FAILED'), ('test_good', 'passed'), ('test_good2', 'passed')])
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_a_lane_that_dies_fails_the_run(self):
+        # The suite kills its lane's shell, so nothing is reported for it.
+        (self.repo / 'tests' / 'test_killer.py').write_text(
+            'import os, signal\n'
+            'os.kill(int(os.environ["LANE"]), signal.SIGKILL)\n')
+        run = self.repo / 'tests' / 'run.sh'
+        run.write_text(run.read_text().replace('( for s in ', '( zmodload zsh/system; export LANE=$sysparams[pid]; for s in '))
+        r = self.run_sh('--only', 'test_killer', 'test_good', lanes='2')
+        self.assertRegex(r.stderr, r'run\.sh: +1 of 2 suites reported')
+        self.assertNotEqual(r.returncode, 0)
 
     def test_every_test_prints_its_seconds(self):
         # The flake table reads each test's time from CI's logs: unittest's --durations 0, in every suite.
