@@ -28,8 +28,10 @@ jobs:
     permissions:
       actions: read
       contents: read
+      pull-requests: read
     outputs:
       green: ${{ steps.tested.outputs.green }}
+      labels: ${{ steps.labels.outputs.labels }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -64,6 +66,19 @@ jobs:
 
       - run: make check
         if: steps.tested.outputs.green != 'true'
+
+      # The labels as they are now, for contract below. `gh pr create --label` adds them just after it opens the
+      # pull request, so the event that started this run has none (#242's contract was skipped, and its gate went
+      # red until the same commit ran again). If GitHub can't be read, the event's labels stand.
+      - id: labels
+        if: github.event_name == 'pull_request'
+        run: |
+          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq 'map(.name) | join(" ")') || labels=$EVENT_LABELS
+          echo "labels=$labels" | tee -a "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          EVENT_LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
 
   # Which suites a change needs (scripts/affected.py), from the coverage map main's nightly run saves
   # (coverage-map.yml): the suites that ran the functions it changes. A push to main or a tag, a dispatch, a run
@@ -170,13 +185,13 @@ jobs:
   # The part of a pull request's class contract that needs a build (scripts/contracts.py): for class:bugfix,
   # its new or changed tests fail with the fix undone and pass with it (scripts/fails_without_fix.py); for
   # class:feature, scripts/verify.py runs the suites of each tests/features.json entry it adds or changes.
-  # The gate's verdict waits for this job's result (scripts/merge_gate.py). A label added after the pull request
-  # opens reaches it on the next push.
+  # The gate's verdict waits for this job's result (scripts/merge_gate.py). A label added after check
+  # ends reaches it on the next push.
   contract:
     needs: check
     if: >-
       github.event_name == 'pull_request' &&
-      (contains(github.event.pull_request.labels.*.name, 'class:bugfix') || contains(github.event.pull_request.labels.*.name, 'class:feature'))
+      (contains(needs.check.outputs.labels, 'class:bugfix') || contains(needs.check.outputs.labels, 'class:feature'))
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
@@ -202,7 +217,7 @@ jobs:
       - run: python3 "$RUNNER_TEMP/judge/contracts.py" ci "$BASE" $LABELS
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+          LABELS: ${{ needs.check.outputs.labels }}
           UMBRA_IDLE: 60
           UMBRA_TEST_GUI: 1  # as in test: a sign-in or handoff window bugfix's test must run here to fail without its fix
 
