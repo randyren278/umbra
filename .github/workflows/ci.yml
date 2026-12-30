@@ -64,8 +64,18 @@ jobs:
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - run: make check
+      # The app the four test shares run is built here, beside the checks, so it compiles once and not four times.
+      # A tar, since an artifact's zip drops the executable bit.
+      - run: make -j2 check build && tar -cf app.tar build/Umbra.app build/umbra-arm64 build/.signed
         if: steps.tested.outputs.green != 'true'
+
+      - uses: actions/upload-artifact@v7
+        if: steps.tested.outputs.green != 'true'
+        with:
+          name: app
+          path: app.tar
+          if-no-files-found: error
+          retention-days: 1
 
       # The labels as they are now, for contract below. `gh pr create --label` adds them just after it opens the
       # pull request, so the event that started this run has none (#242's contract was skipped, and its gate went
@@ -146,7 +156,18 @@ jobs:
       - name: Select Xcode
         run: scripts/xcode.sh >> "$GITHUB_ENV"
 
-      - run: make build
+      - uses: actions/download-artifact@v8
+        with:
+          name: app
+
+      # Make compares times, and this checkout is newer than the build: date the build as the download, then have
+      # make confirm that nothing is left to build, so run.sh tests this app and compiles none.
+      - name: Unpack the app
+        run: |
+          tar -xf app.tar
+          find build -exec touch -r app.tar {} +
+          make -q build || { echo '::error::the downloaded app is out of date'; exit 1; }
+          codesign --verify --strict build/Umbra.app
 
       # Daemons the tests start exit after 60 idle seconds instead of 15 minutes. Nobody works at
       # this Mac, so the sign-in and handoff windows show for real (UMBRA_TEST_GUI=1). A failing
